@@ -655,6 +655,7 @@ private:
 
   /// @brief Resolve storage used by reads and copies, retaining original component handle
   /// identities and addressing materialized value arrays at their result roots.
+  /// Conditional component handles retain their original identity when it is unambiguous.
   /// Reads and copies can observe materialized loop results separately from write-through aliases.
   SourceRefLatticeValue getSourceRefState(mlir::Value val, bool observeResult = false);
 };
