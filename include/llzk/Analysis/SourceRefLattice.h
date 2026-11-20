@@ -19,7 +19,9 @@
 #include <llvm/ADT/DenseMap.h>
 #include <llvm/ADT/PointerUnion.h>
 #include <llvm/ADT/STLFunctionalExtras.h>
+#include <llvm/ADT/SmallVector.h>
 
+#include <functional>
 #include <optional>
 #include <unordered_map>
 
@@ -101,6 +103,7 @@ public:
   translate(const TranslationMap &translation) const;
 
   /// @brief Replace matching SourceRef prefixes and leave unmatched references unchanged.
+  /// When preserving captures, skip aliases that would replace a captured component's slot.
   std::pair<SourceRefLatticeValue, mlir::ChangeResult>
   replacePrefixes(const TranslationMap &translation, bool preserveCaptures = false) const;
 
@@ -172,7 +175,11 @@ SourceRef::Path getArrayAccessIndices(
 using SourceRefRemappings = std::vector<std::pair<SourceRef, SourceRefLatticeValue>>;
 
 /// Resolve a callee reference against the actual arguments for every matching prefix.
-SourceRefSet translateRef(const SourceRef &ref, const SourceRefRemappings &translations);
+/// If provided, resolve each translated reference in the context of its matching prefix.
+SourceRefSet translateRef(
+    const SourceRef &ref, const SourceRefRemappings &translations,
+    const std::function<SourceRefLatticeValue(const SourceRef &, const SourceRef &)> &resolve = {}
+);
 
 /// Sparse SSA-value lattice for SourceRef propagation.
 class SourceRefLattice : public dataflow::AbstractSparseLattice {
@@ -184,6 +191,9 @@ public:
   using Ref2Val = mlir::DenseMap<SourceRef, mlir::DenseSet<ValueTy>>;
 
   /* Static utilities */
+
+  /// Return whether a storage read gives its array or POD result independent mutable storage.
+  static bool isCopiedAggregateRead(mlir::Value val);
 
   /// If val is the source of other values (i.e., a block argument, an allocation-like op result,
   /// or a constant), create the base reference to the val. Otherwise,

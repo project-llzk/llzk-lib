@@ -49,6 +49,15 @@ static_assert(!CanGetSuffix<const SourceRef &&>);
 
 class SourceRefTests : public LLZKTest {
 protected:
+  /// Initialize executable edges before computing source references for the module.
+  static LogicalResult runSourceRefAnalysis(DataFlowSolver &solver, ModuleOp module) {
+    if (failed(llzk::dataflow::loadAndRunRequiredAnalyses(solver, module))) {
+      return failure();
+    }
+    solver.load<SourceRefAnalysis>();
+    return solver.initializeAndRun(module);
+  }
+
   static constexpr auto kModule = R"mlir(
 module attributes {llzk.lang} {
   struct.def @SourceRefs {
@@ -178,6 +187,79 @@ TEST_F(SourceRefTests, UnboundedRangesSelectMaterializedArrayElements) {
   auto extracted = array.extract({dynamic});
   ASSERT_TRUE(succeeded(extracted));
   EXPECT_TRUE(extracted->first.getScalarValue().contains(root));
+}
+
+TEST_F(SourceRefTests, ArraySelectJoinsRootAndMaterializedElementsByIndex) {
+  static constexpr auto source = R"mlir(
+!A = !array.type<2 x !felt.type>
+module attributes {llzk.lang} {
+  function.def @select_element(%flag: i1, %input: !A, %x: !felt.type, %y: !felt.type)
+      -> (!felt.type, !felt.type) attributes {function.allow_witness} {
+    %local = array.new %x, %y : !A
+    %forward = arith.select %flag, %local, %input : !A
+    %reverse = arith.select %flag, %input, %local : !A
+    %one = arith.constant 1 : index
+    %a = array.read %forward[%one] : !A, !felt.type
+    %b = array.read %reverse[%one] : !A, !felt.type
+    function.return %a, %b : !felt.type, !felt.type
+  }
+}
+)mlir";
+  auto mod = parseSourceString<ModuleOp>(source, ParserConfig(&ctx));
+  ASSERT_TRUE(mod);
+  DataFlowSolver solver(DataFlowConfig().setInterprocedural(false));
+  ASSERT_TRUE(succeeded(runSourceRefAnalysis(solver, *mod)));
+
+  auto fn = *mod->getOps<function::FuncDefOp>().begin();
+  auto local = *fn.getOps<array::CreateArrayOp>().begin();
+  SourceRef localElement(llvm::cast<OpResult>(local.getResult()), {SourceRefIndex(1)});
+  SourceRef inputElement(fn.getArgument(1), {SourceRefIndex(1)});
+  for (auto read : fn.getOps<array::ReadArrayOp>()) {
+    auto addresses = SourceRefAnalysis::getValueState(solver, read.getResult());
+    ASSERT_EQ(addresses.foldToScalar(), SourceRefSet({localElement, inputElement}));
+    auto inputs = SourceRefAnalysis::getDependencyState(solver, read.getResult()).foldToScalar();
+    EXPECT_TRUE(inputs.contains(inputElement));
+    EXPECT_TRUE(inputs.contains(SourceRef(fn.getArgument(3))));
+    EXPECT_FALSE(inputs.contains(SourceRef(fn.getArgument(2))));
+  }
+}
+
+TEST_F(SourceRefTests, ExtractedRowIsFreshEachLoopIteration) {
+  constexpr auto source = R"mlir(
+!M = !array.type<1,1 x !felt.type>
+!R = !array.type<1 x !felt.type>
+module attributes {llzk.lang} {
+  function.def @read_row(%matrix: !M, %replacement: !felt.type) {
+    %zero = arith.constant 0 : index
+    %one = arith.constant 1 : index
+    %two = arith.constant 2 : index
+    scf.for %i = %zero to %two step %one {
+      %row = array.extract %matrix[%zero] : !M
+      %before = array.read %row[%zero] : !R, !felt.type
+      array.write %row[%zero] = %replacement : !R, !felt.type
+    }
+    function.return
+  }
+}
+)mlir";
+  auto mod = parseSourceString<ModuleOp>(source, ParserConfig(&ctx));
+  ASSERT_TRUE(mod);
+  DataFlowSolver solver(DataFlowConfig().setInterprocedural(false));
+  ASSERT_TRUE(succeeded(runSourceRefAnalysis(solver, *mod)));
+
+  auto fn = *mod->getOps<function::FuncDefOp>().begin();
+  auto loop = *fn.getOps<scf::ForOp>().begin();
+  auto row = *loop.getBody()->getOps<array::ExtractArrayOp>().begin();
+  auto read = *loop.getBody()->getOps<array::ReadArrayOp>().begin();
+  auto dependencies =
+      SourceRefAnalysis::getDependencyState(solver, read.getResult()).foldToScalar();
+  EXPECT_TRUE(
+      dependencies.contains(SourceRef(fn.getArgument(0), {SourceRefIndex(0), SourceRefIndex(0)}))
+  );
+  EXPECT_FALSE(dependencies.contains(SourceRef(fn.getArgument(1))));
+  auto root = SourceRefLattice::getSourceRef(row.getResult());
+  ASSERT_TRUE(succeeded(root));
+  EXPECT_EQ(*root, SourceRef(llvm::cast<OpResult>(row.getResult())));
 }
 
 TEST_F(SourceRefTests, MemberOrderingUsesNamesToBreakEqualLocations) {
@@ -455,6 +537,454 @@ TEST_F(SourceRefTests, PodRecordsAndMembersRemainDistinct) {
   );
   EXPECT_FALSE(memberRef.isValidPrefix(arbitraryPodRef));
   EXPECT_FALSE(memberRef.overlaps(arbitraryPodRef));
+}
+
+TEST_F(SourceRefTests, StorageDependenciesAreSeparateFromAddressIdentity) {
+  static constexpr auto source = R"mlir(
+module attributes {llzk.lang} {
+  struct.def @StorageDependencies {
+    struct.member @storage : !pod.type<[@value: !felt.type, @missing: !felt.type]>
+
+    function.def @compute(%initial: !felt.type, %replacement: !felt.type)
+        -> !struct.type<@StorageDependencies> {
+      %self = struct.new : !struct.type<@StorageDependencies>
+      %storage = pod.new { @value = %initial }
+          : !pod.type<[@value: !felt.type, @missing: !felt.type]>
+      pod.write %storage[@value] = %replacement
+          : !pod.type<[@value: !felt.type, @missing: !felt.type]>, !felt.type
+      %written = pod.read %storage[@value]
+          : !pod.type<[@value: !felt.type, @missing: !felt.type]>, !felt.type
+
+      %other = pod.new { @value = %written }
+          : !pod.type<[@value: !felt.type, @missing: !felt.type]>
+      %transitive = pod.read %other[@value]
+          : !pod.type<[@value: !felt.type, @missing: !felt.type]>, !felt.type
+      %unwritten = pod.read %storage[@missing]
+          : !pod.type<[@value: !felt.type, @missing: !felt.type]>, !felt.type
+
+      %conditional = pod.new { @value = %initial }
+          : !pod.type<[@value: !felt.type, @missing: !felt.type]>
+      %true = arith.constant true
+      scf.if %true {
+        pod.write %conditional[@value] = %replacement
+            : !pod.type<[@value: !felt.type, @missing: !felt.type]>, !felt.type
+      }
+      %maybe = pod.read %conditional[@value]
+          : !pod.type<[@value: !felt.type, @missing: !felt.type]>, !felt.type
+
+      %cycleA = pod.new : !pod.type<[@value: !felt.type, @missing: !felt.type]>
+      %cycleB = pod.new : !pod.type<[@value: !felt.type, @missing: !felt.type]>
+      %cycleBValue = pod.read %cycleB[@value]
+          : !pod.type<[@value: !felt.type, @missing: !felt.type]>, !felt.type
+      pod.write %cycleA[@value] = %cycleBValue
+          : !pod.type<[@value: !felt.type, @missing: !felt.type]>, !felt.type
+      %cycleAValue = pod.read %cycleA[@value]
+          : !pod.type<[@value: !felt.type, @missing: !felt.type]>, !felt.type
+      pod.write %cycleB[@value] = %cycleAValue
+          : !pod.type<[@value: !felt.type, @missing: !felt.type]>, !felt.type
+      %cycle = pod.read %cycleA[@value]
+          : !pod.type<[@value: !felt.type, @missing: !felt.type]>, !felt.type
+
+      struct.writem %self[@storage] = %storage
+          : !struct.type<@StorageDependencies>,
+            !pod.type<[@value: !felt.type, @missing: !felt.type]>
+      function.return %self : !struct.type<@StorageDependencies>
+    }
+
+    function.def @constrain(
+        %self: !struct.type<@StorageDependencies>,
+        %initial: !felt.type,
+        %replacement: !felt.type
+    ) {
+      %storage = struct.readm %self[@storage]
+          : !struct.type<@StorageDependencies>,
+            !pod.type<[@value: !felt.type, @missing: !felt.type]>
+      %value = pod.read %storage[@value]
+          : !pod.type<[@value: !felt.type, @missing: !felt.type]>, !felt.type
+      constrain.eq %value, %replacement : !felt.type
+      function.return
+    }
+  }
+}
+)mlir";
+
+  auto mod = parseSourceString<ModuleOp>(source, ParserConfig(&ctx));
+  ASSERT_TRUE(mod);
+  auto structDef = *mod->getOps<StructDefOp>().begin();
+  auto computeFn = structDef.getComputeFuncOp();
+  auto constrainFn = structDef.getConstrainFuncOp();
+  auto storageMember = *structDef.getOps<MemberDefOp>().begin();
+
+  llvm::SmallVector<pod::NewPodOp> pods;
+  llvm::SmallVector<pod::ReadPodOp> reads;
+  component::MemberWriteOp storageWrite;
+  computeFn.walk([&](pod::NewPodOp op) { pods.push_back(op); });
+  computeFn.walk([&](pod::ReadPodOp op) { reads.push_back(op); });
+  computeFn.walk([&](component::MemberWriteOp op) { storageWrite = op; });
+  ASSERT_EQ(pods.size(), 5U);
+  ASSERT_EQ(reads.size(), 7U);
+  ASSERT_TRUE(storageWrite);
+  pod::ReadPodOp constrainRead;
+  constrainFn.walk([&](pod::ReadPodOp op) { constrainRead = op; });
+  ASSERT_TRUE(constrainRead);
+
+  ModuleAnalysisManager mam(*mod, nullptr);
+  AnalysisManager am = mam;
+  ConstraintDependencyGraphModuleAnalysis analysis(mod->getOperation());
+  ASSERT_TRUE(succeeded(analysis.ensureAnalysisRun(am)));
+  DataFlowSolver &solver = analysis.getSolver();
+
+  auto writeTarget = SourceRefAnalysis::getWriteTargetState(solver, storageWrite);
+  ASSERT_TRUE(succeeded(writeTarget));
+  SourceRef expectedWriteTarget(
+      mlir::cast<OpResult>(computeFn.getSelfValueFromCompute()), {SourceRefIndex(storageMember)}
+  );
+  EXPECT_EQ(writeTarget->foldToScalar(), SourceRefSet({expectedWriteTarget}));
+
+  SourceRef constrainStorageValue(
+      mlir::cast<BlockArgument>(constrainFn.getSelfValueFromConstrain()),
+      {SourceRefIndex(storageMember), SourceRefIndex(StringAttr::get(&ctx, "value"))}
+  );
+  EXPECT_EQ(
+      SourceRefAnalysis::getDependencyState(solver, constrainRead.getResult()).foldToScalar(),
+      SourceRefSet({constrainStorageValue})
+  );
+  const ConstraintDependencyGraph &graph = analysis.getResult(structDef);
+  SourceRef constrainStorage(
+      mlir::cast<BlockArgument>(constrainFn.getSelfValueFromConstrain()),
+      {SourceRefIndex(storageMember)}
+  );
+  EXPECT_TRUE(
+      graph.getConstrainingValues(constrainStorage).contains(SourceRef(constrainFn.getArgument(2)))
+  );
+
+  auto valueName = StringAttr::get(&ctx, "value");
+  auto missingName = StringAttr::get(&ctx, "missing");
+  SourceRef storageValue(mlir::cast<OpResult>(pods[0].getResult()), {SourceRefIndex(valueName)});
+  SourceRef storageMissing(
+      mlir::cast<OpResult>(pods[0].getResult()), {SourceRefIndex(missingName)}
+  );
+  SourceRef otherValue(mlir::cast<OpResult>(pods[1].getResult()), {SourceRefIndex(valueName)});
+
+  auto rawWritten = SourceRefAnalysis::getValueState(solver, reads[0].getResult());
+  ASSERT_TRUE(rawWritten.isSingleValue());
+  EXPECT_EQ(rawWritten.getSingleValue(), storageValue);
+  auto writtenDependencies =
+      SourceRefAnalysis::getDependencyState(solver, reads[0].getResult()).foldToScalar();
+  EXPECT_EQ(writtenDependencies, SourceRefSet({SourceRef(computeFn.getArgument(1))}));
+
+  auto rawTransitive = SourceRefAnalysis::getValueState(solver, reads[1].getResult());
+  ASSERT_TRUE(rawTransitive.isSingleValue());
+  EXPECT_EQ(rawTransitive.getSingleValue(), otherValue);
+  auto transitiveDependencies =
+      SourceRefAnalysis::getDependencyState(solver, reads[1].getResult()).foldToScalar();
+  EXPECT_EQ(transitiveDependencies, SourceRefSet({SourceRef(computeFn.getArgument(1))}));
+
+  auto rawUnwritten = SourceRefAnalysis::getValueState(solver, reads[2].getResult());
+  ASSERT_TRUE(rawUnwritten.isSingleValue());
+  EXPECT_EQ(rawUnwritten.getSingleValue(), storageMissing);
+  auto unwrittenDependencies =
+      SourceRefAnalysis::getDependencyState(solver, reads[2].getResult()).foldToScalar();
+  EXPECT_EQ(unwrittenDependencies, SourceRefSet({storageMissing}));
+
+  auto aggregateDependencies =
+      SourceRefAnalysis::getDependencyState(solver, storageWrite.getVal(), storageWrite)
+          .foldToScalar();
+  EXPECT_EQ(
+      aggregateDependencies, SourceRefSet({SourceRef(computeFn.getArgument(1)), storageMissing})
+  );
+
+  auto maybeDependencies =
+      SourceRefAnalysis::getDependencyState(solver, reads[3].getResult()).foldToScalar();
+  EXPECT_TRUE(maybeDependencies.contains(SourceRef(computeFn.getArgument(0))));
+  EXPECT_TRUE(maybeDependencies.contains(SourceRef(computeFn.getArgument(1))));
+
+  auto cycleDependencies =
+      SourceRefAnalysis::getDependencyState(solver, reads[6].getResult()).foldToScalar();
+  EXPECT_FALSE(cycleDependencies.empty());
+}
+
+TEST_F(SourceRefTests, ForCarriedScalarsPreserveStorageObservations) {
+  constexpr auto source = R"mlir(
+module attributes {llzk.lang} {
+  function.def @carry(%initial: !felt.type, %replacement: !felt.type, %bonus: !felt.type, %n: index)
+      -> (!felt.type, !felt.type, !felt.type, !felt.type) {
+    %c0 = arith.constant 0 : index
+    %c1 = arith.constant 1 : index
+    %storage = array.new %initial : !array.type<1 x !felt.type>
+    %old = array.read %storage[%c0] : !array.type<1 x !felt.type>, !felt.type
+    array.write %storage[%c0] = %replacement : !array.type<1 x !felt.type>, !felt.type
+    %carried:2 = scf.for %i = %c0 to %n step %c1 iter_args(%same = %old, %sum = %old)
+        -> (!felt.type, !felt.type) {
+      %next = felt.add %sum, %bonus
+      scf.yield %same, %next : !felt.type, !felt.type
+    }
+    %skipped = scf.for %i = %c0 to %c0 step %c1 iter_args(%arg = %old) -> (!felt.type) {
+      scf.yield %bonus : !felt.type
+    }
+    %once = scf.for %i = %c0 to %c1 step %c1 iter_args(%arg = %old) -> (!felt.type) {
+      scf.yield %bonus : !felt.type
+    }
+    function.return %carried#0, %carried#1, %skipped, %once
+        : !felt.type, !felt.type, !felt.type, !felt.type
+  }
+}
+)mlir";
+  auto mod = parseSourceString<ModuleOp>(source, ParserConfig(&ctx));
+  ASSERT_TRUE(mod);
+  DataFlowSolver solver(DataFlowConfig().setInterprocedural(false));
+  ASSERT_TRUE(succeeded(runSourceRefAnalysis(solver, *mod)));
+
+  auto fn = *mod->getOps<function::FuncDefOp>().begin();
+  auto loops = llvm::to_vector(fn.getOps<scf::ForOp>());
+  ASSERT_EQ(loops.size(), 3U);
+  auto deps = [&](Value value) {
+    return SourceRefAnalysis::getDependencyState(solver, value).foldToScalar();
+  };
+  SourceRef initial(fn.getArgument(0)), bonus(fn.getArgument(2));
+  EXPECT_EQ(deps(loops[0].getRegionIterArg(0)), SourceRefSet({initial}));
+  EXPECT_EQ(deps(loops[0].getResult(0)), SourceRefSet({initial}));
+  EXPECT_EQ(deps(loops[0].getRegionIterArg(1)), SourceRefSet({initial, bonus}));
+  EXPECT_EQ(deps(loops[0].getResult(1)), SourceRefSet({initial, bonus}));
+  EXPECT_EQ(deps(loops[1].getResult(0)), SourceRefSet({initial}));
+  EXPECT_EQ(deps(loops[2].getRegionIterArg(0)), SourceRefSet({initial}));
+  EXPECT_EQ(deps(loops[2].getResult(0)), SourceRefSet({bonus}));
+}
+
+TEST_F(SourceRefTests, WhileCarriedScalarsPreserveStorageObservations) {
+  constexpr auto source = R"mlir(
+module attributes {llzk.lang} {
+  function.def @carry(%initial: !felt.type, %replacement: !felt.type, %bonus: !felt.type, %flag: i1)
+      -> (!felt.type, !felt.type) {
+    %c0 = arith.constant 0 : index
+    %stop = arith.constant false
+    %storage = array.new %initial : !array.type<1 x !felt.type>
+    %old = array.read %storage[%c0] : !array.type<1 x !felt.type>, !felt.type
+    array.write %storage[%c0] = %replacement : !array.type<1 x !felt.type>, !felt.type
+    %skipped = scf.while (%value = %old) : (!felt.type) -> !felt.type {
+      scf.condition(%stop) %value : !felt.type
+    } do {
+    ^bb0(%unused: !felt.type):
+      scf.yield %bonus : !felt.type
+    }
+    %carried = scf.while (%again = %flag, %value = %old) : (i1, !felt.type) -> !felt.type {
+      scf.condition(%again) %value : !felt.type
+    } do {
+    ^bb0(%current: !felt.type):
+      %next = felt.add %current, %bonus
+      scf.yield %stop, %next : i1, !felt.type
+    }
+    function.return %skipped, %carried : !felt.type, !felt.type
+  }
+}
+)mlir";
+  auto mod = parseSourceString<ModuleOp>(source, ParserConfig(&ctx));
+  ASSERT_TRUE(mod);
+  DataFlowSolver solver(DataFlowConfig().setInterprocedural(false));
+  ASSERT_TRUE(succeeded(runSourceRefAnalysis(solver, *mod)));
+
+  auto fn = *mod->getOps<function::FuncDefOp>().begin();
+  auto loops = llvm::to_vector(fn.getOps<scf::WhileOp>());
+  ASSERT_EQ(loops.size(), 2U);
+  auto deps = [&](Value value) {
+    return SourceRefAnalysis::getDependencyState(solver, value).foldToScalar();
+  };
+  SourceRef initial(fn.getArgument(0)), bonus(fn.getArgument(2));
+  EXPECT_EQ(deps(loops[0].getResult(0)), SourceRefSet({initial}));
+  EXPECT_EQ(deps(loops[1].getBeforeArguments()[1]), SourceRefSet({initial, bonus}));
+  EXPECT_EQ(deps(loops[1].getAfterArguments()[0]), SourceRefSet({initial, bonus}));
+  EXPECT_EQ(deps(loops[1].getResult(0)), SourceRefSet({initial, bonus}));
+}
+
+/// Returned arrays retain physical addresses independently of initialized dependencies.
+TEST_F(SourceRefTests, ReturnedArraysKeepAddressesSeparateFromDependencies) {
+  static constexpr auto source = R"mlir(
+module attributes {llzk.lang} {
+  function.def @make(%value: !felt.type) -> !array.type<1 x !felt.type> {
+    %array = array.new %value : !array.type<1 x !felt.type>
+    function.return %array : !array.type<1 x !felt.type>
+  }
+  struct.def @ReturnedStorage {
+    function.def @compute(%initial: !felt.type, %replacement: !felt.type)
+        -> !struct.type<@ReturnedStorage> {
+      %self = struct.new : !struct.type<@ReturnedStorage>
+      function.return %self : !struct.type<@ReturnedStorage>
+    }
+    function.def @constrain(%self: !struct.type<@ReturnedStorage>,
+        %initial: !felt.type, %replacement: !felt.type) {
+      %first = function.call @make(%initial) : (!felt.type) -> !array.type<1 x !felt.type>
+      %second = function.call @make(%initial) : (!felt.type) -> !array.type<1 x !felt.type>
+      %c0 = arith.constant 0 : index
+      array.write %first[%c0] = %replacement : !array.type<1 x !felt.type>, !felt.type
+      %read = array.read %second[%c0] : !array.type<1 x !felt.type>, !felt.type
+      function.return
+    }
+  }
+}
+)mlir";
+  auto mod = parseSourceString<ModuleOp>(source, ParserConfig(&ctx));
+  ASSERT_TRUE(mod);
+  auto structDef = *mod->getOps<StructDefOp>().begin();
+  auto constrainFn = structDef.getConstrainFuncOp();
+  auto calls = llvm::to_vector(constrainFn.getOps<function::CallOp>());
+  ASSERT_EQ(calls.size(), 2U);
+  auto write = *constrainFn.getOps<array::WriteArrayOp>().begin();
+  auto read = *constrainFn.getOps<array::ReadArrayOp>().begin();
+
+  ModuleAnalysisManager mam(*mod, nullptr);
+  AnalysisManager am = mam;
+  ConstraintDependencyGraphModuleAnalysis analysis(mod->getOperation());
+  ASSERT_TRUE(succeeded(analysis.ensureAnalysisRun(am)));
+  DataFlowSolver &solver = analysis.getSolver();
+
+  SourceRef firstAddress(mlir::cast<OpResult>(calls[0].getResult(0)), {SourceRefIndex(0)});
+  SourceRef secondAddress(mlir::cast<OpResult>(calls[1].getResult(0)), {SourceRefIndex(0)});
+  EXPECT_NE(firstAddress, secondAddress);
+  llvm::SmallVector<SourceRef> expectedAddresses {firstAddress, secondAddress};
+  for (auto [call, expected] : llvm::zip(calls, expectedAddresses)) {
+    auto raw = SourceRefAnalysis::getValueState(solver, call.getResult(0));
+    ASSERT_TRUE(raw.isArray());
+    ASSERT_EQ(raw.getArrayShape(), std::vector<int64_t>({1}));
+    EXPECT_EQ(raw.foldToScalar(), SourceRefSet({expected}));
+    EXPECT_EQ(
+        SourceRefAnalysis::getDependencyState(solver, call.getResult(0)).foldToScalar(),
+        SourceRefSet({SourceRef(constrainFn.getArgument(1))})
+    );
+  }
+  auto target = SourceRefAnalysis::getWriteTargetState(solver, write);
+  ASSERT_TRUE(succeeded(target));
+  ASSERT_TRUE(target->isSingleValue());
+  EXPECT_EQ(target->getSingleValue(), firstAddress);
+  EXPECT_EQ(
+      SourceRefAnalysis::getValueState(solver, read.getResult()).foldToScalar(),
+      SourceRefSet({secondAddress})
+  );
+}
+
+TEST_F(SourceRefTests, AggregateStructMemberInitializerPreservesChildPath) {
+  static constexpr auto source = R"mlir(
+module attributes {llzk.lang} {
+  struct.def @AggregateStructMemberInitializer {
+    struct.member @source : !pod.type<[@left: !felt.type, @right: !felt.type]>
+
+    function.def @compute(%left: !felt.type, %right: !felt.type)
+        -> !struct.type<@AggregateStructMemberInitializer> {
+      %self = struct.new : !struct.type<@AggregateStructMemberInitializer>
+      %source = pod.new { @left = %left, @right = %right }
+          : !pod.type<[@left: !felt.type, @right: !felt.type]>
+      struct.writem %self[@source] = %source
+          : !struct.type<@AggregateStructMemberInitializer>,
+            !pod.type<[@left: !felt.type, @right: !felt.type]>
+      %member = struct.readm %self[@source]
+          : !struct.type<@AggregateStructMemberInitializer>,
+            !pod.type<[@left: !felt.type, @right: !felt.type]>
+      %storage = pod.new { @nested = %member }
+          : !pod.type<[@nested: !pod.type<[@left: !felt.type, @right: !felt.type]>]>
+      %nested = pod.read %storage[@nested]
+          : !pod.type<[@nested: !pod.type<[@left: !felt.type, @right: !felt.type]>]>,
+            !pod.type<[@left: !felt.type, @right: !felt.type]>
+      %read = pod.read %nested[@left]
+          : !pod.type<[@left: !felt.type, @right: !felt.type]>, !felt.type
+      function.return %self : !struct.type<@AggregateStructMemberInitializer>
+    }
+
+    function.def @constrain(
+        %self: !struct.type<@AggregateStructMemberInitializer>, %left: !felt.type,
+        %right: !felt.type
+    ) {
+      function.return
+    }
+  }
+}
+)mlir";
+
+  auto mod = parseSourceString<ModuleOp>(source, ParserConfig(&ctx));
+  ASSERT_TRUE(mod);
+  auto structDef = *mod->getOps<StructDefOp>().begin();
+  auto computeFn = structDef.getComputeFuncOp();
+  auto reads = llvm::to_vector(computeFn.getOps<pod::ReadPodOp>());
+  ASSERT_EQ(reads.size(), 2U);
+
+  ModuleAnalysisManager mam(*mod, nullptr);
+  AnalysisManager am = mam;
+  ConstraintDependencyGraphModuleAnalysis analysis(mod->getOperation());
+  ASSERT_TRUE(succeeded(analysis.ensureAnalysisRun(am)));
+
+  EXPECT_EQ(
+      SourceRefAnalysis::getDependencyState(analysis.getSolver(), reads[1].getResult())
+          .foldToScalar(),
+      SourceRefSet({SourceRef(computeFn.getArgument(0))})
+  );
+}
+
+// Member writes require witness code, so inspect the read through the analysis API rather
+// than adding a constraint to compute. Copying the slot freezes its handle, not its members.
+TEST_F(SourceRefTests, SymbolicCopyCapturesHandleButObservesLaterMemberWrite) {
+  static constexpr auto source = R"mlir(
+module attributes {llzk.lang} {
+  poly.template @Cells {
+    poly.param @N : index
+    struct.def @Cell {
+      struct.member @value : !pod.type<[@item: !felt.type]>
+      function.def @compute(
+          %source: !array.type<@N x !struct.type<@Cells::@Cell<[@N]>>>,
+          %initial: !felt.type, %later: !felt.type
+      ) -> !struct.type<@Cells::@Cell<[@N]>> {
+        %self = struct.new : !struct.type<@Cells::@Cell<[@N]>>
+        %other = struct.new : !struct.type<@Cells::@Cell<[@N]>>
+        %c0 = arith.constant 0 : index
+        %c1 = arith.constant 1 : index
+        %initialPod = pod.new { @item = %initial } : !pod.type<[@item: !felt.type]>
+        struct.writem %self[@value] = %initialPod
+            : !struct.type<@Cells::@Cell<[@N]>>, !pod.type<[@item: !felt.type]>
+        array.write %source[%c0] = %other
+            : <@N x !struct.type<@Cells::@Cell<[@N]>>>, !struct.type<@Cells::@Cell<[@N]>>
+        array.write %source[%c1] = %self
+            : <@N x !struct.type<@Cells::@Cell<[@N]>>>, !struct.type<@Cells::@Cell<[@N]>>
+        %holder = pod.new { @saved = %source }
+            : !pod.type<[@saved: !array.type<@N x !struct.type<@Cells::@Cell<[@N]>>>]>
+        %copy = pod.read %holder[@saved]
+            : !pod.type<[@saved: !array.type<@N x !struct.type<@Cells::@Cell<[@N]>>>]>,
+              !array.type<@N x !struct.type<@Cells::@Cell<[@N]>>>
+        array.write %source[%c1] = %other
+            : <@N x !struct.type<@Cells::@Cell<[@N]>>>, !struct.type<@Cells::@Cell<[@N]>>
+        %laterPod = pod.new { @item = %later } : !pod.type<[@item: !felt.type]>
+        struct.writem %self[@value] = %laterPod
+            : !struct.type<@Cells::@Cell<[@N]>>, !pod.type<[@item: !felt.type]>
+        %selected = array.read %copy[%c1]
+            : <@N x !struct.type<@Cells::@Cell<[@N]>>>, !struct.type<@Cells::@Cell<[@N]>>
+        %member = struct.readm %selected[@value]
+            : !struct.type<@Cells::@Cell<[@N]>>, !pod.type<[@item: !felt.type]>
+        %observed = pod.read %member[@item] : !pod.type<[@item: !felt.type]>, !felt.type
+        function.return %self : !struct.type<@Cells::@Cell<[@N]>>
+      }
+      function.def @constrain(
+          %self: !struct.type<@Cells::@Cell<[@N]>>,
+          %source: !array.type<@N x !struct.type<@Cells::@Cell<[@N]>>>,
+          %initial: !felt.type, %later: !felt.type
+      ) { function.return }
+    }
+  }
+}
+)mlir";
+  auto mod = parseSourceString<ModuleOp>(source, ParserConfig(&ctx));
+  ASSERT_TRUE(mod);
+  pod::ReadPodOp read;
+  mod->walk([&](pod::ReadPodOp op) {
+    if (llvm::isa<felt::FeltType>(op.getResult().getType())) {
+      read = op;
+    }
+  });
+  ASSERT_TRUE(read);
+  auto compute = read->getParentOfType<function::FuncDefOp>();
+
+  ModuleAnalysisManager mam(*mod, nullptr);
+  AnalysisManager am = mam;
+  ConstraintDependencyGraphModuleAnalysis analysis(mod->getOperation());
+  ASSERT_TRUE(succeeded(analysis.ensureAnalysisRun(am)));
+  auto dependencies = SourceRefAnalysis::getDependencyState(analysis.getSolver(), read.getResult());
+  EXPECT_EQ(dependencies.foldToScalar(), SourceRefSet({SourceRef(compute.getArgument(2))}))
+      << buildStringViaInsertionOp(dependencies);
 }
 
 TEST_F(SourceRefTests, ComputeSelfRebasesToConstrainSelfWithoutChangingPath) {
@@ -848,12 +1378,12 @@ TEST_F(SourceRefTests, CapturedComponentBoundariesSurviveTranslation) {
 }
 
 TEST_F(SourceRefTests, ConstraintQueriesNarrowStaticLoopRangesPerElement) {
-  static constexpr auto source = R"mlir(
+  static constexpr auto body = R"mlir(
 module attributes {llzk.lang} {
   struct.def @LoopRanges {
     struct.member @out : !array.type<3 x !felt.type> {llzk.pub, signal}
 
-    function.def @compute(%in: !array.type<2 x !felt.type>)
+    function.def @compute(%array: !array.type<3 x !felt.type>, %in: !array.type<2 x !felt.type>)
         -> !struct.type<@LoopRanges> {
       %self = struct.new : !struct.type<@LoopRanges>
       %storage = array.new : !array.type<3 x !felt.type>
@@ -864,7 +1394,7 @@ module attributes {llzk.lang} {
 
     function.def @constrain(
         %self: !struct.type<@LoopRanges>,
-        %in: !array.type<2 x !felt.type>) {
+        %array: !array.type<3 x !felt.type>, %in: !array.type<2 x !felt.type>) {
       %out = struct.readm %self[@out]
           : !struct.type<@LoopRanges>, !array.type<3 x !felt.type>
       %c0 = arith.constant 0 : index
@@ -874,7 +1404,7 @@ module attributes {llzk.lang} {
       scf.for %i = %c0 to %c3 step %c1 {
         %valid = arith.cmpi ult, %i, %c2 : index
         scf.if %valid {
-          %lhs = array.read %out[%i] : !array.type<3 x !felt.type>, !felt.type
+          %lhs = array.read ARRAY[%i] : !array.type<3 x !felt.type>, !felt.type
           %rhs = array.read %in[%i] : !array.type<2 x !felt.type>, !felt.type
           constrain.eq %lhs, %rhs : !felt.type
         }
@@ -885,49 +1415,61 @@ module attributes {llzk.lang} {
 }
 )mlir";
 
-  auto mod = parseSourceString<ModuleOp>(source, ParserConfig(&ctx));
-  ASSERT_TRUE(mod);
-  auto structDef = *mod->getOps<StructDefOp>().begin();
-  auto constrainFn = structDef.getConstrainFuncOp();
-  auto outMember = *structDef.getOps<MemberDefOp>().begin();
+  for (bool readMember : {true, false}) {
+    SCOPED_TRACE(readMember ? "materialized member cells" : "argument ranges");
+    std::string source = body;
+    constexpr StringLiteral marker = "ARRAY";
+    source.replace(source.find(marker), marker.size(), readMember ? "%out" : "%array");
+    auto mod = parseSourceString<ModuleOp>(source, ParserConfig(&ctx));
+    ASSERT_TRUE(mod);
+    auto structDef = *mod->getOps<StructDefOp>().begin();
+    auto constrainFn = structDef.getConstrainFuncOp();
+    auto outMember = *structDef.getOps<MemberDefOp>().begin();
 
-  ModuleAnalysisManager mam(*mod, nullptr);
-  AnalysisManager am = mam;
-  ConstraintDependencyGraphModuleAnalysis analysis(mod->getOperation());
-  ASSERT_TRUE(succeeded(analysis.ensureAnalysisRun(am)));
-  const ConstraintDependencyGraph &graph = analysis.getResult(structDef);
+    ModuleAnalysisManager mam(*mod, nullptr);
+    AnalysisManager am = mam;
+    ConstraintDependencyGraphModuleAnalysis analysis(mod->getOperation());
+    ASSERT_TRUE(succeeded(analysis.ensureAnalysisRun(am)));
+    const ConstraintDependencyGraph &graph = analysis.getResult(structDef);
 
-  for (int64_t index = 0; index < 2; ++index) {
-    SourceRef output(
-        constrainFn.getArgument(0), {SourceRefIndex(outMember), SourceRefIndex(DynamicAPInt(index))}
-    );
-    SourceRef input(constrainFn.getArgument(1), {SourceRefIndex(DynamicAPInt(index))});
-    auto dependencies = graph.getConstrainingValues(output);
-    EXPECT_TRUE(dependencies.contains(input));
-    EXPECT_EQ(dependencies.size(), 1U);
+    SourceRef outputRoot = readMember
+                               ? SourceRef(constrainFn.getArgument(0), {SourceRefIndex(outMember)})
+                               : SourceRef(constrainFn.getArgument(1));
+    auto outputCell = [&](int64_t index) {
+      return *outputRoot.createChild(SourceRefIndex(DynamicAPInt(index)));
+    };
+    auto inputCell = [&](int64_t index) {
+      return SourceRef(constrainFn.getArgument(2), {SourceRefIndex(DynamicAPInt(index))});
+    };
+    for (int64_t index = 0; index < 2; ++index) {
+      EXPECT_TRUE(graph.getConstrainingValues(outputCell(index)).contains(inputCell(index)));
+    }
+    auto range = [](int64_t low, int64_t high) {
+      return SourceRefIndex(DynamicAPInt(low), DynamicAPInt(high));
+    };
+    auto outputSlice = [&](int64_t low, int64_t high) {
+      return *outputRoot.createChild(range(low, high));
+    };
+    auto inputSlice = [&](int64_t low, int64_t high) {
+      return SourceRef(constrainFn.getArgument(2), {range(low, high)});
+    };
+    // The loop bounds give out[0:3] and in[0:2]. Each direction must respect both endpoints.
+    auto fromWholeInput = graph.getConstrainingValues(SourceRef(constrainFn.getArgument(2)));
+    if (readMember) {
+      // Reading the stored array member materializes its cells before the constraint.
+      EXPECT_EQ(graph.getConstrainingValues(outputSlice(0, 1)), SourceRefSet({inputCell(0)}));
+      EXPECT_EQ(graph.getConstrainingValues(outputSlice(1, 3)), SourceRefSet({inputCell(1)}));
+      EXPECT_EQ(fromWholeInput, SourceRefSet({outputCell(0), outputCell(1)}));
+    } else {
+      // Reading two array arguments keeps the edge symbolic and clips both endpoints.
+      EXPECT_EQ(graph.getConstrainingValues(outputSlice(0, 1)), SourceRefSet({inputSlice(0, 1)}));
+      EXPECT_EQ(graph.getConstrainingValues(outputSlice(1, 3)), SourceRefSet({inputSlice(1, 2)}));
+      EXPECT_TRUE(fromWholeInput.contains(outputSlice(0, 2)));
+      EXPECT_FALSE(fromWholeInput.contains(outputSlice(0, 3)));
+    }
+    EXPECT_TRUE(graph.getConstrainingValues(outputSlice(2, 3)).empty());
+    EXPECT_TRUE(graph.getConstrainingValues(outputCell(2)).empty());
   }
-
-  auto range = [](int64_t low, int64_t high) {
-    return SourceRefIndex(DynamicAPInt(low), DynamicAPInt(high));
-  };
-  auto outputSlice = [&](int64_t low, int64_t high) {
-    return SourceRef(constrainFn.getArgument(0), {SourceRefIndex(outMember), range(low, high)});
-  };
-  auto inputSlice = [&](int64_t low, int64_t high) {
-    return SourceRef(constrainFn.getArgument(1), {range(low, high)});
-  };
-  // The loop bounds give out[0:3] and in[0:2]. Each direction must respect both endpoints.
-  EXPECT_EQ(graph.getConstrainingValues(outputSlice(0, 1)), SourceRefSet({inputSlice(0, 1)}));
-  EXPECT_EQ(graph.getConstrainingValues(outputSlice(1, 3)), SourceRefSet({inputSlice(1, 2)}));
-  EXPECT_TRUE(graph.getConstrainingValues(outputSlice(2, 3)).empty());
-  auto fromWholeInput = graph.getConstrainingValues(SourceRef(constrainFn.getArgument(1)));
-  EXPECT_TRUE(fromWholeInput.contains(outputSlice(0, 2)));
-  EXPECT_FALSE(fromWholeInput.contains(outputSlice(0, 3)));
-
-  SourceRef omitted(
-      constrainFn.getArgument(0), {SourceRefIndex(outMember), SourceRefIndex(DynamicAPInt(2))}
-  );
-  EXPECT_TRUE(graph.getConstrainingValues(omitted).empty());
 }
 
 TEST_F(SourceRefTests, ConstraintQueriesRetainLogicalComponentPathsAlongsideInputs) {
@@ -1120,30 +1662,39 @@ module attributes {llzk.lang} {
 }
 
 TEST_F(SourceRefTests, ConditionalMarkersPreserveIndependentIndexRanges) {
-  static constexpr auto source = R"mlir(
+  static constexpr auto body = R"mlir(
 module attributes {llzk.lang} {
   struct.def @ConditionalRanges {
     struct.member @out : !array.type<3 x !felt.type> {llzk.pub, signal}
     struct.member @helper : !array.type<3 x !felt.type> {signal}
-    function.def @compute() -> !struct.type<@ConditionalRanges> {
+    struct.member @nested : !array.type<1 x !pod.type<[@cells: !array.type<3 x !felt.type>]>>
+    function.def @compute(%array: !array.type<3 x !felt.type>) -> !struct.type<@ConditionalRanges> {
       %self = struct.new : !struct.type<@ConditionalRanges>
       function.return %self : !struct.type<@ConditionalRanges>
     }
-    function.def @constrain(%self: !struct.type<@ConditionalRanges>)
+    function.def @constrain(%self: !struct.type<@ConditionalRanges>,
+                            %array: !array.type<3 x !felt.type>)
         attributes {function.allow_constraint, function.allow_non_native_field_ops} {
       %out = struct.readm %self[@out]
           : !struct.type<@ConditionalRanges>, !array.type<3 x !felt.type>
       %helper = struct.readm %self[@helper]
           : !struct.type<@ConditionalRanges>, !array.type<3 x !felt.type>
+      %fresh = llzk.nondet : !array.type<3 x !felt.type>
       %c0 = arith.constant 0 : index
+      %rows = struct.readm %self[@nested] : !struct.type<@ConditionalRanges>,
+          !array.type<1 x !pod.type<[@cells: !array.type<3 x !felt.type>]>>
+      %row = array.read %rows[%c0] : !array.type<1 x !pod.type<[@cells: !array.type<3 x !felt.type>]>>,
+          !pod.type<[@cells: !array.type<3 x !felt.type>]>
+      %cells = pod.read %row[@cells] : !pod.type<[@cells: !array.type<3 x !felt.type>]>,
+          !array.type<3 x !felt.type>
       %c1 = arith.constant 1 : index
       %c3 = arith.constant 3 : index
       %zero = felt.const 0
       %one = felt.const 1
       scf.for %i = %c0 to %c3 step %c1 {
-        %outI = array.read %out[%i] : !array.type<3 x !felt.type>, !felt.type
+        %outI = array.read OUT[%i] : !array.type<3 x !felt.type>, !felt.type
         scf.for %j = %c0 to %c3 step %c1 {
-          %helperJ = array.read %helper[%j] : !array.type<3 x !felt.type>, !felt.type
+          %helperJ = array.read HELPER[%j] : !array.type<3 x !felt.type>, !felt.type
           %condition = bool.cmp eq(%helperJ, %zero)
           scf.if %condition {
             scf.yield
@@ -1160,32 +1711,62 @@ module attributes {llzk.lang} {
 }
 )mlir";
 
-  auto mod = parseSourceString<ModuleOp>(source, ParserConfig(&ctx));
-  ASSERT_TRUE(mod);
-  auto structDef = *mod->getOps<StructDefOp>().begin();
-  auto self = structDef.getConstrainFuncOp().getArgument(0);
-  auto members = llvm::to_vector(structDef.getOps<MemberDefOp>());
-  ModuleAnalysisManager mam(*mod, nullptr);
-  AnalysisManager am = mam;
-  ConstraintDependencyGraphModuleAnalysis analysis(mod->getOperation());
-  ASSERT_TRUE(succeeded(analysis.ensureAnalysisRun(am)));
-  const ConstraintDependencyGraph &graph = analysis.getResult(structDef);
+  for (StringRef array : {"%out", "%cells", "%array"}) {
+    SCOPED_TRACE(array.str());
+    const bool readMembers = array != "%array";
+    std::string source = body;
+    constexpr StringLiteral outMarker = "OUT";
+    source.replace(source.find(outMarker), outMarker.size(), array.str());
+    constexpr StringLiteral helperMarker = "HELPER";
+    source.replace(
+        source.find(helperMarker), helperMarker.size(), readMembers ? "%helper" : "%fresh"
+    );
+    auto mod = parseSourceString<ModuleOp>(source, ParserConfig(&ctx));
+    ASSERT_TRUE(mod);
+    auto structDef = *mod->getOps<StructDefOp>().begin();
+    auto constrainFn = structDef.getConstrainFuncOp();
+    auto self = constrainFn.getArgument(0);
+    auto members = llvm::to_vector(structDef.getOps<MemberDefOp>());
+    ModuleAnalysisManager mam(*mod, nullptr);
+    AnalysisManager am = mam;
+    ConstraintDependencyGraphModuleAnalysis analysis(mod->getOperation());
+    ASSERT_TRUE(succeeded(analysis.ensureAnalysisRun(am)));
+    const ConstraintDependencyGraph &graph = analysis.getResult(structDef);
 
-  SourceRef out2(self, {SourceRefIndex(members[0]), SourceRefIndex(2)});
-  SourceRef helperRange(
-      self, {SourceRefIndex(members[1]), SourceRefIndex(DynamicAPInt(0), DynamicAPInt(3))}
-  );
-  SourceRef helper2(self, {SourceRefIndex(members[1]), SourceRefIndex(2)});
-  auto dependencies = graph.getConstrainingValues(out2);
-  EXPECT_TRUE(dependencies.contains(helperRange));
-  EXPECT_FALSE(dependencies.contains(helper2));
-
-  SourceRef out(self, {SourceRefIndex(members[0])});
-  auto wholeArrayDependencies = graph.getConstrainingValues(out);
-  EXPECT_TRUE(wholeArrayDependencies.contains(helperRange));
-  EXPECT_FALSE(
-      wholeArrayDependencies.contains(*out.createChild(SourceRefIndex::forArrayDimension(3)))
-  );
+    SourceRef output = readMembers ? SourceRef(self, {SourceRefIndex(members[0])})
+                                   : SourceRef(constrainFn.getArgument(1));
+    if (array == "%cells") {
+      output = SourceRef(
+          self, {SourceRefIndex(members[2]), SourceRefIndex(0),
+                 SourceRefIndex(StringAttr::get(&ctx, "cells"))}
+      );
+    }
+    auto fresh = *constrainFn.getOps<NonDetOp>().begin();
+    SourceRef helper =
+        readMembers ? SourceRef(self, {SourceRefIndex(members[1])}) : SourceRef(fresh);
+    auto helperRange = *helper.createChild(SourceRefIndex(DynamicAPInt(0), DynamicAPInt(3)));
+    auto wholeArrayDependencies = graph.getConstrainingValues(output);
+    EXPECT_EQ(wholeArrayDependencies.contains(helperRange), !readMembers);
+    EXPECT_FALSE(
+        wholeArrayDependencies.contains(*output.createChild(SourceRefIndex::forArrayDimension(3)))
+    );
+    for (int64_t j = 0; j < 3; ++j) {
+      auto helperCell = *helper.createChild(SourceRefIndex(DynamicAPInt(j)));
+      EXPECT_EQ(wholeArrayDependencies.contains(helperCell), readMembers);
+    }
+    // The loop indices are independent. Every output cell depends on all three helper cells.
+    for (int64_t i = 0; i < 3; ++i) {
+      SCOPED_TRACE(i);
+      auto dependencies =
+          graph.getConstrainingValues(*output.createChild(SourceRefIndex(DynamicAPInt(i))));
+      EXPECT_EQ(dependencies.contains(helperRange), !readMembers);
+      for (int64_t j = 0; j < 3; ++j) {
+        SCOPED_TRACE(j);
+        auto helperCell = *helper.createChild(SourceRefIndex(DynamicAPInt(j)));
+        EXPECT_EQ(dependencies.contains(helperCell), readMembers);
+      }
+    }
+  }
 }
 
 TEST_F(SourceRefTests, ConditionalMarkersGateArrayElementsSeparately) {
@@ -2565,10 +3146,87 @@ module attributes {llzk.lang} {
   auto deps = analysis.getResult(parent).getConstrainingValues(childOut("sumChild"));
   EXPECT_TRUE(deps.contains(SourceRef(fn.getArgument(1))));
   EXPECT_TRUE(deps.contains(SourceRef(witness)));
+  SourceRefSet logicalDeps;
+  for (const SourceRef &dep : deps) {
+    logicalDeps.insert(dep.withoutComponentCapture());
+  }
   // The initialized element depends only on %in, but its value is %in + %in.
-  EXPECT_TRUE(deps.contains(childOut("elementChild")));
+  EXPECT_TRUE(logicalDeps.contains(childOut("elementChild")));
   // The direct child's output is represented by the caller input.
-  EXPECT_FALSE(deps.contains(childOut("directChild")));
+  EXPECT_FALSE(logicalDeps.contains(childOut("directChild")));
+}
+
+TEST_F(SourceRefTests, SiblingWritesReachOnlyJoinedAndLoopCarriedObservations) {
+  constexpr auto source = R"mlir(
+!P = !pod.type<[@value: !felt.type]>
+module attributes {llzk.lang} {
+  function.def @observe(%initial: !felt.type, %replacement: !felt.type, %flag: i1, %pivot: index) {
+    %c0 = arith.constant 0 : index
+    %c1 = arith.constant 1 : index
+    %c2 = arith.constant 2 : index
+    %pod = pod.new { @value = %initial } : !P
+    scf.if %flag {
+      pod.write %pod[@value] = %replacement : !P, !felt.type
+    } else {
+      scf.for %i = %c0 to %c2 step %c1 {
+        %inside = pod.read %pod[@value] : !P, !felt.type
+      }
+    }
+    %joined = pod.read %pod[@value] : !P, !felt.type
+
+    %once = pod.new { @value = %initial } : !P
+    scf.for %i = %c0 to %c1 step %c1 {
+      scf.if %flag {
+        pod.write %once[@value] = %replacement : !P, !felt.type
+      } else {
+        %only = pod.read %once[@value] : !P, !felt.type
+      }
+    }
+    %false = arith.constant false
+    %tested = pod.new { @value = %initial } : !P
+    scf.while (%condition = %false) : (i1) -> () {
+      scf.if %flag {
+        pod.write %tested[@value] = %replacement : !P, !felt.type
+      } else {
+        %first = pod.read %tested[@value] : !P, !felt.type
+      }
+      scf.condition(%condition)
+    } do {
+      scf.yield %flag : i1
+    }
+    %carried = pod.new { @value = %initial } : !P
+    scf.for %i = %c0 to %c2 step %c1 {
+      %write = arith.cmpi eq, %i, %pivot : index
+      scf.if %write {
+        pod.write %carried[@value] = %replacement : !P, !felt.type
+      } else {
+        %later = pod.read %carried[@value] : !P, !felt.type
+      }
+    }
+    function.return
+  }
+}
+)mlir";
+  auto mod = parseSourceString<ModuleOp>(source, ParserConfig(&ctx));
+  ASSERT_TRUE(mod);
+  DataFlowSolver solver(DataFlowConfig().setInterprocedural(false));
+  ASSERT_TRUE(succeeded(runSourceRefAnalysis(solver, *mod)));
+
+  auto fn = *mod->getOps<function::FuncDefOp>().begin();
+  SmallVector<SourceRefSet> observations;
+  fn.walk([&](pod::ReadPodOp read) {
+    observations.push_back(
+        SourceRefAnalysis::getDependencyState(solver, read.getResult()).foldToScalar()
+    );
+  });
+  ASSERT_EQ(observations.size(), 5U);
+  SourceRef initial(fn.getArgument(0)), replacement(fn.getArgument(1));
+  // Only the multi-trip loop surrounding both arms can revisit its sibling's write.
+  EXPECT_EQ(observations[0], SourceRefSet({initial}));
+  EXPECT_EQ(observations[1], SourceRefSet({initial, replacement}));
+  EXPECT_EQ(observations[2], SourceRefSet({initial}));
+  EXPECT_EQ(observations[3], SourceRefSet({initial}));
+  EXPECT_EQ(observations[4], SourceRefSet({initial, replacement}));
 }
 
 TEST_F(SourceRefTests, ConstraintTranslationPreservesPathsThroughInternalReferences) {
