@@ -442,6 +442,7 @@ private:
 
   /// Conditional aggregate results are materialized only after every live yield is visited.
   llvm::DenseSet<mlir::Operation *> visitedConditionalYields;
+
   /// Distinguish unwritten aggregate fields from producers that have not been analyzed yet.
   llvm::DenseSet<mlir::Value> initializedAggregates;
 
