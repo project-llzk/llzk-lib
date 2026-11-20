@@ -442,6 +442,8 @@ private:
 
   /// Conditional aggregate results are materialized only after every live yield is visited.
   llvm::DenseSet<mlir::Operation *> visitedConditionalYields;
+  /// Distinguish unwritten aggregate fields from producers that have not been analyzed yet.
+  llvm::DenseSet<mlir::Value> initializedAggregates;
 
   /// Check whether the loop preserves the read's storage across iterations.
   bool loopPreservesReadStorage(mlir::Operation *loop, mlir::Operation *read);
@@ -641,6 +643,10 @@ private:
 
   /// Merge every live conditional aggregate alternative, including unwritten fields.
   void recordConditionalAggregateYields(mlir::Operation *yield);
+
+  /// Publish completion of an aggregate's initial storage state, including empty states.
+  /// Returns true on its first publication and wakes yields waiting for that producer.
+  bool markAggregateInitialized(mlir::OpResult result);
 
   /// @brief Resolve storage used by reads and copies, retaining original component handle
   /// identities and addressing materialized value arrays at their result roots.
