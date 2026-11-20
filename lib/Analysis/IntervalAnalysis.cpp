@@ -1259,8 +1259,11 @@ ExpressionValue IntervalDataFlowAnalysis::getRefValue(
       if (it != writeResults.end()) {
         result = getStoredValue(ref, it->second);
       } else {
-        result =
-            ExpressionValue(selectionSymbol, getRefInterval(ref), getRefUnreducedInterval(ref));
+        // Keep SSA roots' own symbols; repeated concrete storage reads share the location symbol.
+        result = ExpressionValue(
+            rangedSelection || ref.getPath().empty() ? selectionSymbol : getOrCreateSymbol(ref),
+            getRefInterval(ref), getRefUnreducedInterval(ref)
+        );
       }
     }
   }
