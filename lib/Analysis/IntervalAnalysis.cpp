@@ -354,7 +354,7 @@ bool IntervalDataFlowAnalysis::haveSameReadValue(Value lhs, Value rhs) {
     if (a == b || (equivalentArrayIndices && a.getType().isIndex() && b.getType().isIndex())) {
       return success();
     }
-    if (!llvm::isa<ArrayType, StructType>(a.getType()) || !haveSameReadValue(a, b)) {
+    if (!llvm::isa<ArrayType, StructType, pod::PodType>(a.getType()) || !haveSameReadValue(a, b)) {
       return failure();
     }
     // Equal array copies can diverge before either scalar read. Protect each copy from
@@ -2231,7 +2231,15 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
       return LatticeValue(anyVal);
     }
 
-    return LatticeValue(getRefValue(refSet.getSingleValue(), value));
+    const SourceRef &ref = refSet.getSingleValue();
+    auto stored = getRefValue(ref, value);
+    if (isReadOp(value.getDefiningOp()) && !ref.getPath().empty() && !hasRangedSelection(ref) &&
+        stored.getExpr() == getOrCreateSymbol(ref)) {
+      // Storage summaries are flow-insensitive. Their unknown/merged location symbol
+      // must not equate reads separated by a write, including after worklist revisits.
+      stored = stored.withExpression(getOrCreateConcreteReadSymbol(value, ref));
+    }
+    return LatticeValue(stored);
   };
   for (unsigned opNum = 0; opNum < op->getNumOperands(); ++opNum) {
     Value val = op->getOperand(opNum);
@@ -3133,8 +3141,8 @@ void IntervalDataFlowAnalysis::applyInterval(Operation *valUser, Value val, Inte
     }
   };
 
-  auto propagateRangedRead = [&](const SourceRef &ref) {
-    auto &readers = rangedReadResults[ref];
+  auto propagateRead = [&](const SourceRef &ref) {
+    auto &readers = hasRangedSelection(ref) ? rangedReadResults[ref] : readResults[ref];
     readers.insert(valLattice);
     SmallVector<Lattice *> aliases;
     Interval shared = newLatticeVal.getInterval();
@@ -3169,57 +3177,22 @@ void IntervalDataFlowAnalysis::applyInterval(Operation *valUser, Value val, Inte
   auto readmCase = [&](MemberReadOp) {
     SourceRefLatticeValue sourceRefVal = getSourceRefState(val);
 
-    if (sourceRefVal.isSingleValue() && hasRangedSelection(sourceRefVal.getSingleValue())) {
-      propagateRangedRead(sourceRefVal.getSingleValue());
-    }
-    if (sourceRefVal.isSingleValue() && !hasRangedSelection(sourceRefVal.getSingleValue())) {
-      const SourceRef &ref = sourceRefVal.getSingleValue();
-      readResults[ref].insert(valLattice);
-
-      // Also propagate to all other member read results for this member
-      for (Lattice *l : readResults[ref]) {
-        if (l != valLattice) {
-          propagateIfChanged(l, setRefinedValue(valUser, l, newLatticeVal));
-        }
-      }
+    if (sourceRefVal.isSingleValue()) {
+      propagateRead(sourceRefVal.getSingleValue());
     }
   };
 
   auto readArrCase = [&](ReadArrayOp) {
     auto arrayRef = getArrayAccessRef(valUser, llvm::cast<ReadArrayOp>(definingOp));
-    if (succeeded(arrayRef) && hasRangedSelection(*arrayRef)) {
-      propagateRangedRead(*arrayRef);
-    }
-    // A constraint on one selection cannot refine other reads of the same possible range.
-    if (succeeded(arrayRef) && !hasRangedSelection(*arrayRef)) {
-      readResults[*arrayRef].insert(valLattice);
-
-      for (Lattice *l : readResults[*arrayRef]) {
-        if (l != valLattice) {
-          propagateIfChanged(l, setRefinedValue(valUser, l, newLatticeVal));
-        }
-      }
+    if (succeeded(arrayRef)) {
+      propagateRead(*arrayRef);
     }
 
     SourceRefLatticeValue sourceRefVal = getSourceRefState(val);
 
+    // Equivalent aggregate copies have different SSA roots but the same resolved selection.
     if (sourceRefVal.isSingleValue()) {
-      const SourceRef &ref = sourceRefVal.getSingleValue();
-      // Equal source locations can feed independent extracted rows. Share constraints
-      // only across scalar reads proven to observe the same contents.
-      auto array = llvm::cast<ReadArrayOp>(definingOp).getArrRef();
-      if (hasRangedSelection(ref) || array.getDefiningOp<ExtractArrayOp>()) {
-        propagateRangedRead(ref);
-        return;
-      }
-      readResults[ref].insert(valLattice);
-
-      // Also propagate to all other member read results for this member
-      for (Lattice *l : readResults[ref]) {
-        if (l != valLattice) {
-          propagateIfChanged(l, setRefinedValue(valUser, l, newLatticeVal));
-        }
-      }
+      propagateRead(sourceRefVal.getSingleValue());
     }
   };
 
