@@ -440,6 +440,9 @@ private:
   /// A CFG backedge can feed a view of a forwarded array back into its own block argument.
   llvm::DenseSet<mlir::Value> resolvingForwardedArrays;
 
+  /// Conditional aggregate results are materialized only after every live yield is visited.
+  llvm::DenseSet<mlir::Operation *> visitedConditionalYields;
+
   /// Check whether the loop preserves the read's storage across iterations.
   bool loopPreservesReadStorage(mlir::Operation *loop, mlir::Operation *read);
 
@@ -635,6 +638,9 @@ private:
   /// Return possible storage roots and whether an unresolved alternative required a fallback.
   std::pair<SourceRefSet, bool>
   getAggregateRoots(mlir::Value aggregate, bool observeResult = false);
+
+  /// Merge every live conditional aggregate alternative, including unwritten fields.
+  void recordConditionalAggregateYields(mlir::Operation *yield);
 
   /// @brief Resolve storage used by reads and copies, retaining original component handle
   /// identities and addressing materialized value arrays at their result roots.
