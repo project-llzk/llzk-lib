@@ -12,6 +12,7 @@
 #include "llzk/Analysis/SourceRefLattice.h"
 #include "llzk/Dialect/Array/IR/Ops.h"
 #include "llzk/Dialect/Constrain/IR/Ops.h"
+#include "llzk/Dialect/Felt/IR/Ops.h"
 #include "llzk/Dialect/Function/IR/Ops.h"
 #include "llzk/Dialect/POD/IR/Ops.h"
 #include "llzk/Dialect/Polymorphic/IR/Types.h"
@@ -21,6 +22,7 @@
 
 #include <mlir/Analysis/DataFlow/DeadCodeAnalysis.h>
 #include <mlir/Analysis/DataFlow/DenseAnalysis.h>
+#include <mlir/Dialect/SCF/IR/SCF.h>
 #include <mlir/IR/Value.h>
 
 #include <llvm/ADT/STLExtras.h>
@@ -109,6 +111,17 @@ static bool haveCorrespondingArrayIndices(Operation *emitOp, DataFlowSolver &sol
     }
   }
   return true;
+}
+
+/// Recognize the field-independent literals zero and one, including fieldless constants.
+static bool isBooleanLiteral(const SourceRef &ref, int64_t literal) {
+  if (auto value = ref.getConstant(); succeeded(value)) {
+    if (auto constant = value->getDefiningOp<felt::FeltConstantOp>()) {
+      return constant.getValue().getReducedValueOrRaw() == literal;
+    }
+  }
+  auto index = ref.getConstantIndexValue();
+  return succeeded(index) && *index == literal;
 }
 
 /// A path through child-internal signals, with the endpoint selections it connects.
@@ -593,8 +606,14 @@ void ConstraintDependencyGraph::buildQueryIndex() {
   for (const auto &[source, _] : dependencyEdges) {
     index->insert(source);
   }
+  for (const auto &[source, _] : conditionalDependencyEdges) {
+    if (!dependencyEdges.contains(source)) {
+      index->insert(source);
+    }
+  }
   for (const auto &[source, constants] : constantSets) {
-    if (!constants.empty() && !dependencyEdges.contains(source)) {
+    if (!constants.empty() && !dependencyEdges.contains(source) &&
+        !conditionalDependencyEdges.contains(source)) {
       index->insert(source);
     }
   }
@@ -776,6 +795,9 @@ ConstraintDependencyGraph::computeConstraints(DataFlowSolver &solver, AnalysisMa
     for (const auto &group : translatedCDG.dependencyGroups) {
       addDependencyGroup(group);
     }
+    for (const auto &[source, targets] : translatedCDG.conditionalDependencyEdges) {
+      conditionalDependencyEdges[source].insert(targets.begin(), targets.end());
+    }
     // And update the constant sets
     for (auto &[ref, constSet] : translatedCDG.constantSets) {
       constantSets[ref].insert(constSet.begin(), constSet.end());
@@ -840,11 +862,39 @@ void ConstraintDependencyGraph::finalizeDependencyGroups() {
 void ConstraintDependencyGraph::walkConstrainOp(mlir::DataFlowSolver &solver, Operation *emitOp) {
   llvm::SmallSetVector<SourceRef, 4> signalUsages;
   SmallVector<SourceRef> constUsages;
+  std::vector<SourceRef> conditionalUsages;
+
+  // Some frontends preserve a witness-only conditional in @constrain as an empty scf.if marker.
+  // Associate that marker's condition with the next emitted constraint in the block.
+  for (Operation *previous = emitOp->getPrevNode(); previous != nullptr;
+       previous = previous->getPrevNode()) {
+    if (llvm::isa<EmitEqualityOp, EmitContainmentOp>(previous)) {
+      break;
+    }
+    auto ifOp = llvm::dyn_cast<scf::IfOp>(previous);
+    if (!ifOp) {
+      continue;
+    }
+    auto hasOnlyTerminator = [](Region &region) {
+      return region.hasOneBlock() && region.front().without_terminator().empty();
+    };
+    if (!hasOnlyTerminator(ifOp.getThenRegion()) || !hasOnlyTerminator(ifOp.getElseRegion())) {
+      continue;
+    }
+    for (const SourceRef &conditionRef :
+         SourceRefAnalysis::getValueState(solver, ifOp.getCondition()).foldToScalar()) {
+      if (conditionRef.isConstant() || conditionRef.isTemplateConstant()) {
+        constUsages.push_back(conditionRef);
+      } else if (!conditionRef.isBlockArgument() || *conditionRef.getInputNum() == 0) {
+        conditionalUsages.push_back(conditionRef);
+      }
+    }
+  }
 
   for (auto operand : emitOp->getOperands()) {
     auto latticeVal = SourceRefAnalysis::getValueState(solver, operand);
     for (const auto &ref : latticeVal.foldToScalar()) {
-      if (ref.isConstant()) {
+      if (ref.isConstant() || ref.isTemplateConstant()) {
         constUsages.push_back(ref);
       } else {
         signalUsages.insert(ref);
@@ -854,10 +904,19 @@ void ConstraintDependencyGraph::walkConstrainOp(mlir::DataFlowSolver &solver, Op
 
   // Compute a transitive closure over the signals.
   if (!signalUsages.empty()) {
-    addDependencyGroup(signalUsages.getArrayRef(), haveCorrespondingArrayIndices(emitOp, solver));
+    const bool elementwise = haveCorrespondingArrayIndices(emitOp, solver);
+    addDependencyGroup(signalUsages.getArrayRef(), elementwise);
     auto leader = signalSets.getOrInsertLeaderValue(signalUsages.front());
     for (const SourceRef &signal : llvm::drop_begin(signalUsages)) {
       signalSets.unionSets(leader, signal);
+    }
+  }
+  for (const SourceRef &conditionRef : conditionalUsages) {
+    for (const SourceRef &signalRef : signalUsages) {
+      if (conditionRef != signalRef) {
+        conditionalDependencyEdges[conditionRef].insert(signalRef);
+        conditionalDependencyEdges[signalRef].insert(conditionRef);
+      }
     }
   }
   // Also update constant references for each value.
@@ -1043,6 +1102,31 @@ ConstraintDependencyGraph::translate(SourceRefRemappings translation) const {
     }
   }
 
+  // Translate conditional edges without treating them as emitted constraints.
+  auto translateConditionalEdges = [&translation](const auto &edges, auto &translatedEdges) {
+    for (const auto &[source, targets] : edges) {
+      auto translatedSources = translateRef(source, translation);
+      if (translatedSources.empty()) {
+        continue;
+      }
+      for (const SourceRef &target : targets) {
+        auto translatedTargets = translateRef(target, translation);
+        if (translatedTargets.empty()) {
+          continue;
+        }
+        for (const SourceRef &translatedSource : translatedSources) {
+          for (const SourceRef &translatedTarget : translatedTargets) {
+            if (!translatedSource.isConstant() && !translatedTarget.isConstant() &&
+                translatedSource != translatedTarget) {
+              translatedEdges[translatedSource].insert(translatedTarget);
+            }
+          }
+        }
+      }
+    }
+  };
+  translateConditionalEdges(conditionalDependencyEdges, res.conditionalDependencyEdges);
+
   // Translate ref2Val as well
   for (const auto &[ref, vals] : ref2Val) {
     for (const auto &translatedRef : translateRef(ref, translation)) {
@@ -1060,6 +1144,20 @@ SourceRefSet ConstraintDependencyGraph::getConstrainingValues(const SourceRef &r
   // Remember the first group member until a different source reaches its reverse edge.
   DenseMap<unsigned, const SourceRef *> expandedGroups;
   SmallVector<SourceRef> worklist = {ref};
+
+  bool hasBooleanZero = false;
+  bool hasBooleanOne = false;
+  forEachQuerySource(ref, /*includeDescendants=*/false, [&](const SourceRef &source) {
+    auto constants = constantSets.find(source);
+    if (constants == constantSets.end()) {
+      return;
+    }
+    for (const SourceRef &constant : constants->second) {
+      hasBooleanZero |= isBooleanLiteral(constant, 0);
+      hasBooleanOne |= isBooleanLiteral(constant, 1);
+    }
+  });
+  const bool followConditionalDependencies = hasBooleanZero && hasBooleanOne;
 
   auto visitTarget = [&](const SourceRef &target, const SourceRef &selectedTarget) {
     if (visited.insert(selectedTarget).second) {
@@ -1088,6 +1186,20 @@ SourceRefSet ConstraintDependencyGraph::getConstrainingValues(const SourceRef &r
       forEachQuerySource(*currRef, expandDescendants, [&](const SourceRef &source) {
         if (auto constIt = constantSets.find(source); constIt != constantSets.end()) {
           res.insert(constIt->second.begin(), constIt->second.end());
+        }
+        if (followConditionalDependencies) {
+          if (auto it = conditionalDependencyEdges.find(source);
+              it != conditionalDependencyEdges.end()) {
+            for (const SourceRef &target : it->second) {
+              SourceRef narrowed = target.narrowRanges(*currRef);
+              if (visited.insert(narrowed).second) {
+                worklist.push_back(narrowed);
+              }
+              if (!narrowed.overlaps(ref)) {
+                res.insert(narrowed);
+              }
+            }
+          }
         }
         auto it = dependencyEdges.find(source);
         if (it == dependencyEdges.end()) {
