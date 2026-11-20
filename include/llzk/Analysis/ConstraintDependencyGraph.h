@@ -209,6 +209,9 @@ private:
 
   // Transitive closure only over signals.
   llvm::EquivalenceClasses<SourceRef> signalSets;
+  // Exact two-value equalities are tracked separately so query results can prefer logical inputs
+  // over compiler-generated aggregate storage paths.
+  llvm::EquivalenceClasses<SourceRef> directAliases;
   // Pairwise dependency edges retain the origin of relationships that an equivalence-class
   // closure would otherwise erase, especially for control-flow-selected aggregate alternatives.
   // A target's flag is true only when every contributing constraint proves that the source
