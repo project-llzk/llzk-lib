@@ -743,7 +743,11 @@ void ConstraintDependencyGraph::forEachQuerySource(
     llvm::function_ref<void(const SourceRef &)> visit
 ) const {
   if (auto it = queryIndex->roots.find(selection.getOverlapRoot()); it != queryIndex->roots.end()) {
-    it->second.visit(selection.getPath(), includeDescendants, visit);
+    it->second.visit(selection.getPath(), includeDescendants, [&](const SourceRef &candidate) {
+      if (candidate.getCallContext() == selection.getCallContext()) {
+        visit(candidate);
+      }
+    });
   }
 }
 
@@ -1743,7 +1747,8 @@ SourceRefSet ConstraintDependencyGraph::getConstrainingValues(const SourceRef &r
   }
 
   auto isStrictRangeSubset = [](const SourceRef &candidate, const SourceRef &other) {
-    if (candidate.getPath().size() != other.getPath().size()) {
+    if (candidate.getCallContext() != other.getCallContext() ||
+        candidate.getPath().size() != other.getPath().size()) {
       return false;
     }
 
