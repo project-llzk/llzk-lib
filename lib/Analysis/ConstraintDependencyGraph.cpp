@@ -474,7 +474,7 @@ static bool haveCorrespondingArrayIndices(Operation *emitOp, DataFlowSolver &sol
 
 /// An equality between arrays compares corresponding cells. Keep concrete dependencies separate
 /// only when the contents at the constraint still name those same cells on both operands.
-static SmallVector<std::pair<SourceRef, SourceRef>> getMaterializedEqualityPairs(
+static SmallVector<std::pair<SourceRef, SourceRef>, 0> getMaterializedEqualityPairs(
     DataFlowSolver &solver, EmitEqualityOp eq, const SourceRef &lhs, const SourceRef &rhs,
     size_t numSignals
 ) {
@@ -484,7 +484,7 @@ static SmallVector<std::pair<SourceRef, SourceRef>> getMaterializedEqualityPairs
     return {};
   }
   auto strides = mlir::computeStrides(type.getShape());
-  SmallVector<std::pair<SourceRef, SourceRef>> pairs;
+  SmallVector<std::pair<SourceRef, SourceRef>, 0> pairs;
   for (int64_t i = 0; i < type.getNumElements(); ++i) {
     auto coordinates = mlir::delinearize(i, strides);
     SourceRef::Path suffix(coordinates.begin(), coordinates.end());
@@ -3432,7 +3432,7 @@ void ConstraintDependencyGraph::walkConstrainOp(mlir::DataFlowSolver &solver, Op
   }
 
   std::optional<SourceRef> materializedSelection;
-  SmallVector<std::pair<SourceRef, SourceRef>> materializedPairs;
+  SmallVector<std::pair<SourceRef, SourceRef>, 0> materializedPairs;
   if (auto eq = llvm::dyn_cast<EmitEqualityOp>(emitOp)) {
     auto lhs = getDirectReference(solver, eq.getLhs());
     auto rhs = getDirectReference(solver, eq.getRhs());
@@ -3728,7 +3728,7 @@ ConstraintDependencyGraph ConstraintDependencyGraph::translateWithIdentities(
     }
     using GatedPath = std::pair<DependencyPath, bool>;
     std::set<GatedPath> visitedInternal;
-    SmallVector<GatedPath> pending;
+    SmallVector<GatedPath, 0> pending;
     visitTargets(
         source, initialGroupTargets,
         [&](const SourceRef &target, bool elementwise, bool conditional) {
