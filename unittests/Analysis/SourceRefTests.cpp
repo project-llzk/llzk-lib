@@ -450,6 +450,36 @@ TEST_F(SourceRefTests, LatticePrefixReplacementPreservesUnmatchedRefs) {
   EXPECT_EQ(translatedChanged, ChangeResult::Change);
   EXPECT_TRUE(translated.getScalarValue().contains(expectedMember));
   EXPECT_FALSE(translated.getScalarValue().contains(unrelated));
+  // Replacing a translation after it has been consumed must rebuild its cached index.
+  replacements.set(computeRoot, SourceRefLatticeValue(computeRoot));
+  auto [updatedTranslation, updatedChanged] = value.translate(replacements);
+  EXPECT_EQ(updatedChanged, ChangeResult::Change);
+  EXPECT_TRUE(updatedTranslation.getScalarValue().contains(computeMember));
+  EXPECT_FALSE(updatedTranslation.getScalarValue().contains(expectedMember));
+
+  // A warmed map owns its cached entries across copies, moves, and later mutations.
+  auto expectTranslation = [&](const TranslationMap &map, const SourceRef &expected) {
+    auto [actual, ignored] = value.translate(map);
+    EXPECT_EQ(actual.getScalarValue(), SourceRefSet({expected}));
+  };
+  TranslationMap copied(replacements);
+  expectTranslation(copied, computeMember);
+  replacements.set(computeRoot, SourceRefLatticeValue(constrainRoot));
+  expectTranslation(copied, computeMember);
+
+  TranslationMap moved(std::move(copied));
+  copied = TranslationMap {{computeRoot, SourceRefLatticeValue(constrainRoot)}};
+  expectTranslation(moved, computeMember);
+  expectTranslation(copied, expectedMember);
+  copied = moved;
+  expectTranslation(copied, computeMember);
+  expectTranslation(moved, computeMember);
+
+  TranslationMap assigned {{computeRoot, SourceRefLatticeValue(constrainRoot)}};
+  expectTranslation(assigned, expectedMember);
+  assigned = std::move(copied);
+  copied = TranslationMap {{computeRoot, SourceRefLatticeValue(constrainRoot)}};
+  expectTranslation(assigned, computeMember);
 }
 
 TEST_F(SourceRefTests, ScalarTranslationReportsWhetherItProducedRefs) {
@@ -2959,6 +2989,21 @@ module attributes {llzk.lang} {
   EXPECT_EQ(graph->getConstrainingValues(SourceRef(fn.getArgument(8))), expected(0));
 }
 
+/// Separate a branch's write from later observations by more than one replay checkpoint.
+static void crossCheckpointAfterFirstWrite(ModuleOp module) {
+  pod::WritePodOp firstWrite;
+  module.walk([&](pod::WritePodOp write) {
+    firstWrite = write;
+    return WalkResult::interrupt();
+  });
+  ASSERT_TRUE(firstWrite);
+  OpBuilder builder(firstWrite);
+  builder.setInsertionPointAfter(firstWrite);
+  for (int64_t i = 0; i < 80; ++i) {
+    arith::ConstantIndexOp::create(builder, firstWrite.getLoc(), i);
+  }
+}
+
 TEST_F(SourceRefTests, StorageReplayFollowsCFGPaths) {
   ctx.getOrLoadDialect<cf::ControlFlowDialect>();
   constexpr auto source = R"mlir(
@@ -3001,6 +3046,7 @@ module attributes {llzk.lang} {
 )mlir";
   auto mod = parseSourceString<ModuleOp>(source, ParserConfig(&ctx));
   ASSERT_TRUE(mod);
+  crossCheckpointAfterFirstWrite(*mod);
   DataFlowSolver solver(DataFlowConfig().setInterprocedural(false));
   ASSERT_TRUE(succeeded(runSourceRefAnalysis(solver, *mod)));
 
@@ -3073,24 +3119,30 @@ module attributes {llzk.lang} {
 )mlir";
   auto mod = parseSourceString<ModuleOp>(source, ParserConfig(&ctx));
   ASSERT_TRUE(mod);
+  crossCheckpointAfterFirstWrite(*mod);
   DataFlowSolver solver(DataFlowConfig().setInterprocedural(false));
   ASSERT_TRUE(succeeded(runSourceRefAnalysis(solver, *mod)));
 
   auto fn = *mod->getOps<function::FuncDefOp>().begin();
-  SmallVector<SourceRefSet> observations;
-  fn.walk([&](pod::ReadPodOp read) {
-    observations.push_back(
-        SourceRefAnalysis::getDependencyState(solver, read.getResult()).foldToScalar()
-    );
-  });
-  ASSERT_EQ(observations.size(), 5U);
-  SourceRef initial(fn.getArgument(0)), replacement(fn.getArgument(1));
-  // Only the multi-trip loop surrounding both arms can revisit its sibling's write.
-  EXPECT_EQ(observations[0], SourceRefSet({initial}));
-  EXPECT_EQ(observations[1], SourceRefSet({initial, replacement}));
-  EXPECT_EQ(observations[2], SourceRefSet({initial}));
-  EXPECT_EQ(observations[3], SourceRefSet({initial}));
-  EXPECT_EQ(observations[4], SourceRefSet({initial, replacement}));
+  SmallVector<pod::ReadPodOp> reads;
+  fn.walk([&](pod::ReadPodOp read) { reads.push_back(read); });
+  ASSERT_EQ(reads.size(), 5U);
+  // Query after the join first, then inside the earlier arm, and repeat in program order.
+  for (bool reverse : {true, false}) {
+    SmallVector<SourceRefSet> observations(reads.size());
+    for (size_t i = 0; i < reads.size(); ++i) {
+      size_t index = reverse ? reads.size() - i - 1 : i;
+      observations[index] =
+          SourceRefAnalysis::getDependencyState(solver, reads[index].getResult()).foldToScalar();
+    }
+    SourceRef initial(fn.getArgument(0)), replacement(fn.getArgument(1));
+    // Only the multi-trip loop surrounding both arms can revisit its sibling's write.
+    EXPECT_EQ(observations[0], SourceRefSet({initial}));
+    EXPECT_EQ(observations[1], SourceRefSet({initial, replacement}));
+    EXPECT_EQ(observations[2], SourceRefSet({initial}));
+    EXPECT_EQ(observations[3], SourceRefSet({initial}));
+    EXPECT_EQ(observations[4], SourceRefSet({initial, replacement}));
+  }
 }
 
 TEST_F(SourceRefTests, ConstraintTranslationPreservesPathsThroughInternalReferences) {
