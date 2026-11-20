@@ -1,0 +1,42 @@
+// RUN: llzk-opt -llzk-print-interval-analysis="field=babybear print-ssa-intervals print-unreduced-intervals" %s -o /dev/null 2>&1 | FileCheck %s --match-full-lines --implicit-check-not=error:
+
+!P = !pod.type<[@value: !felt.type, @partial: !felt.type, @missing: !felt.type]>
+!A = !array.type<1 x !P>
+module attributes {llzk.lang} {
+  struct.def @SelectedPodArrayWrite {
+    function.def @product(%condition: i1) -> !struct.type<@SelectedPodArrayWrite> {
+      %self = struct.new : !struct.type<@SelectedPodArrayWrite>
+      %zero = arith.constant 0 : index
+      %one = felt.const 1
+      %two = felt.const 2
+      %three = felt.const 3
+      %initial = pod.new { @value = %one, @partial = %one, @missing = %one } : !P
+      %array = array.new %initial : !A
+      %left = pod.new { @value = %two, @partial = %two } : !P
+      %right = pod.new { @value = %three } : !P
+      %choice = arith.select %condition, %left, %right : !P
+      array.write %array[%zero] = %choice : !A, !P
+
+      // Join initialized fields from both candidates and overwrite old fields
+      // even when one or both of the candidates leave them unwritten.
+      %after = array.read %array[%zero] : !A, !P
+      %value = pod.read %after[@value] : !P, !felt.type
+      %partial = pod.read %after[@partial] : !P, !felt.type
+      %missing = pod.read %after[@missing] : !P, !felt.type
+      function.return %self : !struct.type<@SelectedPodArrayWrite>
+    }
+  }
+}
+
+// CHECK-LABEL: @SelectedPodArrayWrite SSAIntervals {
+// CHECK-NEXT:      product {
+// CHECK-NEXT:          %[[VAL_0:[0-9a-zA-Z_.-]+]] in TypeA:[ 0, 1 ] ( unreduced: Unreduced:[ 0, 1 ] )
+// CHECK-NEXT:          %[[VAL_1:[0-9a-zA-Z_.-]+]] [arith.constant] in Degenerate(0) ( unreduced: Unreduced:[ 0, 0 ] )
+// CHECK-NEXT:          %[[VAL_2:[0-9a-zA-Z_.-]+]] [felt.const] in Degenerate(1) ( unreduced: Unreduced:[ 1, 1 ] )
+// CHECK-NEXT:          %[[VAL_3:[0-9a-zA-Z_.-]+]] [felt.const] in Degenerate(2) ( unreduced: Unreduced:[ 2, 2 ] )
+// CHECK-NEXT:          %[[VAL_4:[0-9a-zA-Z_.-]+]] [felt.const] in Degenerate(3) ( unreduced: Unreduced:[ 3, 3 ] )
+// CHECK-NEXT:          %[[VAL_5:[0-9a-zA-Z_.-]+]] [pod.read] in TypeA:[ 2, 3 ] ( unreduced: Unreduced:[ 2, 3 ] )
+// CHECK-NEXT:          %[[VAL_6:[0-9a-zA-Z_.-]+]] [pod.read] in Entire ( unreduced: Unreduced:[ 0, 2013265920 ] )
+// CHECK-NEXT:          %[[VAL_7:[0-9a-zA-Z_.-]+]] [pod.read] in Entire ( unreduced: Unreduced:[ 0, 2013265920 ] )
+// CHECK-NEXT:      }
+// CHECK-NEXT:  }

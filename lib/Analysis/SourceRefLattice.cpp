@@ -29,6 +29,7 @@
 #include <mlir/IR/Value.h>
 
 #include <llvm/ADT/STLExtras.h>
+#include <llvm/ADT/TypeSwitch.h>
 #include <llvm/Support/Debug.h>
 
 #include <algorithm>
@@ -351,11 +352,21 @@ std::vector<SourceRefIndex> getArrayAccessIndices(
   return indices;
 }
 
-SourceRefSet translateRef(const SourceRef &ref, const SourceRefRemappings &translations) {
+SourceRefSet translateRef(
+    const SourceRef &ref, const SourceRefRemappings &translations,
+    const std::function<SourceRefLatticeValue(const SourceRef &, const SourceRef &)> &resolve
+) {
   SourceRefSet resolved;
   for (const auto &[prefix, replacement] : translations) {
     if (auto suffix = ref.getSuffix(prefix); succeeded(suffix)) {
-      resolved.join(replacement.resolvePath(*suffix, &ref));
+      SourceRefSet selected = replacement.resolvePath(*suffix, &ref);
+      if (!resolve) {
+        resolved.join(selected);
+        continue;
+      }
+      for (const SourceRef &actual : selected) {
+        resolved.join(resolve(prefix, actual).foldToScalar());
+      }
     }
   }
   return resolved;
@@ -443,6 +454,17 @@ mlir::raw_ostream &operator<<(mlir::raw_ostream &os, const SourceRefLatticeValue
 
 /* SourceRefLattice */
 
+bool SourceRefLattice::isCopiedAggregateRead(Value val) {
+  Operation *op = val.getDefiningOp();
+  if (!op || !llvm::isa<ArrayType, PodType>(val.getType())) {
+    return false;
+  }
+  return llvm::TypeSwitch<Operation *, bool>(op)
+      .Case<MemberRefOpInterface, PodAccessOpInterface, ArrayAccessOpInterface>([](auto access) {
+    return access.isRead();
+  }).Default(false);
+}
+
 mlir::FailureOr<SourceRef> SourceRefLattice::getSourceRef(mlir::Value val) {
   if (auto blockArg = llvm::dyn_cast<mlir::BlockArgument>(val)) {
     return SourceRef(blockArg);
@@ -458,6 +480,8 @@ mlir::FailureOr<SourceRef> SourceRefLattice::getSourceRef(mlir::Value val) {
     } else if (auto nonDet = llvm::dyn_cast<NonDetOp>(defOp)) {
       return SourceRef(nonDet);
     } else if (llvm::isa<global::GlobalReadOp>(defOp)) {
+      return SourceRef(llvm::cast<mlir::OpResult>(val));
+    } else if (isCopiedAggregateRead(val)) {
       return SourceRef(llvm::cast<mlir::OpResult>(val));
     } else if (auto createArray = llvm::dyn_cast<CreateArrayOp>(defOp)) {
       return SourceRef(createArray->getResult(0));
