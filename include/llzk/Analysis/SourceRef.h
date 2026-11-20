@@ -290,6 +290,11 @@ public:
   bool isConstant() const { return constant; }
   bool isConstantInt() const { return isConstantFelt() || isConstantIndex(); }
 
+  /// Match a felt or index constant, using the raw literal for a fieldless felt.
+  bool isConstantLiteral(int64_t literal) const {
+    return isConstantInt() && getConstantIdentityValue() == literal;
+  }
+
   bool isFeltVal() const { return llvm::isa<felt::FeltType>(getType()); }
   bool isIndexVal() const { return llvm::isa<mlir::IndexType>(getType()); }
   bool isIntegerVal() const { return llvm::isa<mlir::IntegerType>(getType()); }
