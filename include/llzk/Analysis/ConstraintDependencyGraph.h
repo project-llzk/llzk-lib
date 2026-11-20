@@ -129,19 +129,19 @@ protected:
   arraySubdivisionOpUpdate(array::ArrayAccessOpInterface op, const OperandValues &operandVals);
 
 private:
+  struct ObservedDependencyQuery;
+
   /// Resolve observations while guarding recurrences through loop-carried scalars.
   static SourceRefLatticeValue getObservedDependencies(
-      mlir::DataFlowSolver &solver, mlir::Value val,
-      llvm::SmallPtrSetImpl<mlir::Value> &activeLoopValues
+      mlir::DataFlowSolver &solver, mlir::Value val, ObservedDependencyQuery &query
   );
   static SourceRefLatticeValue getObservedDependenciesAt(
       mlir::DataFlowSolver &solver, mlir::Value val, mlir::Operation *before,
-      llvm::SmallPtrSetImpl<mlir::Value> &activeLoopValues
+      ObservedDependencyQuery &query
   );
   /// Resolve the scalar dependencies choosing a value without projecting its storage address.
   static SourceRefLatticeValue getSelectDependencies(
-      mlir::DataFlowSolver &solver, mlir::Value val,
-      llvm::SmallPtrSetImpl<mlir::Value> &activeLoopValues
+      mlir::DataFlowSolver &solver, mlir::Value val, ObservedDependencyQuery &query
   );
 
   /// Prepare a write RHS without re-reading scalar storage at the consuming operation.
