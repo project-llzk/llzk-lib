@@ -27,6 +27,7 @@
 
 #include <llvm/ADT/ArrayRef.h>
 #include <llvm/ADT/DenseMapInfo.h>
+#include <llvm/ADT/DenseSet.h>
 #include <llvm/ADT/DynamicAPInt.h>
 #include <llvm/ADT/EquivalenceClasses.h>
 #include <llvm/ADT/PointerUnion.h>
@@ -35,7 +36,6 @@
 
 #include <compare>
 #include <optional>
-#include <unordered_set>
 #include <variant>
 #include <vector>
 
@@ -523,8 +523,8 @@ mlir::raw_ostream &operator<<(mlir::raw_ostream &os, const SourceRef &rhs);
 
 /* SourceRefSet */
 
-class SourceRefSet : public std::unordered_set<SourceRef, SourceRef::Hash> {
-  using Base = std::unordered_set<SourceRef, SourceRef::Hash>;
+class SourceRefSet : public llvm::DenseSet<SourceRef> {
+  using Base = llvm::DenseSet<SourceRef>;
 
 public:
   using Base::Base;
