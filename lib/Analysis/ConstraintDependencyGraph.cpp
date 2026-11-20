@@ -13,7 +13,9 @@
 #include "llzk/Analysis/SourceRefLattice.h"
 #include "llzk/Dialect/Array/IR/Ops.h"
 #include "llzk/Dialect/Array/Util/ArrayTypeHelper.h"
+#include "llzk/Dialect/Cast/IR/Ops.h"
 #include "llzk/Dialect/Constrain/IR/Ops.h"
+#include "llzk/Dialect/Felt/IR/Ops.h"
 #include "llzk/Dialect/Function/IR/Ops.h"
 #include "llzk/Dialect/POD/IR/Ops.h"
 #include "llzk/Dialect/Polymorphic/IR/Types.h"
@@ -548,6 +550,77 @@ static bool hasSignal(const SourceRefSet &refs) {
   return llvm::any_of(refs, [](const SourceRef &ref) { return !ref.isConstant(); });
 }
 
+/// Recognize a complete elementwise copy with an unconditional write and a unit-step induction.
+/// More general loops retain the existing conservative storage dependencies.
+static WriteArrayOp getFullyOverwrittenLoopArrayWrite(Value value) {
+  auto read = value.getDefiningOp<ReadArrayOp>();
+  auto whileResult = read ? llvm::dyn_cast<OpResult>(read.getArrRef()) : OpResult();
+  auto whileOp = whileResult ? whileResult.getDefiningOp<scf::WhileOp>() : scf::WhileOp();
+  if (!whileOp || whileResult.getResultNumber() >= whileOp.getInits().size()) {
+    return nullptr;
+  }
+
+  Value initializer = whileOp.getInits()[whileResult.getResultNumber()];
+  auto arrayType = llvm::dyn_cast<ArrayType>(initializer.getType());
+  if (!initializer.getDefiningOp<NonDetOp>() || !arrayType || !arrayType.hasStaticShape() ||
+      arrayType.getShape().size() != 1) {
+    return nullptr;
+  }
+
+  unsigned resultNumber = whileResult.getResultNumber();
+  Value carried = whileOp.getAfter().front().getArgument(whileResult.getResultNumber());
+  if (whileOp.getConditionOp().getArgs()[resultNumber] !=
+          whileOp.getBeforeArguments()[resultNumber] ||
+      whileOp.getYieldOp().getOperand(resultNumber) != carried) {
+    return nullptr;
+  }
+  WriteArrayOp coveringWrite;
+  for (auto write : whileOp.getAfter().front().getOps<WriteArrayOp>()) {
+    if (write.getArrRef() != carried || write.getIndices().size() != 1 || coveringWrite) {
+      return nullptr;
+    }
+    auto range = getStaticLoopIndexRange(write.getIndices().front());
+    auto indexCast = write.getIndices().front().getDefiningOp<cast::FeltToIndexOp>();
+    auto index = indexCast ? llvm::dyn_cast<BlockArgument>(indexCast.getValue()) : BlockArgument();
+    if (!range || range->first != 0 || range->second != arrayType.getDimSize(0) || !index ||
+        index.getOwner() != &whileOp.getAfter().front()) {
+      return nullptr;
+    }
+    auto initial = whileOp.getInits()[index.getArgNumber()].getDefiningOp<felt::FeltConstantOp>();
+    auto next =
+        whileOp.getYieldOp().getOperand(index.getArgNumber()).getDefiningOp<felt::AddFeltOp>();
+    if (!initial || initial.getValue().getReducedValueOrRaw() != 0 || !next) {
+      return nullptr;
+    }
+    Value stepValue = next.getLhs() == index   ? next.getRhs()
+                      : next.getRhs() == index ? next.getLhs()
+                                               : Value();
+    auto step =
+        stepValue ? stepValue.getDefiningOp<felt::FeltConstantOp>() : felt::FeltConstantOp();
+    auto source = write.getRvalue().getDefiningOp<ReadArrayOp>();
+    if (!step || step.getValue().getReducedValueOrRaw() != 1 || !source ||
+        source.getArrRef() == carried || !llvm::equal(source.getIndices(), write.getIndices())) {
+      return nullptr;
+    }
+    coveringWrite = write;
+  }
+  bool hasOtherWrites = false;
+  whileOp.getAfter().walk([&](WriteArrayOp write) { hasOtherWrites |= write != coveringWrite; });
+  return hasOtherWrites ? WriteArrayOp() : coveringWrite;
+}
+
+/// Recognize a literal zero written to this array before the loop.
+static bool isZeroInitializerWrite(const SourceRef &ref, Value initializer) {
+  auto value = ref.getConstant();
+  if (!ref.isConstantLiteral(0) || failed(value)) {
+    return false;
+  }
+  return llvm::any_of(value->getUsers(), [initializer](Operation *user) {
+    auto write = llvm::dyn_cast<WriteArrayOp>(user);
+    return write && write.getArrRef() == initializer;
+  });
+}
+
 /// A path through child-internal signals, with the endpoint selections it connects.
 struct DependencyPath {
   SourceRef source, target;
@@ -577,6 +650,37 @@ struct DependencyPath {
     return DependencyPath {std::move(*from), std::move(*to), elementwise && nextElementwise};
   }
 };
+
+/// Recognize a zero initializer used only as the identity of a loop-carried sum.
+static std::optional<SourceRef> getNeutralWhileInitializer(Value value) {
+  auto result = llvm::dyn_cast<OpResult>(value);
+  auto whileOp =
+      result ? llvm::dyn_cast_if_present<scf::WhileOp>(result.getDefiningOp()) : scf::WhileOp();
+  if (!whileOp) {
+    return std::nullopt;
+  }
+
+  unsigned resultNumber = result.getResultNumber();
+  if (resultNumber >= whileOp.getInits().size() ||
+      resultNumber >= whileOp.getYieldOp().getNumOperands() ||
+      whileOp.getConditionOp().getArgs()[resultNumber] !=
+          whileOp.getBeforeArguments()[resultNumber]) {
+    return std::nullopt;
+  }
+  Value init = whileOp.getInits()[resultNumber];
+  auto zero = init.getDefiningOp<felt::FeltConstantOp>();
+  if (!zero || zero.getValue().getReducedValueOrRaw() != 0) {
+    return std::nullopt;
+  }
+
+  Value carried = whileOp.getAfter().front().getArgument(resultNumber);
+  Value yielded = whileOp.getYieldOp().getOperand(resultNumber);
+  auto add = yielded.getDefiningOp<felt::AddFeltOp>();
+  if (!add || !llvm::is_contained(add->getOperands(), carried)) {
+    return std::nullopt;
+  }
+  return SourceRef(zero);
+}
 
 } // namespace
 
@@ -1214,6 +1318,41 @@ SourceRefLatticeValue SourceRefAnalysis::getObservedDependencies(
     return dependencies;
   };
   SourceRefLatticeValue result = compute();
+  if (std::optional<SourceRef> neutralInitializer = getNeutralWhileInitializer(val)) {
+    (void)result.remove(*neutralInitializer);
+    auto whileResult = llvm::cast<OpResult>(val);
+    auto whileOp = llvm::cast<scf::WhileOp>(whileResult.getDefiningOp());
+    Value carried = whileOp.getAfter().front().getArgument(whileResult.getResultNumber());
+    auto add = whileOp.getYieldOp()
+                   .getOperand(whileResult.getResultNumber())
+                   .getDefiningOp<felt::AddFeltOp>();
+    for (Value operand : add->getOperands()) {
+      if (operand != carried) {
+        (void)result.update(getObservedDependencies(solver, operand, activeLoopValues));
+      }
+    }
+  }
+  if (WriteArrayOp write = getFullyOverwrittenLoopArrayWrite(val)) {
+    auto read = val.getDefiningOp<ReadArrayOp>();
+    auto loopResult = llvm::cast<OpResult>(read.getArrRef());
+    auto loop = loopResult.getDefiningOp<scf::WhileOp>();
+    Value initializer = loop.getInits()[loopResult.getResultNumber()];
+    SourceRefSet writtenDependencies =
+        getObservedDependencies(solver, write.getRvalue(), activeLoopValues).foldToScalar();
+    SourceRefLatticeValue normalized;
+    auto selected = SourceRefAnalysis::getValueState(solver, val);
+    for (const SourceRef &ref : result.foldToScalar()) {
+      if (isZeroInitializerWrite(ref, initializer) && !writtenDependencies.contains(ref)) {
+        continue;
+      }
+      (void)normalized.insert(
+          selected.isSingleValue() && writtenDependencies.contains(ref)
+              ? ref.narrowRanges(selected.getSingleValue())
+              : ref
+      );
+    }
+    result = std::move(normalized);
+  }
   if (llvm::isa<StructType>(val.getType())) {
     result = captureComponentHandles(result);
   }
@@ -3554,9 +3693,12 @@ void ConstraintDependencyGraph::walkConstrainOp(mlir::DataFlowSolver &solver, Op
       correspondingDependencies = address.has_value();
     }
     auto latticeVal = SourceRefAnalysis::getDependencyState(solver, operand, emitOp);
+    std::optional<SourceRef> neutralInitializer = getNeutralWhileInitializer(operand);
     for (const auto &ref : latticeVal.foldToScalar()) {
       if (ref.isConstant() || ref.isTemplateConstant()) {
-        constUsages.push_back(ref);
+        if (!neutralInitializer || ref != *neutralInitializer) {
+          constUsages.push_back(ref);
+        }
       } else {
         // SSA array indices only correlate dependencies which still name those array locations.
         if (address && (address->getPath().size() != ref.getPath().size() ||
