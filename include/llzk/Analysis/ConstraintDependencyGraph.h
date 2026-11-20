@@ -227,6 +227,9 @@ private:
   // A constraint with three or more distinct signals connects all of them independently
   // of array index. Store its members once instead of creating an edge for every pair.
   std::vector<llvm::SmallVector<SourceRef>> dependencyGroups;
+  // Dependencies recovered from empty conditional markers are weaker than emitted constraints.
+  // Queries use them only when the selected output is itself constrained to both boolean values.
+  std::unordered_map<SourceRef, SourceRefSet, SourceRef::Hash> conditionalDependencyEdges;
   // A simple set mapping of constants, as we do not want to compute a transitive closure over
   // constants.
   std::unordered_map<SourceRef, SourceRefSet, SourceRef::Hash> constantSets;
