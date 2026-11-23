@@ -86,6 +86,11 @@ bool isNondeterministicOp(
     reporter("RAM load");
     return true;
   }
+  if (auto callOp = dyn_cast<function::CallOp>(op)) {
+    auto target = callOp.getCalleeTarget(tables);
+    return succeeded(target) && target->get().hasDeterministicAttr();
+  }
+
   return false;
 }
 
