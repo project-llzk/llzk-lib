@@ -59,6 +59,36 @@ bool isLocalRead(component::MemberReadOp read) {
   return false;
 }
 
+bool isNondeterministicOp(
+    mlir::Operation *op, llvm::function_ref<void(llvm::StringRef)> reporter,
+    mlir::DataFlowSolver &solver, mlir::SymbolTableCollection &tables
+) {
+  if (auto nondet = dyn_cast<NonDetOp>(op)) {
+    reporter("nondeterministic op");
+    return true;
+  }
+  if (auto globalRead = dyn_cast<global::GlobalReadOp>(op);
+      globalRead && !globalRead.isConstant()) {
+    reporter("non-constant global read");
+    return true;
+  }
+  if (auto structRead = dyn_cast<component::MemberReadOp>(op)) {
+    if (!isLocalRead(structRead)) {
+      reporter("non-self struct member read");
+      return true;
+    }
+    if (!isInitialized(structRead, solver, tables)) {
+      reporter("uninitialized struct member read");
+      return true;
+    }
+  }
+  if (isa<llzk::ram::LoadOp>(op)) {
+    reporter("RAM load");
+    return true;
+  }
+  return false;
+}
+
 /// Infer function determinism attributes and remove invalid annotations.
 class PassImpl : public llzk::impl::InferDeterminismAttributePassBase<PassImpl> {
   using Base = InferDeterminismAttributePassBase<PassImpl>;
@@ -85,8 +115,7 @@ class PassImpl : public llzk::impl::InferDeterminismAttributePassBase<PassImpl> 
                                  .walk([&hasAttr, &funcDef, &solver, &tables](mlir::Operation *op) {
         auto reportBadAttr = [&hasAttr, op, funcDef](llvm::StringRef reason) {
           if (!hasAttr) {
-            return mlir::WalkResult::advance();
-            ;
+            return;
           }
           funcDef->emitWarning(
                      "removing " + function::DeterministicAttr::name +
@@ -95,25 +124,9 @@ class PassImpl : public llzk::impl::InferDeterminismAttributePassBase<PassImpl> 
                   .attachNote(op->getLoc())
               << reason;
           funcDef->removeAttr(function::DeterministicAttr::name);
-          return mlir::WalkResult::interrupt();
         };
-        if (auto nondet = dyn_cast<NonDetOp>(op)) {
-          return reportBadAttr("nondeterministic op");
-        }
-        if (auto globalRead = dyn_cast<global::GlobalReadOp>(op);
-            globalRead && !globalRead.isConstant()) {
-          return reportBadAttr("non-constant global read");
-        }
-        if (auto structRead = dyn_cast<component::MemberReadOp>(op)) {
-          if (!isLocalRead(structRead)) {
-            return reportBadAttr("non-self struct member read");
-          }
-          if (!isInitialized(structRead, solver, tables)) {
-            return reportBadAttr("uninitialized struct member read");
-          }
-        }
-        if (isa<llzk::ram::LoadOp>(op)) {
-          return reportBadAttr("RAM load");
+        if (isNondeterministicOp(op, reportBadAttr, solver, tables)) {
+          return mlir::WalkResult::interrupt();
         }
         return mlir::WalkResult::advance();
       }).wasInterrupted();
