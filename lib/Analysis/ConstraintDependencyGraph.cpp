@@ -44,8 +44,8 @@ using namespace pod;
 namespace {
 
 /// Extract array selections in the dimension order used by SourceRef::narrowRanges.
-static llvm::SmallVector<SourceRefIndex> getReferenceArrayIndices(const SourceRef &ref) {
-  llvm::SmallVector<SourceRefIndex> indices;
+static SmallVector<SourceRefIndex> getReferenceArrayIndices(const SourceRef &ref) {
+  SmallVector<SourceRefIndex> indices;
   llvm::copy_if(ref.getPath(), std::back_inserter(indices), [](const SourceRefIndex &index) {
     return index.isIndex() || index.isIndexRange();
   });
@@ -660,7 +660,7 @@ ConstraintDependencyGraph::translate(SourceRefRemappings translation) const {
         continue;
       }
       SourceRefSet visitedInternal;
-      llvm::SmallVector<std::pair<SourceRef, bool>> pending;
+      SmallVector<std::pair<SourceRef, bool>> pending;
       for (const auto &[target, elementwise] : targets) {
         pending.emplace_back(target, elementwise);
       }
@@ -713,7 +713,7 @@ ConstraintDependencyGraph::translate(SourceRefRemappings translation) const {
 SourceRefSet ConstraintDependencyGraph::getConstrainingValues(const SourceRef &ref) const {
   SourceRefSet res;
   SourceRefSet visited;
-  llvm::SmallVector<SourceRef> worklist = {ref};
+  SmallVector<SourceRef> worklist = {ref};
 
   // Overlapping aggregate ranges can bridge otherwise distinct equivalence sets. Follow those
   // bridges transitively so that, for example, `out[2] == child.out[2]` and a child constraint on
