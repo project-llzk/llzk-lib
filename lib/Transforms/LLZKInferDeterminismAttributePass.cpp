@@ -17,6 +17,7 @@
 #include "llzk/Dialect/Function/IR/Attrs.h"
 #include "llzk/Dialect/Function/IR/Ops.h"
 #include "llzk/Dialect/Global/IR/Ops.h"
+#include "llzk/Dialect/LLZK/IR/Ops.h"
 #include "llzk/Dialect/RAM/IR/Ops.h"
 #include "llzk/Dialect/Struct/IR/Ops.h"
 #include "llzk/Transforms/LLZKTransformationPasses.h"
@@ -24,6 +25,7 @@
 #include <mlir/Analysis/DataFlowFramework.h>
 #include <mlir/IR/Diagnostics.h>
 #include <mlir/IR/SymbolTable.h>
+#include <mlir/IR/Value.h>
 #include <mlir/Support/WalkResult.h>
 
 #include <llvm/ADT/StringRef.h>
@@ -83,7 +85,8 @@ class PassImpl : public llzk::impl::InferDeterminismAttributePassBase<PassImpl> 
                                  .walk([&hasAttr, &funcDef, &solver, &tables](mlir::Operation *op) {
         auto reportBadAttr = [&hasAttr, op, funcDef](llvm::StringRef reason) {
           if (!hasAttr) {
-            return;
+            return mlir::WalkResult::advance();
+            ;
           }
           funcDef->emitWarning(
                      "removing " + function::DeterministicAttr::name +
@@ -92,25 +95,25 @@ class PassImpl : public llzk::impl::InferDeterminismAttributePassBase<PassImpl> 
                   .attachNote(op->getLoc())
               << reason;
           funcDef->removeAttr(function::DeterministicAttr::name);
+          return mlir::WalkResult::interrupt();
         };
+        if (auto nondet = dyn_cast<NonDetOp>(op)) {
+          return reportBadAttr("nondeterministic op");
+        }
         if (auto globalRead = dyn_cast<global::GlobalReadOp>(op);
             globalRead && !globalRead.isConstant()) {
-          reportBadAttr("non-constant global read");
-          return mlir::WalkResult::interrupt();
+          return reportBadAttr("non-constant global read");
         }
         if (auto structRead = dyn_cast<component::MemberReadOp>(op)) {
           if (!isLocalRead(structRead)) {
-            reportBadAttr("non-self struct member read");
-            return mlir::WalkResult::interrupt();
+            return reportBadAttr("non-self struct member read");
           }
           if (!isInitialized(structRead, solver, tables)) {
-            reportBadAttr("uninitialized struct member read");
-            return mlir::WalkResult::interrupt();
+            return reportBadAttr("uninitialized struct member read");
           }
         }
         if (isa<llzk::ram::LoadOp>(op)) {
-          reportBadAttr("RAM load");
-          return mlir::WalkResult::interrupt();
+          return reportBadAttr("RAM load");
         }
         return mlir::WalkResult::advance();
       }).wasInterrupted();
