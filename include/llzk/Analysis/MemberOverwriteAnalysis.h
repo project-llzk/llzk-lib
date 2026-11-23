@@ -17,19 +17,22 @@
 
 namespace llzk {
 
+/// Identifies a member of an exact struct SSA value; aliases are not resolved.
+using StructMember = std::pair<mlir::Value, llvm::StringRef>;
+
 /// @brief Represents a set where the membership predicate can take three values: true, false, and
 /// "unknown". This is useful for building a lattice for intersection analysis. Internally, we
-/// represent the set as a mapping of elements to "present/not present" Booleans; any element for
-/// which this mapping doesn't exist is in the default "don't know" state.
+/// represent the set as a mapping of struct/member pairs to "present/not present" Booleans; any
+/// element for which this mapping doesn't exist is in the default "don't know" state.
 class FuzzySet {
 
   using Present = bool;
 
-  llvm::DenseMap<llvm::StringRef, Present> isPresent;
-  bool _value_is(llvm::StringRef key, Present present) const {
+  llvm::DenseMap<StructMember, Present> isPresent;
+  bool _value_is(StructMember key, Present present) const {
     return isPresent.contains(key) && isPresent.at(key) == present;
   }
-  bool _set_to(llvm::StringRef key, Present present) {
+  bool _set_to(StructMember key, Present present) {
     bool changed = !_value_is(key, present);
     isPresent[key] = present;
     return changed;
@@ -40,19 +43,19 @@ class FuzzySet {
 public:
   /// @brief `key \in *this` == true (key is definitely present)
   /// @param key
-  bool contains(llvm::StringRef key) const { return _value_is(key, true); }
+  bool contains(StructMember key) const { return _value_is(key, true); }
 
   /// @brief `key \in *this` == false (key is definitely not present)
   /// @param key
-  bool doesNotContain(llvm::StringRef key) const { return _value_is(key, false); }
+  bool doesNotContain(StructMember key) const { return _value_is(key, false); }
 
   /// @brief Mark `key` as definitely present
   /// @param key
-  bool insert(llvm::StringRef key) { return _set_to(key, true); }
+  bool insert(StructMember key) { return _set_to(key, true); }
 
   /// @brief Mark `key` as definitely not present
   /// @param key
-  bool remove(llvm::StringRef key) { return _set_to(key, false); }
+  bool remove(StructMember key) { return _set_to(key, false); }
 
   /// @brief Perform an intersection in-place. If an element is only known about in one of the two
   /// sets being intersected, keep it as-is; otherwise, intersect it as normal.
@@ -61,7 +64,7 @@ public:
   bool intersect(const FuzzySet &other) {
     bool changed = false;
 
-    llvm::DenseSet<llvm::StringRef> allKeys;
+    llvm::DenseSet<StructMember> allKeys;
 
     for (auto [key, _] : isPresent) {
       allKeys.insert(key);
@@ -87,7 +90,7 @@ public:
 inline llvm::raw_ostream &operator<<(llvm::raw_ostream &os, const FuzzySet &set) {
   os << "[ ";
   for (auto [key, c] : set.isPresent) {
-    os << (c ? "" : "x") << key << ' ';
+    os << (c ? "" : "x") << key.first << "[@" << key.second << "] ";
   }
   os << ']';
   return os;
@@ -97,11 +100,13 @@ class MemberOverwriteAnalysis;
 
 using Overwrite = std::pair<component::MemberWriteOp, component::MemberWriteOp>;
 
+/// Analyze the compute/product function and return overwrites and instance/member writes
+/// at its final return. The write set uses exact SSA identity, without alias resolution.
 llvm::FailureOr<std::pair<llvm::SetVector<Overwrite>, FuzzySet>>
     analyzeStruct(component::StructDefOp);
 
 class MemberOverwriteLattice : public mlir::dataflow::AbstractDenseLattice {
-  llvm::DenseMap<llvm::StringRef, component::MemberWriteOp> mayWrites;
+  llvm::DenseMap<StructMember, component::MemberWriteOp> mayWrites;
   llvm::SetVector<Overwrite> overwrites;
 
   FuzzySet mustWrites;
@@ -121,23 +126,18 @@ public:
 
   void print(llvm::raw_ostream &os) const override;
 
-  void entry() {
-    auto structDef = dyn_cast<mlir::ProgramPoint *>(getAnchor())
-                         ->getBlock()
-                         ->getParentOp()
-                         ->getParentOfType<component::StructDefOp>();
-    for (auto memberDef : structDef.getMemberDefs()) {
-      mustWrites.remove(memberDef.getSymName());
-    }
-  }
+  /// Mark every locally constructed instance's members unwritten at function entry.
+  void entry();
 
   mlir::ChangeResult record(component::MemberWriteOp write);
 
   bool hasOverwrites() const;
   llvm::SetVector<Overwrite> getOverwrites() const;
-  bool checkWritten(component::MemberDefOp) const;
+  /// Whether this exact instance's member has been written on every incoming path.
+  bool checkWritten(mlir::Value instance, component::MemberDefOp member) const;
 };
 
+/// Tracks possible overwrites and definite writes per struct SSA value and member.
 class MemberOverwriteAnalysis
     : public mlir::dataflow::DenseForwardDataFlowAnalysis<MemberOverwriteLattice> {
 public:

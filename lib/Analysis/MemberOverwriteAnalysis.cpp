@@ -30,7 +30,7 @@ llvm::raw_ostream &operator<<(llvm::raw_ostream &os, const MemberOverwriteLattic
 }
 
 ChangeResult MemberOverwriteLattice::record(MemberWriteOp write) {
-  auto name = write.getMemberName();
+  StructMember name {write.getComponent(), write.getMemberName()};
 
   bool changed = false;
 
@@ -76,8 +76,22 @@ bool MemberOverwriteLattice::hasOverwrites() const { return !overwrites.empty();
 
 llvm::SetVector<Overwrite> MemberOverwriteLattice::getOverwrites() const { return overwrites; }
 
-bool MemberOverwriteLattice::checkWritten(component::MemberDefOp memberDef) const {
-  return mustWrites.contains(memberDef.getSymName());
+void MemberOverwriteLattice::entry() {
+  auto *parent = cast<ProgramPoint *>(getAnchor())->getBlock()->getParentOp();
+  auto func = dyn_cast<function::FuncDefOp>(parent);
+  if (!func) {
+    func = parent->getParentOfType<function::FuncDefOp>();
+  }
+  auto structDef = func->getParentOfType<StructDefOp>();
+  func.walk([&](CreateStructOp instance) {
+    for (auto member : structDef.getMemberDefs()) {
+      mustWrites.remove({instance.getResult(), member.getSymName()});
+    }
+  });
+}
+
+bool MemberOverwriteLattice::checkWritten(Value instance, component::MemberDefOp memberDef) const {
+  return mustWrites.contains({instance, memberDef.getSymName()});
 }
 
 void MemberOverwriteLattice::print(llvm::raw_ostream &os) const { os << *this << '\n'; }
