@@ -12,9 +12,9 @@
 ///
 //===----------------------------------------------------------------------===//
 
+#include "llzk/Dialect/Function/IR/Attrs.h"
 #include "llzk/Dialect/Function/IR/Ops.h"
 #include "llzk/Dialect/Global/IR/Ops.h"
-#include "llzk/Dialect/LLZK/IR/Attrs.h"
 #include "llzk/Dialect/RAM/IR/Ops.h"
 #include "llzk/Dialect/Struct/IR/Ops.h"
 #include "llzk/Transforms/LLZKTransformationPasses.h"
@@ -54,7 +54,7 @@ class PassImpl : public llzk::impl::InferDeterminismAttributePassBase<PassImpl> 
         return;
       }
 
-      bool hasAttr = funcDef->hasAttr(DeterministicAttr::name);
+      bool hasAttr = funcDef->hasAttr(function::DeterministicAttr::name);
       bool shouldHaveAttr = !funcDef
                                  .walk([&hasAttr, &funcDef](mlir::Operation *op) {
         auto reportBadAttr = [&hasAttr, op, funcDef](llvm::StringRef reason) {
@@ -62,12 +62,12 @@ class PassImpl : public llzk::impl::InferDeterminismAttributePassBase<PassImpl> 
             return;
           }
           funcDef->emitWarning(
-                     "removing " + DeterministicAttr::name +
+                     "removing " + function::DeterministicAttr::name +
                      " applied to non-deterministic function"
           )
                   .attachNote(op->getLoc())
               << reason;
-          funcDef->removeAttr(DeterministicAttr::name);
+          funcDef->removeAttr(function::DeterministicAttr::name);
         };
         if (auto globalRead = dyn_cast<global::GlobalReadOp>(op);
             globalRead && !globalRead.isConstant()) {
@@ -87,7 +87,9 @@ class PassImpl : public llzk::impl::InferDeterminismAttributePassBase<PassImpl> 
       }).wasInterrupted();
 
       if (shouldHaveAttr) {
-        funcDef->setAttr(DeterministicAttr::name, mlir::UnitAttr::get(funcDef.getContext()));
+        funcDef->setAttr(
+            function::DeterministicAttr::name, mlir::UnitAttr::get(funcDef.getContext())
+        );
       }
     });
   }
