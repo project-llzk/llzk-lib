@@ -12,6 +12,8 @@
 ///
 //===----------------------------------------------------------------------===//
 
+#include "llzk/Analysis/AnalysisUtil.h"
+#include "llzk/Analysis/MemberOverwriteAnalysis.h"
 #include "llzk/Dialect/Function/IR/Attrs.h"
 #include "llzk/Dialect/Function/IR/Ops.h"
 #include "llzk/Dialect/Global/IR/Ops.h"
@@ -19,7 +21,9 @@
 #include "llzk/Dialect/Struct/IR/Ops.h"
 #include "llzk/Transforms/LLZKTransformationPasses.h"
 
+#include <mlir/Analysis/DataFlowFramework.h>
 #include <mlir/IR/Diagnostics.h>
+#include <mlir/IR/SymbolTable.h>
 #include <mlir/Support/WalkResult.h>
 
 #include <llvm/ADT/StringRef.h>
@@ -31,6 +35,16 @@ namespace llzk {
 
 using namespace llzk;
 namespace {
+
+bool isInitialized(
+    component::MemberReadOp read, mlir::DataFlowSolver &solver, mlir::SymbolTableCollection &tables
+) {
+  auto memberDef = read.getMemberDefOp(tables);
+  const auto *state =
+      solver.lookupState<MemberOverwriteLattice>(solver.getProgramPointBefore(read));
+  return succeeded(memberDef) && state &&
+         state->checkWritten(read.getComponent(), memberDef->get());
+}
 
 bool isLocalRead(component::MemberReadOp read) {
   auto component = read.getComponent();
@@ -49,14 +63,24 @@ class PassImpl : public llzk::impl::InferDeterminismAttributePassBase<PassImpl> 
   using Base::Base;
 
   void runOnOperation() override {
-    getOperation().walk([](function::FuncDefOp funcDef) {
+
+    mlir::DataFlowSolver solver;
+    llzk::dataflow::loadRequiredAnalyses(solver);
+    solver.load<MemberOverwriteAnalysis>();
+    if (failed(solver.initializeAndRun(getOperation()))) {
+      return signalPassFailure();
+    }
+
+    mlir::SymbolTableCollection tables;
+
+    getOperation().walk([&solver, &tables](function::FuncDefOp funcDef) {
       if (funcDef.isDeclaration()) {
         return;
       }
 
       bool hasAttr = funcDef->hasAttr(function::DeterministicAttr::name);
       bool shouldHaveAttr = !funcDef
-                                 .walk([&hasAttr, &funcDef](mlir::Operation *op) {
+                                 .walk([&hasAttr, &funcDef, &solver, &tables](mlir::Operation *op) {
         auto reportBadAttr = [&hasAttr, op, funcDef](llvm::StringRef reason) {
           if (!hasAttr) {
             return;
@@ -74,10 +98,15 @@ class PassImpl : public llzk::impl::InferDeterminismAttributePassBase<PassImpl> 
           reportBadAttr("non-constant global read");
           return mlir::WalkResult::interrupt();
         }
-        if (auto structRead = dyn_cast<component::MemberReadOp>(op);
-            structRead && !isLocalRead(structRead)) {
-          reportBadAttr("non-self struct member read");
-          return mlir::WalkResult::interrupt();
+        if (auto structRead = dyn_cast<component::MemberReadOp>(op)) {
+          if (!isLocalRead(structRead)) {
+            reportBadAttr("non-self struct member read");
+            return mlir::WalkResult::interrupt();
+          }
+          if (!isInitialized(structRead, solver, tables)) {
+            reportBadAttr("uninitialized struct member read");
+            return mlir::WalkResult::interrupt();
+          }
         }
         if (isa<llzk::ram::LoadOp>(op)) {
           reportBadAttr("RAM load");
