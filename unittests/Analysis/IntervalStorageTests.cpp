@@ -1607,6 +1607,45 @@ module attributes {llzk.lang} {
   });
 }
 
+TEST_F(IntervalStorageTests, InsertInitializesFreshLoopResultLeaf) {
+  auto mod = parseModule(R"mlir(
+!M = !array.type<2,1 x !felt.type>
+!R = !array.type<1 x !felt.type>
+!P = !pod.type<[@matrix: !M]>
+module attributes {llzk.lang} {
+  function.def @test() -> (!felt.type, !felt.type, !felt.type, !felt.type) {
+    %zero = arith.constant 0 : index
+    %one = arith.constant 1 : index
+    %seven = felt.const 7
+    %row = array.new %seven : !R
+    %init = array.new : !M
+    %result = scf.for %i = %zero to %one step %one iter_args(%carry = %init) -> (!M) {
+      %fresh = array.new : !M
+      scf.yield %fresh : !M
+    }
+    %before = array.read %result[%zero, %zero] : !M, !felt.type
+    %snapshot = pod.new { @matrix = %result } : !P
+    array.insert %result[%zero] = %row : !M, !R
+    %inserted = array.read %result[%zero, %zero] : !M, !felt.type
+    %untouched = array.read %result[%one, %zero] : !M, !felt.type
+    %copy = pod.read %snapshot[@matrix] : !P, !M
+    %copied = array.read %copy[%zero, %zero] : !M, !felt.type
+    function.return %before, %inserted, %untouched, %copied : !felt.type, !felt.type, !felt.type, !felt.type
+  }
+}
+)mlir");
+  ASSERT_TRUE(mod);
+  auto fn = *mod->getOps<function::FuncDefOp>().begin();
+  auto values = fn.getBody().front().getTerminator()->getOperands();
+  run(*mod, [&](IntervalDataFlowAnalysis &, DataFlowSolver &solver) {
+    auto unknown = Interval::Entire(field).firstUnreduced();
+    expectValue(solver, values[0], unknown);
+    expectValue(solver, values[1], UnreducedInterval(7, 7));
+    expectValue(solver, values[2], unknown);
+    expectValue(solver, values[3], unknown);
+  });
+}
+
 // Either concrete row may receive the insert, and either source may supply its contents.
 TEST_F(IntervalStorageTests, RangedInsertJoinsSourceAlternatives) {
   auto mod = parseModule(R"mlir(

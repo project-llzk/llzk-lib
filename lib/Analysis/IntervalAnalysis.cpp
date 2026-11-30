@@ -1090,10 +1090,23 @@ ExpressionValue IntervalDataFlowAnalysis::getRefValue(const SourceRef &ref, Valu
 }
 
 ExpressionValue IntervalDataFlowAnalysis::getRefValue(
-    const SourceRef &ref, llvm::SMTExprRef selectionSymbol, Operation *readSite
+    const SourceRef &ref, llvm::SMTExprRef selectionSymbol, Operation *readSite,
+    bool *mayBeUnwritten
 ) {
   auto getStoredValue = [&](const SourceRef &writtenRef, const ExpressionValue &writtenVal) {
     const auto &contributions = writeContributions.at(writtenRef);
+    if (mayBeUnwritten &&
+        llvm::all_of(contributions, [](const auto &entry) { return entry.second.mayBeSkipped; })) {
+      // Replaying weak writes through a backing allocation must not publish its unwritten
+      // default as a value that was definitely present at the loop exit.
+      *mayBeUnwritten = true;
+      auto it = contributions.begin();
+      ExpressionValue actual = it->second.value;
+      for (++it; it != contributions.end(); ++it) {
+        actual = joinStoredValues(writtenRef, actual, it->second.value);
+      }
+      return actual;
+    }
     if (readSite &&
         llvm::any_of(contributions, [](const auto &entry) { return !entry.second.mayBeSkipped; }) &&
         llvm::none_of(contributions, [&](const auto &entry) {
@@ -1231,7 +1244,8 @@ llvm::SMTExprRef IntervalDataFlowAnalysis::getAggregateCopySymbol(
 }
 
 SmallVector<std::pair<SourceRef, ExpressionValue>> IntervalDataFlowAnalysis::getAggregateWrites(
-    const SourceRef &source, const SourceRef &destination, Value sourceValue, Operation *copySite
+    const SourceRef &source, const SourceRef &destination, Value sourceValue, Operation *copySite,
+    SourceRefSet *possiblyUnwritten
 ) {
   // Subscribe even if the source has no stored descendants yet.
   auto subscribe = [&](const SourceRef &prefix) {
@@ -1300,7 +1314,12 @@ SmallVector<std::pair<SourceRef, ExpressionValue>> IntervalDataFlowAnalysis::get
     }
   }
   SmallVector<std::pair<SourceRef, ExpressionValue>> writes;
-  Operation *observation = getArrayObservation(sourceValue, source, inserting ? copySite : nullptr);
+  // A copy made before a definite write to a loop result still observes its unwritten leaf.
+  auto root = source.getRoot();
+  bool observesLoopResult = succeeded(root) && getFreshAggregateLoop(*root);
+  Operation *observation = getArrayObservation(
+      sourceValue, source, inserting || observesLoopResult ? copySite : nullptr
+  );
   for (const SourceRef &selected : selections) {
     auto translated = selected.translate(source, destination);
     ensure(succeeded(translated), "could not translate aggregate descendant");
@@ -1309,11 +1328,18 @@ SmallVector<std::pair<SourceRef, ExpressionValue>> IntervalDataFlowAnalysis::get
                              ? getAggregateCopySymbol(selected, sourceValue, copySite)
                              : getOrCreateSymbol(*translated);
     auto contribution = rangedContributions.find(selected);
+    bool mayBeUnwritten = false;
     writes.emplace_back(
-        *translated, contribution == rangedContributions.end()
-                         ? getRefValue(selected, symbol, observation)
-                         : contribution->second.withExpression(symbol)
+        *translated,
+        contribution == rangedContributions.end()
+            ? getRefValue(
+                  selected, symbol, observation, possiblyUnwritten ? &mayBeUnwritten : nullptr
+              )
+            : contribution->second.withExpression(symbol)
     );
+    if (mayBeUnwritten) {
+      possiblyUnwritten->insert(*translated);
+    }
   }
   return writes;
 }
@@ -1346,9 +1372,13 @@ void IntervalDataFlowAnalysis::visitArrayInsert(InsertArrayOp insert) {
       getAggregateRoots(insert.getRvalue(), /*observeResult=*/true);
   const auto [arrays, unknownTarget] = getAggregateRoots(insert.getArrRef());
   const auto indices = getArrayAccessIndices(insert, insert);
-  const bool mayBeSkipped = isInMaybeSkippedScfRegion(insert) || unknownTarget ||
-                            arrays.size() > 1 || insert.getArrRef().getDefiningOp<ExtractArrayOp>();
+  const bool maySkipInsert = isInMaybeSkippedScfRegion(insert) || unknownTarget ||
+                             insert.getArrRef().getDefiningOp<ExtractArrayOp>();
   for (SourceRef destination : arrays) {
+    // Multiple roots can describe a definite write to the result and weak writes to its aliases.
+    const bool direct =
+        destination.getPath().empty() && *destination.getRoot() == insert.getArrRef();
+    const bool mayBeSkipped = maySkipInsert || (!direct && arrays.size() > 1);
     for (const SourceRefIndex &index : indices) {
       destination = *destination.createChild(index);
     }
@@ -2071,6 +2101,7 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
 
       SourceRef resultRef(llvm::cast<OpResult>(parentRes));
       llvm::MapVector<SourceRef, std::pair<ExpressionValue, size_t>> remappedWrites;
+      SourceRefSet possiblyUnwritten;
       size_t alternatives = 0;
       // Join all possible sources before replacing this yield's publication for each leaf.
       for (Value source : sources) {
@@ -2081,8 +2112,9 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
         }
         for (const SourceRef &ref : refs.getScalarValue()) {
           ++alternatives;
-          for (const auto &[translatedRef, translatedVal] :
-               getAggregateWrites(ref, resultRef, source, op)) {
+          for (const auto &[translatedRef, translatedVal] : getAggregateWrites(
+                   ref, resultRef, source, op, loop ? &possiblyUnwritten : nullptr
+               )) {
             auto [it, inserted] = remappedWrites.try_emplace(translatedRef, translatedVal, 1);
             if (inserted) {
               continue;
@@ -2095,13 +2127,11 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
       }
       for (auto &[translatedRef, leaf] : remappedWrites) {
         auto &[value, count] = leaf;
-        if (loop && count != alternatives) {
-          // A missing field in the initial or yielded allocation retains its type default.
-          value = joinStoredValues(translatedRef, value, getUnwrittenValue(translatedRef));
-        }
+        const bool mayBeUnwritten =
+            loop && (count != alternatives || possiblyUnwritten.contains(translatedRef));
         // The loop materializes its result before its users; distinct branch yields retain
         // their own publications, even when they share a parent result.
-        recordRefWrite(translatedRef, value, loop ? parent : op);
+        recordRefWrite(translatedRef, value, loop ? parent : op, mayBeUnwritten);
       }
     }
   } else if (

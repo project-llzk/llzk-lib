@@ -557,8 +557,10 @@ private:
   /// when concrete writes do not cover the selection. Ranged selections use the caller's
   /// symbol because matching ranges do not establish equality of independent reads.
   /// When readSite is provided, only preceding guaranteed writes can remove its default.
+  /// A loop publication can carry the unwritten alternative separately from the written values.
   ExpressionValue getRefValue(
-      const SourceRef &ref, llvm::SMTExprRef selectionSymbol, mlir::Operation *readSite = nullptr
+      const SourceRef &ref, llvm::SMTExprRef selectionSymbol, mlir::Operation *readSite = nullptr,
+      bool *mayBeUnwritten = nullptr
   );
 
   /// Resolve a scalar value and subscribe reads to changes in the selected storage.
@@ -575,9 +577,10 @@ private:
   /// identity of sourceValue at copySite rather than assigning each destination a new value.
   /// Keep retained range contributions separate from defaults for unwritten copied elements.
   /// Subscribe copySite to new or changed descendants of source.
+  /// For loop yields, collect destination leaves whose incoming writes can all be skipped.
   llvm::SmallVector<std::pair<SourceRef, ExpressionValue>> getAggregateWrites(
       const SourceRef &source, const SourceRef &destination, mlir::Value sourceValue,
-      mlir::Operation *copySite
+      mlir::Operation *copySite, SourceRefSet *possiblyUnwritten = nullptr
   );
 
   /// Construct the type default for an alternative that leaves this location unwritten.
