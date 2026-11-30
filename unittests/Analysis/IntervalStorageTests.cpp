@@ -1646,7 +1646,7 @@ module attributes {llzk.lang} {
         SCOPED_TRACE(i);
         expectStored(
             analysis, SourceRef(copy->getResult(0), {child, value}),
-            Interval::Degenerate(field, field.felt(i / 3 + 7))
+            Interval::Degenerate(field, field.felt(static_cast<int>(i / 3 + 7)))
         );
       }
       auto initialVisits = visits;
@@ -1656,7 +1656,7 @@ module attributes {llzk.lang} {
       })));
       for (auto [i, copy] : llvm::enumerate(copies)) {
         SCOPED_TRACE(i);
-        int64_t low = i / 3 + 7;
+        int64_t low = static_cast<int64_t>(i / 3 + 7);
         int64_t high = i < 3 && (i != 1 || rangedWrite) ? 9 : low;
         expectStored(
             analysis, SourceRef(copy->getResult(0), {child, value}),
@@ -2529,9 +2529,7 @@ module attributes {llzk.lang} {
     expectValue(solver, podReads.back().getResult(), Interval::Entire(field).firstUnreduced());
     visited.clear();
     solver.enqueue({solver.getProgramPointAfter(write), &analysis});
-    ASSERT_TRUE(succeeded(solver.initializeAndRun(*mod, [](DataFlowAnalysis &) {
-      return false;
-    })));
+    ASSERT_TRUE(succeeded(solver.initializeAndRun(*mod, [](DataFlowAnalysis &) { return false; })));
 
     auto expected = Interval::Degenerate(field, field.felt(7));
     for (unsigned i : {1U, 2U}) {
