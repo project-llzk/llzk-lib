@@ -29,6 +29,7 @@ var classllzk_1_1SourceRef =
     [ "getRoot", "classllzk_1_1SourceRef.html#ae77745b0ef066aded6e384055f75c8f1", null ],
     [ "getSuffix", "classllzk_1_1SourceRef.html#a1673d4d2903e4d80794faf3c12badbf3", null ],
     [ "getType", "classllzk_1_1SourceRef.html#af9c7c7c33bb4c85ade8ccca472476314", null ],
+    [ "hasOverlappingPrefix", "classllzk_1_1SourceRef.html#a62114bea0508c4de051706f23d82d456", null ],
     [ "isBlockArgument", "classllzk_1_1SourceRef.html#a044a9355de498cd54fa337157f81115b", null ],
     [ "isCallResult", "classllzk_1_1SourceRef.html#a3586b3715b8dddd6dae28a5bc9a0f464", null ],
     [ "isConstant", "classllzk_1_1SourceRef.html#ad48ac3b93115766d9e6987e7805705f2", null ],

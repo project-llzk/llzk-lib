@@ -1,5 +1,7 @@
 var NAVTREEINDEX75 =
 {
+"r1cs-backend.html#operands-50":[8,0,0,0,6,0],
+"r1cs-backend.html#operands-51":[8,0,0,0,7,0],
 "r1cs-backend.html#operations-13":[8,0,0,0],
 "r1cs-backend.html#parameters-11":[8,0,0,1,0,0],
 "r1cs-backend.html#publicattr-1":[8,0,0,1,1],
@@ -247,7 +249,5 @@ var NAVTREEINDEX75 =
 "structNegFeltOpBuildFuncHelper.html#a359654d1afab6f4506e70aa223ef985d":[13,0,81,0],
 "structNegFeltOpBuildFuncHelper.html#aa7b3d568791e4b2d8da1459b34664e2f":[13,0,81,1],
 "structNonDetOpBuildFuncHelper.html":[13,0,82],
-"structNonDetOpBuildFuncHelper.html#a0f1c35e64673cbefb596aa88ff323bbc":[13,0,82,1],
-"structNonDetOpBuildFuncHelper.html#af3e5cbb767285e6dde42777ed07ae902":[13,0,82,0],
-"structNotBoolOpBuildFuncHelper.html":[13,0,83]
+"structNonDetOpBuildFuncHelper.html#a0f1c35e64673cbefb596aa88ff323bbc":[13,0,82,1]
 };

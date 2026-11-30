@@ -1,5 +1,7 @@
 var NAVTREEINDEX68 =
 {
+"dialects.html#feltuintdiv-llzkfeltunsignedintdivfeltop":[7,4,0,16],
+"dialects.html#feltumod-llzkfeltunsignedmodfeltop":[7,4,0,17],
 "dialects.html#fieldspecattr":[7,4,1,1],
 "dialects.html#function-dialect":[7,5],
 "dialects.html#functioncall-llzkfunctioncallop":[7,5,0,0],
@@ -247,7 +249,5 @@ var NAVTREEINDEX68 =
 "dir_7e2804bcc10ad74e4cdf72f15229a980.html":[14,0,0,0,0,2,0],
 "dir_7ffa7d2298bc408bd49e79287d86cc12.html":[14,0,0,0,0,2,7],
 "dir_82f1a4695bc7c91c56fe419f64ce16ea.html":[14,0,2,0,2,6,1],
-"dir_85c338a369c289f6d40b1416a55396c6.html":[14,0,3,3,10],
-"dir_85d38d591fcf5568be01a31c4fb807ff.html":[14,0,4,4],
-"dir_862d3276083eaac55caed79b9120bf29.html":[14,0,3,5]
+"dir_85c338a369c289f6d40b1416a55396c6.html":[14,0,3,3,10]
 };

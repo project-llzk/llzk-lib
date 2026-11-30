@@ -1,5 +1,7 @@
 var NAVTREEINDEX84 =
 {
+"zklean-backend.html#zkexpr-dialect":[8,3,0],
+"zklean-backend.html#zkexpradd-llzkzkexpraddop":[8,3,0,0,0],
 "zklean-backend.html#zkexprliteral-llzkzkexprliteralop":[8,3,0,0,1],
 "zklean-backend.html#zkexprmul-llzkzkexprmulop":[8,3,0,0,2],
 "zklean-backend.html#zkexprneg-llzkzkexprnegop":[8,3,0,0,3],
