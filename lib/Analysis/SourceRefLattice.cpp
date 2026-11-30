@@ -19,6 +19,7 @@
 #include "llzk/Util/SymbolHelper.h"
 
 #include <mlir/Analysis/DataFlow/DeadCodeAnalysis.h>
+#include <mlir/Dialect/Utils/IndexingUtils.h>
 #include <mlir/IR/Value.h>
 
 #include <llvm/ADT/STLExtras.h>
@@ -384,6 +385,31 @@ ChangeResult SourceRefLattice::join(const AbstractSparseLattice &rhs) {
   }
   if (value.isScalar() && value.getScalarValue().empty()) {
     return value.setValue(rhsValue);
+  }
+  if (value.isArray() != rhsValue.isArray()) {
+    const auto &elements = value.isArray() ? value : rhsValue;
+    const auto &refs = (value.isScalar() ? value : rhsValue).getScalarValue();
+    auto arrayType = llvm::dyn_cast<ArrayType>(getAnchor().getType());
+    if (arrayType && arrayType.getShape() == ArrayRef<int64_t>(elements.getArrayShape())) {
+      // A join can select either explicit initializers or an allocation. Keep each initializer
+      // paired with the same element of every incoming array. Other dependencies apply to
+      // every element because their position is unknown.
+      LatticeValue merged(elements);
+      auto strides = mlir::computeStrides(elements.getArrayShape());
+      for (auto [index, element] : llvm::enumerate(merged.getArrayValue())) {
+        auto coordinates = mlir::delinearize(index, strides);
+        for (const SourceRef &ref : refs) {
+          SourceRef selected = ref;
+          if (ref.isRooted() && ref.getType() == arrayType) {
+            for (int64_t coordinate : coordinates) {
+              selected = *selected.createChild(SourceRefIndex(coordinate));
+            }
+          }
+          (void)element->insert(selected);
+        }
+      }
+      return value.setValue(merged);
+    }
   }
   return value.update(rhsValue);
 }

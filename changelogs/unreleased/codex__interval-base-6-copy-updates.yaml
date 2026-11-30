@@ -1,4 +1,4 @@
 fixed:
   - Interval Analysis: Propagate delayed and overlapping storage writes through aggregate copies, SCF yields, and dependent calculations, replacing stale publications while retaining alternative source values, independent destination writes, and component identities.
   - Interval Analysis: Bound aggregate update work by indexing subscriptions by storage root, narrowing storage subscriptions, and coalescing pending notifications, and reduce allocation overhead for per-leaf write contributions.
-  - Interval Analysis: Refresh ordinary scalar writes when their inputs change and include subarray extracts and inserts when computing array element bounds.
+  - Interval Analysis: Refresh ordinary scalar writes when their inputs change and include subarray extracts and inserts when computing array element bounds, including writes through arrays forwarded by SCF execute regions.

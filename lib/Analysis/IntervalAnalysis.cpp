@@ -19,6 +19,7 @@
 #include "llzk/Util/SymbolHelper.h"
 
 #include <mlir/Analysis/DataFlow/DeadCodeAnalysis.h>
+#include <mlir/Analysis/SliceWalk.h>
 #include <mlir/Dialect/SCF/IR/SCF.h>
 #include <mlir/IR/OperationSupport.h>
 #include <mlir/Interfaces/SideEffectInterfaces.h>
@@ -313,6 +314,17 @@ translateRef(const SourceRef &ref, const SourceRefRemappings &translations) {
     return failure();
   }
   return refs;
+}
+
+/// Whether the array is forwarded by an execute region or one of its CFG edges.
+bool isExecuteRegionArray(Value value) {
+  if (!llvm::isa<ArrayType>(value.getType())) {
+    return false;
+  }
+  if (auto arg = llvm::dyn_cast<BlockArgument>(value)) {
+    return llvm::isa<scf::ExecuteRegionOp>(arg.getOwner()->getParentOp());
+  }
+  return llvm::isa<scf::ExecuteRegionOp>(value.getDefiningOp());
 }
 
 bool isDirectSourceRefValue(Value value) {
@@ -852,6 +864,43 @@ SourceRefLatticeValue IntervalDataFlowAnalysis::getSourceRefState(Value val) {
     return SourceRefAnalysis::getValueState(_dataflowSolver, val);
   }
   Operation *definition = val.getDefiningOp();
+  if (isExecuteRegionArray(val)) {
+    // Region exits and CFG block arguments forward the array allocation. The shaped
+    // SourceRef lattice can instead contain only the dependencies of its initial elements.
+    SourceRefLatticeValue roots;
+    if (!resolvingForwardedArrays.insert(val).second) {
+      return roots;
+    }
+    auto cleanup = llvm::scope_exit([&] { resolvingForwardedArrays.erase(val); });
+    walkSlice(val, [&](Value value) {
+      if (auto result = llvm::dyn_cast<OpResult>(value);
+          result &&
+          llvm::isa<scf::ExecuteRegionOp, scf::IfOp, scf::IndexSwitchOp>(result.getOwner())) {
+        SmallVector<Value> incoming;
+        for (Region &region : result.getOwner()->getRegions()) {
+          for (Block &block : region) {
+            auto yield = llvm::dyn_cast<scf::YieldOp>(block.getTerminator());
+            if (yield && dataflow::isOperationLive(_dataflowSolver, yield)) {
+              incoming.push_back(yield.getOperand(result.getResultNumber()));
+            }
+          }
+        }
+        return WalkContinuation::advanceTo(incoming);
+      }
+      if (auto arg = llvm::dyn_cast<BlockArgument>(value); arg && isExecuteRegionArray(arg)) {
+        if (auto incoming = getControlFlowPredecessors(arg)) {
+          return WalkContinuation::advanceTo(*incoming);
+        }
+        (void)roots.insert(SourceRef(arg));
+      } else {
+        for (const SourceRef &root : getArrayRoots(value).first) {
+          (void)roots.insert(root);
+        }
+      }
+      return WalkContinuation::skip();
+    });
+    return roots;
+  }
   if (llvm::isa_and_present<CreateArrayOp>(definition)) {
     // Interval writes live at this result root; dependency sets describe initializer inputs.
     return SourceRefLatticeValue(SourceRef(llvm::cast<OpResult>(val)));
@@ -1234,31 +1283,31 @@ SmallVector<std::pair<SourceRef, ExpressionValue>> IntervalDataFlowAnalysis::get
   return writes;
 }
 
+std::pair<SourceRefSet, bool> IntervalDataFlowAnalysis::getArrayRoots(Value array) {
+  SourceRefSet roots;
+  auto refs = getSourceRefState(array);
+  if (refs.isScalar()) {
+    for (const SourceRef &ref : refs.getScalarValue()) {
+      if (ref.isRooted() && ref.getType() == array.getType()) {
+        roots.insert(ref);
+      }
+    }
+    if (!roots.empty() && roots.size() == refs.getScalarValue().size()) {
+      return {std::move(roots), false};
+    }
+  }
+  // An incoming value without a known address can still select an unwritten allocation.
+  if (auto arg = llvm::dyn_cast<BlockArgument>(array)) {
+    roots.insert(SourceRef(arg));
+  } else {
+    roots.insert(SourceRef(llvm::cast<OpResult>(array)));
+  }
+  return {std::move(roots), true};
+}
+
 void IntervalDataFlowAnalysis::visitArrayInsert(InsertArrayOp insert) {
-  // An address set can contain multiple array roots. Dependency-only states have no
-  // usable address, so retain the SSA allocation and its unknown unwritten contents.
-  auto getRoots = [&](Value array) {
-    SourceRefSet roots;
-    auto refs = getSourceRefState(array);
-    if (refs.isScalar()) {
-      for (const SourceRef &ref : refs.getScalarValue()) {
-        if (ref.isRooted() && ref.getType() == array.getType()) {
-          roots.insert(ref);
-        }
-      }
-    }
-    const bool incomplete = roots.empty() || roots.size() != refs.getScalarValue().size();
-    if (incomplete) {
-      if (auto arg = llvm::dyn_cast<BlockArgument>(array)) {
-        roots.insert(SourceRef(arg));
-      } else {
-        roots.insert(SourceRef(llvm::cast<OpResult>(array)));
-      }
-    }
-    return std::make_pair(std::move(roots), incomplete);
-  };
-  const auto [sources, unknownSource] = getRoots(insert.getRvalue());
-  const auto [arrays, unknownTarget] = getRoots(insert.getArrRef());
+  const auto [sources, unknownSource] = getArrayRoots(insert.getRvalue());
+  const auto [arrays, unknownTarget] = getArrayRoots(insert.getArrRef());
   const auto indices = getArrayAccessIndices(insert, insert);
   const bool mayBeSkipped = isInMaybeSkippedScfRegion(insert) || unknownTarget ||
                             arrays.size() > 1 || insert.getArrRef().getDefiningOp<ExtractArrayOp>();

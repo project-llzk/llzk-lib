@@ -423,6 +423,8 @@ private:
       aggregateReaders;
   /// Coalesce storage notifications until a consumer runs; later writes may notify it again.
   llvm::DenseSet<mlir::Operation *> pendingStorageConsumers;
+  /// A CFG backedge can feed a view of a forwarded array back into its own block argument.
+  llvm::DenseSet<mlir::Value> resolvingForwardedArrays;
 
   void setToEntryState(Lattice *lattice) override {
     // Initialize the value with an interval in our specified field.
@@ -589,6 +591,9 @@ private:
       const SourceRef &writtenRef, const ExpressionValue &writeVal, mlir::Operation *writeSite,
       bool mayBeSkipped = false, bool accumulate = false
   );
+
+  /// Return possible storage roots and whether an unresolved alternative required a fallback.
+  std::pair<SourceRefSet, bool> getArrayRoots(mlir::Value array);
 
   /// @brief Resolve storage used by reads and copies, retaining original component handle
   /// identities and addressing materialized value arrays at their result roots.
