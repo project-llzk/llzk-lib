@@ -597,7 +597,7 @@ module attributes {llzk.lang} {
 
 // -----
 
-// A write to fresh array storage preserves repeated member-read identity.
+// An array write preserves repeated member reads through an already-loaded component handle.
 module attributes {llzk.lang} {
   struct.def @Cell {
     struct.member @value : !felt.type {llzk.pub}
