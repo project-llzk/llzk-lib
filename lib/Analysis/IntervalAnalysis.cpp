@@ -1132,7 +1132,10 @@ SmallVector<std::pair<SourceRef, ExpressionValue>> IntervalDataFlowAnalysis::get
     const SourceRef &source, const SourceRef &destination, Value sourceValue, Operation *copySite
 ) {
   // Subscribe even if the source has no stored descendants yet.
-  aggregateReaders[source].insert(copySite);
+  if (auto root = source.getRoot(); succeeded(root)) {
+    auto &readers = aggregateReaders.try_emplace(*root, 1).first->second;
+    readers[source].insert(copySite);
+  }
   SourceRefSet selections;
   llvm::DenseMap<SourceRef, ExpressionValue> rangedContributions;
   auto executeRegion = llvm::dyn_cast<scf::ExecuteRegionOp>(copySite->getParentOp());
@@ -1296,10 +1299,14 @@ void IntervalDataFlowAnalysis::recordRefWrite(
     }
   }
   // Prefix subscriptions also catch new fields in a previously empty aggregate copy.
-  for (const auto &[source, consumers] : aggregateReaders) {
-    if (writtenRef.hasOverlappingPrefix(source)) {
-      for (Operation *consumer : consumers) {
-        enqueueConsumer(consumer);
+  if (auto root = writtenRef.getRoot(); succeeded(root)) {
+    if (auto readers = aggregateReaders.find(*root); readers != aggregateReaders.end()) {
+      for (const auto &[source, consumers] : readers->second) {
+        if (writtenRef.hasOverlappingPrefix(source)) {
+          for (Operation *consumer : consumers) {
+            enqueueConsumer(consumer);
+          }
+        }
       }
     }
   }

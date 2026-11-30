@@ -420,8 +420,10 @@ private:
       writeContributions;
 
   /// Revisit consumers when overlapping storage descendants appear or change, including
-  /// fields that were not stored when an aggregate was first copied.
-  llvm::DenseMap<SourceRef, llvm::DenseSet<mlir::Operation *>> aggregateReaders;
+  /// fields that were not stored when an aggregate was first copied. Group subscriptions by
+  /// root so writes inspect only prefixes that can overlap the changed storage.
+  llvm::DenseMap<mlir::Value, llvm::DenseMap<SourceRef, llvm::DenseSet<mlir::Operation *>>>
+      aggregateReaders;
   /// Coalesce storage notifications until a consumer runs; later writes may notify it again.
   llvm::DenseSet<mlir::Operation *> pendingStorageConsumers;
 

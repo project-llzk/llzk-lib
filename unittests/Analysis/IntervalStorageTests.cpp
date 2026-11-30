@@ -1578,6 +1578,102 @@ module attributes {llzk.lang} {
   }
 }
 
+// Root buckets must retain concrete and ranged prefix subscriptions before any leaf exists.
+TEST_F(IntervalStorageTests, IndexedWritesNotifyAggregatePrefixesAcrossRoots) {
+  constexpr unsigned count = 64;
+  for (bool rangedWrite : {false, true}) {
+    SCOPED_TRACE(rangedWrite ? "ranged write" : "concrete write");
+    std::string source;
+    llvm::raw_string_ostream os(source);
+    os << R"mlir(
+!P = !pod.type<[@value: !felt.type]>
+!A = !array.type<2 x !P>
+!W = !pod.type<[@child: !P]>
+module attributes {llzk.lang} {
+  function.def @test(%index: index)mlir";
+    for (unsigned i = 0; i < count; i += 2) {
+      os << ", %root" << i << ": !A";
+    }
+    os << R"mlir() {
+    %zero = arith.constant 0 : index
+    %one = arith.constant 1 : index
+    %nine = felt.const 9
+)mlir";
+    for (unsigned i = 0; i < count; ++i) {
+      if (i % 2 != 0) {
+        os << "    %root" << i << " = array.new : !A\n";
+      }
+      os << "    %value" << i << " = felt.const " << i + 7 << "\n";
+      for (auto [name, index] :
+           {std::pair {"left", "%zero"}, {"right", "%one"}, {"dynamic", "%index"}}) {
+        os << "    %" << name << i << " = array.read %root" << i << "[" << index << "] : !A, !P\n";
+      }
+      for (StringRef name : {"left", "right"}) {
+        os << "    pod.write %" << name << i << "[@value] = %value" << i << " : !P, !felt.type\n";
+      }
+      for (StringRef name : {"left", "right", "dynamic"}) {
+        os << "    %" << name << "Copy" << i << " = pod.new { @child = %" << name << i
+           << " } : !W\n";
+      }
+    }
+    os << "    pod.write %" << (rangedWrite ? "dynamic" : "left")
+       << R"mlir(0[@value] = %nine : !P, !felt.type
+    function.return
+  }
+}
+)mlir";
+    auto mod = parseModule(source);
+    ASSERT_TRUE(mod);
+    auto fn = *mod->getOps<function::FuncDefOp>().begin();
+    auto writes = llvm::to_vector(fn.getOps<pod::WritePodOp>());
+    auto copies = llvm::to_vector(fn.getOps<pod::NewPodOp>());
+    ASSERT_EQ(copies.size(), 3U * count);
+    SourceRefIndex child(StringAttr::get(&ctx, "child"));
+    SourceRefIndex value(StringAttr::get(&ctx, "value"));
+    llvm::DenseMap<Operation *, unsigned> visits;
+    runOrdered(*mod, [&](IntervalDataFlowAnalysis &, const Visit &visit, DataFlowSolver &) {
+      // Subscribe all roots while their storage is empty, including operation-result roots.
+      for (Operation &op : fn.getBody().front()) {
+        if (!isa<pod::WritePodOp>(op)) {
+          ASSERT_TRUE(succeeded(visit(&op)));
+        }
+      }
+      for (auto write : llvm::drop_end(writes)) {
+        ASSERT_TRUE(succeeded(visit(write)));
+      }
+    }, [&](IntervalDataFlowAnalysis &analysis, DataFlowSolver &solver) {
+      for (auto [i, copy] : llvm::enumerate(copies)) {
+        SCOPED_TRACE(i);
+        expectStored(
+            analysis, SourceRef(copy->getResult(0), {child, value}),
+            Interval::Degenerate(field, field.felt(i / 3 + 7))
+        );
+      }
+      auto initialVisits = visits;
+      solver.enqueue({solver.getProgramPointAfter(writes.back()), &analysis});
+      ASSERT_TRUE(succeeded(solver.initializeAndRun(*mod, [](DataFlowAnalysis &) {
+        return false;
+      })));
+      for (auto [i, copy] : llvm::enumerate(copies)) {
+        SCOPED_TRACE(i);
+        int64_t low = i / 3 + 7;
+        int64_t high = i < 3 && (i != 1 || rangedWrite) ? 9 : low;
+        expectStored(
+            analysis, SourceRef(copy->getResult(0), {child, value}),
+            UnreducedInterval(low, high).reduce(field)
+        );
+        if (i >= 3 || (i == 1 && !rangedWrite)) {
+          EXPECT_EQ(visits[copy], initialVisits[copy]);
+        }
+      }
+    }, [&](Operation *op, ArrayRef<IntervalAnalysisLattice *>) {
+      if (isa<pod::NewPodOp>(op)) {
+        ++visits[op];
+      }
+    });
+  }
+}
+
 // A burst of writes needs bounded revisits, and a later burst must still refresh its consumers.
 TEST_F(IntervalStorageTests, StorageNotificationsBoundRevisits) {
   constexpr unsigned count = 256;
