@@ -17,9 +17,11 @@
 #include "llzk/Dialect/Felt/IR/Ops.h"
 #include "llzk/Dialect/POD/IR/Ops.h"
 #include "llzk/Dialect/Struct/IR/Ops.h"
+#include "llzk/Util/Compare.h"
 #include "llzk/Util/StreamHelper.h"
 
 #include <mlir/Analysis/DataFlowFramework.h>
+#include <mlir/Dialect/ControlFlow/IR/ControlFlow.h>
 #include <mlir/Dialect/SCF/IR/SCF.h>
 #include <mlir/Parser/Parser.h>
 
@@ -2795,24 +2797,102 @@ module attributes {llzk.lang} {
   });
 }
 
-// A loop-carried RHS can publish several execution values at a single static write site.
-TEST_F(IntervalStorageTests, ScalarLoopWritesRetainIterationValues) {
+// The consumer block precedes its dominating initializer in the solver's traversal.
+TEST_F(IntervalStorageTests, LoopWritesAndInitializersRefineAfterAggregateCopy) {
+  ctx.getOrLoadDialect<cf::ControlFlowDialect>();
   auto mod = parseModule(R"mlir(
+!P = !pod.type<[@value: !felt.type]>
+!W = !pod.type<[@child: !P]>
 !A = !array.type<2 x !felt.type>
 module attributes {llzk.lang} {
-  function.def @test(%array: !A, %limit: index, %invariant: !felt.type) {
+  function.def @test(%array: !A, %limit: index) {
     %zero = arith.constant 0 : index
     %one = arith.constant 1 : index
     %five = felt.const 5
     %seven = felt.const 7
     %nine = felt.const 9
+    %source = pod.new : !P
     array.write %array[%zero] = %five : !A, !felt.type
     array.write %array[%one] = %five : !A, !felt.type
-    %result = scf.for %i = %zero to %limit step %one iter_args(%carried = %nine) -> (!felt.type) {
-      array.write %array[%zero] = %carried : !A, !felt.type
-      array.write %array[%one] = %invariant : !A, !felt.type
-      scf.yield %seven : !felt.type
+    scf.execute_region {
+      cf.br ^init
+    ^consumer:
+      %copy = pod.new { @child = %source } : !W
+      %child = pod.read %copy[@child] : !W, !P
+      %invariant = pod.read %child[@value] : !P, !felt.type
+      %result = scf.for %i = %zero to %limit step %one iter_args(%carried = %nine) -> (!felt.type) {
+        %rhs = pod.read %child[@value] : !P, !felt.type
+        array.write %array[%zero] = %rhs : !A, !felt.type
+        array.write %array[%one] = %invariant : !A, !felt.type
+        %pod = pod.new { @value = %rhs } : !P
+        %item = array.new %rhs, %carried : !A
+        scf.yield %invariant : !felt.type
+      }
+      scf.yield
+    ^init:
+      pod.write %source[@value] = %seven : !P, !felt.type
+      cf.br ^consumer
     }
+    %inside = array.read %array[%zero] : !A, !felt.type
+    %outside = array.read %array[%one] : !A, !felt.type
+    function.return
+  }
+}
+)mlir");
+  ASSERT_TRUE(mod);
+  auto fn = *mod->getOps<function::FuncDefOp>().begin();
+  auto region = *fn.getOps<scf::ExecuteRegionOp>().begin();
+  auto loop = *region.getRegion().getOps<scf::ForOp>().begin();
+  auto rhs = *loop.getBody()->getOps<pod::ReadPodOp>().begin();
+  auto pod = *loop.getBody()->getOps<pod::NewPodOp>().begin();
+  auto array = *loop.getBody()->getOps<array::CreateArrayOp>().begin();
+  SourceRefIndex value(StringAttr::get(&ctx, "value"));
+  run(*mod, [&](IntervalDataFlowAnalysis &analysis, DataFlowSolver &solver) {
+    auto seven = UnreducedInterval(7, 7);
+    expectValue(solver, rhs.getResult(), seven);
+    expectStored(analysis, SourceRef(pod->getResult(0), {value}), seven.reduce(field));
+    expectStored(
+        analysis, SourceRef(array->getResult(0), {SourceRefIndex(0)}), seven.reduce(field)
+    );
+    expectStored(
+        analysis, SourceRef(array->getResult(0), {SourceRefIndex(1)}),
+        UnreducedInterval(7, 9).reduce(field)
+    );
+    for (auto [i, read] : llvm::enumerate(fn.getOps<array::ReadArrayOp>())) {
+      auto expected = UnreducedInterval(5, 7);
+      expectStored(
+          analysis, SourceRef(fn.getArgument(0), {SourceRefIndex(checkedCast<int64_t>(i))}),
+          expected.reduce(field)
+      );
+      expectValue(solver, read.getResult(), expected);
+    }
+  });
+}
+
+// The first iteration uses nine and the second uses seven at the same write and constructor sites.
+TEST_F(IntervalStorageTests, ScalarLoopWritesRetainIterationValues) {
+  auto mod = parseModule(R"mlir(
+!A = !array.type<1 x !felt.type>
+!P = !pod.type<[@value: !felt.type, @bodyOnly: !felt.type]>
+!W = !pod.type<[@child: !P, @items: !A]>
+module attributes {llzk.lang} {
+  function.def @test(%array: !A, %end: index) {
+    %zero = arith.constant 0 : index
+    %one = arith.constant 1 : index
+    %five = felt.const 5
+    %seven = felt.const 7
+    %nine = felt.const 9
+    %seed = pod.new { @value = %seven } : !P
+    array.write %array[%zero] = %five : !A, !felt.type
+    %result:2 = scf.for %i = %zero to %end step %one iter_args(%carried = %nine, %last = %seed) -> (!felt.type, !P) {
+      array.write %array[%zero] = %carried : !A, !felt.type
+      %pod = pod.new { @value = %carried, @bodyOnly = %nine } : !P
+      %items = array.new %carried : !A
+      %copy = pod.new { @child = %pod, @items = %items } : !W
+      scf.yield %seven, %pod : !felt.type, !P
+    }
+    %last = pod.read %result#1[@value] : !P, !felt.type
+    %maybeUnwritten = pod.read %result#1[@bodyOnly] : !P, !felt.type
     function.return
   }
 }
@@ -2820,36 +2900,64 @@ module attributes {llzk.lang} {
   ASSERT_TRUE(mod);
   auto fn = *mod->getOps<function::FuncDefOp>().begin();
   auto loop = *fn.getOps<scf::ForOp>().begin();
-  auto writes = llvm::to_vector(loop.getBody()->getOps<array::WriteArrayOp>());
-  runOrdered(*mod, [&](IntervalDataFlowAnalysis &, const Visit &visit, DataFlowSolver &solver) {
-    for (Operation &op : fn.getBody().front()) {
-      if (&op == loop.getOperation()) {
-        break;
-      }
-      ASSERT_TRUE(succeeded(visit(&op)));
+  auto pods = llvm::to_vector(loop.getBody()->getOps<pod::NewPodOp>());
+  auto array = *loop.getBody()->getOps<array::CreateArrayOp>().begin();
+  auto reads = llvm::to_vector(fn.getOps<pod::ReadPodOp>());
+  SourceRefIndex zero(0);
+  SourceRefIndex value(StringAttr::get(&ctx, "value"));
+  SourceRefIndex child(StringAttr::get(&ctx, "child"));
+  SourceRefIndex items(StringAttr::get(&ctx, "items"));
+  run(*mod, [&](IntervalDataFlowAnalysis &analysis, DataFlowSolver &solver) {
+    auto both = UnreducedInterval(7, 9);
+    expectValue(solver, loop.getRegionIterArg(0), both);
+    expectStored(analysis, SourceRef(pods.front()->getResult(0), {value}), both.reduce(field));
+    expectStored(analysis, SourceRef(array->getResult(0), {zero}), both.reduce(field));
+    expectStored(
+        analysis, SourceRef(pods.back()->getResult(0), {child, value}), both.reduce(field)
+    );
+    expectStored(analysis, SourceRef(pods.back()->getResult(0), {items, zero}), both.reduce(field));
+    expectStored(analysis, SourceRef(loop->getResult(1), {value}), both.reduce(field));
+    expectValue(solver, reads.front().getResult(), both);
+    // Zero trips return the seed, whose bodyOnly field was never initialized.
+    expectValue(solver, reads.back().getResult(), Interval::Entire(field).firstUnreduced());
+    expectStored(
+        analysis, SourceRef(fn.getArgument(0), {zero}), UnreducedInterval(5, 9).reduce(field)
+    );
+  });
+}
+
+// scf.condition forwards the two carried values to the body in reverse order.
+TEST_F(IntervalStorageTests, WhileBodyReceivesCarriedValues) {
+  auto mod = parseModule(R"mlir(
+module attributes {llzk.lang} {
+  function.def @test(%limit: !felt.type) {
+    %one = felt.const 1
+    %seven = felt.const 7
+    %nine = felt.const 9
+    %result:2 = scf.while (%value = %nine, %count = %one) : (!felt.type, !felt.type) -> (!felt.type, !felt.type) {
+      %continue = bool.cmp ne(%count, %limit)
+      scf.condition(%continue) %count, %value : !felt.type, !felt.type
+    } do {
+    ^bb0(%i: !felt.type, %current: !felt.type):
+      %item = array.new %current : !array.type<1 x !felt.type>
+      %next = felt.add %i, %one
+      scf.yield %seven, %next : !felt.type, !felt.type
     }
-    auto *carried = solver.getOrCreateState<IntervalAnalysisLattice>(loop.getRegionIterArg(0));
-    auto *invariant = solver.getOrCreateState<IntervalAnalysisLattice>(fn.getArgument(2));
-    // Visit the body with the initial iter_arg, then with the value from its backedge.
-    (void)carried->setValue(
-        solver.lookupState<IntervalAnalysisLattice>(loop.getInitArgs().front())->getValue()
-    );
-    ASSERT_TRUE(succeeded(visit(writes.front())));
-    ASSERT_TRUE(succeeded(visit(writes.back())));
-    Value seven = loop.getBody()->getTerminator()->getOperand(0);
-    const auto &next = solver.lookupState<IntervalAnalysisLattice>(seven)->getValue();
-    (void)carried->setValue(next);
-    (void)invariant->setValue(next);
-    ASSERT_TRUE(succeeded(visit(writes.front())));
-    ASSERT_TRUE(succeeded(visit(writes.back())));
-  }, [&](IntervalDataFlowAnalysis &analysis, DataFlowSolver &) {
-    expectStored(
-        analysis, SourceRef(fn.getArgument(0), {SourceRefIndex(0)}),
-        UnreducedInterval(5, 9).reduce(field)
-    );
-    expectStored(
-        analysis, SourceRef(fn.getArgument(0), {SourceRefIndex(1)}),
-        UnreducedInterval(5, 7).reduce(field)
+    function.return
+  }
+}
+)mlir");
+  ASSERT_TRUE(mod);
+  auto fn = *mod->getOps<function::FuncDefOp>().begin();
+  auto loop = *fn.getOps<scf::WhileOp>().begin();
+  auto array = *loop.getAfterBody()->getOps<array::CreateArrayOp>().begin();
+  run(*mod, [&](IntervalDataFlowAnalysis &analysis, DataFlowSolver &solver) {
+    auto both = UnreducedInterval(7, 9);
+    expectValue(solver, loop.getAfterBody()->getArgument(1), both);
+    expectStored(analysis, SourceRef(array->getResult(0), {SourceRefIndex(0)}), both.reduce(field));
+    expectValue(
+        solver, loop.getAfterBody()->getArgument(0), Interval::Entire(field).firstUnreduced(),
+        /*checkUnreduced=*/false
     );
   });
 }

@@ -327,6 +327,21 @@ bool isExecuteRegionArray(Value value) {
   return llvm::isa<scf::ExecuteRegionOp>(value.getDefiningOp());
 }
 
+/// A fresh allocation yielded from the body needs a result-level summary across iterations.
+scf::ForOp getFreshAggregateLoop(Value value) {
+  auto loop = value.getDefiningOp<scf::ForOp>();
+  if (!loop) {
+    return {};
+  }
+  Value yielded =
+      loop.getBody()->getTerminator()->getOperand(llvm::cast<OpResult>(value).getResultNumber());
+  Operation *allocation = yielded.getDefiningOp();
+  return llvm::isa_and_present<CreateArrayOp, pod::NewPodOp>(allocation) &&
+                 loop->isProperAncestor(allocation)
+             ? loop
+             : scf::ForOp();
+}
+
 bool isDirectSourceRefValue(Value value) {
   if (llvm::isa<BlockArgument>(value)) {
     return true;
@@ -858,12 +873,32 @@ IntervalDataFlowAnalysis::IntervalDataFlowAnalysis(
       propagateInputConstraints(propInputConstraints),
       trackUnreducedIntervals(shouldTrackUnreducedIntervals) {}
 
-SourceRefLatticeValue IntervalDataFlowAnalysis::getSourceRefState(Value val) {
+SourceRefLatticeValue IntervalDataFlowAnalysis::getSourceRefState(Value val, bool observeResult) {
   // Components copy handles, so constraints must retain their original storage identity.
   if (llvm::isa<StructType>(val.getType())) {
     return SourceRefAnalysis::getValueState(_dataflowSolver, val);
   }
   Operation *definition = val.getDefiningOp();
+  if (auto loop = getFreshAggregateLoop(val)) {
+    auto result = llvm::cast<OpResult>(val);
+    Value init = loop.getInitArgs()[result.getResultNumber()];
+    auto trips = loop.getStaticTripCount();
+    if (trips && trips->isZero()) {
+      return getSourceRefState(init, observeResult);
+    }
+    SourceRefLatticeValue roots {SourceRef(result)};
+    if (!observeResult) {
+      // Stores can reach the fresh allocation, or the original allocation if the loop is skipped.
+      auto fresh = loop.getBody()->getTerminator()->getOperand(result.getResultNumber());
+      (void)roots.insert(SourceRef(llvm::cast<OpResult>(fresh)));
+      if (!trips) {
+        for (const SourceRef &alias : getAggregateRoots(init).first) {
+          (void)roots.insert(alias);
+        }
+      }
+    }
+    return roots;
+  }
   if (isExecuteRegionArray(val)) {
     // Region exits and CFG block arguments forward the array allocation. The shaped
     // SourceRef lattice can instead contain only the dependencies of its initial elements.
@@ -893,7 +928,7 @@ SourceRefLatticeValue IntervalDataFlowAnalysis::getSourceRefState(Value val) {
         }
         (void)roots.insert(SourceRef(arg));
       } else {
-        for (const SourceRef &root : getArrayRoots(value).first) {
+        for (const SourceRef &root : getAggregateRoots(value, observeResult).first) {
           (void)roots.insert(root);
         }
       }
@@ -901,20 +936,20 @@ SourceRefLatticeValue IntervalDataFlowAnalysis::getSourceRefState(Value val) {
     });
     return roots;
   }
-  if (llvm::isa_and_present<CreateArrayOp>(definition)) {
+  if (llvm::isa_and_present<CreateArrayOp, pod::NewPodOp>(definition)) {
     // Interval writes live at this result root; dependency sets describe initializer inputs.
     return SourceRefLatticeValue(SourceRef(llvm::cast<OpResult>(val)));
   }
   // Scalar and aggregate reads must use the same materialized roots as their writes.
   if (auto readPod = llvm::dyn_cast_if_present<pod::ReadPodOp>(definition)) {
-    auto refs =
-        getSourceRefState(readPod.getPodRef()).referencePodRecord(readPod.getRecordNameAttr());
+    auto refs = getSourceRefState(readPod.getPodRef(), true)
+                    .referencePodRecord(readPod.getRecordNameAttr());
     ensure(succeeded(refs), "could not resolve pod read");
     return refs->first;
   }
   if (auto readArray = llvm::dyn_cast_if_present<ArrayAccessOpInterface>(definition);
       readArray && readArray.isRead()) {
-    auto refs = getSourceRefState(readArray.getArrRef())
+    auto refs = getSourceRefState(readArray.getArrRef(), true)
                     .extract(getArrayAccessIndices(definition, readArray));
     ensure(succeeded(refs), "could not resolve array read");
     return refs->first;
@@ -1283,12 +1318,13 @@ SmallVector<std::pair<SourceRef, ExpressionValue>> IntervalDataFlowAnalysis::get
   return writes;
 }
 
-std::pair<SourceRefSet, bool> IntervalDataFlowAnalysis::getArrayRoots(Value array) {
+std::pair<SourceRefSet, bool>
+IntervalDataFlowAnalysis::getAggregateRoots(Value aggregate, bool observeResult) {
   SourceRefSet roots;
-  auto refs = getSourceRefState(array);
+  auto refs = getSourceRefState(aggregate, observeResult);
   if (refs.isScalar()) {
     for (const SourceRef &ref : refs.getScalarValue()) {
-      if (ref.isRooted() && ref.getType() == array.getType()) {
+      if (ref.isRooted() && ref.getType() == aggregate.getType()) {
         roots.insert(ref);
       }
     }
@@ -1297,17 +1333,18 @@ std::pair<SourceRefSet, bool> IntervalDataFlowAnalysis::getArrayRoots(Value arra
     }
   }
   // An incoming value without a known address can still select an unwritten allocation.
-  if (auto arg = llvm::dyn_cast<BlockArgument>(array)) {
+  if (auto arg = llvm::dyn_cast<BlockArgument>(aggregate)) {
     roots.insert(SourceRef(arg));
   } else {
-    roots.insert(SourceRef(llvm::cast<OpResult>(array)));
+    roots.insert(SourceRef(llvm::cast<OpResult>(aggregate)));
   }
   return {std::move(roots), true};
 }
 
 void IntervalDataFlowAnalysis::visitArrayInsert(InsertArrayOp insert) {
-  const auto [sources, unknownSource] = getArrayRoots(insert.getRvalue());
-  const auto [arrays, unknownTarget] = getArrayRoots(insert.getArrRef());
+  const auto [sources, unknownSource] =
+      getAggregateRoots(insert.getRvalue(), /*observeResult=*/true);
+  const auto [arrays, unknownTarget] = getAggregateRoots(insert.getArrRef());
   const auto indices = getArrayAccessIndices(insert, insert);
   const bool mayBeSkipped = isInMaybeSkippedScfRegion(insert) || unknownTarget ||
                             arrays.size() > 1 || insert.getArrRef().getDefiningOp<ExtractArrayOp>();
@@ -1337,67 +1374,62 @@ void IntervalDataFlowAnalysis::visitArrayInsert(InsertArrayOp insert) {
     for (auto &[target, leaf] : leaves) {
       auto &[value, count] = leaf;
       if (unknownSource || count != sources.size()) {
-        value = ExpressionValue(
-            getOrCreateSymbol(target),
-            value.getInterval().join(getDefaultIntervalForType(target.getType())),
-            mergeUnreducedIntervals(
-                value.getOptionalUnreducedInterval(),
-                getDefaultUnreducedIntervalForType(target.getType())
-            )
-        );
+        value = joinStoredValues(target, value, getUnwrittenValue(target));
       }
       recordRefWrite(target, value, insert, mayBeSkipped);
     }
   }
 }
 
+ExpressionValue IntervalDataFlowAnalysis::getUnwrittenValue(const SourceRef &ref) {
+  return ExpressionValue(
+      getOrCreateSymbol(ref), getDefaultIntervalForType(ref.getType()),
+      getDefaultUnreducedIntervalForType(ref.getType())
+  );
+}
+
+ExpressionValue IntervalDataFlowAnalysis::joinStoredValues(
+    const SourceRef &ref, const ExpressionValue &lhs, const ExpressionValue &rhs
+) {
+  const auto *expr = lhs.getExpr();
+  if (!expr || !rhs.getExpr() || *expr != *rhs.getExpr()) {
+    expr = getOrCreateSymbol(ref);
+  }
+  return ExpressionValue(
+      expr, lhs.getInterval().join(rhs.getInterval()),
+      mergeUnreducedIntervals(
+          lhs.getOptionalUnreducedInterval(), rhs.getOptionalUnreducedInterval()
+      )
+  );
+}
+
 void IntervalDataFlowAnalysis::recordRefWrite(
     const SourceRef &writtenRef, const ExpressionValue &writeVal, Operation *writeSite,
-    bool mayBeSkipped, bool accumulate
+    bool mayBeSkipped
 ) {
   // Every publication path, including member writes and translated aggregate leaves,
   // must retain the alternative where a different element of a range was selected.
   mayBeSkipped |= hasNonSingletonRange(writtenRef);
-  auto joinStoredWrite = [this, &writtenRef](
-                             const ExpressionValue &old, const ExpressionValue &next
-                         ) -> ExpressionValue {
-    Interval combinedWrite = old.getInterval().join(next.getInterval());
-    auto combinedUnreduced = mergeUnreducedIntervals(
-        old.getOptionalUnreducedInterval(), next.getOptionalUnreducedInterval()
-    );
-    if (old.getExpr() != nullptr && next.getExpr() != nullptr &&
-        *old.getExpr() == *next.getExpr()) {
-      return old.withInterval(combinedWrite).withOptionalUnreducedInterval(combinedUnreduced);
-    }
-
-    return ExpressionValue(
-        getOrCreateSymbol(writtenRef), combinedWrite, std::move(combinedUnreduced)
-    );
-  };
-
   // Most leaves have one publisher. Avoid the default map's large first-insertion allocation.
   auto &contributions = writeContributions.try_emplace(writtenRef, 1).first->second;
   auto [it, inserted] =
       contributions.try_emplace(writeSite, WriteContribution {writeVal, mayBeSkipped});
   if (!inserted) {
-    ExpressionValue value = accumulate ? joinStoredWrite(it->second.value, writeVal) : writeVal;
-    if (it->second.value == value && it->second.mayBeSkipped == mayBeSkipped) {
+    if (it->second.value == writeVal && it->second.mayBeSkipped == mayBeSkipped) {
       return;
     }
-    it->second = {std::move(value), mayBeSkipped};
+    it->second = {writeVal, mayBeSkipped};
   }
 
   // A prior publication is not another possible write. Recompute from current contributions,
   // retaining the no-write alternative only while every contribution may be skipped.
   std::optional<ExpressionValue> combined;
   if (llvm::all_of(contributions, [](const auto &entry) { return entry.second.mayBeSkipped; })) {
-    combined = ExpressionValue(
-        getOrCreateSymbol(writtenRef), getDefaultIntervalForType(writtenRef.getType()),
-        getDefaultUnreducedIntervalForType(writtenRef.getType())
-    );
+    combined = getUnwrittenValue(writtenRef);
   }
   for (const auto &[writer, contribution] : contributions) {
-    combined = combined ? joinStoredWrite(*combined, contribution.value) : contribution.value;
+    combined =
+        combined ? joinStoredValues(writtenRef, *combined, contribution.value) : contribution.value;
   }
   if (inserted && contributions.size() == 1) {
     auto &group = writeGroups[getStorageGroupKey(writtenRef)];
@@ -1457,7 +1489,10 @@ void IntervalDataFlowAnalysis::updateComputedValue(Lattice *lattice, ExpressionV
     computedIntervals[lattice] = value.getInterval();
   }
   const ExpressionValue &prior = lattice->getValue().getScalarValue();
-  if (!expands && prior.getExpr()) {
+  // A carried argument is recomputed from its incoming edges. Only an explicit
+  // constraint can narrow that summary to a previously observed subset.
+  if (!expands && prior.getExpr() &&
+      (!llvm::isa<BlockArgument>(lattice->getAnchor()) || refinementBases.contains(lattice))) {
     value = refineReducedInterval(value, value.getInterval().intersect(prior.getInterval()));
   }
   propagateIfChanged(lattice, lattice->setValue(value));
@@ -1526,6 +1561,60 @@ ChangeResult IntervalDataFlowAnalysis::setRefinedValue(
   return lattice->setValue(value);
 }
 
+std::optional<ExpressionValue>
+IntervalDataFlowAnalysis::getLoopCarriedValue(BlockArgument arg, Operation *user) {
+  auto loop = llvm::dyn_cast<LoopLikeOpInterface>(arg.getOwner()->getParentOp());
+  if (!loop || llvm::isa<ArrayType, StructType, pod::PodType>(arg.getType())) {
+    return std::nullopt;
+  }
+  auto incoming = [&](Value value) {
+    const auto &expr =
+        getLatticeElementFor(getProgramPointAfter(user), value)->getValue().getScalarValue();
+    return expr.getExpr() ? expr : createUnknownValue(value);
+  };
+  auto whileOp = llvm::dyn_cast<scf::WhileOp>(loop.getOperation());
+  if (whileOp && arg.getOwner() == whileOp.getAfterBody()) {
+    return incoming(whileOp.getConditionOp().getArgs()[arg.getArgNumber()]);
+  }
+  OpOperand *init = loop.getTiedLoopInit(arg);
+  OpOperand *yielded = loop.getTiedLoopYieldedValue(arg);
+  if (!init || !yielded) {
+    return std::nullopt;
+  }
+
+  // A loop-dependent recurrence can keep growing. Without a closed bound its
+  // summary stays unknown. A pure computation of loop-invariant operands is safe.
+  Value backedge = yielded->get();
+  if (auto forwarded = llvm::dyn_cast<BlockArgument>(backedge);
+      whileOp && forwarded && forwarded.getOwner() == whileOp.getAfterBody()) {
+    backedge = whileOp.getConditionOp().getArgs()[forwarded.getArgNumber()];
+  }
+  auto entry = incoming(init->get());
+  if (backedge == arg || backedge == init->get()) {
+    return entry;
+  }
+  auto dependencies = walkSlice(backedge, [&](Value value) {
+    if (loop.isDefinedOutsideOfLoop(value)) {
+      return WalkContinuation::skip();
+    }
+    Operation *producer = value.getDefiningOp();
+    if (!producer || producer->getNumRegions() || !isMemoryEffectFree(producer)) {
+      return WalkContinuation::interrupt();
+    }
+    return WalkContinuation::advanceTo(producer->getOperands());
+  });
+  if (dependencies.wasInterrupted()) {
+    return createUnknownValue(arg);
+  }
+  auto next = incoming(backedge);
+  return ExpressionValue(
+      getOrCreateSymbol(arg), entry.getInterval().join(next.getInterval()),
+      mergeUnreducedIntervals(
+          entry.getOptionalUnreducedInterval(), next.getOptionalUnreducedInterval()
+      )
+  );
+}
+
 mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
     Operation *op, ArrayRef<const Lattice *> operands, ArrayRef<Lattice *> results
 ) {
@@ -1587,7 +1676,12 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
   };
   for (unsigned opNum = 0; opNum < op->getNumOperands(); ++opNum) {
     Value val = op->getOperand(opNum);
-    SourceRefLatticeValue refSet = getSourceRefState(val);
+    if (auto arg = llvm::dyn_cast<BlockArgument>(val)) {
+      if (auto carried = getLoopCarriedValue(arg, op)) {
+        updateComputedValue(getLatticeElement(arg), std::move(*carried));
+      }
+    }
+    SourceRefLatticeValue refSet = getSourceRefState(val, true);
     if (refSet.isSingleValue()) {
       operandRefs.push_back(refSet.getSingleValue());
     } else {
@@ -1667,16 +1761,6 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
     return success();
   }
 
-  // A scalar RHS defined in a loop can differ across iterations of the same write site.
-  // A value defined outside every loop can refine even when the write is inside one.
-  auto recordScalarWrite = [&](const SourceRef &target, const ExpressionValue &value,
-                               bool maySkip) {
-    Value rhs = op->getOperands().back();
-    bool variesByIteration =
-        static_cast<bool>(rhs.getParentRegion()->getParentOfType<LoopLikeOpInterface>());
-    recordRefWrite(target, value, op, maySkip, /*accumulate=*/variesByIteration);
-  };
-
   // Now, the way we update is dependent on the type of the operation.
   if (isConstOp(op)) {
     llvm::DynamicAPInt constVal = getConst(op);
@@ -1748,7 +1832,7 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
       if (!llvm::isa<ArrayType, StructType, pod::PodType>(valueTy)) {
         ExpressionValue writeVal = operandVals[1].getScalarValue();
         for (const SourceRef &recordRef : recordRefs.getScalarValue()) {
-          recordScalarWrite(recordRef, writeVal, maySkipWrite);
+          recordRefWrite(recordRef, writeVal, op, maySkipWrite);
         }
       } else if (operandRefs[1].has_value()) {
         llvm::SmallVector<std::pair<SourceRef, ExpressionValue>> remappedWrites;
@@ -1780,7 +1864,7 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
         Type memberTy = writem.getVal().getType();
         if (!llvm::isa<ArrayType, StructType, pod::PodType>(memberTy)) {
           // Simple scalar update
-          recordScalarWrite(memberRef, writeVal, maySkipWrite);
+          recordRefWrite(memberRef, writeVal, op, maySkipWrite);
         } else {
           // Map the intervals of aggregates to the written member
           std::optional<SourceRef> rhsPrefix;
@@ -1810,7 +1894,7 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
     const bool maySkipWrite =
         isInMaybeSkippedScfRegion(op) || (succeeded(arrayRef) && hasNonSingletonRange(*arrayRef));
     if (succeeded(arrayRef)) {
-      recordScalarWrite(*arrayRef, writeVal, maySkipWrite);
+      recordRefWrite(*arrayRef, writeVal, op, maySkipWrite);
     }
 
     SourceRefLatticeValue arrayVals = getSourceRefState(writeArr.getArrRef());
@@ -1826,8 +1910,8 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
       for (const SourceRef &ref : targetRefs.getScalarValue()) {
         // The SSA array itself is a definite target even if it also has possible aliases.
         if (failed(arrayRef) || ref != *arrayRef) {
-          recordScalarWrite(
-              ref, writeVal, maySkipWrite || throughExtract || !targetRefs.isSingleValue()
+          recordRefWrite(
+              ref, writeVal, op, maySkipWrite || throughExtract || !targetRefs.isSingleValue()
           );
         }
       }
@@ -1866,7 +1950,7 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
       SourceRef arrayRoot(llvm::cast<OpResult>(createArray.getResult()));
       llvm::SmallVector<std::pair<SourceRef, ExpressionValue>> remappedWrites;
       for (auto [i, element] : llvm::enumerate(elements)) {
-        SourceRefLatticeValue elementRefs = getSourceRefState(element);
+        SourceRefLatticeValue elementRefs = getSourceRefState(element, true);
         if (!elementRefs.isSingleValue()) {
           continue;
         }
@@ -1900,7 +1984,7 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
         continue;
       }
 
-      SourceRefLatticeValue sourceRefs = getSourceRefState(record.value);
+      SourceRefLatticeValue sourceRefs = getSourceRefState(record.value, true);
       if (!sourceRefs.isSingleValue()) {
         continue;
       }
@@ -1973,38 +2057,51 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
         continue;
       }
 
-      SourceRefLatticeValue yieldedRefs = getSourceRefState(yieldOp.getOperand(idx));
-      if (!yieldedRefs.isScalar()) {
-        continue;
+      SmallVector<Value, 2> sources {yieldOp.getOperand(idx)};
+      auto loop = getFreshAggregateLoop(parentRes);
+      if (loop) {
+        auto trips = loop.getStaticTripCount();
+        if (trips && trips->isZero()) {
+          continue;
+        }
+        if (!trips) {
+          sources.push_back(loop.getInitArgs()[idx]);
+        }
       }
 
       SourceRef resultRef(llvm::cast<OpResult>(parentRes));
-      llvm::MapVector<SourceRef, ExpressionValue> remappedWrites;
+      llvm::MapVector<SourceRef, std::pair<ExpressionValue, size_t>> remappedWrites;
+      size_t alternatives = 0;
       // Join all possible sources before replacing this yield's publication for each leaf.
-      for (const SourceRef &yieldedRef : yieldedRefs.getScalarValue()) {
-        for (const auto &[translatedRef, translatedVal] :
-             getAggregateWrites(yieldedRef, resultRef, yieldOp.getOperand(idx), op)) {
-          auto [it, inserted] = remappedWrites.try_emplace(translatedRef, translatedVal);
-          if (inserted) {
-            continue;
+      for (Value source : sources) {
+        SourceRefLatticeValue refs = getSourceRefState(source, true);
+        if (!refs.isScalar() || refs.getScalarValue().empty()) {
+          ++alternatives;
+          continue;
+        }
+        for (const SourceRef &ref : refs.getScalarValue()) {
+          ++alternatives;
+          for (const auto &[translatedRef, translatedVal] :
+               getAggregateWrites(ref, resultRef, source, op)) {
+            auto [it, inserted] = remappedWrites.try_emplace(translatedRef, translatedVal, 1);
+            if (inserted) {
+              continue;
+            }
+            auto &[previous, count] = it->second;
+            ++count;
+            previous = joinStoredValues(translatedRef, previous, translatedVal);
           }
-          const ExpressionValue &previous = it->second;
-          const auto *expr = previous.getExpr();
-          if (!expr || !translatedVal.getExpr() || *expr != *translatedVal.getExpr()) {
-            expr = getOrCreateSymbol(translatedRef);
-          }
-          it->second = ExpressionValue(
-              expr, previous.getInterval().join(translatedVal.getInterval()),
-              mergeUnreducedIntervals(
-                  previous.getOptionalUnreducedInterval(),
-                  translatedVal.getOptionalUnreducedInterval()
-              )
-          );
         }
       }
-      // Branch yields remain independent publishers, even when they share a parent result.
-      for (const auto &[translatedRef, translatedVal] : remappedWrites) {
-        recordRefWrite(translatedRef, translatedVal, op);
+      for (auto &[translatedRef, leaf] : remappedWrites) {
+        auto &[value, count] = leaf;
+        if (loop && count != alternatives) {
+          // A missing field in the initial or yielded allocation retains its type default.
+          value = joinStoredValues(translatedRef, value, getUnwrittenValue(translatedRef));
+        }
+        // The loop materializes its result before its users; distinct branch yields retain
+        // their own publications, even when they share a parent result.
+        recordRefWrite(translatedRef, value, loop ? parent : op);
       }
     }
   } else if (

@@ -580,24 +580,37 @@ private:
       mlir::Operation *copySite
   );
 
+  /// Construct the type default for an alternative that leaves this location unwritten.
+  ExpressionValue getUnwrittenValue(const SourceRef &ref);
+
+  /// Join possible storage values, retaining their expression when both refer to the same value.
+  ExpressionValue
+  joinStoredValues(const SourceRef &ref, const ExpressionValue &lhs, const ExpressionValue &rhs);
+
   /// @brief Record a write to the given SourceRef and revisit reads of that location
   /// when its stored value changes, including when new contributions expand it.
   ///
   /// When `mayBeSkipped` is true, handle the write as control-dependent instead
   /// of unconditional, so the stored value also keeps the prior/no-write state.
   /// Reads retain their default unless a guaranteed write precedes them in program order.
-  /// Each site replaces its previous contribution unless it accumulates values across iterations.
+  /// Each site replaces its previous contribution, including a loop site's current summary.
   void recordRefWrite(
       const SourceRef &writtenRef, const ExpressionValue &writeVal, mlir::Operation *writeSite,
-      bool mayBeSkipped = false, bool accumulate = false
+      bool mayBeSkipped = false
   );
 
+  /// Compute a scalar iteration argument from the current entry and backedge values.
+  std::optional<ExpressionValue>
+  getLoopCarriedValue(mlir::BlockArgument arg, mlir::Operation *user);
+
   /// Return possible storage roots and whether an unresolved alternative required a fallback.
-  std::pair<SourceRefSet, bool> getArrayRoots(mlir::Value array);
+  std::pair<SourceRefSet, bool>
+  getAggregateRoots(mlir::Value aggregate, bool observeResult = false);
 
   /// @brief Resolve storage used by reads and copies, retaining original component handle
   /// identities and addressing materialized value arrays at their result roots.
-  SourceRefLatticeValue getSourceRefState(mlir::Value val);
+  /// Reads and copies can observe materialized loop results separately from write-through aliases.
+  SourceRefLatticeValue getSourceRefState(mlir::Value val, bool observeResult = false);
 };
 
 /* StructIntervals */
