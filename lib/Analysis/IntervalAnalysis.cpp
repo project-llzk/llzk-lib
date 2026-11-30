@@ -85,6 +85,19 @@ bool hasNonSingletonRange(const SourceRef &ref, size_t prefixLength = 0) {
   });
 }
 
+/// Preserve the unwritten alternative when the parent is first written after row extraction.
+Operation *getArrayObservation(Value array, const SourceRef &source, Operation *observation) {
+  auto root = source.getRoot();
+  while (auto extract = array.getDefiningOp<ExtractArrayOp>()) {
+    if (succeeded(root) && *root == array) {
+      break;
+    }
+    observation = extract;
+    array = extract.getArrRef();
+  }
+  return observation;
+}
+
 /// Group potentially overlapping leaves by root and field path, independent of array indices.
 SourceRef getStorageGroupKey(const SourceRef &ref) {
   if (ref.isConstant()) {
@@ -850,7 +863,8 @@ SourceRefLatticeValue IntervalDataFlowAnalysis::getSourceRefState(Value val) {
     ensure(succeeded(refs), "could not resolve pod read");
     return refs->first;
   }
-  if (auto readArray = llvm::dyn_cast_if_present<ReadArrayOp>(definition)) {
+  if (auto readArray = llvm::dyn_cast_if_present<ArrayAccessOpInterface>(definition);
+      readArray && readArray.isRead()) {
     auto refs = getSourceRefState(readArray.getArrRef())
                     .extract(getArrayAccessIndices(definition, readArray));
     ensure(succeeded(refs), "could not resolve array read");
@@ -984,7 +998,11 @@ ExpressionValue IntervalDataFlowAnalysis::getRefValue(const SourceRef &ref, Valu
       }
     }
   }
-  return getRefValue(ref, getOrCreateSymbol(val), storageRead ? definition : nullptr);
+  Operation *readSite = storageRead ? definition : nullptr;
+  if (auto read = llvm::dyn_cast_if_present<ReadArrayOp>(definition)) {
+    readSite = getArrayObservation(read.getArrRef(), ref, readSite);
+  }
+  return getRefValue(ref, getOrCreateSymbol(val), readSite);
 }
 
 ExpressionValue IntervalDataFlowAnalysis::getRefValue(
@@ -995,22 +1013,22 @@ ExpressionValue IntervalDataFlowAnalysis::getRefValue(
     if (readSite &&
         llvm::any_of(contributions, [](const auto &entry) { return !entry.second.mayBeSkipped; }) &&
         llvm::none_of(contributions, [&](const auto &entry) {
-      return llvm::any_of(entry.second.guaranteedWrites, [&](Operation *writer) {
-        // A later write cannot initialize an earlier read. This conservative proof also
-        // handles reads nested inside an operation after the write's block position.
-        Operation *enclosing = writer->getBlock()->findAncestorOpInBlock(*readSite);
-        while (!enclosing) {
-          // A single-block execute region runs every contained operation before returning.
-          // Multi-block regions may bypass the writer, so do not lift through them.
-          auto executeRegion = llvm::dyn_cast<scf::ExecuteRegionOp>(writer->getParentOp());
-          if (!executeRegion || !llvm::hasSingleElement(executeRegion.getRegion())) {
-            return false;
-          }
-          writer = executeRegion;
-          enclosing = writer->getBlock()->findAncestorOpInBlock(*readSite);
+      if (entry.second.mayBeSkipped) {
+        return false;
+      }
+      // A later write cannot initialize an earlier read. A single-block execute region
+      // runs every contained operation before returning, so we can lift through it.
+      Operation *writer = entry.first;
+      Operation *enclosing = writer->getBlock()->findAncestorOpInBlock(*readSite);
+      while (!enclosing) {
+        auto executeRegion = llvm::dyn_cast<scf::ExecuteRegionOp>(writer->getParentOp());
+        if (!executeRegion || !llvm::hasSingleElement(executeRegion.getRegion())) {
+          return false;
         }
-        return enclosing != writer && writer->isBeforeInBlock(enclosing);
-      });
+        writer = executeRegion;
+        enclosing = writer->getBlock()->findAncestorOpInBlock(*readSite);
+      }
+      return enclosing != writer && writer->isBeforeInBlock(enclosing);
     })) {
       return ExpressionValue(
           selectionSymbol, writtenVal.getInterval().join(getDefaultIntervalForType(ref.getType())),
@@ -1132,9 +1150,17 @@ SmallVector<std::pair<SourceRef, ExpressionValue>> IntervalDataFlowAnalysis::get
     const SourceRef &source, const SourceRef &destination, Value sourceValue, Operation *copySite
 ) {
   // Subscribe even if the source has no stored descendants yet.
-  if (auto root = source.getRoot(); succeeded(root)) {
-    auto &readers = aggregateReaders.try_emplace(*root, 1).first->second;
-    readers[source].insert(copySite);
+  auto subscribe = [&](const SourceRef &prefix) {
+    if (auto root = prefix.getRoot(); succeeded(root)) {
+      auto &readers = aggregateReaders.try_emplace(*root, 1).first->second;
+      readers[prefix].insert(copySite);
+    }
+  };
+  subscribe(source);
+  const bool inserting = llvm::isa<InsertArrayOp>(copySite);
+  if (inserting) {
+    // A destination field discovered later still receives an unwritten source's default.
+    subscribe(destination);
   }
   SourceRefSet selections;
   llvm::DenseMap<SourceRef, ExpressionValue> rangedContributions;
@@ -1177,7 +1203,7 @@ SmallVector<std::pair<SourceRef, ExpressionValue>> IntervalDataFlowAnalysis::get
       }
     }
   }
-  if (!rangedContributions.empty()) {
+  if (inserting || !rangedContributions.empty()) {
     // An unwritten source element also overwrites an already known destination element.
     // Materialize its default separately, including guaranteed singleton-range entries.
     for (const auto &[writtenRef, writtenVal] : writeResults) {
@@ -1190,6 +1216,7 @@ SmallVector<std::pair<SourceRef, ExpressionValue>> IntervalDataFlowAnalysis::get
     }
   }
   SmallVector<std::pair<SourceRef, ExpressionValue>> writes;
+  Operation *observation = getArrayObservation(sourceValue, source, inserting ? copySite : nullptr);
   for (const SourceRef &selected : selections) {
     auto translated = selected.translate(source, destination);
     ensure(succeeded(translated), "could not translate aggregate descendant");
@@ -1200,24 +1227,88 @@ SmallVector<std::pair<SourceRef, ExpressionValue>> IntervalDataFlowAnalysis::get
     auto contribution = rangedContributions.find(selected);
     writes.emplace_back(
         *translated, contribution == rangedContributions.end()
-                         ? getRefValue(selected, symbol)
+                         ? getRefValue(selected, symbol, observation)
                          : contribution->second.withExpression(symbol)
     );
   }
   return writes;
 }
 
+void IntervalDataFlowAnalysis::visitArrayInsert(InsertArrayOp insert) {
+  // An address set can contain multiple array roots. Dependency-only states have no
+  // usable address, so retain the SSA allocation and its unknown unwritten contents.
+  auto getRoots = [&](Value array) {
+    SourceRefSet roots;
+    auto refs = getSourceRefState(array);
+    if (refs.isScalar()) {
+      for (const SourceRef &ref : refs.getScalarValue()) {
+        if (ref.isRooted() && ref.getType() == array.getType()) {
+          roots.insert(ref);
+        }
+      }
+    }
+    const bool incomplete = roots.empty() || roots.size() != refs.getScalarValue().size();
+    if (incomplete) {
+      if (auto arg = llvm::dyn_cast<BlockArgument>(array)) {
+        roots.insert(SourceRef(arg));
+      } else {
+        roots.insert(SourceRef(llvm::cast<OpResult>(array)));
+      }
+    }
+    return std::make_pair(std::move(roots), incomplete);
+  };
+  const auto [sources, unknownSource] = getRoots(insert.getRvalue());
+  const auto [arrays, unknownTarget] = getRoots(insert.getArrRef());
+  const auto indices = getArrayAccessIndices(insert, insert);
+  const bool mayBeSkipped = isInMaybeSkippedScfRegion(insert) || unknownTarget ||
+                            arrays.size() > 1 || insert.getArrRef().getDefiningOp<ExtractArrayOp>();
+  for (SourceRef destination : arrays) {
+    for (const SourceRefIndex &index : indices) {
+      destination = *destination.createChild(index);
+    }
+    // Resolve every candidate before publishing. One operand can select a source where
+    // a known leaf of another candidate has never been written.
+    llvm::DenseMap<SourceRef, std::pair<ExpressionValue, size_t>> leaves;
+    for (const SourceRef &source : sources) {
+      for (const auto &[target, value] :
+           getAggregateWrites(source, destination, insert.getRvalue(), insert)) {
+        auto [it, added] = leaves.try_emplace(target, value, 1);
+        if (!added) {
+          auto &[joined, count] = it->second;
+          ++count;
+          joined = ExpressionValue(
+              getOrCreateSymbol(target), joined.getInterval().join(value.getInterval()),
+              mergeUnreducedIntervals(
+                  joined.getOptionalUnreducedInterval(), value.getOptionalUnreducedInterval()
+              )
+          );
+        }
+      }
+    }
+    for (auto &[target, leaf] : leaves) {
+      auto &[value, count] = leaf;
+      if (unknownSource || count != sources.size()) {
+        value = ExpressionValue(
+            getOrCreateSymbol(target),
+            value.getInterval().join(getDefaultIntervalForType(target.getType())),
+            mergeUnreducedIntervals(
+                value.getOptionalUnreducedInterval(),
+                getDefaultUnreducedIntervalForType(target.getType())
+            )
+        );
+      }
+      recordRefWrite(target, value, insert, mayBeSkipped);
+    }
+  }
+}
+
 void IntervalDataFlowAnalysis::recordRefWrite(
     const SourceRef &writtenRef, const ExpressionValue &writeVal, Operation *writeSite,
-    bool mayBeSkipped, Operation *publisher
+    bool mayBeSkipped, bool accumulate
 ) {
   // Every publication path, including member writes and translated aggregate leaves,
   // must retain the alternative where a different element of a range was selected.
   mayBeSkipped |= hasNonSingletonRange(writtenRef);
-  std::optional<ExpressionValue> previous;
-  if (auto it = writeResults.find(writtenRef); it != writeResults.end()) {
-    previous = it->second;
-  }
   auto joinStoredWrite = [this, &writtenRef](
                              const ExpressionValue &old, const ExpressionValue &next
                          ) -> ExpressionValue {
@@ -1238,16 +1329,13 @@ void IntervalDataFlowAnalysis::recordRefWrite(
   // Most leaves have one publisher. Avoid the default map's large first-insertion allocation.
   auto &contributions = writeContributions.try_emplace(writtenRef, 1).first->second;
   auto [it, inserted] =
-      contributions.try_emplace(publisher, WriteContribution {writeVal, mayBeSkipped, {}});
+      contributions.try_emplace(writeSite, WriteContribution {writeVal, mayBeSkipped});
   if (!inserted) {
-    it->second.value = publisher ? writeVal : joinStoredWrite(it->second.value, writeVal);
-    it->second.mayBeSkipped = publisher ? mayBeSkipped : it->second.mayBeSkipped && mayBeSkipped;
-  }
-  bool guaranteedWritesChanged =
-      !mayBeSkipped && it->second.guaranteedWrites.insert(writeSite).second;
-  if (publisher && mayBeSkipped && !it->second.guaranteedWrites.empty()) {
-    it->second.guaranteedWrites.clear();
-    guaranteedWritesChanged = true;
+    ExpressionValue value = accumulate ? joinStoredWrite(it->second.value, writeVal) : writeVal;
+    if (it->second.value == value && it->second.mayBeSkipped == mayBeSkipped) {
+      return;
+    }
+    it->second = {std::move(value), mayBeSkipped};
   }
 
   // A prior publication is not another possible write. Recompute from current contributions,
@@ -1262,10 +1350,7 @@ void IntervalDataFlowAnalysis::recordRefWrite(
   for (const auto &[writer, contribution] : contributions) {
     combined = combined ? joinStoredWrite(*combined, contribution.value) : contribution.value;
   }
-  if (previous && *previous == *combined && !guaranteedWritesChanged) {
-    return;
-  }
-  if (!previous) {
+  if (inserted && contributions.size() == 1) {
     auto &group = writeGroups[getStorageGroupKey(writtenRef)];
     group.all.push_back(writtenRef);
     if (hasRangedSelection(writtenRef)) {
@@ -1273,6 +1358,8 @@ void IntervalDataFlowAnalysis::recordRefWrite(
     }
   }
   writeResults[writtenRef] = *combined;
+  // Ranged reads can observe actual writes independently of a no-write default that
+  // leaves the combined interval unchanged.
   // Several changed leaves can notify the same copy or read before it is visited.
   auto enqueueConsumer = [this](Operation *consumer) {
     if (pendingStorageConsumers.insert(consumer).second) {
@@ -1531,6 +1618,16 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
     return success();
   }
 
+  // A scalar RHS defined in a loop can differ across iterations of the same write site.
+  // A value defined outside every loop can refine even when the write is inside one.
+  auto recordScalarWrite = [&](const SourceRef &target, const ExpressionValue &value,
+                               bool maySkip) {
+    Value rhs = op->getOperands().back();
+    bool variesByIteration =
+        static_cast<bool>(rhs.getParentRegion()->getParentOfType<LoopLikeOpInterface>());
+    recordRefWrite(target, value, op, maySkip, /*accumulate=*/variesByIteration);
+  };
+
   // Now, the way we update is dependent on the type of the operation.
   if (isConstOp(op)) {
     llvm::DynamicAPInt constVal = getConst(op);
@@ -1602,7 +1699,7 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
       if (!llvm::isa<ArrayType, StructType, pod::PodType>(valueTy)) {
         ExpressionValue writeVal = operandVals[1].getScalarValue();
         for (const SourceRef &recordRef : recordRefs.getScalarValue()) {
-          recordRefWrite(recordRef, writeVal, op, maySkipWrite);
+          recordScalarWrite(recordRef, writeVal, maySkipWrite);
         }
       } else if (operandRefs[1].has_value()) {
         llvm::SmallVector<std::pair<SourceRef, ExpressionValue>> remappedWrites;
@@ -1613,7 +1710,7 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
           );
         }
         for (const auto &[translatedRef, translatedVal] : remappedWrites) {
-          recordRefWrite(translatedRef, translatedVal, op, maySkipWrite, /*publisher=*/op);
+          recordRefWrite(translatedRef, translatedVal, op, maySkipWrite);
         }
       }
     }
@@ -1634,7 +1731,7 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
         Type memberTy = writem.getVal().getType();
         if (!llvm::isa<ArrayType, StructType, pod::PodType>(memberTy)) {
           // Simple scalar update
-          recordRefWrite(memberRef, writeVal, op, maySkipWrite);
+          recordScalarWrite(memberRef, writeVal, maySkipWrite);
         } else {
           // Map the intervals of aggregates to the written member
           std::optional<SourceRef> rhsPrefix;
@@ -1649,12 +1746,14 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
           if (rhsPrefix.has_value()) {
             for (const auto &[translatedRef, translatedVal] :
                  getAggregateWrites(*rhsPrefix, memberRef, writem.getVal(), op)) {
-              recordRefWrite(translatedRef, translatedVal, op, maySkipWrite, /*publisher=*/op);
+              recordRefWrite(translatedRef, translatedVal, op, maySkipWrite);
             }
           }
         }
       }
     }
+  } else if (auto insert = llvm::dyn_cast<InsertArrayOp>(op)) {
+    visitArrayInsert(insert);
   } else if (auto writeArr = llvm::dyn_cast<WriteArrayOp>(op)) {
     ExpressionValue writeVal = operandVals.back().getScalarValue();
     auto arrayRef = getArrayAccessRef(op, writeArr);
@@ -1662,7 +1761,7 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
     const bool maySkipWrite =
         isInMaybeSkippedScfRegion(op) || (succeeded(arrayRef) && hasNonSingletonRange(*arrayRef));
     if (succeeded(arrayRef)) {
-      recordRefWrite(*arrayRef, writeVal, op, maySkipWrite);
+      recordScalarWrite(*arrayRef, writeVal, maySkipWrite);
     }
 
     SourceRefLatticeValue arrayVals = getSourceRefState(writeArr.getArrRef());
@@ -1672,11 +1771,16 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
       ensure(succeeded(targetRefsRes), "could not create SourceRef child for array write");
       auto [targetRefs, _] = *targetRefsRes;
       ensure(targetRefs.isScalar(), "array write must resolve to scalar references");
+      // The write to an extracted row can leave the original parent unchanged.
+      const bool throughExtract =
+          static_cast<bool>(writeArr.getArrRef().getDefiningOp<ExtractArrayOp>());
       for (const SourceRef &ref : targetRefs.getScalarValue()) {
-        recordRefWrite(
-            ref, writeVal, op,
-            maySkipWrite || !targetRefs.isSingleValue() || hasNonSingletonRange(ref)
-        );
+        // The SSA array itself is a definite target even if it also has possible aliases.
+        if (failed(arrayRef) || ref != *arrayRef) {
+          recordScalarWrite(
+              ref, writeVal, maySkipWrite || throughExtract || !targetRefs.isSingleValue()
+          );
+        }
       }
     }
   } else if (auto createArray = llvm::dyn_cast<CreateArrayOp>(op)) {
@@ -1705,10 +1809,7 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
           path.emplace_back(integerAttrToDynamicAPInt(idxAttr));
         }
 
-        recordRefWrite(
-            SourceRef(arrayRes, std::move(path)), operandVals[i].getScalarValue(), op,
-            /*mayBeSkipped=*/false, /*publisher=*/op
-        );
+        recordRefWrite(SourceRef(arrayRes, std::move(path)), operandVals[i].getScalarValue(), op);
       }
     } else if (!elements.empty()) {
       ensure(arrayTy.hasStaticShape(), "aggregate array.new initializer requires static shape");
@@ -1736,7 +1837,7 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
         );
       }
       for (const auto &[translatedRef, translatedVal] : remappedWrites) {
-        recordRefWrite(translatedRef, translatedVal, op, /*mayBeSkipped=*/false, /*publisher=*/op);
+        recordRefWrite(translatedRef, translatedVal, op);
       }
     }
   } else if (auto newPod = llvm::dyn_cast<pod::NewPodOp>(op)) {
@@ -1746,10 +1847,7 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
           podRoot.createChild(SourceRefIndex(StringAttr::get(op->getContext(), record.name)));
       ensure(succeeded(recordRef), "could not create SourceRef child for pod initializer");
       if (!llvm::isa<ArrayType, StructType, pod::PodType>(record.value.getType())) {
-        recordRefWrite(
-            *recordRef, operandVals[idx].getScalarValue(), op, /*mayBeSkipped=*/false,
-            /*publisher=*/op
-        );
+        recordRefWrite(*recordRef, operandVals[idx].getScalarValue(), op);
         continue;
       }
 
@@ -1759,7 +1857,7 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
       }
       for (const auto &[translatedRef, translatedVal] :
            getAggregateWrites(sourceRefs.getSingleValue(), *recordRef, record.value, op)) {
-        recordRefWrite(translatedRef, translatedVal, op, /*mayBeSkipped=*/false, /*publisher=*/op);
+        recordRefWrite(translatedRef, translatedVal, op);
       }
     }
   } else if (
@@ -1857,7 +1955,7 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
       }
       // Branch yields remain independent publishers, even when they share a parent result.
       for (const auto &[translatedRef, translatedVal] : remappedWrites) {
-        recordRefWrite(translatedRef, translatedVal, op, /*mayBeSkipped=*/false, /*publisher=*/op);
+        recordRefWrite(translatedRef, translatedVal, op);
       }
     }
   } else if (
@@ -2352,12 +2450,15 @@ void IntervalDataFlowAnalysis::applyInterval(Operation *valUser, Value val, Inte
 
     SourceRefLatticeValue sourceRefVal = getSourceRefState(val);
 
-    // Equivalent aggregate copies have different SSA roots but the same resolved selection.
-    if (sourceRefVal.isSingleValue() && hasRangedSelection(sourceRefVal.getSingleValue())) {
-      propagateRangedRead(sourceRefVal.getSingleValue());
-    }
-    if (sourceRefVal.isSingleValue() && !hasRangedSelection(sourceRefVal.getSingleValue())) {
+    if (sourceRefVal.isSingleValue()) {
       const SourceRef &ref = sourceRefVal.getSingleValue();
+      // Equal source locations can feed independent extracted rows. Share constraints
+      // only across scalar reads proven to observe the same contents.
+      auto array = llvm::cast<ReadArrayOp>(definingOp).getArrRef();
+      if (hasRangedSelection(ref) || array.getDefiningOp<ExtractArrayOp>()) {
+        propagateRangedRead(ref);
+        return;
+      }
       readResults[ref].insert(valLattice);
 
       // Also propagate to all other member read results for this member

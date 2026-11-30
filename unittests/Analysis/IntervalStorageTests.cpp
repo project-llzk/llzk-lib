@@ -1519,6 +1519,132 @@ module attributes {llzk.lang} {
   });
 }
 
+// An extracted row observes writes to the materialized matrix, including its initial contents.
+TEST_F(IntervalStorageTests, ExtractedRowIncludesMaterializedWrites) {
+  auto mod = parseModule(R"mlir(
+!M = !array.type<2,1 x !felt.type>
+!R = !array.type<1 x !felt.type>
+module attributes {llzk.lang} {
+  function.def @test() -> (!felt.type, !felt.type, !felt.type, !felt.type) {
+    %zero = arith.constant 0 : index
+    %one = arith.constant 1 : index
+    %seven = felt.const 7
+    %nine = felt.const 9
+    %matrix = array.new %seven, %seven : !M
+    array.write %matrix[%one, %zero] = %nine : !M, !felt.type
+    %direct = array.read %matrix[%one, %zero] : !M, !felt.type
+    %row = array.extract %matrix[%one] : !M
+    %other = array.extract %matrix[%zero] : !M
+    %selected = array.read %row[%zero] : !R, !felt.type
+    %disjoint = array.read %other[%zero] : !R, !felt.type
+    %empty = array.new : !M
+    %early = array.extract %empty[%one] : !M
+    array.write %empty[%one, %zero] = %nine : !M, !felt.type
+    %earlyRead = array.read %early[%zero] : !R, !felt.type
+    function.return %direct, %selected, %disjoint, %earlyRead : !felt.type, !felt.type, !felt.type, !felt.type
+  }
+}
+)mlir");
+  ASSERT_TRUE(mod);
+  auto fn = *mod->getOps<function::FuncDefOp>().begin();
+  auto values = fn.getBody().front().getTerminator()->getOperands();
+  run(*mod, [&](IntervalDataFlowAnalysis &, DataFlowSolver &solver) {
+    expectValue(solver, values[0], UnreducedInterval(7, 9));
+    expectValue(solver, values[1], UnreducedInterval(7, 9));
+    expectValue(solver, values[2], UnreducedInterval(7, 7));
+    expectValue(solver, values[3], Interval::Entire(field).firstUnreduced());
+  });
+}
+
+// An inserted row contributes its written leaf and the unknown value of its unwritten leaf.
+TEST_F(IntervalStorageTests, InsertedRowIncludesUnwrittenLeaves) {
+  auto mod = parseModule(R"mlir(
+!M = !array.type<2,2 x !felt.type>
+!R = !array.type<2 x !felt.type>
+module attributes {llzk.lang} {
+  function.def @test(%row: !R) -> (!felt.type, !felt.type, !felt.type) {
+    %zero = arith.constant 0 : index
+    %one = arith.constant 1 : index
+    %seven = felt.const 7
+    %nine = felt.const 9
+    %matrix = array.new %seven, %seven, %seven, %seven : !M
+    array.write %row[%zero] = %nine : !R, !felt.type
+    array.insert %matrix[%one] = %row : !M, !R
+    %written = array.read %matrix[%one, %zero] : !M, !felt.type
+    %unwritten = array.read %matrix[%one, %one] : !M, !felt.type
+    %disjoint = array.read %matrix[%zero, %one] : !M, !felt.type
+    function.return %written, %unwritten, %disjoint : !felt.type, !felt.type, !felt.type
+  }
+}
+)mlir");
+  ASSERT_TRUE(mod);
+  auto fn = *mod->getOps<function::FuncDefOp>().begin();
+  auto values = fn.getBody().front().getTerminator()->getOperands();
+  auto check = [&](IntervalDataFlowAnalysis &, DataFlowSolver &solver) {
+    expectValue(solver, values[0], UnreducedInterval(7, 9));
+    expectValue(solver, values[1], Interval::Entire(field).firstUnreduced());
+    expectValue(solver, values[2], UnreducedInterval(7, 7));
+  };
+  run(*mod, check);
+
+  // Visit the insert with neither array populated. Initialize the destination only after
+  // notifications for the source write have drained.
+  auto matrix = *fn.getOps<array::CreateArrayOp>().begin();
+  auto sourceWrite = *fn.getOps<array::WriteArrayOp>().begin();
+  runOrdered(*mod, [&](IntervalDataFlowAnalysis &, const Visit &visit) {
+    for (Operation &op : fn.getBody().front()) {
+      if (&op != matrix.getOperation() && &op != sourceWrite.getOperation()) {
+        ASSERT_TRUE(succeeded(visit(&op)));
+      }
+    }
+    ASSERT_TRUE(succeeded(visit(sourceWrite)));
+  }, [&](IntervalDataFlowAnalysis &analysis, DataFlowSolver &solver) {
+    solver.enqueue({solver.getProgramPointAfter(matrix), &analysis});
+    ASSERT_TRUE(succeeded(solver.initializeAndRun(*mod, [](DataFlowAnalysis &) { return false; })));
+    check(analysis, solver);
+  });
+}
+
+// Either concrete row may receive the insert, and either source may supply its contents.
+TEST_F(IntervalStorageTests, RangedInsertJoinsSourceAlternatives) {
+  auto mod = parseModule(R"mlir(
+!M = !array.type<2,2 x !felt.type>
+!R = !array.type<2 x !felt.type>
+module attributes {llzk.lang} {
+  function.def @test(%index: index, %condition: i1, %left: !R, %right: !R)
+      -> (!felt.type, !felt.type, !felt.type) {
+    %zero = arith.constant 0 : index
+    %one = arith.constant 1 : index
+    %seven = felt.const 7
+    %five = felt.const 5
+    %eleven = felt.const 11
+    %matrix = array.new %seven, %seven, %seven, %seven : !M
+    array.write %left[%zero] = %five : !R, !felt.type
+    array.write %left[%one] = %five : !R, !felt.type
+    array.write %right[%zero] = %eleven : !R, !felt.type
+    %row = scf.if %condition -> (!R) {
+      scf.yield %left : !R
+    } else {
+      scf.yield %right : !R
+    }
+    array.insert %matrix[%index] = %row : !M, !R
+    %first = array.read %matrix[%zero, %zero] : !M, !felt.type
+    %second = array.read %matrix[%one, %zero] : !M, !felt.type
+    %maybeUnknown = array.read %matrix[%zero, %one] : !M, !felt.type
+    function.return %first, %second, %maybeUnknown : !felt.type, !felt.type, !felt.type
+  }
+}
+)mlir");
+  ASSERT_TRUE(mod);
+  auto fn = *mod->getOps<function::FuncDefOp>().begin();
+  auto values = fn.getBody().front().getTerminator()->getOperands();
+  run(*mod, [&](IntervalDataFlowAnalysis &, DataFlowSolver &solver) {
+    expectValue(solver, values[0], UnreducedInterval(5, 11));
+    expectValue(solver, values[1], UnreducedInterval(5, 11));
+    expectValue(solver, values[2], Interval::Entire(field).firstUnreduced());
+  });
+}
+
 // Writes must revisit initialized concrete and ranged readers in the same storage group.
 TEST_F(IntervalStorageTests, IndexedWritesNotifyOverlappingReaders) {
   for (bool rangedWrite : {false, true}) {
@@ -2607,6 +2733,125 @@ module attributes {llzk.lang} {
       return reader == lattice;
     }));
   }
+}
+
+// Revisited scalar stores replace their own provisional value and retain other writers.
+TEST_F(IntervalStorageTests, ScalarWritesRefineAfterAggregateCopy) {
+  auto mod = parseModule(R"mlir(
+!P = !pod.type<[@value: !felt.type]>
+!W = !pod.type<[@child: !P]>
+!A = !array.type<2 x !felt.type>
+module attributes {llzk.lang} {
+  struct.def @Box {
+    struct.member @value : !felt.type
+    function.def @product(%array: !A, %ranged: !A, %index: index) -> !struct.type<@Box> {
+      %self = struct.new : !struct.type<@Box>
+      %zero = arith.constant 0 : index
+      %seven = felt.const 7
+      %nine = felt.const 9
+      %source = pod.new : !P
+      pod.write %source[@value] = %seven : !P, !felt.type
+      %copy = pod.new { @child = %source } : !W
+      %child = pod.read %copy[@child] : !W, !P
+      %rhs = pod.read %child[@value] : !P, !felt.type
+      %sink = pod.new : !P
+      pod.write %sink[@value] = %rhs : !P, !felt.type
+      pod.write %sink[@value] = %nine : !P, !felt.type
+      struct.writem %self[@value] = %rhs : !struct.type<@Box>, !felt.type
+      array.write %array[%zero] = %rhs : !A, !felt.type
+      array.write %ranged[%zero] = %nine : !A, !felt.type
+      array.write %ranged[%index] = %rhs : !A, !felt.type
+      %exact = array.read %array[%zero] : !A, !felt.type
+      %overlap = array.read %ranged[%zero] : !A, !felt.type
+      %podValue = pod.read %sink[@value] : !P, !felt.type
+      %member = struct.readm %self[@value] : !struct.type<@Box>, !felt.type
+      function.return %self : !struct.type<@Box>
+    }
+  }
+}
+)mlir");
+  ASSERT_TRUE(mod);
+  auto box = *mod->getOps<component::StructDefOp>().begin();
+  auto fn = *box.getOps<function::FuncDefOp>().begin();
+  auto delayed = *fn.getOps<pod::WritePodOp>().begin();
+  auto reads = llvm::to_vector(fn.getOps<array::ReadArrayOp>());
+  auto podRead = llvm::to_vector(fn.getOps<pod::ReadPodOp>()).back();
+  auto memberRead = *fn.getOps<component::MemberReadOp>().begin();
+  runOrdered(*mod, [&](IntervalDataFlowAnalysis &, const Visit &visit, DataFlowSolver &solver) {
+    for (Operation &op : fn.getBody().front()) {
+      if (&op != delayed.getOperation()) {
+        ASSERT_TRUE(succeeded(visit(&op)));
+      }
+    }
+    for (auto read : reads) {
+      expectValue(solver, read.getResult(), Interval::Entire(field).firstUnreduced());
+    }
+    ASSERT_TRUE(succeeded(visit(delayed)));
+  }, [&](IntervalDataFlowAnalysis &, DataFlowSolver &solver) {
+    expectValue(solver, reads.front().getResult(), UnreducedInterval(7, 7));
+    expectValue(solver, reads.back().getResult(), UnreducedInterval(7, 9));
+    expectValue(solver, podRead.getResult(), UnreducedInterval(7, 9));
+    expectValue(solver, memberRead.getResult(), UnreducedInterval(7, 7));
+  });
+}
+
+// A loop-carried RHS can publish several execution values at a single static write site.
+TEST_F(IntervalStorageTests, ScalarLoopWritesRetainIterationValues) {
+  auto mod = parseModule(R"mlir(
+!A = !array.type<2 x !felt.type>
+module attributes {llzk.lang} {
+  function.def @test(%array: !A, %limit: index, %invariant: !felt.type) {
+    %zero = arith.constant 0 : index
+    %one = arith.constant 1 : index
+    %five = felt.const 5
+    %seven = felt.const 7
+    %nine = felt.const 9
+    array.write %array[%zero] = %five : !A, !felt.type
+    array.write %array[%one] = %five : !A, !felt.type
+    %result = scf.for %i = %zero to %limit step %one iter_args(%carried = %nine) -> (!felt.type) {
+      array.write %array[%zero] = %carried : !A, !felt.type
+      array.write %array[%one] = %invariant : !A, !felt.type
+      scf.yield %seven : !felt.type
+    }
+    function.return
+  }
+}
+)mlir");
+  ASSERT_TRUE(mod);
+  auto fn = *mod->getOps<function::FuncDefOp>().begin();
+  auto loop = *fn.getOps<scf::ForOp>().begin();
+  auto writes = llvm::to_vector(loop.getBody()->getOps<array::WriteArrayOp>());
+  runOrdered(*mod, [&](IntervalDataFlowAnalysis &, const Visit &visit, DataFlowSolver &solver) {
+    for (Operation &op : fn.getBody().front()) {
+      if (&op == loop.getOperation()) {
+        break;
+      }
+      ASSERT_TRUE(succeeded(visit(&op)));
+    }
+    auto *carried = solver.getOrCreateState<IntervalAnalysisLattice>(loop.getRegionIterArg(0));
+    auto *invariant = solver.getOrCreateState<IntervalAnalysisLattice>(fn.getArgument(2));
+    // Visit the body with the initial iter_arg, then with the value from its backedge.
+    (void)carried->setValue(
+        solver.lookupState<IntervalAnalysisLattice>(loop.getInitArgs().front())->getValue()
+    );
+    ASSERT_TRUE(succeeded(visit(writes.front())));
+    ASSERT_TRUE(succeeded(visit(writes.back())));
+    Value seven = loop.getBody()->getTerminator()->getOperand(0);
+    const auto &next = solver.lookupState<IntervalAnalysisLattice>(seven)->getValue();
+    (void)carried->setValue(next);
+    (void)invariant->setValue(next);
+    ASSERT_TRUE(succeeded(visit(writes.front())));
+    ASSERT_TRUE(succeeded(visit(writes.back())));
+  }, [&](IntervalDataFlowAnalysis &analysis, DataFlowSolver &) {
+    expectStored(
+        analysis, SourceRef(fn.getArgument(0), {SourceRefIndex(0)}),
+        UnreducedInterval(5, 9).reduce(field)
+    );
+    expectStored(
+        analysis, SourceRef(fn.getArgument(0), {SourceRefIndex(1)}),
+        UnreducedInterval(5, 7).reduce(field)
+    );
+  });
 }
 
 } // namespace

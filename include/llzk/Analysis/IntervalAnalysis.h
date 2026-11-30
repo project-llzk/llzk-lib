@@ -411,11 +411,8 @@ private:
   struct WriteContribution {
     ExpressionValue value;
     bool mayBeSkipped;
-    /// Unconditional sites used to prove initialization before each individual read.
-    llvm::DenseSet<mlir::Operation *> guaranteedWrites;
   };
-  /// Keep recomputed publications separate from actual writes to the same location.
-  /// The null key accumulates ordinary writes; operation keys hold replaceable publications.
+  /// Recomputing one write site must preserve other sites that can write the same location.
   llvm::DenseMap<SourceRef, llvm::DenseMap<mlir::Operation *, WriteContribution>>
       writeContributions;
 
@@ -524,7 +521,8 @@ private:
 
   static bool isReadOp(mlir::Operation *op) {
     return llvm::isa<
-        component::MemberReadOp, polymorphic::ConstReadOp, array::ReadArrayOp, pod::ReadPodOp>(op);
+        component::MemberReadOp, polymorphic::ConstReadOp, array::ReadArrayOp,
+        array::ExtractArrayOp, pod::ReadPodOp>(op);
   }
 
   static bool isDefinitionOp(mlir::Operation *op) {
@@ -545,6 +543,9 @@ private:
   /// block argument or rooted SSA value.
   mlir::FailureOr<SourceRef>
   getArrayAccessRef(mlir::Operation *baseOp, array::ArrayAccessOpInterface arrayAccessOp);
+
+  /// Publish the source row's leaf bounds under each possible destination prefix.
+  void visitArrayInsert(array::InsertArrayOp insert);
 
   /// @brief Compute the best known interval for a SourceRef from writes, constants,
   /// or an already-initialized root lattice value.
@@ -583,10 +584,10 @@ private:
   /// When `mayBeSkipped` is true, handle the write as control-dependent instead
   /// of unconditional, so the stored value also keeps the prior/no-write state.
   /// Reads retain their default unless a guaranteed write precedes them in program order.
-  /// A non-null publisher replaces its previous contribution when a copy is recomputed.
+  /// Each site replaces its previous contribution unless it accumulates values across iterations.
   void recordRefWrite(
       const SourceRef &writtenRef, const ExpressionValue &writeVal, mlir::Operation *writeSite,
-      bool mayBeSkipped = false, mlir::Operation *publisher = nullptr
+      bool mayBeSkipped = false, bool accumulate = false
   );
 
   /// @brief Resolve storage used by reads and copies, retaining original component handle
