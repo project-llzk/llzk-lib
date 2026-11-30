@@ -1434,6 +1434,39 @@ module attributes {llzk.lang} {
   });
 }
 
+// Two extracts of the same row retain their separate observations when yielded.
+TEST_F(IntervalStorageTests, ConditionalYieldsPreserveExtractObservations) {
+  auto mod = parseModule(R"mlir(
+!M = !array.type<1,1 x !felt.type>
+!R = !array.type<1 x !felt.type>
+module attributes {llzk.lang} {
+  function.def @test(%condition: i1) -> (!felt.type, !felt.type) {
+    %zero = arith.constant 0 : index
+    %nine = felt.const 9
+    %matrix = array.new : !M
+    %early = array.extract %matrix[%zero] : !M
+    array.write %matrix[%zero, %zero] = %nine : !M, !felt.type
+    %late = array.extract %matrix[%zero] : !M
+    %mixed, %known = scf.if %condition -> (!R, !R) {
+      scf.yield %early, %late : !R, !R
+    } else {
+      scf.yield %late, %late : !R, !R
+    }
+    %mixedRead = array.read %mixed[%zero] : !R, !felt.type
+    %knownRead = array.read %known[%zero] : !R, !felt.type
+    function.return %mixedRead, %knownRead : !felt.type, !felt.type
+  }
+}
+)mlir");
+  ASSERT_TRUE(mod);
+  auto fn = *mod->getOps<function::FuncDefOp>().begin();
+  auto values = fn.getBody().front().getTerminator()->getOperands();
+  run(*mod, [&](IntervalDataFlowAnalysis &, DataFlowSolver &solver) {
+    expectValue(solver, values[0], Interval::Entire(field).firstUnreduced());
+    expectValue(solver, values[1], UnreducedInterval(9, 9));
+  });
+}
+
 // An inserted row contributes its written leaf and the unknown value of its unwritten leaf.
 TEST_F(IntervalStorageTests, InsertedRowIncludesUnwrittenLeaves) {
   auto mod = parseModule(R"mlir(

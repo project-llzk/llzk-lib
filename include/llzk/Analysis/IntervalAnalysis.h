@@ -440,11 +440,11 @@ private:
   /// A CFG backedge can feed a view of a forwarded array back into its own block argument.
   llvm::DenseSet<mlir::Value> resolvingForwardedArrays;
 
-  /// Conditional aggregate results are materialized only after every live yield is visited.
+  /// Publish conditional results after the live alternatives and their storage producers are ready.
   llvm::DenseSet<mlir::Operation *> visitedConditionalYields;
-
-  /// Distinguish unwritten aggregate fields from producers that have not been analyzed yet.
   llvm::DenseSet<mlir::Value> initializedAggregates;
+  /// Consumers waiting for an initial publication, including an empty one.
+  llvm::DenseMap<mlir::Value, llvm::DenseSet<mlir::Operation *>> aggregateInitializationWaiters;
 
   /// Check whether the loop preserves the read's storage across iterations.
   bool loopPreservesReadStorage(mlir::Operation *loop, mlir::Operation *read);
@@ -644,18 +644,15 @@ private:
 
   /// Merge every live conditional aggregate alternative, including unwritten fields.
   void recordConditionalAggregateYields(mlir::Operation *yield);
-
-  /// Subscribe a consumer to a storage prefix and its producer's initial publication.
-  /// Returns false while the source producer has not yet published its initial state.
-  bool subscribeToAggregate(const SourceRef &source, mlir::Operation *consumer);
-
-  /// Publish completion of an aggregate's initial storage state, including empty states,
-  /// and wake consumers waiting for that producer.
+  /// Wait for a storage producer's first publication before consuming an unwritten field.
+  bool awaitAggregateInitialization(const SourceRef &source, mlir::Operation *consumer);
+  /// Wake consumers once the producer has published its complete initial storage state.
   void markAggregateInitialized(mlir::OpResult result);
+  /// Coalesce storage notifications until the consumer runs.
+  void enqueueStorageConsumer(mlir::Operation *consumer);
 
   /// @brief Resolve storage used by reads and copies, retaining original component handle
   /// identities and addressing materialized value arrays at their result roots.
-  /// Conditional component handles retain their original identity when it is unambiguous.
   /// Reads and copies can observe materialized loop results separately from write-through aliases.
   SourceRefLatticeValue getSourceRefState(mlir::Value val, bool observeResult = false);
 };

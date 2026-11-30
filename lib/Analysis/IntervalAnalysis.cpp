@@ -1596,17 +1596,12 @@ void IntervalDataFlowAnalysis::recordRefWrite(
   // Ranged reads can observe actual writes independently of a no-write default that
   // leaves the combined interval unchanged.
   // Several changed leaves can notify the same copy or read before it is visited.
-  auto enqueueConsumer = [this](Operation *consumer) {
-    if (pendingStorageConsumers.insert(consumer).second) {
-      _dataflowSolver.enqueue({getProgramPointAfter(consumer), this});
-    }
-  };
   // Recompute from every possible source instead of intersecting with stale read bounds.
   auto notifyReaders = [&](const SourceRef &source) {
     if (writtenRef.getPath().size() == source.getPath().size() &&
         writtenRef.hasOverlappingPrefix(source)) {
       for (Operation *reader : storageReaders.at(source)) {
-        enqueueConsumer(reader);
+        enqueueStorageConsumer(reader);
       }
     }
   };
@@ -1626,7 +1621,7 @@ void IntervalDataFlowAnalysis::recordRefWrite(
       for (const auto &[source, consumers] : readers->second) {
         if (writtenRef.hasOverlappingPrefix(source)) {
           for (Operation *consumer : consumers) {
-            enqueueConsumer(consumer);
+            enqueueStorageConsumer(consumer);
           }
         }
       }
@@ -1769,19 +1764,24 @@ IntervalDataFlowAnalysis::getLoopCarriedValue(BlockArgument arg, Operation *user
   );
 }
 
-bool IntervalDataFlowAnalysis::subscribeToAggregate(const SourceRef &source, Operation *consumer) {
-  aggregateReaders[source].insert(consumer);
-  if (auto root = source.getRoot(); succeeded(root)) {
-    if (auto result = llvm::dyn_cast<OpResult>(*root);
-        result &&
-        llvm::isa<pod::NewPodOp, CreateArrayOp, CreateStructOp, scf::IfOp, scf::IndexSwitchOp>(
-            result.getOwner()
-        ) &&
-        !initializedAggregates.contains(result)) {
-      // An empty producer must also wake readers of its descendant prefixes on initialization.
-      aggregateReaders[SourceRef(result)].insert(consumer);
-      return false;
-    }
+void IntervalDataFlowAnalysis::enqueueStorageConsumer(Operation *consumer) {
+  if (pendingStorageConsumers.insert(consumer).second) {
+    _dataflowSolver.enqueue({getProgramPointAfter(consumer), this});
+  }
+}
+
+bool IntervalDataFlowAnalysis::awaitAggregateInitialization(
+    const SourceRef &source, Operation *consumer
+) {
+  auto root = source.getRoot();
+  if (succeeded(root) &&
+      llvm::isa_and_present<
+          pod::NewPodOp, CreateArrayOp, CreateStructOp, scf::IfOp, scf::IndexSwitchOp>(
+          root->getDefiningOp()
+      ) &&
+      !initializedAggregates.contains(*root)) {
+    aggregateInitializationWaiters[*root].insert(consumer);
+    return false;
   }
   return true;
 }
@@ -1790,10 +1790,12 @@ void IntervalDataFlowAnalysis::markAggregateInitialized(OpResult result) {
   if (!initializedAggregates.insert(result).second) {
     return;
   }
-  if (auto readers = aggregateReaders.find(SourceRef(result)); readers != aggregateReaders.end()) {
-    for (Operation *consumer : readers->second) {
-      _dataflowSolver.enqueue({getProgramPointAfter(consumer), this});
+  if (auto waiting = aggregateInitializationWaiters.find(result);
+      waiting != aggregateInitializationWaiters.end()) {
+    for (Operation *consumer : waiting->second) {
+      enqueueStorageConsumer(consumer);
     }
+    aggregateInitializationWaiters.erase(waiting);
   }
 }
 
@@ -1826,16 +1828,25 @@ void IntervalDataFlowAnalysis::recordConditionalAggregateYields(Operation *yield
       continue;
     }
     SourceRef resultRef(result);
-    SourceRefSet sources;
+    // Preserve the SSA observation of each alternative, including separate extracts of the
+    // same row and independent ranged selections.
+    struct YieldedSource {
+      SourceRef ref;
+      Value operand;
+      Operation *yield;
+    };
+    SmallVector<YieldedSource> sources;
     bool unknownSource = false;
     for (scf::YieldOp alternative : alternatives) {
       Value value = alternative.getOperand(result.getResultNumber());
       SourceRefLatticeValue refs = getSourceRefState(value, true);
       if (refs.isScalar()) {
-        sources.join(refs.getScalarValue());
+        for (const SourceRef &ref : refs.getScalarValue()) {
+          sources.push_back({ref, value, alternative});
+        }
         unknownSource |= refs.getScalarValue().empty();
       } else if (auto root = SourceRefLattice::getSourceRef(value); succeeded(root)) {
-        sources.insert(*root);
+        sources.push_back({*root, value, alternative});
       } else {
         unknownSource = true;
       }
@@ -1843,9 +1854,13 @@ void IntervalDataFlowAnalysis::recordConditionalAggregateYields(Operation *yield
 
     SourceRefSet destinations;
     bool pendingSource = false;
-    for (const SourceRef &source : sources) {
-      pendingSource |= !subscribeToAggregate(source, yield);
-      for (const auto &[destination, value] : getAggregateWrites(source, resultRef)) {
+    for (const YieldedSource &source : sources) {
+      if (!awaitAggregateInitialization(source.ref, source.yield)) {
+        pendingSource = true;
+        continue;
+      }
+      for (const auto &[destination, value] :
+           getAggregateWrites(source.ref, resultRef, source.operand, source.yield)) {
         destinations.insert(destination);
       }
     }
@@ -1887,14 +1902,18 @@ void IntervalDataFlowAnalysis::recordConditionalAggregateYields(Operation *yield
             getDefaultUnreducedIntervalForType(destination.getType())
         ));
       }
-      for (const SourceRef &source : sources) {
-        auto selected = destination.translate(resultRef, source);
+      for (const YieldedSource &source : sources) {
+        auto selected = destination.translate(resultRef, source.ref);
         ensure(succeeded(selected), "could not select conditional aggregate alternative");
-        // An absent write is an unknown value on this path, not an absent alternative.
-        mergeAlternative(getRefValue(*selected, getOrCreateSymbol(destination)));
+        // Even an unwritten leaf contributes the value observed on this branch.
+        const auto *symbol = hasRangedSelection(*selected)
+                                 ? getAggregateCopySymbol(*selected, source.operand, source.yield)
+                                 : getOrCreateSymbol(destination);
+        Operation *observation = getArrayObservation(source.operand, source.ref, nullptr);
+        mergeAlternative(getRefValue(*selected, symbol, observation));
       }
       ensure(merged.has_value(), "conditional aggregate result must have an alternative");
-      recordRefWrite(destination, *merged, /*mayBeSkipped=*/false, /*publisher=*/parent);
+      recordRefWrite(destination, *merged, parent);
     }
     markAggregateInitialized(result);
   }
@@ -1919,7 +1938,9 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
   // Get the values or defaults from the operand lattices
   llvm::SmallVector<LatticeValue> operandVals;
   llvm::SmallVector<std::optional<SourceRef>> operandRefs;
-  bool pendingAggregateOperand = false;
+  // A copied aggregate is ready only after its aggregate inputs have published, even if empty.
+  const bool initializesAggregate = llvm::isa<CreateArrayOp, pod::NewPodOp>(op);
+  bool pendingInitializer = false;
   auto resolveRefStateValue =
       [&](Value value, const SourceRefLatticeValue &refSet) -> std::optional<LatticeValue> {
     ensure(refSet.isScalar(), "should have ruled out array values already");
@@ -1968,6 +1989,11 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
       }
     }
     SourceRefLatticeValue refSet = getSourceRefState(val, true);
+    if (initializesAggregate && llvm::isa<ArrayType, StructType, pod::PodType>(val.getType())) {
+      for (const SourceRef &source : refSet.foldToScalar()) {
+        pendingInitializer |= !awaitAggregateInitialization(source, op);
+      }
+    }
     if (refSet.isSingleValue()) {
       operandRefs.push_back(refSet.getSingleValue());
     } else {
@@ -2022,7 +2048,7 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
     (void)operandLattice->setValue(operandVals[opNum]);
   }
 
-  if (pendingAggregateOperand) {
+  if (pendingInitializer) {
     return success();
   }
 
@@ -2400,10 +2426,8 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
     op->emitWarning("unhandled operation, analysis may be incomplete").report();
   }
 
-  for (OpResult result : op->getResults()) {
-    if (llvm::isa<ArrayType, StructType, pod::PodType>(result.getType())) {
-      markAggregateInitialized(result);
-    }
+  if (initializesAggregate || llvm::isa<CreateStructOp>(op)) {
+    markAggregateInitialized(op->getResult(0));
   }
   return success();
 }
