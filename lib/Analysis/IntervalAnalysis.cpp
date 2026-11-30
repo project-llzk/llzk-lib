@@ -388,6 +388,14 @@ ExpressionValue refineReducedInterval(const ExpressionValue &expr, const Interva
   return refined;
 }
 
+/// Multi-block execute regions can select aggregate sources at distinct exits or block arguments.
+bool hasConditionalAggregateYields(Operation *op) {
+  if (auto execute = llvm::dyn_cast_if_present<scf::ExecuteRegionOp>(op)) {
+    return !llvm::hasSingleElement(execute.getRegion());
+  }
+  return llvm::isa_and_present<scf::IfOp, scf::IndexSwitchOp>(op);
+}
+
 bool isInMaybeSkippedScfRegion(Operation *op) {
   for (Operation *parent = op->getParentOp(); parent != nullptr; parent = parent->getParentOp()) {
     if (llvm::isa<FuncDefOp>(parent)) {
@@ -968,9 +976,47 @@ IntervalDataFlowAnalysis::IntervalDataFlowAnalysis(
       propagateInputConstraints(propInputConstraints),
       trackUnreducedIntervals(shouldTrackUnreducedIntervals) {}
 
+SourceRefSet IntervalDataFlowAnalysis::getForwardedArrayRoots(Value val, bool observeResult) {
+  // Region exits and CFG block arguments forward the array allocation. The shaped
+  // SourceRef lattice can instead contain only the dependencies of its initial elements.
+  SourceRefSet roots;
+  if (!resolvingForwardedArrays.insert(val).second) {
+    return roots;
+  }
+  auto cleanup = llvm::scope_exit([&] { resolvingForwardedArrays.erase(val); });
+  walkSlice(val, [&](Value value) {
+    if (auto result = llvm::dyn_cast<OpResult>(value);
+        result &&
+        llvm::isa<scf::ExecuteRegionOp, scf::IfOp, scf::IndexSwitchOp>(result.getOwner())) {
+      SmallVector<Value> incoming;
+      for (Region &region : result.getOwner()->getRegions()) {
+        for (Block &block : region) {
+          auto yield = llvm::dyn_cast<scf::YieldOp>(block.getTerminator());
+          if (yield && dataflow::isOperationLive(_dataflowSolver, yield)) {
+            incoming.push_back(yield.getOperand(result.getResultNumber()));
+          }
+        }
+      }
+      return WalkContinuation::advanceTo(incoming);
+    }
+    if (auto arg = llvm::dyn_cast<BlockArgument>(value); arg && isExecuteRegionArray(arg)) {
+      if (auto incoming = getControlFlowPredecessors(arg)) {
+        return WalkContinuation::advanceTo(*incoming);
+      }
+      roots.insert(SourceRef(arg));
+    } else {
+      for (const SourceRef &root : getAggregateRoots(value, observeResult).first) {
+        roots.insert(root);
+      }
+    }
+    return WalkContinuation::skip();
+  });
+  return roots;
+}
+
 SourceRefLatticeValue IntervalDataFlowAnalysis::getSourceRefState(Value val, bool observeResult) {
   if (llvm::isa<ArrayType, StructType, pod::PodType>(val.getType()) &&
-      llvm::isa_and_present<scf::IfOp, scf::IndexSwitchOp>(val.getDefiningOp())) {
+      hasConditionalAggregateYields(val.getDefiningOp())) {
     if (llvm::isa<StructType>(val.getType())) {
       auto aliases = SourceRefAnalysis::getValueState(_dataflowSolver, val);
       if (aliases.isSingleValue() && !hasRangedSelection(aliases.getSingleValue())) {
@@ -1012,41 +1058,7 @@ SourceRefLatticeValue IntervalDataFlowAnalysis::getSourceRefState(Value val, boo
     return roots;
   }
   if (isExecuteRegionArray(val)) {
-    // Region exits and CFG block arguments forward the array allocation. The shaped
-    // SourceRef lattice can instead contain only the dependencies of its initial elements.
-    SourceRefLatticeValue roots;
-    if (!resolvingForwardedArrays.insert(val).second) {
-      return roots;
-    }
-    auto cleanup = llvm::scope_exit([&] { resolvingForwardedArrays.erase(val); });
-    walkSlice(val, [&](Value value) {
-      if (auto result = llvm::dyn_cast<OpResult>(value);
-          result &&
-          llvm::isa<scf::ExecuteRegionOp, scf::IfOp, scf::IndexSwitchOp>(result.getOwner())) {
-        SmallVector<Value> incoming;
-        for (Region &region : result.getOwner()->getRegions()) {
-          for (Block &block : region) {
-            auto yield = llvm::dyn_cast<scf::YieldOp>(block.getTerminator());
-            if (yield && dataflow::isOperationLive(_dataflowSolver, yield)) {
-              incoming.push_back(yield.getOperand(result.getResultNumber()));
-            }
-          }
-        }
-        return WalkContinuation::advanceTo(incoming);
-      }
-      if (auto arg = llvm::dyn_cast<BlockArgument>(value); arg && isExecuteRegionArray(arg)) {
-        if (auto incoming = getControlFlowPredecessors(arg)) {
-          return WalkContinuation::advanceTo(*incoming);
-        }
-        (void)roots.insert(SourceRef(arg));
-      } else {
-        for (const SourceRef &root : getAggregateRoots(value, observeResult).first) {
-          (void)roots.insert(root);
-        }
-      }
-      return WalkContinuation::skip();
-    });
-    return roots;
+    return SourceRefLatticeValue(getForwardedArrayRoots(val, observeResult));
   }
   if (llvm::isa_and_present<CreateArrayOp, pod::NewPodOp>(definition)) {
     // Interval writes live at this result root; dependency sets describe initializer inputs.
@@ -1492,15 +1504,29 @@ IntervalDataFlowAnalysis::getAggregateRoots(Value aggregate, bool observeResult)
 void IntervalDataFlowAnalysis::visitArrayInsert(InsertArrayOp insert) {
   const auto [sources, unknownSource] =
       getAggregateRoots(insert.getRvalue(), /*observeResult=*/true);
-  const auto [arrays, unknownTarget] = getAggregateRoots(insert.getArrRef());
+  Value array = insert.getArrRef();
+  auto [arrays, unknownTarget] = getAggregateRoots(array);
+  bool ambiguousTarget = unknownTarget || arrays.size() > 1;
+  std::optional<SourceRef> mergedTarget;
+  // A fresh loop result is written directly even when it has multiple possible backings.
+  if (!unknownTarget && getFreshAggregateLoop(array)) {
+    mergedTarget.emplace(llvm::cast<OpResult>(array));
+  }
+  if (auto execute = array.getDefiningOp<scf::ExecuteRegionOp>();
+      execute && hasConditionalAggregateYields(execute)) {
+    // Reads and aggregate copies observe the merged result. An insert also mutates the
+    // selected allocation, so retain the prior value of each alternative it can miss.
+    mergedTarget.emplace(llvm::cast<OpResult>(array));
+    auto aliases = getForwardedArrayRoots(array, /*observeResult=*/false);
+    ambiguousTarget = aliases.size() != 1;
+    arrays.insert(aliases.begin(), aliases.end());
+  }
   const auto indices = getArrayAccessIndices(insert, insert);
-  const bool maySkipInsert = isInMaybeSkippedScfRegion(insert) || unknownTarget ||
-                             insert.getArrRef().getDefiningOp<ExtractArrayOp>();
+  const bool conditionalInsert =
+      isInMaybeSkippedScfRegion(insert) || array.getDefiningOp<ExtractArrayOp>();
   for (SourceRef destination : arrays) {
-    // Multiple roots can describe a definite write to the result and weak writes to its aliases.
-    const bool direct =
-        destination.getPath().empty() && *destination.getRoot() == insert.getArrRef();
-    const bool mayBeSkipped = maySkipInsert || (!direct && arrays.size() > 1);
+    const bool mayBeSkipped =
+        conditionalInsert || (ambiguousTarget && (!mergedTarget || destination != *mergedTarget));
     for (const SourceRefIndex &index : indices) {
       auto child = destination.createChild(index);
       ensure(succeeded(child), "could not select array.insert destination");
@@ -1774,12 +1800,12 @@ bool IntervalDataFlowAnalysis::awaitAggregateInitialization(
     const SourceRef &source, Operation *consumer
 ) {
   auto root = source.getRoot();
-  if (succeeded(root) &&
-      llvm::isa_and_present<
-          pod::NewPodOp, CreateArrayOp, CreateStructOp, scf::IfOp, scf::IndexSwitchOp>(
-          root->getDefiningOp()
-      ) &&
-      !initializedAggregates.contains(*root)) {
+  if (failed(root) || initializedAggregates.contains(*root)) {
+    return true;
+  }
+  Operation *producer = root->getDefiningOp();
+  if (llvm::isa_and_present<pod::NewPodOp, CreateArrayOp, CreateStructOp>(producer) ||
+      hasConditionalAggregateYields(producer)) {
     aggregateInitializationWaiters[*root].insert(consumer);
     return false;
   }
@@ -1810,8 +1836,8 @@ void IntervalDataFlowAnalysis::recordConditionalAggregateYields(Operation *yield
   SmallVector<scf::YieldOp> alternatives;
   for (Region &region : parent->getRegions()) {
     for (Block &block : region) {
-      auto terminator = llvm::cast<scf::YieldOp>(block.getTerminator());
-      if (!dataflow::isOperationLive(_dataflowSolver, terminator)) {
+      auto terminator = llvm::dyn_cast<scf::YieldOp>(block.getTerminator());
+      if (!terminator || !dataflow::isOperationLive(_dataflowSolver, terminator)) {
         continue;
       }
       // Do not publish a partial set of alternatives while another live branch's
@@ -2351,7 +2377,7 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
       propagateIfChanged(resLattice, resLattice->setValue(newResVal));
     }
 
-    if (llvm::isa<scf::IfOp, scf::IndexSwitchOp>(parent)) {
+    if (hasConditionalAggregateYields(parent)) {
       recordConditionalAggregateYields(yieldOp);
       return success();
     }

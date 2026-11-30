@@ -1,0 +1,59 @@
+// RUN: llzk-opt -verify-diagnostics -llzk-print-interval-analysis="field=babybear print-compute-intervals" %s -o /dev/null 2>&1 | FileCheck %s --match-full-lines --implicit-check-not=error:
+
+!P = !pod.type<[@value: !felt.type]>
+module attributes {llzk.lang} {
+  struct.def @ExecuteRegionYields {
+    struct.member @maybe : !P
+    struct.member @known : !P
+    struct.member @forwarded : !P
+    struct.member @forwardedKnown : !P
+    function.def @compute(%condition: i1) -> !struct.type<@ExecuteRegionYields> {
+      %self = struct.new : !struct.type<@ExecuteRegionYields>
+      %seven = felt.const 7
+      %nine = felt.const 9
+      %left = pod.new { @value = %seven } : !P
+      %right = pod.new { @value = %nine } : !P
+      %empty = pod.new : !P
+
+      // Two live exits produce independent intervals for the two result positions.
+      %maybe, %known = scf.execute_region -> (!P, !P) {
+        // expected-warning @+1 {{unhandled operation, analysis may be incomplete}}
+        cf.cond_br %condition, ^left, ^right
+      ^left:
+        %true = arith.constant true
+        // expected-warning @+1 {{unhandled operation, analysis may be incomplete}}
+        cf.cond_br %true, ^live, ^dead
+      ^live:
+        scf.yield %left, %left : !P, !P
+      ^dead:
+        scf.yield %empty, %empty : !P, !P
+      ^right:
+        scf.yield %empty, %right : !P, !P
+      }
+      struct.writem %self[@maybe] = %maybe : !struct.type<@ExecuteRegionYields>, !P
+      struct.writem %self[@known] = %known : !struct.type<@ExecuteRegionYields>, !P
+
+      // A common exit can receive the same alternatives through its block arguments.
+      %forwarded, %forwardedKnown = scf.execute_region -> (!P, !P) {
+        // expected-warning @+1 {{unhandled operation, analysis may be incomplete}}
+        cf.cond_br %condition, ^exit(%left, %left : !P, !P), ^exit(%empty, %right : !P, !P)
+      ^exit(%a: !P, %b: !P):
+        scf.yield %a, %b : !P, !P
+      }
+      struct.writem %self[@forwarded] = %forwarded : !struct.type<@ExecuteRegionYields>, !P
+      struct.writem %self[@forwardedKnown] = %forwardedKnown : !struct.type<@ExecuteRegionYields>, !P
+      function.return %self : !struct.type<@ExecuteRegionYields>
+    }
+    function.def @constrain(%self: !struct.type<@ExecuteRegionYields>, %condition: i1) {
+      function.return
+    }
+  }
+}
+
+// CHECK-LABEL: @ExecuteRegionYields StructIntervals {
+// CHECK-NEXT:      compute {
+// CHECK-NEXT:          %arg0 in TypeA:[ 0, 1 ]
+// CHECK-NEXT:          %self.maybe.value in Entire
+// CHECK-NEXT:          %self.known.value in TypeA:[ 7, 9 ]
+// CHECK-NEXT:          %self.forwarded.value in Entire
+// CHECK-NEXT:          %self.forwardedKnown.value in TypeA:[ 7, 9 ]

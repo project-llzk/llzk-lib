@@ -638,6 +638,9 @@ private:
   std::optional<ExpressionValue>
   getLoopCarriedValue(mlir::BlockArgument arg, mlir::Operation *user);
 
+  /// Follow execute-region yields and CFG arguments to their candidate array allocations.
+  SourceRefSet getForwardedArrayRoots(mlir::Value array, bool observeResult);
+
   /// Return possible storage roots and whether an unresolved alternative required a fallback.
   std::pair<SourceRefSet, bool>
   getAggregateRoots(mlir::Value aggregate, bool observeResult = false);
