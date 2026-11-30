@@ -28,6 +28,7 @@
 
 #include <mlir/Analysis/DataFlow/DenseAnalysis.h>
 #include <mlir/IR/BuiltinOps.h>
+#include <mlir/IR/Dominance.h>
 #include <mlir/Pass/AnalysisManager.h>
 #include <mlir/Support/LLVM.h>
 
@@ -375,6 +376,9 @@ private:
 
   /// Cached symbol tables used to resolve struct member definitions.
   mlir::SymbolTableCollection tables;
+
+  /// Reuse lazy dominance information across read-alias queries; analysis does not mutate IR.
+  mlir::DominanceInfo dominance;
 
   /// Track SourceRef-indexed reads so writes to rooted storage can update existing readers.
   llvm::DenseMap<SourceRef, llvm::DenseSet<Lattice *>> readResults;

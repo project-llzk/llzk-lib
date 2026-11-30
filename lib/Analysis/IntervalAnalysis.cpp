@@ -22,7 +22,6 @@
 #include <mlir/Analysis/DataFlow/DeadCodeAnalysis.h>
 #include <mlir/Analysis/SliceWalk.h>
 #include <mlir/Dialect/SCF/IR/SCF.h>
-#include <mlir/IR/Dominance.h>
 #include <mlir/IR/OperationSupport.h>
 #include <mlir/Interfaces/LoopLikeInterface.h>
 #include <mlir/Interfaces/SideEffectInterfaces.h>
@@ -158,14 +157,13 @@ bool isFreshStorage(Value value) {
 
 /// Prove distinct allocations or storage that predates a fresh allocation disjoint.
 /// Different arguments and handles loaded after an allocation may still alias it.
-bool haveDisjointStorage(Value lhs, Value rhs) {
+bool haveDisjointStorage(Value lhs, Value rhs, const DominanceInfo &dominance) {
   if (lhs == rhs) {
     return false;
   }
   if (isFreshStorage(lhs) && isFreshStorage(rhs)) {
     return true;
   }
-  DominanceInfo dominance;
   auto predatesAllocation = [&](Value existing, Value fresh) {
     Operation *allocation = fresh.getDefiningOp();
     return isFreshStorage(fresh) && dominance.hasSSADominance(allocation->getBlock()) &&
@@ -177,13 +175,14 @@ bool haveDisjointStorage(Value lhs, Value rhs) {
 /// Check whether an operation leaves the direct storage of an array/member read unchanged.
 /// Aggregate writes copy values: replacing an array/POD element does not mutate a component
 /// handle stored there, and replacing a component member does not mutate an earlier array copy.
-bool preservesReadStorage(Operation *op, Operation *read) {
+bool preservesReadStorage(Operation *op, Operation *read, const DominanceInfo &dominance) {
   if (auto arrayAccess = llvm::dyn_cast<ArrayAccessOpInterface>(op)) {
     if (arrayAccess.isRead()) {
       return true;
     }
     auto arrayRead = llvm::dyn_cast<ArrayAccessOpInterface>(read);
-    if (!arrayRead || haveDisjointStorage(arrayAccess.getArrRef(), arrayRead.getArrRef())) {
+    if (!arrayRead ||
+        haveDisjointStorage(arrayAccess.getArrRef(), arrayRead.getArrRef(), dominance)) {
       return true;
     }
     if (arrayAccess.getArrRef() == arrayRead.getArrRef()) {
@@ -202,7 +201,7 @@ bool preservesReadStorage(Operation *op, Operation *read) {
   if (auto memberWrite = llvm::dyn_cast<MemberWriteOp>(op)) {
     auto memberRead = llvm::dyn_cast<MemberReadOp>(read);
     return !memberRead || memberWrite.getMemberNameAttr() != memberRead.getMemberNameAttr() ||
-           haveDisjointStorage(memberWrite.getComponent(), memberRead.getComponent());
+           haveDisjointStorage(memberWrite.getComponent(), memberRead.getComponent(), dominance);
   }
   if (llvm::isa<CreateArrayOp, CreateStructOp, pod::NewPodOp, pod::WritePodOp>(op)) {
     return true;
@@ -229,7 +228,7 @@ bool preservesReadStorage(Operation *op, Operation *read) {
   for (Region &region : op->getRegions()) {
     for (Block &block : region) {
       if (!llvm::all_of(block, [&](Operation &nested) {
-        return preservesReadStorage(&nested, read);
+        return preservesReadStorage(&nested, read, dominance);
       })) {
         return false;
       }
@@ -257,7 +256,7 @@ bool hasCopyPreservingSameBlockPath(Operation *first, Operation *second) {
 }
 
 /// Exclude potentially overlapping writes along an SCF path and crossed loop backedges.
-bool hasReadPreservingPath(Operation *first, Operation *second) {
+bool hasReadPreservingPath(Operation *first, Operation *second, const DominanceInfo &dominance) {
   Operation *enclosing = first->getBlock()->findAncestorOpInBlock(*second);
   // Preceding the enclosing operation establishes dominance of the nested read.
   if (!enclosing || first == enclosing || !first->isBeforeInBlock(enclosing)) {
@@ -265,7 +264,8 @@ bool hasReadPreservingPath(Operation *first, Operation *second) {
   }
   // Equivalent operands can be separate value copies; protect both read sources.
   auto preservesReads = [&](Operation *op) {
-    return preservesReadStorage(op, first) && preservesReadStorage(op, second);
+    return preservesReadStorage(op, first, dominance) &&
+           preservesReadStorage(op, second, dominance);
   };
   for (Operation *between = first->getNextNode(); between != enclosing;
        between = between->getNextNode()) {
@@ -300,7 +300,7 @@ bool hasReadPreservingPath(Operation *first, Operation *second) {
 }
 
 /// Prove reads equivalent using equal or singleton indices and storage-preserving SCF paths.
-bool haveSameReadValue(Value lhs, Value rhs) {
+bool haveSameReadValue(Value lhs, Value rhs, const DominanceInfo &dominance) {
   if (lhs == rhs) {
     return true;
   }
@@ -332,18 +332,19 @@ bool haveSameReadValue(Value lhs, Value rhs) {
     }
     equivalentArrayIndices = true;
   }
-  auto sameOperand = [left, right, equivalentArrayIndices](Value a, Value b) {
+  auto sameOperand = [left, right, equivalentArrayIndices, &dominance](Value a, Value b) {
     if (a == b || (equivalentArrayIndices && a.getType().isIndex() && b.getType().isIndex())) {
       return success();
     }
-    if (!llvm::isa<ArrayType, StructType>(a.getType()) || !haveSameReadValue(a, b)) {
+    if (!llvm::isa<ArrayType, StructType>(a.getType()) || !haveSameReadValue(a, b, dominance)) {
       return failure();
     }
     // Equal array copies can diverge before either scalar read. Protect each copy from
     // its creation through its use, in addition to the interval between the scalar reads.
     return success(
-        !llvm::isa<ArrayType>(a.getType()) || (hasReadPreservingPath(a.getDefiningOp(), left) &&
-                                               hasReadPreservingPath(b.getDefiningOp(), right))
+        !llvm::isa<ArrayType>(a.getType()) ||
+        (hasReadPreservingPath(a.getDefiningOp(), left, dominance) &&
+         hasReadPreservingPath(b.getDefiningOp(), right, dominance))
     );
   };
   if (!OperationEquivalence::isEquivalentTo(
@@ -351,7 +352,8 @@ bool haveSameReadValue(Value lhs, Value rhs) {
       )) {
     return false;
   }
-  return hasReadPreservingPath(left, right) || hasReadPreservingPath(right, left);
+  return hasReadPreservingPath(left, right, dominance) ||
+         hasReadPreservingPath(right, left, dominance);
 }
 
 template <typename Fn>
@@ -1299,7 +1301,7 @@ llvm::SMTExprRef IntervalDataFlowAnalysis::getAggregateCopySymbol(
   }
   llvm::SMTExprRef symbol = nullptr;
   for (const auto &prior : observations) {
-    if (!haveSameReadValue(prior.sourceValue, sourceValue) ||
+    if (!haveSameReadValue(prior.sourceValue, sourceValue, dominance) ||
         (!hasCopyPreservingSameBlockPath(prior.copySite, copySite) &&
          !hasCopyPreservingSameBlockPath(copySite, prior.copySite))) {
       continue;
@@ -2642,7 +2644,7 @@ void IntervalDataFlowAnalysis::applyInterval(Operation *valUser, Value val, Inte
     SmallVector<Lattice *> aliases;
     Interval shared = newLatticeVal.getInterval();
     for (Lattice *reader : readers) {
-      if (haveSameReadValue(val, reader->getAnchor())) {
+      if (haveSameReadValue(val, reader->getAnchor(), dominance)) {
         aliases.push_back(reader);
         shared = shared.intersect(reader->getValue().getScalarValue().getInterval());
       }
@@ -2806,7 +2808,8 @@ IntervalDataFlowAnalysis::getGeneralizedDecompInterval(
       // Even a concrete address can hold different values across a write.
       // Require SSA identity or a proven read alias for every selection.
       if (signalRef.has_value() &&
-          (signalRef.value() != r || !haveSameReadValue(signalVal, *signalVals.begin()))) {
+          (signalRef.value() != r ||
+           !haveSameReadValue(signalVal, *signalVals.begin(), dominance))) {
         return failure();
       } else if (!signalRef.has_value()) {
         signalRef = r;
