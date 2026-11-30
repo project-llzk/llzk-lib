@@ -1555,6 +1555,72 @@ module attributes {llzk.lang} {
   });
 }
 
+// An insert through a conditional result also updates each allocation the result can select.
+TEST_F(IntervalStorageTests, InsertThroughConditionalArrayUpdatesYieldedAllocations) {
+  for (bool useSwitch : {false, true}) {
+    for (bool sameMatrix : {false, true}) {
+      SCOPED_TRACE(useSwitch ? "scf.index_switch" : "scf.if");
+      SCOPED_TRACE(sameMatrix ? "same matrix" : "distinct matrices");
+      std::string source = R"mlir(
+!M = !array.type<2,2 x !felt.type>
+!R = !array.type<2 x !felt.type>
+module attributes {llzk.lang} {
+  function.def @test(%condition: i1, %selector: index) {
+    %zero = arith.constant 0 : index
+    %one = arith.constant 1 : index
+    %five = felt.const 5
+    %seven = felt.const 7
+    %nine = felt.const 9
+    %eleven = felt.const 11
+    %lhs = array.new : !M
+    %rhs = array.new : !M
+    array.write %lhs[%zero, %zero] = %five : !M, !felt.type
+    array.write %rhs[%zero, %zero] = %eleven : !M, !felt.type
+    array.write %lhs[%one, %zero] = %seven : !M, !felt.type
+    %row = array.new %nine, %nine : !R
+    // SELECT
+    array.insert %selected[%zero] = %row : !M, !R
+    %merged = array.read %selected[%zero, %zero] : !M, !felt.type
+    %left = array.read %lhs[%zero, %zero] : !M, !felt.type
+    %right = array.read %rhs[%zero, %zero] : !M, !felt.type
+    %leftUnwritten = array.read %lhs[%zero, %one] : !M, !felt.type
+    %rightUnwritten = array.read %rhs[%zero, %one] : !M, !felt.type
+    %untouched = array.read %lhs[%one, %zero] : !M, !felt.type
+    function.return
+  }
+}
+)mlir";
+      source.replace(
+          source.find("// SELECT"), StringRef("// SELECT").size(),
+          useSwitch ? R"mlir(%selected = scf.index_switch %selector -> !M
+    case 0 { scf.yield %lhs : !M }
+    default { scf.yield OTHER : !M })mlir"
+                    : R"mlir(%selected = scf.if %condition -> (!M) {
+      scf.yield %lhs : !M
+    } else {
+      scf.yield OTHER : !M
+    })mlir"
+      );
+      source.replace(source.find("OTHER"), StringRef("OTHER").size(), sameMatrix ? "%lhs" : "%rhs");
+      auto mod = parseModule(source);
+      ASSERT_TRUE(mod);
+      auto fn = *mod->getOps<function::FuncDefOp>().begin();
+      auto reads = llvm::to_vector(fn.getOps<array::ReadArrayOp>());
+      ASSERT_EQ(reads.size(), 6u);
+      run(*mod, [&](IntervalDataFlowAnalysis &, DataFlowSolver &solver) {
+        expectValue(solver, reads[0].getResult(), UnreducedInterval(5, sameMatrix ? 9 : 11));
+        expectValue(solver, reads[1].getResult(), UnreducedInterval(5, 9));
+        expectValue(solver, reads[2].getResult(), UnreducedInterval(sameMatrix ? 11 : 9, 11));
+        // Only a unique target is guaranteed to initialize its previously unwritten element.
+        auto unknown = Interval::Entire(field).firstUnreduced();
+        expectValue(solver, reads[3].getResult(), sameMatrix ? UnreducedInterval(9, 9) : unknown);
+        expectValue(solver, reads[4].getResult(), unknown);
+        expectValue(solver, reads[5].getResult(), UnreducedInterval(7, 7));
+      });
+    }
+  }
+}
+
 // Writes must revisit initialized concrete and ranged readers in the same storage group.
 TEST_F(IntervalStorageTests, IndexedWritesNotifyOverlappingReaders) {
   ctx.getOrLoadDialect<cf::ControlFlowDialect>();

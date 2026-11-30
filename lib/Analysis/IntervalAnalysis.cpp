@@ -1512,8 +1512,7 @@ void IntervalDataFlowAnalysis::visitArrayInsert(InsertArrayOp insert) {
   if (!unknownTarget && getFreshAggregateLoop(array)) {
     mergedTarget.emplace(llvm::cast<OpResult>(array));
   }
-  if (auto execute = array.getDefiningOp<scf::ExecuteRegionOp>();
-      execute && hasConditionalAggregateYields(execute)) {
+  if (hasConditionalAggregateYields(array.getDefiningOp())) {
     // Reads and aggregate copies observe the merged result. An insert also mutates the
     // selected allocation, so retain the prior value of each alternative it can miss.
     mergedTarget.emplace(llvm::cast<OpResult>(array));
