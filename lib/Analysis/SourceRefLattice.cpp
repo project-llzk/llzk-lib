@@ -15,6 +15,7 @@
 #include "llzk/Dialect/Function/IR/Ops.h"
 #include "llzk/Dialect/Global/IR/Ops.h"
 #include "llzk/Dialect/POD/IR/Ops.h"
+#include "llzk/Util/Compare.h"
 #include "llzk/Util/Hash.h"
 #include "llzk/Util/SymbolHelper.h"
 
@@ -397,7 +398,7 @@ ChangeResult SourceRefLattice::join(const AbstractSparseLattice &rhs) {
       LatticeValue merged(elements);
       auto strides = mlir::computeStrides(elements.getArrayShape());
       for (auto [index, element] : llvm::enumerate(merged.getArrayValue())) {
-        auto coordinates = mlir::delinearize(index, strides);
+        auto coordinates = mlir::delinearize(checkedCast<int64_t>(index), strides);
         for (const SourceRef &ref : refs) {
           SourceRef selected = ref;
           if (ref.isRooted() && ref.getType() == arrayType) {
