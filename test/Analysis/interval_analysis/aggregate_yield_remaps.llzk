@@ -1,8 +1,12 @@
 // RUN: llzk-opt -split-input-file -llzk-print-interval-analysis="field=babybear print-compute-intervals print-ssa-intervals print-unreduced-intervals" %s -o /dev/null 2>&1 | FileCheck %s --match-full-lines --implicit-check-not=error:
 
-// Scalar reads through yielded POD and array aliases must include every possible source.
-// YieldRemapsPreserveAliasedSources separately checks materialized storage through the API;
-// these reads can follow the source aliases without observing that storage.
+// Scalar reads through POD and array aliases must join intervals from every possible
+// source after scf.if selection and scf.execute_region forwarding. Requiring [7, 9]
+// catches read resolution that drops a candidate source or loses interval precision.
+// This adds read-side coverage beyond YieldRemapsPreserveAliasedSources (which checks
+// materialized yield-result storage through the API but performs no scalar reads).
+// These reads follow the original source aliases, so they do not validate the
+// materialized storage or serve as a regression test for yield-result publication.
 !P = !pod.type<[@value: !felt.type]>
 !A = !array.type<1 x !felt.type>
 module attributes {llzk.lang} {
