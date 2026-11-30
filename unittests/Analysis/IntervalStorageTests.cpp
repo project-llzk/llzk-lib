@@ -2376,7 +2376,7 @@ module attributes {llzk.lang} {
   });
 }
 
-// Delayed fields also cross aggregate assignments and component member storage.
+// A delayed field reaches copies of its subtree without revisiting other users of the component.
 TEST_F(IntervalStorageTests, DelayedFieldsReachAggregateAssignments) {
   auto mod = parseModule(R"mlir(
 !P = !pod.type<[@value: !felt.type]>
@@ -2384,6 +2384,7 @@ TEST_F(IntervalStorageTests, DelayedFieldsReachAggregateAssignments) {
 module attributes {llzk.lang} {
   struct.def @Box {
     struct.member @stored : !W
+    struct.member @sibling : !P
     function.def @compute() -> !struct.type<@Box> {
       %self = struct.new : !struct.type<@Box>
       %seven = felt.const 7
@@ -2395,6 +2396,12 @@ module attributes {llzk.lang} {
       %member = struct.readm %self[@stored] : !struct.type<@Box>, !W
       %child = pod.read %member[@child] : !W, !P
       %copy = pod.new { @child = %child } : !W
+      %copied = pod.read %copy[@child] : !W, !P
+      %value = pod.read %copied[@value] : !P, !felt.type
+      %independent = pod.new { @value = %seven } : !P
+      struct.writem %self[@sibling] = %independent : !struct.type<@Box>, !P
+      %sibling = struct.readm %self[@sibling] : !struct.type<@Box>, !P
+      %siblingCopy = pod.new { @child = %sibling } : !W
       function.return %self : !struct.type<@Box>
     }
     function.def @constrain(%self: !struct.type<@Box>) {
@@ -2410,16 +2417,26 @@ module attributes {llzk.lang} {
   auto self = *fn.getOps<component::CreateStructOp>().begin();
   auto write = *fn.getOps<pod::WritePodOp>().begin();
   auto pods = llvm::to_vector(fn.getOps<pod::NewPodOp>());
+  auto podReads = llvm::to_vector(fn.getOps<pod::ReadPodOp>());
+  auto siblingWriter = llvm::to_vector(fn.getOps<component::MemberWriteOp>()).back();
   SourceRefIndex child(StringAttr::get(&ctx, "child"));
   SourceRefIndex value(StringAttr::get(&ctx, "value"));
-  runOrdered(*mod, [&](IntervalDataFlowAnalysis &, const Visit &visit) {
+  llvm::DenseSet<Operation *> visited;
+  runOrdered(*mod, [&](IntervalDataFlowAnalysis &, const Visit &visit, DataFlowSolver &) {
     for (Operation &op : fn.getBody().front()) {
       if (&op != write.getOperation()) {
         ASSERT_TRUE(succeeded(visit(&op)));
       }
     }
-    ASSERT_TRUE(succeeded(visit(write)));
-  }, [&](IntervalDataFlowAnalysis &analysis, DataFlowSolver &) {
+  }, [&](IntervalDataFlowAnalysis &analysis, DataFlowSolver &solver) {
+    // Drain initialization before observing which operations the delayed write wakes up.
+    expectValue(solver, podReads.back().getResult(), Interval::Entire(field).firstUnreduced());
+    visited.clear();
+    solver.enqueue({solver.getProgramPointAfter(write), &analysis});
+    ASSERT_TRUE(succeeded(solver.initializeAndRun(*mod, [](DataFlowAnalysis &) {
+      return false;
+    })));
+
     auto expected = Interval::Degenerate(field, field.felt(7));
     for (unsigned i : {1U, 2U}) {
       expectStored(analysis, SourceRef(pods[i]->getResult(0), {child, value}), expected);
@@ -2427,7 +2444,17 @@ module attributes {llzk.lang} {
     expectStored(
         analysis, SourceRef(self->getResult(0), {SourceRefIndex(member), child, value}), expected
     );
-  });
+    expectValue(solver, podReads.back().getResult(), UnreducedInterval(7, 7));
+    for (auto read : fn.getOps<component::MemberReadOp>()) {
+      EXPECT_FALSE(visited.contains(read));
+    }
+    for (auto read : llvm::drop_end(podReads)) {
+      EXPECT_FALSE(visited.contains(read));
+    }
+    EXPECT_FALSE(visited.contains(siblingWriter));
+    EXPECT_FALSE(visited.contains(pods.back()));
+    EXPECT_FALSE(visited.contains(fn.getBody().front().getTerminator()));
+  }, [&](Operation *op, ArrayRef<IntervalAnalysisLattice *>) { visited.insert(op); });
 }
 
 // Materializing array value storage must not replace known component handle identities.

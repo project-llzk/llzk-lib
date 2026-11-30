@@ -569,6 +569,7 @@ private:
   /// overlapping concrete and ranged writes, once per destination leaf. Preserve the
   /// identity of sourceValue at copySite rather than assigning each destination a new value.
   /// Keep retained range contributions separate from defaults for unwritten copied elements.
+  /// Subscribe copySite to new or changed descendants of source.
   llvm::SmallVector<std::pair<SourceRef, ExpressionValue>> getAggregateWrites(
       const SourceRef &source, const SourceRef &destination, mlir::Value sourceValue,
       mlir::Operation *copySite

@@ -1131,6 +1131,8 @@ llvm::SMTExprRef IntervalDataFlowAnalysis::getAggregateCopySymbol(
 SmallVector<std::pair<SourceRef, ExpressionValue>> IntervalDataFlowAnalysis::getAggregateWrites(
     const SourceRef &source, const SourceRef &destination, Value sourceValue, Operation *copySite
 ) {
+  // Subscribe even if the source has no stored descendants yet.
+  aggregateReaders[source].insert(copySite);
   SourceRefSet selections;
   llvm::DenseMap<SourceRef, ExpressionValue> rangedContributions;
   auto executeRegion = llvm::dyn_cast<scf::ExecuteRegionOp>(copySite->getParentOp());
@@ -1440,24 +1442,9 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
 
     return LatticeValue(getRefValue(refSet.getSingleValue(), value));
   };
-  // Scalar reads subscribe to their selected leaves through getRefValue.
-  const bool scalarRead =
-      isReadOp(op) && op->getNumResults() == 1 &&
-      !llvm::isa<ArrayType, StructType, pod::PodType>(op->getResult(0).getType());
   for (unsigned opNum = 0; opNum < op->getNumOperands(); ++opNum) {
     Value val = op->getOperand(opNum);
     SourceRefLatticeValue refSet = getSourceRefState(val);
-    // Write destinations supply addresses; aggregate rvalues still consume stored contents.
-    const bool writeDestination =
-        opNum == 0 && llvm::isa<WriteArrayOp, pod::WritePodOp, MemberWriteOp>(op);
-    if (!writeDestination && !scalarRead &&
-        llvm::isa<ArrayType, StructType, pod::PodType>(val.getType())) {
-      // Aggregate storage changes independently of its SSA lattice. Observe prefixes even
-      // when their descendants have not been written yet.
-      for (const SourceRef &source : refSet.foldToScalar()) {
-        aggregateReaders[source].insert(op);
-      }
-    }
     if (refSet.isSingleValue()) {
       operandRefs.push_back(refSet.getSingleValue());
     } else {
