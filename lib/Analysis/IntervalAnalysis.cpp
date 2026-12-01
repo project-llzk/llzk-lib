@@ -179,6 +179,9 @@ bool haveDisjointStorage(Value lhs, Value rhs, const DominanceInfo &dominance) {
 /// Aggregate writes copy values: replacing an array/POD element does not mutate a component
 /// handle stored there, and replacing a component member does not mutate an earlier array copy.
 bool preservesReadStorage(Operation *op, Operation *read, const DominanceInfo &dominance) {
+  if (llvm::isa<MemberReadOp, pod::ReadPodOp>(op)) {
+    return true;
+  }
   if (auto arrayAccess = llvm::dyn_cast<ArrayAccessOpInterface>(op)) {
     if (arrayAccess.isRead()) {
       return true;
@@ -357,11 +360,12 @@ bool IntervalDataFlowAnalysis::haveSameReadValue(Value lhs, Value rhs) {
     if (!llvm::isa<ArrayType, StructType, pod::PodType>(a.getType()) || !haveSameReadValue(a, b)) {
       return failure();
     }
-    // Equal array copies can diverge before either scalar read. Protect each copy from
+    // Equal array or POD copies can diverge before either scalar read. Protect each copy from
     // its creation through its use, in addition to the interval between the scalar reads.
     return success(
-        !llvm::isa<ArrayType>(a.getType()) || (hasReadPreservingPath(a.getDefiningOp(), left) &&
-                                               hasReadPreservingPath(b.getDefiningOp(), right))
+        !llvm::isa<ArrayType, pod::PodType>(a.getType()) ||
+        (hasReadPreservingPath(a.getDefiningOp(), left) &&
+         hasReadPreservingPath(b.getDefiningOp(), right))
     );
   };
   if (!OperationEquivalence::isEquivalentTo(
@@ -1363,6 +1367,15 @@ std::optional<ExpressionValue> IntervalDataFlowAnalysis::getStoredRefValue(
         llvm::none_of(contributions, [&](const auto &entry) {
       if (entry.second.mayBeSkipped) {
         return false;
+      }
+      // A store into one POD copy cannot initialize a scalar field on another copy
+      // of the same concrete selection, even if they share a backing SourceRef.
+      if (auto read = llvm::dyn_cast<pod::ReadPodOp>(readSite); read && !hasRangedSelection(ref)) {
+        auto write = llvm::dyn_cast_if_present<pod::WritePodOp>(entry.first);
+        if (write && write.getPodRef() != read.getPodRef() && write.getPodRef().getDefiningOp() &&
+            isReadOp(write.getPodRef().getDefiningOp())) {
+          return false;
+        }
       }
       // A later write cannot initialize an earlier read. A single-block execute region
       // runs every contained operation before returning, so we can lift through it.

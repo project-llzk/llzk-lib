@@ -418,6 +418,61 @@ module attributes {llzk.lang} {
   }
 }
 
+// A POD read returns a mutable copy. An overwrite can distinguish its field from a sibling copy.
+TEST_F(IntervalStorageTests, EquivalentPodCopiesRespectFieldWrites) {
+  for (StringRef write : {"none", "other", "value", "conditional"}) {
+    SCOPED_TRACE(write.str());
+    auto mod = parseModule(R"mlir(
+!P = !pod.type<[@value: !felt.type, @other: !felt.type]>
+module attributes {llzk.lang} {
+  function.def @test(%pods: !array.type<2 x !P>, %cond: i1) -> (!felt.type, !felt.type) {
+    %index = arith.constant 0 : index
+    %seven = felt.const 7
+    %p = array.read %pods[%index] : !array.type<2 x !P>, !P
+    %q = array.read %pods[%index] : !array.type<2 x !P>, !P
+    scf.if %cond {
+      pod.write %p[@value] = %seven : !P, !felt.type
+    }
+    %left = pod.read %p[@value] : !P, !felt.type
+    %right = pod.read %q[@value] : !P, !felt.type
+    function.return %left, %right : !felt.type, !felt.type
+  }
+}
+)mlir");
+    ASSERT_TRUE(mod);
+    auto fn = *mod->getOps<function::FuncDefOp>().begin();
+    auto branch = *fn.getOps<scf::IfOp>().begin();
+    auto store = *branch.thenBlock()->getOps<pod::WritePodOp>().begin();
+    if (write != "conditional") {
+      if (write != "none") {
+        store->moveBefore(branch);
+        store.setRecordName(write);
+      }
+      branch.erase();
+    }
+    auto smt = llvm::CreateZ3Solver();
+    DataFlowSolver solver(DataFlowConfig().setInterprocedural(false));
+    llzk::dataflow::loadRequiredAnalyses(solver);
+    solver.load<SourceRefAnalysis>();
+    solver.load<IntervalDataFlowAnalysis>(smt, field, false, false);
+    ASSERT_TRUE(succeeded(solver.initializeAndRun(*mod)));
+    auto returned = fn.getBody().front().getTerminator()->getOperands();
+    const auto *left = solver.lookupState<IntervalAnalysisLattice>(returned[0]);
+    const auto *right = solver.lookupState<IntervalAnalysisLattice>(returned[1]);
+    ASSERT_NE(left, nullptr);
+    ASSERT_NE(right, nullptr);
+    const auto &written = left->getValue().getScalarValue();
+    const auto &sibling = right->getValue().getScalarValue();
+    EXPECT_EQ(
+        written.getInterval(),
+        write == "value" ? Interval::Degenerate(field, field.felt(7)) : Interval::Entire(field)
+    );
+    EXPECT_EQ(sibling.getInterval(), Interval::Entire(field));
+    smt->addConstraint(smt->mkNot(smt->mkEqual(written.getExpr(), sibling.getExpr())));
+    EXPECT_EQ(smt->check(), std::optional<bool>(write == "value" || write == "conditional"));
+  }
+}
+
 // Refining one concrete read must not constrain a different value read after a write.
 TEST_F(IntervalStorageTests, ConcreteReadConstraintsRespectWriteBarriers) {
   for (bool overlappingWrite : {false, true}) {
