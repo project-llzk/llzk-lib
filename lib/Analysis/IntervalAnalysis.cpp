@@ -203,7 +203,12 @@ bool preservesReadStorage(Operation *op, Operation *read, const DominanceInfo &d
     return !memberRead || memberWrite.getMemberNameAttr() != memberRead.getMemberNameAttr() ||
            haveDisjointStorage(memberWrite.getComponent(), memberRead.getComponent(), dominance);
   }
-  if (llvm::isa<CreateArrayOp, CreateStructOp, pod::NewPodOp, pod::WritePodOp>(op)) {
+  if (auto podWrite = llvm::dyn_cast<pod::WritePodOp>(op)) {
+    auto podRead = llvm::dyn_cast<pod::ReadPodOp>(read);
+    return !podRead || podWrite.getRecordNameAttr() != podRead.getRecordNameAttr() ||
+           haveDisjointStorage(podWrite.getPodRef(), podRead.getPodRef());
+  }
+  if (llvm::isa<CreateArrayOp, CreateStructOp, pod::NewPodOp>(op)) {
     return true;
   }
   // These checks may terminate execution, but their direct effects cannot change read values.
@@ -315,8 +320,8 @@ bool IntervalDataFlowAnalysis::haveSameReadValue(Value lhs, Value rhs) {
     return true;
   }
   Operation *left = lhs.getDefiningOp(), *right = rhs.getDefiningOp();
-  if (!llvm::isa_and_present<ReadArrayOp, ExtractArrayOp, MemberReadOp>(left) ||
-      !llvm::isa_and_present<ReadArrayOp, ExtractArrayOp, MemberReadOp>(right)) {
+  if (!llvm::isa_and_present<ReadArrayOp, ExtractArrayOp, MemberReadOp, pod::ReadPodOp>(left) ||
+      !llvm::isa_and_present<ReadArrayOp, ExtractArrayOp, MemberReadOp, pod::ReadPodOp>(right)) {
     return false;
   }
   bool equivalentArrayIndices = false;
@@ -1176,7 +1181,14 @@ ExpressionValue IntervalDataFlowAnalysis::getRefValue(const SourceRef &ref, Valu
   if (auto read = llvm::dyn_cast_if_present<ReadArrayOp>(definition)) {
     readSite = getArrayObservation(read.getArrRef(), ref, readSite);
   }
-  return getRefValue(ref, getOrCreateSymbol(val), readSite);
+  const auto *selectionSymbol = getOrCreateSymbol(val);
+  auto stored = getRefValue(ref, selectionSymbol, readSite);
+  if (storageRead && stored.getExpr() == selectionSymbol && !ref.getPath().empty() &&
+      !hasRangedSelection(ref)) {
+    // A later exact write leaves earlier reads on the selection-symbol fallback.
+    return stored.withExpression(getOrCreateConcreteReadSymbol(val, ref));
+  }
+  return stored;
 }
 
 ExpressionValue IntervalDataFlowAnalysis::getRefValue(
@@ -2274,6 +2286,18 @@ llvm::SMTExprRef IntervalDataFlowAnalysis::getOrCreateSymbol(Value val) {
   llvm::SMTExprRef sym = createSymbol(val.getType(), name.c_str());
   valueSymbols[val] = sym;
   return sym;
+}
+
+llvm::SMTExprRef
+IntervalDataFlowAnalysis::getOrCreateConcreteReadSymbol(Value value, const SourceRef &ref) {
+  auto &representatives = concreteReadRepresentatives[ref];
+  for (Value representative : representatives) {
+    if (haveSameReadValue(value, representative)) {
+      return getOrCreateSymbol(representative);
+    }
+  }
+  representatives.push_back(value);
+  return getOrCreateSymbol(value);
 }
 
 llvm::SMTExprRef IntervalDataFlowAnalysis::getOrCreateInverseSymbol(Operation *op) {

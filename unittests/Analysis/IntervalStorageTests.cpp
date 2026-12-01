@@ -222,6 +222,50 @@ protected:
   }
 };
 
+// A later exact write preserves earlier read identities; an intervening write can separate them.
+TEST_F(IntervalStorageTests, ConcreteReadsBeforeLaterExactWrite) {
+  auto mod = parseModule(R"mlir(
+!A = !array.type<2 x !felt.type>
+!P = !pod.type<[@value: !felt.type]>
+module attributes {llzk.lang} {
+  function.def @test(%array: !A, %pod: !P, %input: !felt.type, %cond: i1) -> (!felt.type, !felt.type, !felt.type, !felt.type, !felt.type) {
+    %zero = arith.constant 0 : index
+    %a = array.read %array[%zero] : !A, !felt.type
+    %b = array.read %array[%zero] : !A, !felt.type
+    array.write %array[%zero] = %input : !A, !felt.type
+    %p = pod.read %pod[@value] : !P, !felt.type
+    %q = pod.read %pod[@value] : !P, !felt.type
+    scf.if %cond {
+      pod.write %pod[@value] = %input : !P, !felt.type
+    }
+    %r = pod.read %pod[@value] : !P, !felt.type
+    pod.write %pod[@value] = %input : !P, !felt.type
+    function.return %a, %b, %p, %q, %r : !felt.type, !felt.type, !felt.type, !felt.type, !felt.type
+  }
+}
+)mlir");
+  ASSERT_TRUE(mod);
+  auto smt = llvm::CreateZ3Solver();
+  DataFlowSolver solver(DataFlowConfig().setInterprocedural(false));
+  llzk::dataflow::loadRequiredAnalyses(solver);
+  solver.load<SourceRefAnalysis>();
+  solver.load<IntervalDataFlowAnalysis>(smt, field, false, true);
+  ASSERT_TRUE(succeeded(solver.initializeAndRun(*mod)));
+  auto fn = *mod->getOps<function::FuncDefOp>().begin();
+  SmallVector<llvm::SMTExprRef> expressions;
+  for (Value value : fn.getBody().front().getTerminator()->getOperands()) {
+    const auto *lattice = solver.lookupState<IntervalAnalysisLattice>(value);
+    ASSERT_NE(lattice, nullptr);
+    const auto *expr = lattice->getValue().getScalarValue().getExpr();
+    ASSERT_NE(expr, nullptr);
+    expressions.push_back(expr);
+  }
+  EXPECT_TRUE(*expressions[0] == *expressions[1]);
+  EXPECT_TRUE(*expressions[2] == *expressions[3]);
+  smt->addConstraint(smt->mkNot(smt->mkEqual(expressions[3], expressions[4])));
+  EXPECT_EQ(smt->check(), std::optional<bool>(true));
+}
+
 // Repeated concrete reads share storage identity even before a value has been written.
 TEST_F(IntervalStorageTests, UnwrittenConcreteReadsShareStorageSymbols) {
   auto mod = parseModule(R"mlir(
