@@ -60,5 +60,5 @@ module attributes {llzk.lang} {
 // CHECK-NEXT:          %[[VAL_8:[0-9a-zA-Z_.-]+]] [array.read] in Degenerate(7)
 // CHECK-NEXT:          %[[VAL_9:[0-9a-zA-Z_.-]+]] [array.read] in TypeA:[ 7, 9 ]
 // CHECK-NEXT:          %[[VAL_10:[0-9a-zA-Z_.-]+]] [array.read] in Entire
-// CHECK-NEXT:          %[[VAL_11:[0-9a-zA-Z_.-]+]] [array.read] in Entire
+// CHECK-NEXT:          %[[VAL_11:[0-9a-zA-Z_.-]+]] [array.read] in TypeA:[ 7, 9 ]
 // CHECK-NEXT:          %[[VAL_12:[0-9a-zA-Z_.-]+]] [array.read] in Entire

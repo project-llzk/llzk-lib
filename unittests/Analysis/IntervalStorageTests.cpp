@@ -1692,6 +1692,7 @@ module attributes {llzk.lang} {
     %rightChild = pod.read %rhs[@child] : !T, !Child
     %leftNested = pod.read %leftChild[@n] : !Child, !felt.type
     %rightNested = pod.read %rightChild[@n] : !Child, !felt.type
+    %selectedFresh = pod.read %selected[@fresh] : !T, !felt.type
     function.return
   }
 }
@@ -1707,7 +1708,7 @@ module attributes {llzk.lang} {
           reads.push_back(read.getResult());
         }
       }
-      ASSERT_EQ(reads.size(), 7u);
+      ASSERT_EQ(reads.size(), 8u);
       run(*mod, [&](IntervalDataFlowAnalysis &, DataFlowSolver &solver) {
         UnreducedInterval updated(7, 9), right(7, samePod ? 7 : 9);
         auto unknown = Interval::Entire(field).firstUnreduced();
@@ -1719,6 +1720,7 @@ module attributes {llzk.lang} {
         expectValue(solver, reads[4], unknown);
         expectValue(solver, reads[5], updated);
         expectValue(solver, reads[6], right);
+        expectValue(solver, reads[7], UnreducedInterval(9, 9));
       });
     }
   }

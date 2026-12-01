@@ -398,6 +398,12 @@ bool hasConditionalAggregateYields(Operation *op) {
   return llvm::isa_and_present<scf::IfOp, scf::IndexSwitchOp>(op);
 }
 
+/// Whether this reference is rooted at a merged conditional aggregate.
+bool hasConditionalResultRoot(const SourceRef &source) {
+  auto root = source.getRoot();
+  return succeeded(root) && hasConditionalAggregateYields(root->getDefiningOp());
+}
+
 bool isInMaybeSkippedScfRegion(Operation *op) {
   for (Operation *parent = op->getParentOp(); parent != nullptr; parent = parent->getParentOp()) {
     if (llvm::isa<FuncDefOp>(parent)) {
@@ -1279,17 +1285,30 @@ ExpressionValue IntervalDataFlowAnalysis::getRefValue(
     const SourceRef &ref, llvm::SMTExprRef selectionSymbol, Operation *readSite,
     bool *mayBeUnwritten
 ) {
-  auto getStoredValue = [&](const SourceRef &writtenRef, const ExpressionValue &writtenVal) {
+  auto value = getStoredRefValue(ref, selectionSymbol, readSite, mayBeUnwritten);
+  if (value) {
+    return *value;
+  }
+  auto unwritten = getUnwrittenValue(ref);
+  return hasRangedSelection(ref) ? unwritten.withExpression(selectionSymbol) : unwritten;
+}
+
+std::optional<ExpressionValue> IntervalDataFlowAnalysis::getStoredRefValue(
+    const SourceRef &ref, llvm::SMTExprRef selectionSymbol, Operation *readSite,
+    bool *mayBeUnwritten
+) {
+  auto getStoredValue = [&](const SourceRef &writtenRef,
+                            const ExpressionValue &writtenVal) -> std::optional<ExpressionValue> {
     const auto &contributions = writeContributions.at(writtenRef);
     if (mayBeUnwritten &&
         llvm::all_of(contributions, [](const auto &entry) { return entry.second.mayBeSkipped; })) {
-      // Replaying weak writes through a backing allocation must not publish its unwritten
-      // default as a value that was definitely present at the loop exit.
+      // Keep the unwritten alternative separate when publishing the backing allocation's
+      // actual writes at a loop or conditional result.
       *mayBeUnwritten = true;
-      auto it = contributions.begin();
-      ExpressionValue actual = it->second.value;
-      for (++it; it != contributions.end(); ++it) {
-        actual = joinStoredValues(writtenRef, actual, it->second.value);
+      std::optional<ExpressionValue> actual;
+      for (const auto &[writer, contribution] : contributions) {
+        actual =
+            actual ? joinStoredValues(writtenRef, *actual, contribution.value) : contribution.value;
       }
       return actual;
     }
@@ -1313,6 +1332,10 @@ ExpressionValue IntervalDataFlowAnalysis::getRefValue(
       }
       return enclosing != writer && writer->isBeforeInBlock(enclosing);
     })) {
+      if (mayBeUnwritten) {
+        *mayBeUnwritten = true;
+        return writtenVal;
+      }
       return ExpressionValue(
           selectionSymbol, writtenVal.getInterval().join(getDefaultIntervalForType(ref.getType())),
           mergeUnreducedIntervals(
@@ -1354,6 +1377,8 @@ ExpressionValue IntervalDataFlowAnalysis::getRefValue(
       // Exact singleton ranges can be guaranteed writes, so retain read-order checks.
       if (it != writeResults.end()) {
         result = getStoredValue(ref, it->second);
+      } else if (mayBeUnwritten && !ref.getPath().empty()) {
+        *mayBeUnwritten = true;
       } else {
         // Keep SSA roots' own symbols; repeated concrete storage reads share the location symbol.
         result = ExpressionValue(
@@ -1387,16 +1412,23 @@ ExpressionValue IntervalDataFlowAnalysis::getRefValue(
     // Concrete entries retain their own no-write alternatives. Ranged entries contribute
     // only actual writes; uncovered selections already received a fallback above.
     if (!hasRangedSelection(writtenRef)) {
-      joinWrite(getStoredValue(writtenRef, writeResults.at(writtenRef)));
+      if (auto stored = getStoredValue(writtenRef, writeResults.at(writtenRef))) {
+        joinWrite(*stored);
+      }
     } else {
       for (const auto &[writer, contribution] : writeContributions.at(writtenRef)) {
         joinWrite(contribution.value);
       }
     }
   }
-  ensure(result.has_value(), "covered storage selection must have a value");
+  ensure(
+      result || (mayBeUnwritten && *mayBeUnwritten), "covered storage selection must have a value"
+  );
   // Equal ranges describe possible locations, not equality of independently selected values.
-  return rangedSelection ? result->withExpression(selectionSymbol) : *result;
+  if (result && rangedSelection) {
+    result = result->withExpression(selectionSymbol);
+  }
+  return result;
 }
 
 llvm::SMTExprRef IntervalDataFlowAnalysis::getAggregateCopySymbol(
@@ -1561,11 +1593,12 @@ SmallVector<std::pair<SourceRef, ExpressionValue>> IntervalDataFlowAnalysis::get
     }
   }
   SmallVector<std::pair<SourceRef, ExpressionValue>> writes;
-  // A copy made before a definite write to a loop result still observes its unwritten leaf.
+  // A copy made before a definite write to a result still observes its unwritten leaf.
   auto root = source.getRoot();
   bool observesLoopResult = succeeded(root) && getFreshAggregateLoop(*root);
   Operation *observation = getArrayObservation(
-      sourceValue, source, inserting || observesLoopResult ? copySite : nullptr
+      sourceValue, source,
+      inserting || observesLoopResult || hasConditionalResultRoot(source) ? copySite : nullptr
   );
   for (const SourceRef &selected : selections) {
     auto translated = selected.translate(source, destination);
@@ -1699,18 +1732,30 @@ void IntervalDataFlowAnalysis::recordRefWrite(
     const SourceRef &writtenRef, const ExpressionValue &writeVal, Operation *writeSite,
     bool mayBeSkipped
 ) {
+  updateRefWrite(writtenRef, &writeVal, writeSite, mayBeSkipped);
+}
+
+void IntervalDataFlowAnalysis::updateRefWrite(
+    const SourceRef &writtenRef, const ExpressionValue *writeVal, Operation *writeSite,
+    bool mayBeSkipped
+) {
   // Every publication path, including member writes and translated aggregate leaves,
   // must retain the alternative where a different element of a range was selected.
   mayBeSkipped |= hasNonSingletonRange(writtenRef);
   // Most leaves have one publisher. Avoid the default map's large first-insertion allocation.
-  auto &contributions = writeContributions.try_emplace(writtenRef, 1).first->second;
-  auto [it, inserted] =
-      contributions.try_emplace(writeSite, WriteContribution {writeVal, mayBeSkipped});
-  if (!inserted) {
-    if (it->second.value == writeVal && it->second.mayBeSkipped == mayBeSkipped) {
-      return;
+  auto [groupIt, newRef] = writeContributions.try_emplace(writtenRef, 1);
+  auto &contributions = groupIt->second;
+  if (writeVal) {
+    auto [it, inserted] =
+        contributions.try_emplace(writeSite, WriteContribution {*writeVal, mayBeSkipped});
+    if (!inserted) {
+      if (it->second.value == *writeVal && it->second.mayBeSkipped == mayBeSkipped) {
+        return;
+      }
+      it->second = {*writeVal, mayBeSkipped};
     }
-    it->second = {writeVal, mayBeSkipped};
+  } else if (!contributions.erase(writeSite) && !newRef) {
+    return;
   }
 
   // A prior publication is not another possible write. Recompute from current contributions,
@@ -1723,7 +1768,7 @@ void IntervalDataFlowAnalysis::recordRefWrite(
     combined =
         combined ? joinStoredValues(writtenRef, *combined, contribution.value) : contribution.value;
   }
-  if (inserted && contributions.size() == 1) {
+  if (newRef) {
     auto &group = writeGroups[getStorageGroupKey(writtenRef)];
     group.all.push_back(writtenRef);
     if (hasRangedSelection(writtenRef)) {
@@ -2029,28 +2074,10 @@ void IntervalDataFlowAnalysis::recordConditionalAggregateYields(Operation *yield
 
     for (const SourceRef &destination : destinations) {
       std::optional<ExpressionValue> merged;
-      auto mergeAlternative = [&](const ExpressionValue &next) {
-        if (!merged) {
-          merged = next;
-          return;
-        }
-        const auto *expr = merged->getExpr();
-        if (expr == nullptr || next.getExpr() == nullptr || *expr != *next.getExpr()) {
-          expr = getOrCreateSymbol(destination);
-        }
-        merged = ExpressionValue(
-            expr, merged->getInterval().join(next.getInterval()),
-            mergeUnreducedIntervals(
-                merged->getOptionalUnreducedInterval(), next.getOptionalUnreducedInterval()
-            )
-        );
-      };
       if (unknownSource) {
-        mergeAlternative(ExpressionValue(
-            getOrCreateSymbol(destination), getDefaultIntervalForType(destination.getType()),
-            getDefaultUnreducedIntervalForType(destination.getType())
-        ));
+        merged = getUnwrittenValue(destination);
       }
+      bool mayBeUnwritten = false;
       for (const YieldedSource &source : sources) {
         auto selected = destination.translate(resultRef, source.ref);
         ensure(succeeded(selected), "could not select conditional aggregate alternative");
@@ -2058,11 +2085,17 @@ void IntervalDataFlowAnalysis::recordConditionalAggregateYields(Operation *yield
         const auto *symbol = hasRangedSelection(*selected)
                                  ? getAggregateCopySymbol(*selected, source.operand, source.yield)
                                  : getOrCreateSymbol(destination);
-        Operation *observation = getArrayObservation(source.operand, source.ref, nullptr);
-        mergeAlternative(getRefValue(*selected, symbol, observation));
+        Operation *observation = getArrayObservation(
+            source.operand, source.ref,
+            hasConditionalResultRoot(source.ref) ? source.yield : nullptr
+        );
+        if (auto written = getStoredRefValue(*selected, symbol, observation, &mayBeUnwritten)) {
+          merged = merged ? joinStoredValues(destination, *merged, *written) : *written;
+        }
       }
-      ensure(merged.has_value(), "conditional aggregate result must have an alternative");
-      recordRefWrite(destination, *merged, parent);
+      // Preserve an unwritten alternative as a default until another site definitely
+      // writes the selected result. A real unknown write still contributes its full bounds.
+      updateRefWrite(destination, merged ? &*merged : nullptr, parent, mayBeUnwritten);
     }
     markAggregateInitialized(result);
   }

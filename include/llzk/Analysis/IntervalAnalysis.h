@@ -601,6 +601,12 @@ private:
       bool *mayBeUnwritten = nullptr
   );
 
+  /// With mayBeUnwritten, return just the actual writes, or no value for an unwritten leaf.
+  std::optional<ExpressionValue> getStoredRefValue(
+      const SourceRef &ref, llvm::SMTExprRef selectionSymbol, mlir::Operation *readSite,
+      bool *mayBeUnwritten
+  );
+
   /// Resolve a scalar value and subscribe reads to changes in the selected storage.
   ExpressionValue getRefValue(const SourceRef &ref, mlir::Value val);
 
@@ -638,6 +644,12 @@ private:
   void recordRefWrite(
       const SourceRef &writtenRef, const ExpressionValue &writeVal, mlir::Operation *writeSite,
       bool mayBeSkipped = false
+  );
+
+  /// A null value publishes an unwritten default without adding a writer to the leaf.
+  void updateRefWrite(
+      const SourceRef &writtenRef, const ExpressionValue *writeVal, mlir::Operation *writeSite,
+      bool mayBeSkipped
   );
 
   /// Compute a scalar iteration argument from the current entry and backedge values.
