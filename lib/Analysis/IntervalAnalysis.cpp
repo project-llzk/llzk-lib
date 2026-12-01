@@ -976,17 +976,17 @@ IntervalDataFlowAnalysis::IntervalDataFlowAnalysis(
       propagateInputConstraints(propInputConstraints),
       trackUnreducedIntervals(shouldTrackUnreducedIntervals) {}
 
-SourceRefSet IntervalDataFlowAnalysis::getForwardedArrayRoots(
-    Value array, bool observeResult, bool *throughExtract
+SourceRefSet IntervalDataFlowAnalysis::getForwardedAggregateRoots(
+    Value aggregate, bool observeResult, bool *throughExtract
 ) {
-  // Region exits and CFG block arguments forward the array allocation. The shaped
+  // Region exits and CFG block arguments forward the aggregate allocation. The shaped
   // SourceRef lattice can instead contain only the dependencies of its initial elements.
   SourceRefSet roots;
-  if (!resolvingForwardedArrays.insert(array).second) {
+  if (!resolvingForwardedAggregates.insert(aggregate).second) {
     return roots;
   }
-  auto cleanup = llvm::scope_exit([&] { resolvingForwardedArrays.erase(array); });
-  walkSlice(array, [&](Value value) {
+  auto cleanup = llvm::scope_exit([&] { resolvingForwardedAggregates.erase(aggregate); });
+  walkSlice(aggregate, [&](Value value) {
     if (auto result = llvm::dyn_cast<OpResult>(value);
         result &&
         llvm::isa<scf::ExecuteRegionOp, scf::IfOp, scf::IndexSwitchOp>(result.getOwner())) {
@@ -1001,18 +1001,34 @@ SourceRefSet IntervalDataFlowAnalysis::getForwardedArrayRoots(
       }
       return WalkContinuation::advanceTo(incoming);
     }
-    if (auto arg = llvm::dyn_cast<BlockArgument>(value); arg && isExecuteRegionArray(arg)) {
-      if (auto incoming = getControlFlowPredecessors(arg)) {
-        return WalkContinuation::advanceTo(*incoming);
+    if (auto arg = llvm::dyn_cast<BlockArgument>(value);
+        arg && llvm::isa<scf::ExecuteRegionOp>(arg.getOwner()->getParentOp())) {
+      // A shared exit forwards operands only along executable incoming edges.
+      Block *block = arg.getOwner();
+      SmallVector<Value> incoming;
+      for (auto pred = block->pred_begin(); pred != block->pred_end(); ++pred) {
+        auto *edge =
+            _dataflowSolver.getLatticeAnchor<mlir::dataflow::CFGEdge>(std::make_pair(*pred, block));
+        if (!getOrCreate<mlir::dataflow::Executable>(edge)->isLive()) {
+          continue;
+        }
+        auto branch = llvm::dyn_cast<BranchOpInterface>((*pred)->getTerminator());
+        Value operand =
+            branch ? branch.getSuccessorOperands(pred.getSuccessorIndex())[arg.getArgNumber()]
+                   : Value();
+        if (!operand) {
+          roots.insert(SourceRef(arg));
+          continue;
+        }
+        incoming.push_back(operand);
       }
-      roots.insert(SourceRef(arg));
-    } else {
-      if (throughExtract && value.getDefiningOp<ExtractArrayOp>()) {
-        *throughExtract = true;
-      }
-      for (const SourceRef &root : getAggregateRoots(value, observeResult).first) {
-        roots.insert(root);
-      }
+      return WalkContinuation::advanceTo(incoming);
+    }
+    if (throughExtract && value.getDefiningOp<ExtractArrayOp>()) {
+      *throughExtract = true;
+    }
+    for (const SourceRef &root : getAggregateRoots(value, observeResult).first) {
+      roots.insert(root);
     }
     return WalkContinuation::skip();
   });
@@ -1063,7 +1079,7 @@ SourceRefLatticeValue IntervalDataFlowAnalysis::getSourceRefState(Value val, boo
     return roots;
   }
   if (isExecuteRegionArray(val)) {
-    return SourceRefLatticeValue(getForwardedArrayRoots(val, observeResult));
+    return SourceRefLatticeValue(getForwardedAggregateRoots(val, observeResult));
   }
   if (llvm::isa_and_present<CreateArrayOp, pod::NewPodOp>(definition)) {
     // Interval writes live at this result root; dependency sets describe initializer inputs.
@@ -1521,7 +1537,7 @@ void IntervalDataFlowAnalysis::visitArrayInsert(InsertArrayOp insert) {
     // Reads and aggregate copies observe the merged result. An insert also mutates the
     // selected allocation, so retain the prior value of each alternative it can miss.
     mergedTarget.emplace(llvm::cast<OpResult>(array));
-    auto aliases = getForwardedArrayRoots(array, /*observeResult=*/false);
+    auto aliases = getForwardedAggregateRoots(array, /*observeResult=*/false);
     ambiguousTarget = aliases.size() != 1;
     arrays.insert(aliases.begin(), aliases.end());
   }
@@ -2153,18 +2169,34 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
     // No need to propagate the constraint
     (void)getLatticeElement(cond)->addSolverConstraint(assertExpr);
   } else if (auto writePod = llvm::dyn_cast<pod::WritePodOp>(op)) {
-    SourceRefLatticeValue podRefs = getSourceRefState(writePod.getPodRef());
+    Value pod = writePod.getPodRef();
+    SourceRefLatticeValue podRefs = getSourceRefState(pod);
+    std::optional<SourceRef> mergedRoot;
+    bool mayMissBacking = !podRefs.isSingleValue();
+    if (hasConditionalAggregateYields(pod.getDefiningOp())) {
+      mergedRoot.emplace(llvm::cast<OpResult>(pod));
+      auto backings = getForwardedAggregateRoots(pod, /*observeResult=*/false);
+      // A single allocation is definite. A path into another object describes the
+      // source of a copied POD, so its original field may still be unwritten.
+      mayMissBacking = backings.size() != 1 || !backings.begin()->getPath().empty();
+      (void)podRefs.update(SourceRefLatticeValue(std::move(backings)));
+    }
     if (podRefs.isScalar()) {
       auto recordRefsRes = podRefs.referencePodRecord(writePod.getRecordNameAttr());
       ensure(succeeded(recordRefsRes), "could not create SourceRef child for pod write");
       SourceRefLatticeValue recordRefs = recordRefsRes->first;
-      // A write to one of several possible PODs can miss each candidate.
-      const bool maySkipWrite = isInMaybeSkippedScfRegion(op) || !recordRefs.isSingleValue();
+      const bool conditionalWrite = isInMaybeSkippedScfRegion(op);
+      auto publish = [&](const SourceRef &target, const ExpressionValue &value) {
+        // A conditional result itself receives the write whichever backing was selected.
+        const bool mayMissTarget =
+            mayMissBacking && (!mergedRoot || !target.isValidPrefix(*mergedRoot));
+        recordRefWrite(target, value, op, conditionalWrite || mayMissTarget);
+      };
       Type valueTy = writePod.getValue().getType();
       if (!llvm::isa<ArrayType, StructType, pod::PodType>(valueTy)) {
         ExpressionValue writeVal = operandVals[1].getScalarValue();
         for (const SourceRef &recordRef : recordRefs.getScalarValue()) {
-          recordRefWrite(recordRef, writeVal, op, maySkipWrite);
+          publish(recordRef, writeVal);
         }
       } else if (operandRefs[1].has_value()) {
         llvm::SmallVector<std::pair<SourceRef, ExpressionValue>> remappedWrites;
@@ -2175,7 +2207,7 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
           );
         }
         for (const auto &[translatedRef, translatedVal] : remappedWrites) {
-          recordRefWrite(translatedRef, translatedVal, op, maySkipWrite);
+          publish(translatedRef, translatedVal);
         }
       }
     }
@@ -2236,7 +2268,7 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
     SourceRefLatticeValue arrayVals =
         hasConditionalAggregateYields(array.getDefiningOp())
             ? SourceRefLatticeValue(
-                  getForwardedArrayRoots(array, /*observeResult=*/false, &throughExtract)
+                  getForwardedAggregateRoots(array, /*observeResult=*/false, &throughExtract)
               )
             : getSourceRefState(array);
     if (arrayVals.isScalar()) {

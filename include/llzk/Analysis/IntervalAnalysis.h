@@ -437,8 +437,8 @@ private:
       aggregateReaders;
   /// Coalesce storage notifications until a consumer runs; later writes may notify it again.
   llvm::DenseSet<mlir::Operation *> pendingStorageConsumers;
-  /// A CFG backedge can feed a view of a forwarded array back into its own block argument.
-  llvm::DenseSet<mlir::Value> resolvingForwardedArrays;
+  /// A CFG backedge can feed a view of a forwarded aggregate back into its own block argument.
+  llvm::DenseSet<mlir::Value> resolvingForwardedAggregates;
 
   /// Publish conditional results after the live alternatives and their storage producers are ready.
   llvm::DenseSet<mlir::Operation *> visitedConditionalYields;
@@ -638,10 +638,12 @@ private:
   std::optional<ExpressionValue>
   getLoopCarriedValue(mlir::BlockArgument arg, mlir::Operation *user);
 
-  /// Follow live SCF yields and execute-region CFG arguments to their candidate array allocations.
-  /// Set `throughExtract` if a write through a yielded extract can leave its parent unchanged.
-  SourceRefSet
-  getForwardedArrayRoots(mlir::Value array, bool observeResult, bool *throughExtract = nullptr);
+  /// Follow live SCF yields and execute-region CFG arguments to their candidate aggregate
+  /// allocations. Set `throughExtract` if a write through a yielded extract can leave its parent
+  /// unchanged.
+  SourceRefSet getForwardedAggregateRoots(
+      mlir::Value aggregate, bool observeResult, bool *throughExtract = nullptr
+  );
 
   /// Return possible storage roots and whether an unresolved alternative required a fallback.
   std::pair<SourceRefSet, bool>

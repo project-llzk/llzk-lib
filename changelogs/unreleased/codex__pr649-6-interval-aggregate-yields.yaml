@@ -4,3 +4,4 @@ fixed:
   - Resolve scalar reads through merged aggregate storage while preserving visible member constraints through unambiguous conditional component aliases.
   - Propagate array inserts through scf.if and scf.index_switch results to the original arrays their live branches can select.
   - Track scalar writes through scf.if, scf.index_switch, and multi-block scf.execute_region results on every possible backing array, preserving the prior value when another array may be selected.
+  - Propagate POD record writes through scf.if, scf.index_switch, and multi-block scf.execute_region results to each possible backing POD, preserving its prior value when another POD may be selected.
