@@ -972,7 +972,7 @@ TEST_F(IntervalAnalysisAPITests, OverlappingArrayWritesNotifyRangedSubscribers) 
       SCOPED_TRACE(rangedWrite ? "ranged write" : "concrete write");
       auto mod = parseModule(R"mlir(
 module attributes {llzk.lang} {
-  function.def @test(%index: index, %condition: i1, %argument: !array.type<2 x !pod.type<[@value: !felt.type]>>) {
+  function.def @test(%index: index, %selector: index, %argument: !array.type<2 x !pod.type<[@value: !felt.type]>>) {
     %one = arith.constant 1 : index
     %seven = felt.const 7
     %owned = array.new : !array.type<2 x !pod.type<[@value: !felt.type]>>
@@ -983,9 +983,17 @@ module attributes {llzk.lang} {
     %copy = pod.new { @slice = %slice } : !pod.type<[@slice: !pod.type<[@value: !felt.type]>]>
     %otherSlice = array.read %other[%index] : !array.type<2 x !pod.type<[@value: !felt.type]>>, !pod.type<[@value: !felt.type]>
     %unrelated = pod.new { @slice = %otherSlice } : !pod.type<[@slice: !pod.type<[@value: !felt.type]>]>
-    %selected = scf.if %condition -> (!pod.type<[@value: !felt.type]>) {
+    %selected = scf.index_switch %selector -> !pod.type<[@value: !felt.type]>
+    case 0 {
       scf.yield %slice : !pod.type<[@value: !felt.type]>
-    } else {
+    }
+    case 1 {
+      scf.yield %slice : !pod.type<[@value: !felt.type]>
+    }
+    case 2 {
+      scf.yield %slice : !pod.type<[@value: !felt.type]>
+    }
+    default {
       scf.yield %slice : !pod.type<[@value: !felt.type]>
     }
     %fixed = array.read %argument[%one] : !array.type<2 x !pod.type<[@value: !felt.type]>>, !pod.type<[@value: !felt.type]>
@@ -1002,7 +1010,7 @@ module attributes {llzk.lang} {
       auto write = *fn.getOps<pod::WritePodOp>().begin();
       auto selections = llvm::to_vector(fn.getOps<array::ReadArrayOp>());
       auto fixed = selections.back();
-      auto conditional = *fn.getOps<scf::IfOp>().begin();
+      auto conditional = *fn.getOps<scf::IndexSwitchOp>().begin();
       auto nested = *fn.getOps<pod::ReadPodOp>().begin();
       std::array<Value, 3> sources {
           fn.getArgument(2), arrays.front().getResult(), nested.getResult()
@@ -1031,8 +1039,10 @@ module attributes {llzk.lang} {
         }
         return analysis->visitOperation(op, operands, results);
       };
-      auto *thenYield = conditional.thenBlock()->getTerminator();
-      auto *elseYield = conditional.elseBlock()->getTerminator();
+      SmallVector<Operation *> yields;
+      for (Region &region : conditional->getRegions()) {
+        yields.push_back(region.front().getTerminator());
+      }
       auto *driver = solver.load<IntervalTestInitialization>([&] {
         // Initialize roots before subscribing ranged consumers: pending-producer root
         // subscriptions would otherwise conceal the missing overlapping-path dependency.
@@ -1041,23 +1051,29 @@ module attributes {llzk.lang} {
             continue;
           }
           if (&op == conditional.getOperation()) {
-            ASSERT_TRUE(succeeded(visit(thenYield)));
-            ASSERT_TRUE(succeeded(visit(elseYield)));
+            for (Operation *yield : yields) {
+              ASSERT_TRUE(succeeded(visit(yield)));
+            }
           } else {
             ASSERT_TRUE(succeeded(visit(&op)));
           }
         }
         EXPECT_EQ(analysis->getVisits(pods[1]), 1U);
-        EXPECT_EQ(analysis->getVisits(thenYield), 1U);
-        EXPECT_EQ(analysis->getVisits(elseYield), 1U);
+        for (Operation *yield : yields) {
+          EXPECT_EQ(analysis->getVisits(yield), 1U);
+        }
         ASSERT_TRUE(succeeded(visit(write)));
       });
       ASSERT_TRUE(succeeded(solver.initializeAndRun(*mod, [&](DataFlowAnalysis &candidate) {
         return &candidate == driver;
       })));
       EXPECT_GT(analysis->getVisits(pods[1]), 1U);
-      EXPECT_GT(analysis->getVisits(thenYield), 1U);
-      EXPECT_GT(analysis->getVisits(elseYield), 1U);
+      // One backing write should schedule one merge across all four live alternatives.
+      unsigned yieldVisits = 0;
+      for (Operation *yield : yields) {
+        yieldVisits += analysis->getVisits(yield);
+      }
+      EXPECT_EQ(yieldVisits, yields.size() + 1);
       EXPECT_EQ(analysis->getVisits(pods[2]), 1U);
     }
   }

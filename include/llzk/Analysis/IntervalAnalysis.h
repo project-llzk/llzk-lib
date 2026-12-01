@@ -36,6 +36,7 @@
 #include <llvm/ADT/DynamicAPInt.h>
 #include <llvm/ADT/MapVector.h>
 #include <llvm/ADT/ScopeExit.h>
+#include <llvm/ADT/SetVector.h>
 #include <llvm/Support/SMTAPI.h>
 
 #include <array>
@@ -448,8 +449,10 @@ private:
   /// A CFG backedge can feed a view of a forwarded aggregate back into its own block argument.
   llvm::DenseSet<mlir::Value> resolvingForwardedAggregates;
 
-  /// Publish conditional results after the live alternatives and their storage producers are ready.
-  llvm::DenseSet<mlir::Operation *> visitedConditionalYields;
+  /// Track visited yields per conditional. Its first live yield receives storage notifications
+  /// for every arm and stays the same if more arms become executable.
+  llvm::DenseMap<mlir::Operation *, llvm::SmallSetVector<mlir::Operation *, 2>>
+      visitedConditionalYields;
 
   /// Aggregate results whose producers have published their initial storage state.
   /// An empty state is enough for consumers to proceed.
@@ -628,10 +631,10 @@ private:
     llvm::DenseMap<SourceRef, ExpressionValue> rangedContributions;
   };
 
-  /// Discover selected source paths and subscribe the copy to changes. For copies that
+  /// Discover selected source paths and subscribe their consumer to changes. For copies that
   /// retain a range, collect its actual writes separately from the unwritten default.
   AggregateCopyLeaves collectAggregateCopyLeaves(
-      const SourceRef &source, const SourceRef &destination, mlir::Operation *copySite
+      const SourceRef &source, const SourceRef &destination, mlir::Operation *consumer
   );
 
   /// @brief Resolve and translate stored descendants of an aggregate selection, including

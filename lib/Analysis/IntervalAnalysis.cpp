@@ -1543,13 +1543,13 @@ void IntervalDataFlowAnalysis::recordImplicitArrayDefault(const SourceRef &prefi
 }
 
 IntervalDataFlowAnalysis::AggregateCopyLeaves IntervalDataFlowAnalysis::collectAggregateCopyLeaves(
-    const SourceRef &source, const SourceRef &destination, Operation *copySite
+    const SourceRef &source, const SourceRef &destination, Operation *consumer
 ) {
   // Subscribe even if the source has no stored descendants yet.
   auto subscribe = [&](const SourceRef &prefix) {
     if (auto root = prefix.getRoot(); succeeded(root)) {
       auto &readers = aggregateReaders.try_emplace(*root, 1).first->second;
-      readers[prefix].insert(copySite);
+      readers[prefix].insert(consumer);
     }
   };
   auto selectLeaf = [](SourceRef prefix, llvm::ArrayRef<SourceRefIndex> suffix) {
@@ -1581,16 +1581,16 @@ IntervalDataFlowAnalysis::AggregateCopyLeaves IntervalDataFlowAnalysis::collectA
   for (const SourceRef &prefix : copiedDefaults) {
     recordImplicitArrayDefault(prefix);
   }
-  const bool inserting = llvm::isa<InsertArrayOp>(copySite);
+  const bool inserting = llvm::isa<InsertArrayOp>(consumer);
   if (inserting || !copiedDefaults.empty()) {
     // A destination field discovered later still receives an unwritten source's default.
     subscribe(destination);
   }
   AggregateCopyLeaves leaves;
   auto &[selections, rangedContributions] = leaves;
-  auto executeRegion = llvm::dyn_cast<scf::ExecuteRegionOp>(copySite->getParentOp());
+  auto executeRegion = llvm::dyn_cast<scf::ExecuteRegionOp>(consumer->getParentOp());
   const bool mergesAlternatives =
-      llvm::isa<scf::YieldOp>(copySite) &&
+      llvm::isa<scf::YieldOp>(consumer) &&
       (!executeRegion || !llvm::hasSingleElement(executeRegion.getRegion()));
   for (const auto &[writtenRef, writtenVal] : writeResults) {
     if (!writtenRef.hasOverlappingPrefix(source)) {
@@ -2035,7 +2035,8 @@ void IntervalDataFlowAnalysis::recordConditionalAggregateYields(Operation *yield
     return;
   }
 
-  visitedConditionalYields.insert(yield);
+  auto &visited = visitedConditionalYields[parent];
+  visited.insert(yield);
   SmallVector<scf::YieldOp> alternatives;
   for (Region &region : parent->getRegions()) {
     for (Block &block : region) {
@@ -2045,13 +2046,16 @@ void IntervalDataFlowAnalysis::recordConditionalAggregateYields(Operation *yield
       }
       // Do not publish a partial set of alternatives while another live branch's
       // initializers have not been visited yet.
-      if (!visitedConditionalYields.contains(terminator)) {
+      if (!visited.contains(terminator)) {
         return;
       }
       alternatives.push_back(terminator);
     }
   }
 
+  // One storage notification remerges all live arms. The individual yields remain
+  // the observation points for their values and symbols.
+  Operation *consumer = visited.front();
   for (OpResult result : parent->getResults()) {
     if (!isAggregate(result.getType())) {
       continue;
@@ -2090,11 +2094,11 @@ void IntervalDataFlowAnalysis::recordConditionalAggregateYields(Operation *yield
     SourceRefSet destinations;
     bool pendingSource = false;
     for (const YieldedSource &source : sources) {
-      if (!awaitAggregateInitialization(source.ref, source.yield)) {
+      if (!awaitAggregateInitialization(source.ref, consumer)) {
         pendingSource = true;
         continue;
       }
-      auto leaves = collectAggregateCopyLeaves(source.ref, resultRef, source.yield);
+      auto leaves = collectAggregateCopyLeaves(source.ref, resultRef, consumer);
       for (const SourceRef &selected : leaves.selections) {
         auto destination = selected.translate(source.ref, resultRef);
         ensure(succeeded(destination), "could not translate conditional aggregate descendant");
