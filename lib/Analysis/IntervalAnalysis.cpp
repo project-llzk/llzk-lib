@@ -19,8 +19,10 @@
 #include "llzk/Util/StreamHelper.h"
 #include "llzk/Util/SymbolHelper.h"
 
+#include <mlir/Analysis/DataFlow/ConstantPropagationAnalysis.h>
 #include <mlir/Analysis/DataFlow/DeadCodeAnalysis.h>
 #include <mlir/Analysis/SliceWalk.h>
+#include <mlir/Dialect/ControlFlow/IR/ControlFlowOps.h>
 #include <mlir/Dialect/SCF/IR/SCF.h>
 #include <mlir/IR/OperationSupport.h>
 #include <mlir/Interfaces/LoopLikeInterface.h>
@@ -419,15 +421,44 @@ std::optional<UnreducedInterval> getBooleanUnreducedInterval(const Interval &int
                               : std::nullopt;
 }
 
-/// Whether the array is forwarded by an execute region or one of its CFG edges.
-bool isExecuteRegionArray(Value value) {
-  if (!llvm::isa<ArrayType>(value.getType())) {
-    return false;
+/// Dead-code analysis identifies edges by block pair. When multiple successor indices lead to
+/// the same block, the folded CF selector determines which successor operands can reach it.
+bool canTakeSuccessor(Operation *terminator, unsigned index, DataFlowSolver &solver) {
+  if (!llvm::isa<cf::CondBranchOp, cf::SwitchOp>(terminator)) {
+    return true;
   }
+  // The condition or switch flag is the first operand of both operations.
+  const auto *constant = solver.lookupState<mlir::dataflow::Lattice<mlir::dataflow::ConstantValue>>(
+      terminator->getOperand(0)
+  );
+  if (!constant || constant->getValue().isUninitialized()) {
+    return true;
+  }
+  auto selector = llvm::dyn_cast_if_present<IntegerAttr>(constant->getValue().getConstantValue());
+  if (!selector) {
+    return true;
+  }
+  if (llvm::isa<cf::CondBranchOp>(terminator)) {
+    return index == (selector.getValue().isZero() ? 1u : 0u);
+  }
+  auto cases = llvm::cast<cf::SwitchOp>(terminator).getCaseValues();
+  if (!cases) {
+    return true;
+  }
+  auto values = cases->getValues<llvm::APInt>();
+  // Successor zero is the default, followed by one successor per case.
+  return index == 0 ? !llvm::is_contained(values, selector.getValue())
+                    : values[index - 1] == selector.getValue();
+}
+
+/// Whether an execute region forwards this aggregate argument or single-block array result.
+bool isForwardedExecuteAggregate(Value value) {
   if (auto arg = llvm::dyn_cast<BlockArgument>(value)) {
-    return llvm::isa<scf::ExecuteRegionOp>(arg.getOwner()->getParentOp());
+    return llvm::isa<ArrayType, StructType, pod::PodType>(arg.getType()) &&
+           llvm::isa<scf::ExecuteRegionOp>(arg.getOwner()->getParentOp());
   }
-  return llvm::isa<scf::ExecuteRegionOp>(value.getDefiningOp());
+  return llvm::isa<ArrayType>(value.getType()) &&
+         llvm::isa_and_present<scf::ExecuteRegionOp>(value.getDefiningOp());
 }
 
 /// A fresh allocation yielded from the body needs a result-level summary across iterations.
@@ -1009,10 +1040,12 @@ SourceRefSet IntervalDataFlowAnalysis::getForwardedAggregateRoots(
       for (auto pred = block->pred_begin(); pred != block->pred_end(); ++pred) {
         auto *edge =
             _dataflowSolver.getLatticeAnchor<mlir::dataflow::CFGEdge>(std::make_pair(*pred, block));
-        if (!getOrCreate<mlir::dataflow::Executable>(edge)->isLive()) {
+        Operation *terminator = (*pred)->getTerminator();
+        if (!getOrCreate<mlir::dataflow::Executable>(edge)->isLive() ||
+            !canTakeSuccessor(terminator, pred.getSuccessorIndex(), _dataflowSolver)) {
           continue;
         }
-        auto branch = llvm::dyn_cast<BranchOpInterface>((*pred)->getTerminator());
+        auto branch = llvm::dyn_cast<BranchOpInterface>(terminator);
         Value operand =
             branch ? branch.getSuccessorOperands(pred.getSuccessorIndex())[arg.getArgNumber()]
                    : Value();
@@ -1039,15 +1072,19 @@ SourceRefLatticeValue IntervalDataFlowAnalysis::getSourceRefState(Value val, boo
   if (llvm::isa<ArrayType, StructType, pod::PodType>(val.getType()) &&
       hasConditionalAggregateYields(val.getDefiningOp())) {
     if (llvm::isa<StructType>(val.getType())) {
-      auto aliases = SourceRefAnalysis::getValueState(_dataflowSolver, val);
-      if (aliases.isSingleValue() && !hasRangedSelection(aliases.getSingleValue())) {
-        // A known component handle must retain its identity for constraint attribution.
-        return aliases;
+      // Preserve a concrete handle's identity for constraints, using the same live incoming
+      // operands as aggregate reads and writes.
+      auto roots = getForwardedAggregateRoots(val, observeResult);
+      if (roots.size() == 1 && !hasRangedSelection(*roots.begin())) {
+        return SourceRefLatticeValue(std::move(roots));
       }
     }
     // Conditional aggregate intervals belong to the merged result, even when SourceRef
     // analysis has only propagated one branch's storage identity so far.
     return SourceRefLatticeValue(SourceRef(llvm::cast<OpResult>(val)));
+  }
+  if (isForwardedExecuteAggregate(val)) {
+    return SourceRefLatticeValue(getForwardedAggregateRoots(val, observeResult));
   }
   // Components copy handles, so constraints must retain their original storage identity.
   if (llvm::isa<StructType>(val.getType())) {
@@ -1077,9 +1114,6 @@ SourceRefLatticeValue IntervalDataFlowAnalysis::getSourceRefState(Value val, boo
       }
     }
     return roots;
-  }
-  if (isExecuteRegionArray(val)) {
-    return SourceRefLatticeValue(getForwardedAggregateRoots(val, observeResult));
   }
   if (llvm::isa_and_present<CreateArrayOp, pod::NewPodOp>(definition)) {
     // Interval writes live at this result root; dependency sets describe initializer inputs.
