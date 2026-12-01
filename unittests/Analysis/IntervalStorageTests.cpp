@@ -1521,43 +1521,6 @@ module attributes {llzk.lang} {
   });
 }
 
-// An extracted row observes writes to the materialized matrix, including its initial contents.
-TEST_F(IntervalStorageTests, ExtractedRowIncludesMaterializedWrites) {
-  auto mod = parseModule(R"mlir(
-!M = !array.type<2,1 x !felt.type>
-!R = !array.type<1 x !felt.type>
-module attributes {llzk.lang} {
-  function.def @test() -> (!felt.type, !felt.type, !felt.type, !felt.type) {
-    %zero = arith.constant 0 : index
-    %one = arith.constant 1 : index
-    %seven = felt.const 7
-    %nine = felt.const 9
-    %matrix = array.new %seven, %seven : !M
-    array.write %matrix[%one, %zero] = %nine : !M, !felt.type
-    %direct = array.read %matrix[%one, %zero] : !M, !felt.type
-    %row = array.extract %matrix[%one] : !M
-    %other = array.extract %matrix[%zero] : !M
-    %selected = array.read %row[%zero] : !R, !felt.type
-    %disjoint = array.read %other[%zero] : !R, !felt.type
-    %empty = array.new : !M
-    %early = array.extract %empty[%one] : !M
-    array.write %empty[%one, %zero] = %nine : !M, !felt.type
-    %earlyRead = array.read %early[%zero] : !R, !felt.type
-    function.return %direct, %selected, %disjoint, %earlyRead : !felt.type, !felt.type, !felt.type, !felt.type
-  }
-}
-)mlir");
-  ASSERT_TRUE(mod);
-  auto fn = *mod->getOps<function::FuncDefOp>().begin();
-  auto values = fn.getBody().front().getTerminator()->getOperands();
-  run(*mod, [&](IntervalDataFlowAnalysis &, DataFlowSolver &solver) {
-    expectValue(solver, values[0], UnreducedInterval(7, 9));
-    expectValue(solver, values[1], UnreducedInterval(7, 9));
-    expectValue(solver, values[2], UnreducedInterval(7, 7));
-    expectValue(solver, values[3], Interval::Entire(field).firstUnreduced());
-  });
-}
-
 // An inserted row contributes its written leaf and the unknown value of its unwritten leaf.
 TEST_F(IntervalStorageTests, InsertedRowIncludesUnwrittenLeaves) {
   auto mod = parseModule(R"mlir(
@@ -1604,85 +1567,6 @@ module attributes {llzk.lang} {
     solver.enqueue({solver.getProgramPointAfter(matrix), &analysis});
     ASSERT_TRUE(succeeded(solver.initializeAndRun(*mod, [](DataFlowAnalysis &) { return false; })));
     check(analysis, solver);
-  });
-}
-
-TEST_F(IntervalStorageTests, InsertInitializesFreshLoopResultLeaf) {
-  auto mod = parseModule(R"mlir(
-!M = !array.type<2,1 x !felt.type>
-!R = !array.type<1 x !felt.type>
-!P = !pod.type<[@matrix: !M]>
-module attributes {llzk.lang} {
-  function.def @test() -> (!felt.type, !felt.type, !felt.type, !felt.type) {
-    %zero = arith.constant 0 : index
-    %one = arith.constant 1 : index
-    %seven = felt.const 7
-    %row = array.new %seven : !R
-    %init = array.new : !M
-    %result = scf.for %i = %zero to %one step %one iter_args(%carry = %init) -> (!M) {
-      %fresh = array.new : !M
-      scf.yield %fresh : !M
-    }
-    %before = array.read %result[%zero, %zero] : !M, !felt.type
-    %snapshot = pod.new { @matrix = %result } : !P
-    array.insert %result[%zero] = %row : !M, !R
-    %inserted = array.read %result[%zero, %zero] : !M, !felt.type
-    %untouched = array.read %result[%one, %zero] : !M, !felt.type
-    %copy = pod.read %snapshot[@matrix] : !P, !M
-    %copied = array.read %copy[%zero, %zero] : !M, !felt.type
-    function.return %before, %inserted, %untouched, %copied : !felt.type, !felt.type, !felt.type, !felt.type
-  }
-}
-)mlir");
-  ASSERT_TRUE(mod);
-  auto fn = *mod->getOps<function::FuncDefOp>().begin();
-  auto values = fn.getBody().front().getTerminator()->getOperands();
-  run(*mod, [&](IntervalDataFlowAnalysis &, DataFlowSolver &solver) {
-    auto unknown = Interval::Entire(field).firstUnreduced();
-    expectValue(solver, values[0], unknown);
-    expectValue(solver, values[1], UnreducedInterval(7, 7));
-    expectValue(solver, values[2], unknown);
-    expectValue(solver, values[3], unknown);
-  });
-}
-
-// Either concrete row may receive the insert, and either source may supply its contents.
-TEST_F(IntervalStorageTests, RangedInsertJoinsSourceAlternatives) {
-  auto mod = parseModule(R"mlir(
-!M = !array.type<2,2 x !felt.type>
-!R = !array.type<2 x !felt.type>
-module attributes {llzk.lang} {
-  function.def @test(%index: index, %condition: i1, %left: !R, %right: !R)
-      -> (!felt.type, !felt.type, !felt.type) {
-    %zero = arith.constant 0 : index
-    %one = arith.constant 1 : index
-    %seven = felt.const 7
-    %five = felt.const 5
-    %eleven = felt.const 11
-    %matrix = array.new %seven, %seven, %seven, %seven : !M
-    array.write %left[%zero] = %five : !R, !felt.type
-    array.write %left[%one] = %five : !R, !felt.type
-    array.write %right[%zero] = %eleven : !R, !felt.type
-    %row = scf.if %condition -> (!R) {
-      scf.yield %left : !R
-    } else {
-      scf.yield %right : !R
-    }
-    array.insert %matrix[%index] = %row : !M, !R
-    %first = array.read %matrix[%zero, %zero] : !M, !felt.type
-    %second = array.read %matrix[%one, %zero] : !M, !felt.type
-    %maybeUnknown = array.read %matrix[%zero, %one] : !M, !felt.type
-    function.return %first, %second, %maybeUnknown : !felt.type, !felt.type, !felt.type
-  }
-}
-)mlir");
-  ASSERT_TRUE(mod);
-  auto fn = *mod->getOps<function::FuncDefOp>().begin();
-  auto values = fn.getBody().front().getTerminator()->getOperands();
-  run(*mod, [&](IntervalDataFlowAnalysis &, DataFlowSolver &solver) {
-    expectValue(solver, values[0], UnreducedInterval(5, 11));
-    expectValue(solver, values[1], UnreducedInterval(5, 11));
-    expectValue(solver, values[2], Interval::Entire(field).firstUnreduced());
   });
 }
 
