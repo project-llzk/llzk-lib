@@ -32,7 +32,7 @@ initializeIntervalTestReferences(mlir::DataFlowSolver &solver, mlir::ModuleOp mo
 }
 
 /// Tests of storage invalidation disable use-def notifications during their manual visits.
-enum class UseDefSubscriptions { Disabled, Enabled };
+enum class UseDefSubscriptions : std::uint8_t { Disabled, Enabled };
 
 /// Build the operand and result lattices for one call to the analysis transfer function.
 inline auto makeIntervalTestVisit(
