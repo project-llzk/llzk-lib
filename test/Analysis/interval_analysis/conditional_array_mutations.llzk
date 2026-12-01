@@ -1,0 +1,90 @@
+// RUN: split-file %s %t
+// DEFINE: %{analyze} = llzk-opt -verify-diagnostics -llzk-print-interval-analysis="field=babybear print-ssa-intervals print-unreduced-intervals" -o /dev/null 2>&1
+// DEFINE: %{distinct} = %{analyze} | FileCheck %s --match-full-lines --check-prefixes=CHECK,DISTINCT
+// DEFINE: %{shared} = sed 's/scf.yield %rhs/scf.yield %lhs/g' | %{analyze} | FileCheck %s --match-full-lines --check-prefixes=CHECK,SHARED
+// RUN: cat %t/setup %t/if %t/insert %t/reads | %{distinct}
+// RUN: cat %t/setup %t/if %t/insert %t/reads | %{shared}
+// RUN: cat %t/setup %t/if %t/write %t/reads | %{distinct}
+// RUN: cat %t/setup %t/if %t/write %t/reads | %{shared}
+// RUN: cat %t/setup %t/switch %t/insert %t/reads | %{distinct}
+// RUN: cat %t/setup %t/switch %t/insert %t/reads | %{shared}
+// RUN: cat %t/setup %t/switch %t/write %t/reads | %{distinct}
+// RUN: cat %t/setup %t/switch %t/write %t/reads | %{shared}
+// RUN: cat %t/setup %t/execute %t/insert %t/reads | %{distinct}
+// RUN: cat %t/setup %t/execute %t/insert %t/reads | %{shared}
+// RUN: cat %t/setup %t/execute %t/write %t/reads | %{distinct}
+// RUN: cat %t/setup %t/execute %t/write %t/reads | %{shared}
+
+// Read the selected array, then each backing array. Only a unique backing is
+// guaranteed to receive the write to its previously uninitialized element.
+// CHECK-LABEL: @ConditionalArrayWrites SSAIntervals {
+// DISTINCT:        %{{[0-9]+}} [array.read] in TypeA:[ 5, 11 ] ( unreduced: Unreduced:[ 5, 11 ] )
+// SHARED:          %{{[0-9]+}} [array.read] in TypeA:[ 5, 9 ] ( unreduced: Unreduced:[ 5, 9 ] )
+// CHECK-NEXT:      %{{[0-9]+}} [array.read] in TypeA:[ 5, 9 ] ( unreduced: Unreduced:[ 5, 9 ] )
+// DISTINCT-NEXT:   %{{[0-9]+}} [array.read] in TypeA:[ 9, 11 ] ( unreduced: Unreduced:[ 9, 11 ] )
+// SHARED-NEXT:     %{{[0-9]+}} [array.read] in Degenerate(11) ( unreduced: Unreduced:[ 11, 11 ] )
+// DISTINCT-NEXT:   %{{[0-9]+}} [array.read] in Entire ( unreduced: Unreduced:[ 0, 2013265920 ] )
+// SHARED-NEXT:     %{{[0-9]+}} [array.read] in Degenerate(9) ( unreduced: Unreduced:[ 9, 9 ] )
+// CHECK-NEXT:      %{{[0-9]+}} [array.read] in Entire ( unreduced: Unreduced:[ 0, 2013265920 ] )
+// CHECK-NEXT:      %{{[0-9]+}} [array.read] in Degenerate(7) ( unreduced: Unreduced:[ 7, 7 ] )
+
+//--- setup
+!Matrix = !array.type<2,2 x !felt.type>
+!Row = !array.type<2 x !felt.type>
+module attributes {llzk.lang} {
+  struct.def @ConditionalArrayWrites {
+    function.def @product(%condition: i1, %selector: index) -> !struct.type<@ConditionalArrayWrites> {
+      %self = struct.new : !struct.type<@ConditionalArrayWrites>
+      %zero = arith.constant 0 : index
+      %one = arith.constant 1 : index
+      %five = felt.const 5
+      %seven = felt.const 7
+      %nine = felt.const 9
+      %eleven = felt.const 11
+      %lhs = array.new : !Matrix
+      %rhs = array.new : !Matrix
+      array.write %lhs[%zero, %zero] = %five : !Matrix, !felt.type
+      array.write %rhs[%zero, %zero] = %eleven : !Matrix, !felt.type
+      array.write %lhs[%one, %zero] = %seven : !Matrix, !felt.type
+
+//--- if
+      %selected = scf.if %condition -> (!Matrix) {
+        scf.yield %lhs : !Matrix
+      } else {
+        scf.yield %rhs : !Matrix
+      }
+
+//--- switch
+      %selected = scf.index_switch %selector -> !Matrix
+      case 0 { scf.yield %lhs : !Matrix }
+      default { scf.yield %rhs : !Matrix }
+
+//--- execute
+      %selected = scf.execute_region -> !Matrix {
+        // expected-warning @+1 {{unhandled operation, analysis may be incomplete}}
+        cf.cond_br %condition, ^left, ^right
+      ^left:
+        scf.yield %lhs : !Matrix
+      ^right:
+        scf.yield %rhs : !Matrix
+      }
+
+//--- insert
+      %row = array.new %nine, %nine : !Row
+      array.insert %selected[%zero] = %row : !Matrix, !Row
+
+//--- write
+      array.write %selected[%zero, %zero] = %nine : !Matrix, !felt.type
+      array.write %selected[%zero, %one] = %nine : !Matrix, !felt.type
+
+//--- reads
+      %merged = array.read %selected[%zero, %zero] : !Matrix, !felt.type
+      %left = array.read %lhs[%zero, %zero] : !Matrix, !felt.type
+      %right = array.read %rhs[%zero, %zero] : !Matrix, !felt.type
+      %leftUnwritten = array.read %lhs[%zero, %one] : !Matrix, !felt.type
+      %rightUnwritten = array.read %rhs[%zero, %one] : !Matrix, !felt.type
+      %untouched = array.read %lhs[%one, %zero] : !Matrix, !felt.type
+      function.return %self : !struct.type<@ConditionalArrayWrites>
+    }
+  }
+}

@@ -1,0 +1,78 @@
+// RUN: split-file %s %t
+// DEFINE: %{analyze} = llzk-opt -verify-diagnostics -llzk-print-interval-analysis="field=babybear print-ssa-intervals print-unreduced-intervals" -o /dev/null 2>&1
+// DEFINE: %{distinct} = %{analyze} | FileCheck %s --match-full-lines --check-prefixes=CHECK,DISTINCT
+// DEFINE: %{shared} = sed 's/scf.yield %rhs/scf.yield %lhs/g' | %{analyze} | FileCheck %s --match-full-lines --check-prefixes=CHECK,SHARED
+// RUN: cat %t/setup %t/if %t/write | %{distinct}
+// RUN: cat %t/setup %t/if %t/write | %{shared}
+// RUN: cat %t/setup %t/switch %t/write | %{distinct}
+// RUN: cat %t/setup %t/switch %t/write | %{shared}
+// RUN: cat %t/setup %t/execute %t/write | %{distinct}
+// RUN: cat %t/setup %t/execute %t/write | %{shared}
+
+// A definite write initializes the fresh field of a shared POD. Each of two
+// possible backing PODs retains its unwritten alternative and its prior nested value.
+// CHECK-LABEL: @ConditionalPodWrite SSAIntervals {
+// CHECK:           %{{[0-9]+}} [pod.read] in TypeA:[ 7, 9 ] ( unreduced: Unreduced:[ 7, 9 ] )
+// CHECK-NEXT:      %{{[0-9]+}} [pod.read] in TypeA:[ 7, 9 ] ( unreduced: Unreduced:[ 7, 9 ] )
+// DISTINCT-NEXT:   %{{[0-9]+}} [pod.read] in TypeA:[ 7, 9 ] ( unreduced: Unreduced:[ 7, 9 ] )
+// SHARED-NEXT:     %{{[0-9]+}} [pod.read] in Degenerate(7) ( unreduced: Unreduced:[ 7, 7 ] )
+// DISTINCT-NEXT:   %{{[0-9]+}} [pod.read] in Entire ( unreduced: Unreduced:[ 0, 2013265920 ] )
+// SHARED-NEXT:     %{{[0-9]+}} [pod.read] in Degenerate(9) ( unreduced: Unreduced:[ 9, 9 ] )
+// CHECK-NEXT:      %{{[0-9]+}} [pod.read] in Entire ( unreduced: Unreduced:[ 0, 2013265920 ] )
+// CHECK-NEXT:      %{{[0-9]+}} [pod.read] in TypeA:[ 7, 9 ] ( unreduced: Unreduced:[ 7, 9 ] )
+// DISTINCT-NEXT:   %{{[0-9]+}} [pod.read] in TypeA:[ 7, 9 ] ( unreduced: Unreduced:[ 7, 9 ] )
+// SHARED-NEXT:     %{{[0-9]+}} [pod.read] in Degenerate(7) ( unreduced: Unreduced:[ 7, 7 ] )
+
+//--- setup
+!Child = !pod.type<[@n: !felt.type]>
+!T = !pod.type<[@v: !felt.type, @fresh: !felt.type, @child: !Child]>
+module attributes {llzk.lang} {
+  struct.def @ConditionalPodWrite {
+    function.def @product(%condition: i1, %selector: index) -> !struct.type<@ConditionalPodWrite> {
+      %self = struct.new : !struct.type<@ConditionalPodWrite>
+      %seven = felt.const 7
+      %nine = felt.const 9
+      %old = pod.new { @n = %seven } : !Child
+      %new = pod.new { @n = %nine } : !Child
+      %lhs = pod.new { @v = %seven, @child = %old } : !T
+      %rhs = pod.new { @v = %seven, @child = %old } : !T
+
+//--- if
+      %selected = scf.if %condition -> (!T) {
+        scf.yield %lhs : !T
+      } else {
+        scf.yield %rhs : !T
+      }
+
+//--- switch
+      %selected = scf.index_switch %selector -> !T
+      case 0 { scf.yield %lhs : !T }
+      default { scf.yield %rhs : !T }
+
+//--- execute
+      %selected = scf.execute_region -> !T {
+        // expected-warning @+1 {{unhandled operation, analysis may be incomplete}}
+        cf.cond_br %condition, ^left, ^right
+      ^left:
+        scf.yield %lhs : !T
+      ^right:
+        scf.yield %rhs : !T
+      }
+
+//--- write
+      pod.write %selected[@v] = %nine : !T, !felt.type
+      pod.write %selected[@fresh] = %nine : !T, !felt.type
+      pod.write %selected[@child] = %new : !T, !Child
+      %merged = pod.read %selected[@v] : !T, !felt.type
+      %left = pod.read %lhs[@v] : !T, !felt.type
+      %right = pod.read %rhs[@v] : !T, !felt.type
+      %leftFresh = pod.read %lhs[@fresh] : !T, !felt.type
+      %rightFresh = pod.read %rhs[@fresh] : !T, !felt.type
+      %leftChild = pod.read %lhs[@child] : !T, !Child
+      %rightChild = pod.read %rhs[@child] : !T, !Child
+      %leftNested = pod.read %leftChild[@n] : !Child, !felt.type
+      %rightNested = pod.read %rightChild[@n] : !Child, !felt.type
+      function.return %self : !struct.type<@ConditionalPodWrite>
+    }
+  }
+}

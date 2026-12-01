@@ -1,0 +1,64 @@
+// RUN: llzk-opt -split-input-file -verify-diagnostics -llzk-print-interval-analysis="field=babybear print-ssa-intervals print-unreduced-intervals" %s -o /dev/null 2>&1 | FileCheck %s --match-full-lines
+
+!M = !array.type<1,1 x !felt.type>
+!R = !array.type<1 x !felt.type>
+module attributes {llzk.lang} {
+  struct.def @YieldedExtracts {
+    function.def @product(%condition: i1) -> !struct.type<@YieldedExtracts> {
+      %self = struct.new : !struct.type<@YieldedExtracts>
+      %zero = arith.constant 0 : index
+      %nine = felt.const 9
+      %matrix = array.new : !M
+      // Only the late extract observes the write, even though both select the same row.
+      %early = array.extract %matrix[%zero] : !M
+      array.write %matrix[%zero, %zero] = %nine : !M, !felt.type
+      %late = array.extract %matrix[%zero] : !M
+      %mixed, %known = scf.if %condition -> (!R, !R) {
+        scf.yield %early, %late : !R, !R
+      } else {
+        scf.yield %late, %late : !R, !R
+      }
+      %mixedRead = array.read %mixed[%zero] : !R, !felt.type
+      %knownRead = array.read %known[%zero] : !R, !felt.type
+      function.return %self : !struct.type<@YieldedExtracts>
+    }
+  }
+}
+
+// CHECK-LABEL: @YieldedExtracts SSAIntervals {
+// CHECK:      %{{[0-9]+}} [array.read] in Entire ( unreduced: Unreduced:[ 0, 2013265920 ] )
+// CHECK-NEXT: %{{[0-9]+}} [array.read] in Degenerate(9) ( unreduced: Unreduced:[ 9, 9 ] )
+
+// -----
+
+!M = !array.type<1,2 x !felt.type>
+!R = !array.type<2 x !felt.type>
+module attributes {llzk.lang} {
+  struct.def @WriteThroughYieldedExtract {
+    function.def @product(%condition: i1) -> !struct.type<@WriteThroughYieldedExtract> {
+      %self = struct.new : !struct.type<@WriteThroughYieldedExtract>
+      %zero = arith.constant 0 : index
+      %one = arith.constant 1 : index
+      %five = felt.const 5
+      %nine = felt.const 9
+      %matrix = array.new : !M
+      array.write %matrix[%zero, %zero] = %five : !M, !felt.type
+      %row = array.extract %matrix[%zero] : !M
+      %selected = scf.if %condition -> (!R) {
+        scf.yield %row : !R
+      } else {
+        scf.yield %row : !R
+      }
+      // Both branches forward the same row, but a write through it may miss the parent.
+      array.write %selected[%zero] = %nine : !R, !felt.type
+      array.write %selected[%one] = %nine : !R, !felt.type
+      %merged = array.read %selected[%zero] : !R, !felt.type
+      %parent = array.read %matrix[%zero, %one] : !M, !felt.type
+      function.return %self : !struct.type<@WriteThroughYieldedExtract>
+    }
+  }
+}
+
+// CHECK-LABEL: @WriteThroughYieldedExtract SSAIntervals {
+// CHECK:      %{{[0-9]+}} [array.read] in TypeA:[ 5, 9 ] ( unreduced: Unreduced:[ 5, 9 ] )
+// CHECK-NEXT: %{{[0-9]+}} [array.read] in Entire ( unreduced: Unreduced:[ 0, 2013265920 ] )
