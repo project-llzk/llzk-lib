@@ -33,7 +33,7 @@ protected:
   /// Instantiate a nested read scenario and query its asserted comparison constraints.
   void checkAliases(
       StringRef body, bool memberReads, bool sameIndex, bool constants, bool shouldAlias,
-      StringRef setup = {}
+      StringRef setup = {}, StringRef leftIndex = "%i"
   ) {
     SCOPED_TRACE(memberReads ? "component members" : "array elements");
     SCOPED_TRACE(sameIndex ? "same index" : "independent indices");
@@ -78,11 +78,11 @@ module attributes {llzk.lang} {
     replace("// SETUP", setup);
     replace(
         "// LEFT_READ", memberReads ? R"mlir(
-    %leftCell = array.read %cells[%i] : !array.type<2 x !struct.type<@Cell>>, !struct.type<@Cell>
+    %leftCell = array.read %cells[LEFT_INDEX] : !array.type<2 x !struct.type<@Cell>>, !struct.type<@Cell>
     %left = struct.readm %leftCell[@value] : !struct.type<@Cell>, !felt.type
 )mlir"
                                     : R"mlir(
-    %left = array.read %array[%i] : !array.type<2 x !felt.type>, !felt.type
+    %left = array.read %array[LEFT_INDEX] : !array.type<2 x !felt.type>, !felt.type
 )mlir"
     );
     replace(
@@ -96,7 +96,8 @@ module attributes {llzk.lang} {
     // RIGHT_CONSTRAINT
 )mlir"
     );
-    replace("RIGHT_INDEX", sameIndex ? "%i" : "%j");
+    replace("LEFT_INDEX", leftIndex);
+    replace("RIGHT_INDEX", sameIndex ? leftIndex : "%j");
     replace(
         "// LEFT_CONSTRAINT", constants ? R"mlir(
     %leftCheck = bool.cmp eq(%left, %seven)
@@ -236,6 +237,25 @@ TEST_F(IntervalReadAliasTests, NestedReadAliasesShareConstraints) {
       }
     }
   }
+}
+
+// Exact reads can share constraints across a guaranteed region exit if their storage survives.
+TEST_F(IntervalReadAliasTests, ConcreteReadsAcrossExecuteRegionExits) {
+  auto checkExit = [&](StringRef prefix, StringRef suffix, bool shouldAlias) {
+    SCOPED_TRACE(prefix.str() + "\n" + suffix.str());
+    checkAliases(suffix, false, true, true, shouldAlias, prefix, "%zero");
+  };
+  checkExit("scf.execute_region {", "scf.yield }\n // READ", true);
+  checkExit("scf.execute_region {", "// WRITE\n scf.yield }\n // READ", false);
+  checkExit("scf.execute_region {", "scf.yield }\n // WRITE\n // READ", false);
+  checkExit(
+      "scf.execute_region { scf.execute_region {", "scf.yield }\n scf.yield }\n // READ", true
+  );
+  checkExit(
+      "scf.execute_region { scf.execute_region {", "scf.yield }\n // WRITE\n scf.yield }\n // READ",
+      false
+  );
+  checkExit("scf.if %condition { scf.execute_region {", "scf.yield } }\n // READ", false);
 }
 
 // Possible writes anywhere on a crossed loop's backedge invalidate the equality proof.

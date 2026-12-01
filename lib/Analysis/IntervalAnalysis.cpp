@@ -279,17 +279,32 @@ bool IntervalDataFlowAnalysis::loopPreservesReadStorage(Operation *loop, Operati
 }
 
 bool IntervalDataFlowAnalysis::hasReadPreservingPath(Operation *first, Operation *second) {
-  Operation *enclosing = first->getBlock()->findAncestorOpInBlock(*second);
-  // Preceding the enclosing operation establishes dominance of the nested read.
-  if (!enclosing || first == enclosing || !first->isBeforeInBlock(enclosing)) {
-    return false;
-  }
   // Equivalent operands can be separate value copies; protect both read sources.
   auto preservesReads = [&](Operation *op) {
     return preservesReadStorage(op, first, dominance) &&
            preservesReadStorage(op, second, dominance);
   };
-  for (Operation *between = first->getNextNode(); between != enclosing;
+  Operation *start = first;
+  Operation *enclosing = start->getBlock()->findAncestorOpInBlock(*second);
+  while (!enclosing) {
+    // A single-block execute region must complete before the later read. Check the
+    // remaining operations in each region we exit for writes to either read's storage.
+    auto execute = llvm::dyn_cast<scf::ExecuteRegionOp>(start->getParentOp());
+    if (!execute || !llvm::hasSingleElement(execute.getRegion())) {
+      return false;
+    }
+    for (Operation *after = start->getNextNode(); after; after = after->getNextNode()) {
+      if (!preservesReads(after)) {
+        return false;
+      }
+    }
+    start = execute;
+    enclosing = start->getBlock()->findAncestorOpInBlock(*second);
+  }
+  if (start == enclosing || !start->isBeforeInBlock(enclosing)) {
+    return false;
+  }
+  for (Operation *between = start->getNextNode(); between != enclosing;
        between = between->getNextNode()) {
     if (!preservesReads(between)) {
       return false;
