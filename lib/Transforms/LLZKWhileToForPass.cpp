@@ -16,6 +16,7 @@
 ///   * The value yielded from the after block has the form `felt.add %arg, %step`
 ///     or is a constant that makes a constant-bound loop execute exactly once
 /// * `%upper_bound` and `%step` do not depend on any loop-carried variables
+/// * Their internal dependencies are pure and regionless; external values dominate the loop
 /// * The final yielded value of the induction variable does not have uses outside the loop
 ///
 /// This pass begins by identifying the induction variable, lower and upper bounds, and step
@@ -37,8 +38,10 @@
 #include "llzk/Util/Field.h"
 
 #include <mlir/Dialect/Arith/IR/Arith.h>
+#include <mlir/IR/Dominance.h>
 #include <mlir/Interfaces/SideEffectInterfaces.h>
 
+#include <llvm/ADT/SmallPtrSet.h>
 #include <llvm/Support/Debug.h>
 #include <llvm/Support/Error.h>
 
@@ -63,6 +66,9 @@ namespace {
 struct ForOpInfo {
   // SSA values holding the loop bounds
   std::optional<Value> lb, ub, step;
+
+  // Internal bound and step producers, ordered before their users for safe cloning.
+  SmallVector<Operation *> dependencies;
 
   // Overflow semantics for reconstructing a felt induction variable in the body.
   llzk::cast::OverflowSemantics ivarOverflow = llzk::cast::OverflowSemantics::ASSERT;
@@ -247,31 +253,53 @@ static inline ForOpInfo parseInfo(WhileOp op) {
     return info;
   }
 
-  // Make sure the bounds aren't loop-carried, making this not a legal for loop
-  // We don't actually need to check the LB because its always passed in via an init block arg
-  std::function<bool(Value, InFlightDiagnostic &)> isRuntimeConstant;
-  isRuntimeConstant = [&op, &isRuntimeConstant](Value val, InFlightDiagnostic &reporter) -> bool {
-    // The value can't come from a block argument owned by the while loop
-    if (auto blockArg = dyn_cast<BlockArgument>(val)) {
-      reporter.attachNote(blockArg.getLoc()) << "depends on loop-carried value";
-      return blockArg.getParentBlock()->getParentOp() != op;
+  // Validate the entire prelude before cloning anything. External values are already
+  // evaluated: only their availability matters, not their producers' purity.
+  // The lower bound is an init operand (or a newly materialized constant), so
+  // valid input IR already guarantees that it dominates the loop.
+  DominanceInfo dominance(op->getParentOp());
+  llvm::SmallPtrSet<Operation *, 16> visited;
+  std::function<bool(Value, InFlightDiagnostic &)> collectDependencies;
+  collectDependencies = [&](Value value, InFlightDiagnostic &reporter) -> bool {
+    auto *owner = value.getParentRegion()->getParentOp();
+    if (owner != op && !op->isAncestor(owner)) {
+      if (dominance.dominates(value, op.getOperation())) {
+        return true;
+      }
+      reporter.attachNote(value.getLoc()) << "dependency does not dominate the loop";
+      return false;
     }
-
-    // The value also can't depend on any value that comes from a block argument owned by the while
-    // loop
-    return !llvm::any_of(val.getDefiningOp()->getOperands(), [&](Value operand) {
-      return !isRuntimeConstant(operand, reporter);
-    });
+    if (isa<BlockArgument>(value)) {
+      reporter.attachNote(value.getLoc()) << "depends on loop-carried value";
+      return false;
+    }
+    Operation *producer = value.getDefiningOp();
+    // Region captures require additional analysis; conservatively leave such loops alone.
+    if (producer->getNumRegions() || !mlir::isPure(producer)) {
+      reporter.attachNote(producer->getLoc())
+          << "dependency cannot be safely duplicated outside the loop";
+      return false;
+    }
+    if (!visited.insert(producer).second) {
+      return true;
+    }
+    for (Value operand : producer->getOperands()) {
+      if (!collectDependencies(operand, reporter)) {
+        return false;
+      }
+    }
+    info.dependencies.push_back(producer);
+    return true;
   };
 
   auto ubReport = reportFailureReason("upper bound may not be constant");
-  if (!isRuntimeConstant(*info.ub, ubReport)) {
+  if (!collectDependencies(*info.ub, ubReport)) {
     return ForOpInfo {};
   }
   ubReport.abandon();
 
   auto stepReport = reportFailureReason("step may not be constant");
-  if (!isRuntimeConstant(*info.step, stepReport)) {
+  if (!collectDependencies(*info.step, stepReport)) {
     return ForOpInfo {};
   }
   stepReport.abandon();
@@ -286,13 +314,10 @@ transformWhileToFor(scf::WhileOp op, ForOpInfo info, RewriterBase &rewriter) {
   rewriter.setInsertionPointAfter(op);
   IRMapping mapping;
 
-  auto copyIfNeeded = [op, &rewriter, &mapping](Value val) -> Value {
-    if (auto *definingOp = val.getDefiningOp();
-        definingOp && definingOp->getParentOfType<scf::WhileOp>() == op) {
-      return rewriter.clone(*definingOp, mapping)->getResult(0);
-    }
-    return val;
-  };
+  // Clone the validated graph once, preserving every result and shared dependency.
+  for (Operation *dependency : info.dependencies) {
+    rewriter.clone(*dependency, mapping);
+  }
 
   // scf.for bounds have to be `index`, so we might have to cast them here felt -> index before
   // building the op, and cast them back index -> felt inside the body
@@ -304,9 +329,9 @@ transformWhileToFor(scf::WhileOp op, ForOpInfo info, RewriterBase &rewriter) {
   };
 
   // Emit a prelude setting up the loop bounds
-  auto lb = copyIfNeeded(*info.lb);
-  auto ub = copyIfNeeded(*info.ub);
-  auto step = copyIfNeeded(*info.step);
+  auto lb = mapping.lookupOrDefault(*info.lb);
+  auto ub = mapping.lookupOrDefault(*info.ub);
+  auto step = mapping.lookupOrDefault(*info.step);
 
   // Inferred bounds must share a type; annotated bounds are already index constants.
   llzk::ensure(

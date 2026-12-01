@@ -1,0 +1,211 @@
+// RUN: llzk-opt --llzk-while-to-for %s | FileCheck %s
+
+// CHECK-LABEL: module attributes {llzk.lang} {
+// CHECK-NEXT:    function.def @internal_constant(%[[VAL_0:[0-9a-zA-Z_.-]+]]: !felt.type, %[[VAL_1:[0-9a-zA-Z_.-]+]]: !felt.type) attributes {function.allow_non_native_field_ops} {
+// CHECK-NEXT:      %[[VAL_2:[0-9a-zA-Z_.-]+]] = felt.const  4
+// CHECK-NEXT:      %[[VAL_3:[0-9a-zA-Z_.-]+]] = felt.mul %[[VAL_1]], %[[VAL_2]] : !felt.type, !felt.type
+// CHECK-NEXT:      %[[VAL_4:[0-9a-zA-Z_.-]+]] = felt.const  1
+// CHECK-NEXT:      %[[VAL_5:[0-9a-zA-Z_.-]+]] = cast.toindex %[[VAL_0]] : !felt.type
+// CHECK-NEXT:      %[[VAL_6:[0-9a-zA-Z_.-]+]] = cast.toindex %[[VAL_3]] : !felt.type
+// CHECK-NEXT:      %[[VAL_7:[0-9a-zA-Z_.-]+]] = cast.toindex %[[VAL_4]] : !felt.type
+// CHECK-NEXT:      scf.for %[[VAL_8:[0-9a-zA-Z_.-]+]] = %[[VAL_5]] to %[[VAL_6]] step %[[VAL_7]] {
+// CHECK-NEXT:        %[[VAL_9:[0-9a-zA-Z_.-]+]] = cast.tofelt %[[VAL_8]] : index, !felt.type
+// CHECK-NEXT:        %[[VAL_10:[0-9a-zA-Z_.-]+]] = felt.const  4
+// CHECK-NEXT:        %[[VAL_11:[0-9a-zA-Z_.-]+]] = felt.mul %[[VAL_1]], %[[VAL_10]] : !felt.type, !felt.type
+// CHECK-NEXT:        %[[VAL_12:[0-9a-zA-Z_.-]+]] = bool.cmp lt(%[[VAL_9]], %[[VAL_11]]) : !felt.type, !felt.type
+// CHECK-NEXT:        %[[VAL_13:[0-9a-zA-Z_.-]+]] = felt.const  1
+// CHECK-NEXT:        %[[VAL_14:[0-9a-zA-Z_.-]+]] = felt.add %[[VAL_9]], %[[VAL_13]] : !felt.type, !felt.type
+// CHECK-NEXT:      }
+// CHECK-NEXT:      function.return
+// CHECK-NEXT:    }
+// CHECK-NEXT:    function.def @subtraction_chain(%[[VAL_15:[0-9a-zA-Z_.-]+]]: !felt.type, %[[VAL_16:[0-9a-zA-Z_.-]+]]: !felt.type) attributes {function.allow_non_native_field_ops} {
+// CHECK-NEXT:      %[[VAL_17:[0-9a-zA-Z_.-]+]] = felt.const  1
+// CHECK-NEXT:      %[[VAL_18:[0-9a-zA-Z_.-]+]] = felt.sub %[[VAL_16]], %[[VAL_17]] : !felt.type, !felt.type
+// CHECK-NEXT:      %[[VAL_19:[0-9a-zA-Z_.-]+]] = felt.sub %[[VAL_18]], %[[VAL_17]] : !felt.type, !felt.type
+// CHECK-NEXT:      %[[VAL_20:[0-9a-zA-Z_.-]+]] = felt.const  1
+// CHECK-NEXT:      %[[VAL_21:[0-9a-zA-Z_.-]+]] = cast.toindex %[[VAL_15]] : !felt.type
+// CHECK-NEXT:      %[[VAL_22:[0-9a-zA-Z_.-]+]] = cast.toindex %[[VAL_19]] : !felt.type
+// CHECK-NEXT:      %[[VAL_23:[0-9a-zA-Z_.-]+]] = cast.toindex %[[VAL_20]] : !felt.type
+// CHECK-NEXT:      scf.for %[[VAL_24:[0-9a-zA-Z_.-]+]] = %[[VAL_21]] to %[[VAL_22]] step %[[VAL_23]] {
+// CHECK-NEXT:        %[[VAL_25:[0-9a-zA-Z_.-]+]] = cast.tofelt %[[VAL_24]] : index, !felt.type
+// CHECK-NEXT:        %[[VAL_26:[0-9a-zA-Z_.-]+]] = felt.const  1
+// CHECK-NEXT:        %[[VAL_27:[0-9a-zA-Z_.-]+]] = felt.sub %[[VAL_16]], %[[VAL_26]] : !felt.type, !felt.type
+// CHECK-NEXT:        %[[VAL_28:[0-9a-zA-Z_.-]+]] = felt.sub %[[VAL_27]], %[[VAL_26]] : !felt.type, !felt.type
+// CHECK-NEXT:        %[[VAL_29:[0-9a-zA-Z_.-]+]] = bool.cmp lt(%[[VAL_25]], %[[VAL_28]]) : !felt.type, !felt.type
+// CHECK-NEXT:        %[[VAL_30:[0-9a-zA-Z_.-]+]] = felt.const  1
+// CHECK-NEXT:        %[[VAL_31:[0-9a-zA-Z_.-]+]] = felt.add %[[VAL_25]], %[[VAL_30]] : !felt.type, !felt.type
+// CHECK-NEXT:      }
+// CHECK-NEXT:      function.return
+// CHECK-NEXT:    }
+// CHECK-NEXT:    function.def @shared_dependencies(%[[VAL_32:[0-9a-zA-Z_.-]+]]: !felt.type, %[[VAL_33:[0-9a-zA-Z_.-]+]]: !felt.type) attributes {function.allow_non_native_field_ops} {
+// CHECK-NEXT:      %[[VAL_34:[0-9a-zA-Z_.-]+]] = felt.const  1
+// CHECK-NEXT:      %[[VAL_35:[0-9a-zA-Z_.-]+]] = felt.sub %[[VAL_33]], %[[VAL_34]] : !felt.type, !felt.type
+// CHECK-NEXT:      %[[VAL_36:[0-9a-zA-Z_.-]+]] = felt.add %[[VAL_35]], %[[VAL_35]] : !felt.type, !felt.type
+// CHECK-NEXT:      %[[VAL_37:[0-9a-zA-Z_.-]+]] = felt.const  1
+// CHECK-NEXT:      %[[VAL_38:[0-9a-zA-Z_.-]+]] = felt.add %[[VAL_37]], %[[VAL_37]] : !felt.type, !felt.type
+// CHECK-NEXT:      %[[VAL_39:[0-9a-zA-Z_.-]+]] = felt.add %[[VAL_38]], %[[VAL_38]] : !felt.type, !felt.type
+// CHECK-NEXT:      %[[VAL_40:[0-9a-zA-Z_.-]+]] = cast.toindex %[[VAL_32]] : !felt.type
+// CHECK-NEXT:      %[[VAL_41:[0-9a-zA-Z_.-]+]] = cast.toindex %[[VAL_36]] : !felt.type
+// CHECK-NEXT:      %[[VAL_42:[0-9a-zA-Z_.-]+]] = cast.toindex %[[VAL_39]] : !felt.type
+// CHECK-NEXT:      scf.for %[[VAL_43:[0-9a-zA-Z_.-]+]] = %[[VAL_40]] to %[[VAL_41]] step %[[VAL_42]] {
+// CHECK-NEXT:        %[[VAL_44:[0-9a-zA-Z_.-]+]] = cast.tofelt %[[VAL_43]] : index, !felt.type
+// CHECK-NEXT:        %[[VAL_45:[0-9a-zA-Z_.-]+]] = felt.const  1
+// CHECK-NEXT:        %[[VAL_46:[0-9a-zA-Z_.-]+]] = felt.sub %[[VAL_33]], %[[VAL_45]] : !felt.type, !felt.type
+// CHECK-NEXT:        %[[VAL_47:[0-9a-zA-Z_.-]+]] = felt.add %[[VAL_46]], %[[VAL_46]] : !felt.type, !felt.type
+// CHECK-NEXT:        %[[VAL_48:[0-9a-zA-Z_.-]+]] = bool.cmp lt(%[[VAL_44]], %[[VAL_47]]) : !felt.type, !felt.type
+// CHECK-NEXT:        %[[VAL_49:[0-9a-zA-Z_.-]+]] = felt.const  1
+// CHECK-NEXT:        %[[VAL_50:[0-9a-zA-Z_.-]+]] = felt.add %[[VAL_49]], %[[VAL_49]] : !felt.type, !felt.type
+// CHECK-NEXT:        %[[VAL_51:[0-9a-zA-Z_.-]+]] = felt.add %[[VAL_50]], %[[VAL_50]] : !felt.type, !felt.type
+// CHECK-NEXT:        %[[VAL_52:[0-9a-zA-Z_.-]+]] = felt.add %[[VAL_44]], %[[VAL_51]] : !felt.type, !felt.type
+// CHECK-NEXT:      }
+// CHECK-NEXT:      function.return
+// CHECK-NEXT:    }
+// CHECK-NEXT:    function.def @external_bound(%[[VAL_53:[0-9a-zA-Z_.-]+]]: !felt.type, %[[VAL_54:[0-9a-zA-Z_.-]+]]: !felt.type) attributes {function.allow_non_native_field_ops} {
+// CHECK-NEXT:      %[[VAL_55:[0-9a-zA-Z_.-]+]] = felt.add %[[VAL_54]], %[[VAL_54]] : !felt.type, !felt.type
+// CHECK-NEXT:      %[[VAL_56:[0-9a-zA-Z_.-]+]] = felt.const  1
+// CHECK-NEXT:      %[[VAL_57:[0-9a-zA-Z_.-]+]] = cast.toindex %[[VAL_53]] : !felt.type
+// CHECK-NEXT:      %[[VAL_58:[0-9a-zA-Z_.-]+]] = cast.toindex %[[VAL_55]] : !felt.type
+// CHECK-NEXT:      %[[VAL_59:[0-9a-zA-Z_.-]+]] = cast.toindex %[[VAL_56]] : !felt.type
+// CHECK-NEXT:      scf.for %[[VAL_60:[0-9a-zA-Z_.-]+]] = %[[VAL_57]] to %[[VAL_58]] step %[[VAL_59]] {
+// CHECK-NEXT:        %[[VAL_61:[0-9a-zA-Z_.-]+]] = cast.tofelt %[[VAL_60]] : index, !felt.type
+// CHECK-NEXT:        %[[VAL_62:[0-9a-zA-Z_.-]+]] = bool.cmp lt(%[[VAL_61]], %[[VAL_55]]) : !felt.type, !felt.type
+// CHECK-NEXT:        %[[VAL_63:[0-9a-zA-Z_.-]+]] = felt.const  1
+// CHECK-NEXT:        %[[VAL_64:[0-9a-zA-Z_.-]+]] = felt.add %[[VAL_61]], %[[VAL_63]] : !felt.type, !felt.type
+// CHECK-NEXT:      }
+// CHECK-NEXT:      function.return
+// CHECK-NEXT:    }
+// CHECK-NEXT:    function.def @second_result(%[[VAL_65:[0-9a-zA-Z_.-]+]]: !felt.type, %[[VAL_66:[0-9a-zA-Z_.-]+]]: i1, %[[VAL_67:[0-9a-zA-Z_.-]+]]: i1) attributes {function.allow_non_native_field_ops} {
+// CHECK-NEXT:      %[[VAL_68:[0-9a-zA-Z_.-]+]], %[[VAL_69:[0-9a-zA-Z_.-]+]] = arith.addui_extended %[[VAL_66]], %[[VAL_67]] : i1, i1
+// CHECK-NEXT:      %[[VAL_70:[0-9a-zA-Z_.-]+]] = cast.tofelt %[[VAL_69]] : i1, !felt.type
+// CHECK-NEXT:      %[[VAL_71:[0-9a-zA-Z_.-]+]] = felt.const  1
+// CHECK-NEXT:      %[[VAL_72:[0-9a-zA-Z_.-]+]] = cast.toindex %[[VAL_65]] : !felt.type
+// CHECK-NEXT:      %[[VAL_73:[0-9a-zA-Z_.-]+]] = cast.toindex %[[VAL_70]] : !felt.type
+// CHECK-NEXT:      %[[VAL_74:[0-9a-zA-Z_.-]+]] = cast.toindex %[[VAL_71]] : !felt.type
+// CHECK-NEXT:      scf.for %[[VAL_75:[0-9a-zA-Z_.-]+]] = %[[VAL_72]] to %[[VAL_73]] step %[[VAL_74]] {
+// CHECK-NEXT:        %[[VAL_76:[0-9a-zA-Z_.-]+]] = cast.tofelt %[[VAL_75]] : index, !felt.type
+// CHECK-NEXT:        %[[VAL_77:[0-9a-zA-Z_.-]+]], %[[VAL_78:[0-9a-zA-Z_.-]+]] = arith.addui_extended %[[VAL_66]], %[[VAL_67]] : i1, i1
+// CHECK-NEXT:        %[[VAL_79:[0-9a-zA-Z_.-]+]] = cast.tofelt %[[VAL_78]] : i1, !felt.type
+// CHECK-NEXT:        %[[VAL_80:[0-9a-zA-Z_.-]+]] = bool.cmp lt(%[[VAL_76]], %[[VAL_79]]) : !felt.type, !felt.type
+// CHECK-NEXT:        %[[VAL_81:[0-9a-zA-Z_.-]+]] = felt.const  1
+// CHECK-NEXT:        %[[VAL_82:[0-9a-zA-Z_.-]+]] = felt.add %[[VAL_76]], %[[VAL_81]] : !felt.type, !felt.type
+// CHECK-NEXT:      }
+// CHECK-NEXT:      function.return
+// CHECK-NEXT:    }
+// CHECK-NEXT:    function.def @nested(%[[VAL_83:[0-9a-zA-Z_.-]+]]: !felt.type, %[[VAL_84:[0-9a-zA-Z_.-]+]]: !felt.type) attributes {function.allow_non_native_field_ops} {
+// CHECK-NEXT:      %[[VAL_85:[0-9a-zA-Z_.-]+]] = arith.constant 0 : index
+// CHECK-NEXT:      %[[VAL_86:[0-9a-zA-Z_.-]+]] = arith.constant 1 : index
+// CHECK-NEXT:      %[[VAL_87:[0-9a-zA-Z_.-]+]] = scf.for %[[VAL_88:[0-9a-zA-Z_.-]+]] = %[[VAL_85]] to %[[VAL_86]] step %[[VAL_86]] iter_args(%[[VAL_89:[0-9a-zA-Z_.-]+]] = %[[VAL_84]]) -> (!felt.type) {
+// CHECK-NEXT:        %[[VAL_90:[0-9a-zA-Z_.-]+]] = felt.const  1
+// CHECK-NEXT:        %[[VAL_91:[0-9a-zA-Z_.-]+]] = felt.add %[[VAL_89]], %[[VAL_90]] : !felt.type, !felt.type
+// CHECK-NEXT:        %[[VAL_92:[0-9a-zA-Z_.-]+]] = felt.const  1
+// CHECK-NEXT:        %[[VAL_93:[0-9a-zA-Z_.-]+]] = cast.toindex %[[VAL_83]] : !felt.type
+// CHECK-NEXT:        %[[VAL_94:[0-9a-zA-Z_.-]+]] = cast.toindex %[[VAL_91]] : !felt.type
+// CHECK-NEXT:        %[[VAL_95:[0-9a-zA-Z_.-]+]] = cast.toindex %[[VAL_92]] : !felt.type
+// CHECK-NEXT:        scf.for %[[VAL_96:[0-9a-zA-Z_.-]+]] = %[[VAL_93]] to %[[VAL_94]] step %[[VAL_95]] {
+// CHECK-NEXT:          %[[VAL_97:[0-9a-zA-Z_.-]+]] = cast.tofelt %[[VAL_96]] : index, !felt.type
+// CHECK-NEXT:          %[[VAL_98:[0-9a-zA-Z_.-]+]] = felt.const  1
+// CHECK-NEXT:          %[[VAL_99:[0-9a-zA-Z_.-]+]] = felt.add %[[VAL_89]], %[[VAL_98]] : !felt.type, !felt.type
+// CHECK-NEXT:          %[[VAL_100:[0-9a-zA-Z_.-]+]] = bool.cmp lt(%[[VAL_97]], %[[VAL_99]]) : !felt.type, !felt.type
+// CHECK-NEXT:          %[[VAL_101:[0-9a-zA-Z_.-]+]] = felt.const  1
+// CHECK-NEXT:          %[[VAL_102:[0-9a-zA-Z_.-]+]] = felt.add %[[VAL_97]], %[[VAL_101]] : !felt.type, !felt.type
+// CHECK-NEXT:        }
+// CHECK-NEXT:        scf.yield %[[VAL_89]] : !felt.type
+// CHECK-NEXT:      }
+// CHECK-NEXT:      function.return
+// CHECK-NEXT:    }
+// CHECK-NEXT:  }
+module attributes {llzk.lang} {
+  function.def @internal_constant(%lo: !felt.type, %hi: !felt.type) attributes {function.allow_non_native_field_ops} {
+    scf.while (%iv = %lo) : (!felt.type) -> !felt.type {
+      %c = felt.const 4
+      %bound = felt.mul %hi, %c
+      %cond = bool.cmp lt(%iv, %bound)
+      scf.condition(%cond) %iv : !felt.type
+    } do {
+    ^bb0(%iv: !felt.type):
+      %step = felt.const 1
+      %next = felt.add %iv, %step
+      scf.yield %next : !felt.type
+    }
+    function.return
+  }
+  function.def @subtraction_chain(%lo: !felt.type, %hi: !felt.type) attributes {function.allow_non_native_field_ops} {
+    scf.while (%iv = %lo) : (!felt.type) -> !felt.type {
+      %c = felt.const 1
+      %a = felt.sub %hi, %c
+      %bound = felt.sub %a, %c
+      %cond = bool.cmp lt(%iv, %bound)
+      scf.condition(%cond) %iv : !felt.type
+    } do {
+    ^bb0(%iv: !felt.type):
+      %step = felt.const 1
+      %next = felt.add %iv, %step
+      scf.yield %next : !felt.type
+    }
+    function.return
+  }
+  function.def @shared_dependencies(%lo: !felt.type, %hi: !felt.type) attributes {function.allow_non_native_field_ops} {
+    scf.while (%iv = %lo) : (!felt.type) -> !felt.type {
+      %c = felt.const 1
+      %a = felt.sub %hi, %c
+      %bound = felt.add %a, %a
+      %cond = bool.cmp lt(%iv, %bound)
+      scf.condition(%cond) %iv : !felt.type
+    } do {
+    ^bb0(%iv: !felt.type):
+      %one = felt.const 1
+      %two = felt.add %one, %one
+      %step = felt.add %two, %two
+      %next = felt.add %iv, %step
+      scf.yield %next : !felt.type
+    }
+    function.return
+  }
+  function.def @external_bound(%lo: !felt.type, %hi: !felt.type) attributes {function.allow_non_native_field_ops} {
+    %bound = felt.add %hi, %hi
+    scf.while (%iv = %lo) : (!felt.type) -> !felt.type {
+      %cond = bool.cmp lt(%iv, %bound)
+      scf.condition(%cond) %iv : !felt.type
+    } do {
+    ^bb0(%iv: !felt.type):
+      %step = felt.const 1
+      %next = felt.add %iv, %step
+      scf.yield %next : !felt.type
+    }
+    function.return
+  }
+  function.def @second_result(%lo: !felt.type, %a: i1, %b: i1) attributes {function.allow_non_native_field_ops} {
+    scf.while (%iv = %lo) : (!felt.type) -> !felt.type {
+      %sum, %overflow = arith.addui_extended %a, %b : i1, i1
+      %bound = cast.tofelt %overflow : i1, !felt.type
+      %cond = bool.cmp lt(%iv, %bound)
+      scf.condition(%cond) %iv : !felt.type
+    } do {
+    ^bb0(%iv: !felt.type):
+      %step = felt.const 1
+      %next = felt.add %iv, %step
+      scf.yield %next : !felt.type
+    }
+    function.return
+  }
+  // Enclosing loop arguments are invariant with respect to the inner loop.
+  function.def @nested(%lo: !felt.type, %hi: !felt.type) attributes {function.allow_non_native_field_ops} {
+    %zero = arith.constant 0 : index
+    %one = arith.constant 1 : index
+    scf.for %outer = %zero to %one step %one iter_args(%bound = %hi) -> (!felt.type) {
+      scf.while (%iv = %lo) : (!felt.type) -> !felt.type {
+        %c = felt.const 1
+        %ub = felt.add %bound, %c
+        %cond = bool.cmp lt(%iv, %ub)
+        scf.condition(%cond) %iv : !felt.type
+      } do {
+      ^bb0(%iv: !felt.type):
+        %step = felt.const 1
+        %next = felt.add %iv, %step
+        scf.yield %next : !felt.type
+      }
+      scf.yield %bound : !felt.type
+    }
+    function.return
+  }
+}
