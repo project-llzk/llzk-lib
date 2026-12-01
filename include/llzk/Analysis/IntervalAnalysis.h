@@ -441,14 +441,20 @@ private:
   /// root so writes inspect only prefixes that can overlap the changed storage.
   llvm::DenseMap<mlir::Value, llvm::DenseMap<SourceRef, llvm::DenseSet<mlir::Operation *>>>
       aggregateReaders;
+
   /// Coalesce storage notifications until a consumer runs; later writes may notify it again.
   llvm::DenseSet<mlir::Operation *> pendingStorageConsumers;
+
   /// A CFG backedge can feed a view of a forwarded aggregate back into its own block argument.
   llvm::DenseSet<mlir::Value> resolvingForwardedAggregates;
 
   /// Publish conditional results after the live alternatives and their storage producers are ready.
   llvm::DenseSet<mlir::Operation *> visitedConditionalYields;
+
+  /// Aggregate results whose producers have published their initial storage state.
+  /// An empty state is enough for consumers to proceed.
   llvm::DenseSet<mlir::Value> initializedAggregates;
+
   /// Consumers waiting for an initial publication, including an empty one.
   llvm::DenseMap<mlir::Value, llvm::DenseSet<mlir::Operation *>> aggregateInitializationWaiters;
 
@@ -669,12 +675,16 @@ private:
 
   /// Record one sparse default for an array and wake copies that can observe it.
   void recordImplicitArrayDefault(const SourceRef &prefix);
+
   /// Merge every live conditional aggregate alternative, including unwritten fields.
   void recordConditionalAggregateYields(mlir::Operation *yield);
+
   /// Wait for a storage producer's first publication before consuming an unwritten field.
   bool awaitAggregateInitialization(const SourceRef &source, mlir::Operation *consumer);
+
   /// Wake consumers once the producer has published its complete initial storage state.
   void markAggregateInitialized(mlir::OpResult result);
+
   /// Coalesce storage notifications until the consumer runs.
   void enqueueStorageConsumer(mlir::Operation *consumer);
 

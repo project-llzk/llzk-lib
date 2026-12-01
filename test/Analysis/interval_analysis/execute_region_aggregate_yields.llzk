@@ -57,3 +57,12 @@ module attributes {llzk.lang} {
 // CHECK-NEXT:          %self.known.value in TypeA:[ 7, 9 ]
 // CHECK-NEXT:          %self.forwarded.value in Entire
 // CHECK-NEXT:          %self.forwardedKnown.value in TypeA:[ 7, 9 ]
+// CHECK-NEXT:      }
+// CHECK-NEXT:      constrain {
+// CHECK-NEXT:          %self.maybe.value in Entire
+// CHECK-NEXT:          %self.known.value in Entire
+// CHECK-NEXT:          %self.forwarded.value in Entire
+// CHECK-NEXT:          %self.forwardedKnown.value in Entire
+// CHECK-NEXT:          %arg1 in Entire
+// CHECK-NEXT:      }
+// CHECK-NEXT:  }

@@ -29,10 +29,14 @@ module attributes {llzk.lang} {
 }
 
 // CHECK-LABEL: @IfSameHandle StructIntervals {
-// CHECK:      %self.value in Degenerate(7)
-// CHECK:      %arg3.value in Entire
+// CHECK-NEXT:      %self.value in Degenerate(7)
+// CHECK-NEXT:      %arg1 in Entire
+// CHECK-NEXT:      %arg2 in Entire
+// CHECK-NEXT:      %arg3.value in Entire
+// CHECK-NEXT:  }
+//
 // CHECK-LABEL: @IfSameHandle SSAIntervals {
-// CHECK:          %[[VAL_2:[0-9a-zA-Z_.-]+]] [struct.readm] in Degenerate(7)
+// CHECK:           %{{[0-9a-zA-Z_.-]+}} [struct.readm] in Degenerate(7)
 
 // -----
 
@@ -65,10 +69,14 @@ module attributes {llzk.lang} {
 }
 
 // CHECK-LABEL: @IfNestedAlias StructIntervals {
-// CHECK:      %self.value in Degenerate(7)
-// CHECK:      %arg3.value in Entire
+// CHECK-NEXT:      %self.value in Degenerate(7)
+// CHECK-NEXT:      %arg1 in Entire
+// CHECK-NEXT:      %arg2 in Entire
+// CHECK-NEXT:      %arg3.value in Entire
+// CHECK-NEXT:  }
+//
 // CHECK-LABEL: @IfNestedAlias SSAIntervals {
-// CHECK:          %[[VAL_2:[0-9a-zA-Z_.-]+]] [struct.readm] in Degenerate(7)
+// CHECK:           %{{[0-9a-zA-Z_.-]+}} [struct.readm] in Degenerate(7)
 
 // -----
 
@@ -101,10 +109,14 @@ module attributes {llzk.lang} {
 }
 
 // CHECK-LABEL: @IfAmbiguousHandles StructIntervals {
-// CHECK:      %self.value in Entire
-// CHECK:      %arg3.value in Entire
+// CHECK-NEXT:      %self.value in Entire
+// CHECK-NEXT:      %arg1 in Entire
+// CHECK-NEXT:      %arg2 in Entire
+// CHECK-NEXT:      %arg3.value in Entire
+// CHECK-NEXT:  }
+//
 // CHECK-LABEL: @IfAmbiguousHandles SSAIntervals {
-// CHECK:          %[[VAL_2:[0-9a-zA-Z_.-]+]] [struct.readm] in Degenerate(7)
+// CHECK:           %{{[0-9a-zA-Z_.-]+}} [struct.readm] in Degenerate(7)
 
 // -----
 
@@ -139,10 +151,14 @@ module attributes {llzk.lang} {
 }
 
 // CHECK-LABEL: @SwitchSameHandle StructIntervals {
-// CHECK:      %self.value in Degenerate(7)
-// CHECK:      %arg3.value in Entire
+// CHECK-NEXT:      %self.value in Degenerate(7)
+// CHECK-NEXT:      %arg1 in Entire
+// CHECK-NEXT:      %arg2 in Entire
+// CHECK-NEXT:      %arg3.value in Entire
+// CHECK-NEXT:  }
+//
 // CHECK-LABEL: @SwitchSameHandle SSAIntervals {
-// CHECK:          %[[VAL_2:[0-9a-zA-Z_.-]+]] [struct.readm] in Degenerate(7)
+// CHECK:           %{{[0-9a-zA-Z_.-]+}} [struct.readm] in Degenerate(7)
 
 // -----
 
@@ -177,10 +193,14 @@ module attributes {llzk.lang} {
 }
 
 // CHECK-LABEL: @SwitchNestedAlias StructIntervals {
-// CHECK:      %self.value in Degenerate(7)
-// CHECK:      %arg3.value in Entire
+// CHECK-NEXT:      %self.value in Degenerate(7)
+// CHECK-NEXT:      %arg1 in Entire
+// CHECK-NEXT:      %arg2 in Entire
+// CHECK-NEXT:      %arg3.value in Entire
+// CHECK-NEXT:  }
+//
 // CHECK-LABEL: @SwitchNestedAlias SSAIntervals {
-// CHECK:          %[[VAL_2:[0-9a-zA-Z_.-]+]] [struct.readm] in Degenerate(7)
+// CHECK:           %{{[0-9a-zA-Z_.-]+}} [struct.readm] in Degenerate(7)
 
 // -----
 
@@ -215,7 +235,11 @@ module attributes {llzk.lang} {
 }
 
 // CHECK-LABEL: @SwitchAmbiguousHandles StructIntervals {
-// CHECK:      %self.value in Entire
-// CHECK:      %arg3.value in Entire
+// CHECK-NEXT:      %self.value in Entire
+// CHECK-NEXT:      %arg1 in Entire
+// CHECK-NEXT:      %arg2 in Entire
+// CHECK-NEXT:      %arg3.value in Entire
+// CHECK-NEXT:  }
+//
 // CHECK-LABEL: @SwitchAmbiguousHandles SSAIntervals {
-// CHECK:          %[[VAL_2:[0-9a-zA-Z_.-]+]] [struct.readm] in Degenerate(7)
+// CHECK:           %{{[0-9a-zA-Z_.-]+}} [struct.readm] in Degenerate(7)

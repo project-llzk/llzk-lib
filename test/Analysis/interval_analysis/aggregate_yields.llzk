@@ -264,8 +264,26 @@ module attributes {llzk.lang} {
 }
 // CHECK-LABEL: @YieldSelectedPod StructIntervals {
 // CHECK-NEXT:      compute {
-// CHECK:          %self.result.partial in Entire
+// CHECK-NEXT:          %arg0 in TypeA:[ 0, 1 ]
+// CHECK-NEXT:          %arg1 in Entire
+// CHECK-NEXT:          %arg2.partial in Degenerate(5)
+// CHECK-NEXT:          %arg2.value in Degenerate(5)
+// CHECK-NEXT:          %arg3.partial in Entire
+// CHECK-NEXT:          %arg3.value in Degenerate(9)
+// CHECK-NEXT:          %self.result.partial in Entire
 // CHECK-NEXT:          %self.result.value in TypeA:[ 5, 9 ]
+// CHECK-NEXT:      }
+// CHECK-NEXT:      constrain {
+// CHECK-NEXT:          %self.result.partial in Entire
+// CHECK-NEXT:          %self.result.value in Entire
+// CHECK-NEXT:          %arg1 in Entire
+// CHECK-NEXT:          %arg2 in Entire
+// CHECK-NEXT:          %arg3.partial in Entire
+// CHECK-NEXT:          %arg3.value in Entire
+// CHECK-NEXT:          %arg4.partial in Entire
+// CHECK-NEXT:          %arg4.value in Entire
+// CHECK-NEXT:      }
+// CHECK-NEXT:  }
 
 // -----
 
@@ -305,5 +323,19 @@ module attributes {llzk.lang} {
 }
 // CHECK-LABEL: @YieldSelectedChild StructIntervals {
 // CHECK-NEXT:      compute {
-// CHECK-NOT: constrain {
-// CHECK:          %self.result.value in Entire
+// CHECK-NEXT:          %arg0 in TypeA:[ 0, 1 ]
+// CHECK-NEXT:          %arg1 in Entire
+// CHECK-NEXT:          %arg2.p.value in Entire
+// CHECK-NEXT:          %arg3.p.value in Entire
+// CHECK-NEXT:          %arg4.value in Entire
+// CHECK-NEXT:          %self.result.value in Entire
+// CHECK-NEXT:      }
+// CHECK-NEXT:      constrain {
+// CHECK-NEXT:          %self.result.value in Entire
+// CHECK-NEXT:          %arg1 in Entire
+// CHECK-NEXT:          %arg2 in Entire
+// CHECK-NEXT:          %arg3.p.value in Entire
+// CHECK-NEXT:          %arg4.p.value in Entire
+// CHECK-NEXT:          %arg5.value in Entire
+// CHECK-NEXT:      }
+// CHECK-NEXT:  }

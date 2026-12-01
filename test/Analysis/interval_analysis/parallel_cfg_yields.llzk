@@ -63,12 +63,13 @@ module attributes {llzk.lang} {
   }
 }
 
+// CHECK-LABEL: @ParallelEdges StructIntervals { }
 // CHECK-LABEL: @ParallelEdges SSAIntervals {
-// CHECK:          %{{[0-9]+}} [array.read] in Degenerate(9)
-// CHECK-NEXT:          %{{[0-9]+}} [array.read] in Degenerate(5)
-// CHECK-NEXT:          %{{[0-9]+}} [pod.read] in Degenerate(5)
-// CHECK-NEXT:          %{{[0-9]+}} [pod.read] in TypeA:[ 2, 5 ]
-// CHECK-NEXT:          %{{[0-9]+}} [pod.read] in Degenerate(5)
+// CHECK:           %{{[0-9a-zA-Z_.-]+}} [array.read] in Degenerate(9)
+// CHECK-NEXT:      %{{[0-9a-zA-Z_.-]+}} [array.read] in Degenerate(5)
+// CHECK-NEXT:      %{{[0-9a-zA-Z_.-]+}} [pod.read] in Degenerate(5)
+// CHECK-NEXT:      %{{[0-9a-zA-Z_.-]+}} [pod.read] in TypeA:[ 2, 5 ]
+// CHECK-NEXT:      %{{[0-9a-zA-Z_.-]+}} [pod.read] in Degenerate(5)
 
 // -----
 
@@ -100,3 +101,11 @@ module attributes {llzk.lang} {
 // CHECK-LABEL: @ParallelHandle StructIntervals {
 // CHECK-NEXT:      %self.value in Degenerate(7)
 // CHECK-NEXT:      %arg1.value in Entire
+// CHECK-NEXT:  }
+// CHECK-LABEL: @ParallelHandle SSAIntervals {
+// CHECK-NEXT:      constrain {
+// CHECK-NEXT:          %{{[0-9a-zA-Z_.-]+}} [arith.constant] in Degenerate(1)
+// CHECK-NEXT:          %{{[0-9a-zA-Z_.-]+}} [struct.readm] in Degenerate(7)
+// CHECK-NEXT:          %{{[0-9a-zA-Z_.-]+}} [felt.const] in Degenerate(7)
+// CHECK-NEXT:      }
+// CHECK-NEXT:  }
