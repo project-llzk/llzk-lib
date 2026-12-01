@@ -976,15 +976,17 @@ IntervalDataFlowAnalysis::IntervalDataFlowAnalysis(
       propagateInputConstraints(propInputConstraints),
       trackUnreducedIntervals(shouldTrackUnreducedIntervals) {}
 
-SourceRefSet IntervalDataFlowAnalysis::getForwardedArrayRoots(Value val, bool observeResult) {
+SourceRefSet IntervalDataFlowAnalysis::getForwardedArrayRoots(
+    Value array, bool observeResult, bool *throughExtract
+) {
   // Region exits and CFG block arguments forward the array allocation. The shaped
   // SourceRef lattice can instead contain only the dependencies of its initial elements.
   SourceRefSet roots;
-  if (!resolvingForwardedArrays.insert(val).second) {
+  if (!resolvingForwardedArrays.insert(array).second) {
     return roots;
   }
-  auto cleanup = llvm::scope_exit([&] { resolvingForwardedArrays.erase(val); });
-  walkSlice(val, [&](Value value) {
+  auto cleanup = llvm::scope_exit([&] { resolvingForwardedArrays.erase(array); });
+  walkSlice(array, [&](Value value) {
     if (auto result = llvm::dyn_cast<OpResult>(value);
         result &&
         llvm::isa<scf::ExecuteRegionOp, scf::IfOp, scf::IndexSwitchOp>(result.getOwner())) {
@@ -1005,6 +1007,9 @@ SourceRefSet IntervalDataFlowAnalysis::getForwardedArrayRoots(Value val, bool ob
       }
       roots.insert(SourceRef(arg));
     } else {
+      if (throughExtract && value.getDefiningOp<ExtractArrayOp>()) {
+        *throughExtract = true;
+      }
       for (const SourceRef &root : getAggregateRoots(value, observeResult).first) {
         roots.insert(root);
       }
@@ -2224,16 +2229,22 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
       recordRefWrite(*arrayRef, writeVal, op, maySkipWrite);
     }
 
-    SourceRefLatticeValue arrayVals = getSourceRefState(writeArr.getArrRef());
+    // The merged result received the write above. Live yields determine which backing
+    // allocations also receive it, and whether a particular allocation can be missed.
+    Value array = writeArr.getArrRef();
+    bool throughExtract = static_cast<bool>(array.getDefiningOp<ExtractArrayOp>());
+    SourceRefLatticeValue arrayVals =
+        hasConditionalAggregateYields(array.getDefiningOp())
+            ? SourceRefLatticeValue(
+                  getForwardedArrayRoots(array, /*observeResult=*/false, &throughExtract)
+              )
+            : getSourceRefState(array);
     if (arrayVals.isScalar()) {
       std::vector<SourceRefIndex> indices = getArrayAccessIndices(op, writeArr);
       auto targetRefsRes = arrayVals.extract(indices);
       ensure(succeeded(targetRefsRes), "could not create SourceRef child for array write");
       auto [targetRefs, _] = *targetRefsRes;
       ensure(targetRefs.isScalar(), "array write must resolve to scalar references");
-      // The write to an extracted row can leave the original parent unchanged.
-      const bool throughExtract =
-          static_cast<bool>(writeArr.getArrRef().getDefiningOp<ExtractArrayOp>());
       for (const SourceRef &ref : targetRefs.getScalarValue()) {
         // The SSA array itself is a definite target even if it also has possible aliases.
         if (failed(arrayRef) || ref != *arrayRef) {

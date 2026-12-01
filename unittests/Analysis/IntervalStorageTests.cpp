@@ -121,6 +121,9 @@ protected:
     EXPECT_EQ(smt->check(), std::optional<bool>(!shouldAlias));
   }
 
+  /// Check definite and optional writes through arrays yielded by live conditional branches.
+  void checkConditionalArrayMutation(StringRef mutation);
+
   /// Complete references, then initialize interval analysis normally through the solver.
   void
   run(ModuleOp mod,
@@ -1555,11 +1558,27 @@ module attributes {llzk.lang} {
   });
 }
 
-// An insert through a conditional result also updates each allocation the result can select.
-TEST_F(IntervalStorageTests, InsertThroughConditionalArrayUpdatesYieldedAllocations) {
-  for (bool useSwitch : {false, true}) {
+void IntervalStorageTests::checkConditionalArrayMutation(StringRef mutation) {
+  ctx.getOrLoadDialect<cf::ControlFlowDialect>();
+  for (StringRef selection : {
+           R"mlir(%selected = scf.if %condition -> (!M) {
+      scf.yield %lhs : !M
+    } else {
+      scf.yield OTHER : !M
+    })mlir",
+           R"mlir(%selected = scf.index_switch %selector -> !M
+    case 0 { scf.yield %lhs : !M }
+    default { scf.yield OTHER : !M })mlir",
+           R"mlir(%selected = scf.execute_region -> !M {
+      cf.cond_br %condition, ^left, ^right
+    ^left:
+      scf.yield %lhs : !M
+    ^right:
+      scf.yield OTHER : !M
+    })mlir",
+       }) {
+    SCOPED_TRACE(selection.str());
     for (bool sameMatrix : {false, true}) {
-      SCOPED_TRACE(useSwitch ? "scf.index_switch" : "scf.if");
       SCOPED_TRACE(sameMatrix ? "same matrix" : "distinct matrices");
       std::string source = R"mlir(
 !M = !array.type<2,2 x !felt.type>
@@ -1577,9 +1596,8 @@ module attributes {llzk.lang} {
     array.write %lhs[%zero, %zero] = %five : !M, !felt.type
     array.write %rhs[%zero, %zero] = %eleven : !M, !felt.type
     array.write %lhs[%one, %zero] = %seven : !M, !felt.type
-    %row = array.new %nine, %nine : !R
     // SELECT
-    array.insert %selected[%zero] = %row : !M, !R
+    // MUTATE
     %merged = array.read %selected[%zero, %zero] : !M, !felt.type
     %left = array.read %lhs[%zero, %zero] : !M, !felt.type
     %right = array.read %rhs[%zero, %zero] : !M, !felt.type
@@ -1590,17 +1608,8 @@ module attributes {llzk.lang} {
   }
 }
 )mlir";
-      source.replace(
-          source.find("// SELECT"), StringRef("// SELECT").size(),
-          useSwitch ? R"mlir(%selected = scf.index_switch %selector -> !M
-    case 0 { scf.yield %lhs : !M }
-    default { scf.yield OTHER : !M })mlir"
-                    : R"mlir(%selected = scf.if %condition -> (!M) {
-      scf.yield %lhs : !M
-    } else {
-      scf.yield OTHER : !M
-    })mlir"
-      );
+      source.replace(source.find("// SELECT"), StringRef("// SELECT").size(), selection.str());
+      source.replace(source.find("// MUTATE"), StringRef("// MUTATE").size(), mutation.str());
       source.replace(source.find("OTHER"), StringRef("OTHER").size(), sameMatrix ? "%lhs" : "%rhs");
       auto mod = parseModule(source);
       ASSERT_TRUE(mod);
@@ -1619,6 +1628,56 @@ module attributes {llzk.lang} {
       });
     }
   }
+}
+
+TEST_F(IntervalStorageTests, InsertThroughConditionalArrayUpdatesYieldedAllocations) {
+  checkConditionalArrayMutation(R"mlir(
+    %row = array.new %nine, %nine : !R
+    array.insert %selected[%zero] = %row : !M, !R
+)mlir");
+}
+
+TEST_F(IntervalStorageTests, ScalarWriteThroughConditionalArrayUpdatesYieldedAllocations) {
+  checkConditionalArrayMutation(R"mlir(
+    array.write %selected[%zero, %zero] = %nine : !M, !felt.type
+    array.write %selected[%zero, %one] = %nine : !M, !felt.type
+)mlir");
+}
+
+// Forwarding the same extracted row twice does not make its parent a definite write target.
+TEST_F(IntervalStorageTests, ConditionalWriteThroughExtractPreservesUnwrittenParent) {
+  auto mod = parseModule(R"mlir(
+!M = !array.type<1,2 x !felt.type>
+!R = !array.type<2 x !felt.type>
+module attributes {llzk.lang} {
+  function.def @test(%condition: i1) -> (!felt.type, !felt.type) {
+    %zero = arith.constant 0 : index
+    %one = arith.constant 1 : index
+    %five = felt.const 5
+    %nine = felt.const 9
+    %matrix = array.new : !M
+    array.write %matrix[%zero, %zero] = %five : !M, !felt.type
+    %row = array.extract %matrix[%zero] : !M
+    %selected = scf.if %condition -> (!R) {
+      scf.yield %row : !R
+    } else {
+      scf.yield %row : !R
+    }
+    array.write %selected[%zero] = %nine : !R, !felt.type
+    array.write %selected[%one] = %nine : !R, !felt.type
+    %merged = array.read %selected[%zero] : !R, !felt.type
+    %parent = array.read %matrix[%zero, %one] : !M, !felt.type
+    function.return %merged, %parent : !felt.type, !felt.type
+  }
+}
+)mlir");
+  ASSERT_TRUE(mod);
+  auto fn = *mod->getOps<function::FuncDefOp>().begin();
+  auto values = fn.getBody().front().getTerminator()->getOperands();
+  run(*mod, [&](IntervalDataFlowAnalysis &, DataFlowSolver &solver) {
+    expectValue(solver, values[0], UnreducedInterval(5, 9));
+    expectValue(solver, values[1], Interval::Entire(field).firstUnreduced());
+  });
 }
 
 // Writes must revisit initialized concrete and ranged readers in the same storage group.

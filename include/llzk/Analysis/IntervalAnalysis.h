@@ -639,7 +639,9 @@ private:
   getLoopCarriedValue(mlir::BlockArgument arg, mlir::Operation *user);
 
   /// Follow live SCF yields and execute-region CFG arguments to their candidate array allocations.
-  SourceRefSet getForwardedArrayRoots(mlir::Value array, bool observeResult);
+  /// Set `throughExtract` if a write through a yielded extract can leave its parent unchanged.
+  SourceRefSet
+  getForwardedArrayRoots(mlir::Value array, bool observeResult, bool *throughExtract = nullptr);
 
   /// Return possible storage roots and whether an unresolved alternative required a fallback.
   std::pair<SourceRefSet, bool>
