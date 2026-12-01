@@ -230,3 +230,30 @@ module attributes {llzk.lang} {
 // CHECK-NEXT:          %arg2.values[1] in Entire
 // CHECK-NEXT:      }
 // CHECK-NEXT:  }
+
+// -----
+
+// A selected POD depends on its i1 predicate, but only PODs have a value field.
+!P = !pod.type<[@value: !felt.type]>
+module attributes {llzk.lang} {
+  struct.def @YieldSelectedPod {
+    struct.member @result : !P
+    function.def @compute(%inner: i1, %outer: i1, %left: !P, %right: !P) -> !struct.type<@YieldSelectedPod> {
+      %self = struct.new : !struct.type<@YieldSelectedPod>
+      %selected = arith.select %inner, %left, %right : !P
+      %result = scf.if %outer -> (!P) {
+        scf.yield %selected : !P
+      } else {
+        scf.yield %left : !P
+      }
+      struct.writem %self[@result] = %result : !struct.type<@YieldSelectedPod>, !P
+      function.return %self : !struct.type<@YieldSelectedPod>
+    }
+    function.def @constrain(%self: !struct.type<@YieldSelectedPod>, %inner: i1, %outer: i1, %left: !P, %right: !P) {
+      function.return
+    }
+  }
+}
+// CHECK-LABEL: @YieldSelectedPod StructIntervals {
+// CHECK-NEXT:      compute {
+// CHECK:               %self.result.value in Entire

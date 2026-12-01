@@ -1888,7 +1888,12 @@ void IntervalDataFlowAnalysis::recordConditionalAggregateYields(Operation *yield
       SourceRefLatticeValue refs = getSourceRefState(value, true);
       if (refs.isScalar()) {
         for (const SourceRef &ref : refs.getScalarValue()) {
-          sources.push_back({ref, value, alternative});
+          // Dependency sets may also contain scalar operands, such as a select predicate.
+          if (ref.isRooted() && ref.getType() == value.getType()) {
+            sources.push_back({ref, value, alternative});
+          } else {
+            unknownSource = true;
+          }
         }
         unknownSource |= refs.getScalarValue().empty();
       } else if (auto root = SourceRefLattice::getSourceRef(value); succeeded(root)) {
