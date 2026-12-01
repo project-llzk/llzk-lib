@@ -1011,7 +1011,7 @@ module attributes {llzk.lang} {
   auto fn = *mod->getOps<function::FuncDefOp>().begin();
   auto conditional = *fn.getOps<scf::IndexSwitchOp>().begin();
   auto *yield = conditional.getDefaultBlock().getTerminator();
-  auto *operand = solver.lookupState<IntervalAnalysisLattice>(yield->getOperand(0));
+  const auto *operand = solver.lookupState<IntervalAnalysisLattice>(yield->getOperand(0));
   ASSERT_NE(operand, nullptr);
   unsigned before = analysis->getLeafCollections();
   ASSERT_TRUE(succeeded(analysis->visitOperation(yield, {operand}, {})));
