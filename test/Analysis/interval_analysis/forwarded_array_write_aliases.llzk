@@ -1,0 +1,70 @@
+// RUN: llzk-opt -split-input-file -llzk-print-interval-analysis="field=babybear print-ssa-intervals" %s -o /dev/null 2>&1 | FileCheck %s --match-full-lines --implicit-check-not=error:
+
+// The second result forwards fresh storage, even through another execute_region.
+// The first result forwards the input array, so a write through it invalidates the earlier read.
+!A = !array.type<2 x !felt.type>
+module attributes {llzk.lang} {
+  struct.def @ForwardedArrayWrites {
+    function.def @product(%array: !A, %i: index, %replacement: !felt.type) -> !struct.type<@ForwardedArrayWrites> {
+      %self = struct.new : !struct.type<@ForwardedArrayWrites>
+      %seven = felt.const 7
+      %nine = felt.const 9
+      %scratch = array.new : !A
+      %x = array.read %array[%i] : !A, !felt.type
+      %xBound = bool.cmp eq(%x, %seven)
+      bool.assert %xBound
+      %results:2 = scf.execute_region -> (!A, !A) {
+        scf.yield %array, %scratch : !A, !A
+      }
+      %target = scf.execute_region -> !A {
+        scf.yield %results#1 : !A
+      }
+      array.write %target[%i] = %replacement : !A, !felt.type
+      %y = array.read %array[%i] : !A, !felt.type
+      %yBound = bool.cmp le(%y, %nine)
+      bool.assert %yBound
+      array.write %results#0[%i] = %replacement : !A, !felt.type
+      %z = array.read %array[%i] : !A, !felt.type
+      %zBound = bool.cmp le(%z, %nine)
+      bool.assert %zBound
+      function.return %self : !struct.type<@ForwardedArrayWrites>
+    }
+  }
+}
+
+// CHECK-LABEL: @ForwardedArrayWrites SSAIntervals {
+// CHECK:          %[[VAL_4:[0-9a-zA-Z_.-]+]] [array.read] in Degenerate(7)
+// CHECK:          %[[VAL_6:[0-9a-zA-Z_.-]+]] [array.read] in Degenerate(7)
+// CHECK:          %[[VAL_8:[0-9a-zA-Z_.-]+]] [array.read] in TypeA:[ 0, 9 ]
+
+// -----
+
+// The execute_region result predates the fresh write target, even though the
+// yielded selection itself is only in scope inside the region.
+!A = !array.type<2 x !felt.type>
+module attributes {llzk.lang} {
+  struct.def @ForwardedArrayPredatesAllocation {
+    function.def @product(%a: !A, %b: !A, %condition: i1, %i: index, %replacement: !felt.type) -> !struct.type<@ForwardedArrayPredatesAllocation> {
+      %self = struct.new : !struct.type<@ForwardedArrayPredatesAllocation>
+      %seven = felt.const 7
+      %nine = felt.const 9
+      %array = scf.execute_region -> !A {
+        %selected = arith.select %condition, %a, %b : !A
+        scf.yield %selected : !A
+      }
+      %x = array.read %array[%i] : !A, !felt.type
+      %xBound = bool.cmp eq(%x, %seven)
+      bool.assert %xBound
+      %scratch = array.new : !A
+      array.write %scratch[%i] = %replacement : !A, !felt.type
+      %y = array.read %array[%i] : !A, !felt.type
+      %yBound = bool.cmp le(%y, %nine)
+      bool.assert %yBound
+      function.return %self : !struct.type<@ForwardedArrayPredatesAllocation>
+    }
+  }
+}
+
+// CHECK-LABEL: @ForwardedArrayPredatesAllocation SSAIntervals {
+// CHECK:          %[[VAL_5:[0-9a-zA-Z_.-]+]] [array.read] in Degenerate(7)
+// CHECK:          %[[VAL_7:[0-9a-zA-Z_.-]+]] [array.read] in Degenerate(7)
