@@ -31,6 +31,7 @@
 #include <mlir/Pass/AnalysisManager.h>
 #include <mlir/Support/LLVM.h>
 
+#include <llvm/ADT/DenseSet.h>
 #include <llvm/ADT/DynamicAPInt.h>
 #include <llvm/ADT/MapVector.h>
 #include <llvm/ADT/ScopeExit.h>
@@ -40,6 +41,7 @@
 #include <mutex>
 #include <optional>
 #include <unordered_set>
+#include <utility>
 
 namespace llzk {
 
@@ -348,6 +350,16 @@ private:
   /// Cached inverse symbols keyed by operation identity, separate from value and ref symbols.
   mlir::DenseMap<mlir::Operation *, llvm::SMTExprRef> inverseSymbols;
 
+  /// A stable observation of a selected aggregate leaf by a copying operation.
+  struct AggregateCopySymbol {
+    mlir::Value sourceValue;
+    mlir::Operation *copySite;
+    llvm::SMTExprRef symbol;
+  };
+  /// Equal source values share symbols only across storage-preserving copy paths.
+  llvm::DenseMap<SourceRef, llvm::SmallVector<AggregateCopySymbol>> aggregateCopySymbols;
+  uint64_t nextAggregateCopySymbol = 0;
+
   /// Symbol-name prefix unique to this analysis within `smtSolver`.
   /// Reserved for the solver's entire lifetime, even after this analysis is destroyed.
   std::string symbolNamespace;
@@ -364,10 +376,46 @@ private:
   /// Cached symbol tables used to resolve struct member definitions.
   mlir::SymbolTableCollection tables;
 
-  // Track SourceRef-indexed reads so writes to rooted storage can update existing readers.
+  /// Track SourceRef-indexed reads so writes to rooted storage can update existing readers.
   llvm::DenseMap<SourceRef, llvm::DenseSet<Lattice *>> readResults;
-  // Track SourceRef-indexed writes. For now, we'll overapproximate repeated writes.
+
+  /// Candidate dynamic reads; restrictions are shared only for proven equal SSA accesses.
+  llvm::DenseMap<SourceRef, llvm::DenseSet<Lattice *>> rangedReadResults;
+
+  /// Unordered pairs of stable read symbols whose equality is already asserted (to avoid
+  /// adding redundant assertions to the solver).
+  llvm::DenseSet<std::pair<llvm::SMTExprRef, llvm::SMTExprRef>> assertedReadAliases;
+
+  /// Revisit scalar reads when any of their possible storage locations changes.
+  llvm::DenseMap<SourceRef, llvm::DenseSet<mlir::Operation *>> storageReaders;
+  /// Forward-computed bounds before constraint refinement, used to detect expansion.
+  llvm::DenseMap<Lattice *, Interval> computedIntervals;
+  /// Pre-refinement input bounds. Derived bounds are invalidated and recomputed on expansion.
+  llvm::DenseMap<Lattice *, ExpressionValue> refinementBases;
+  /// Backward dependencies, including aliases and constrain-to-compute input propagation.
+  llvm::DenseMap<mlir::Operation *, llvm::DenseSet<Lattice *>> refinementTargets;
+  /// Track SourceRef-indexed writes. For now, we'll overapproximate repeated writes.
   llvm::DenseMap<SourceRef, ExpressionValue> writeResults;
+
+  /// Storage references with the same root and field path, ignoring array indices and ranges.
+  struct StorageRefGroup {
+    llvm::SmallVector<SourceRef> all;
+    llvm::SmallVector<SourceRef> ranged;
+  };
+  /// Concrete lookups need only their exact entry and ranged candidates in the same group.
+  llvm::DenseMap<SourceRef, StorageRefGroup> writeGroups;
+  /// Match changed writes to readers without scanning unrelated storage references.
+  llvm::DenseMap<SourceRef, StorageRefGroup> storageReaderGroups;
+
+  /// Actual writes, excluding the default for executions that perform no write.
+  struct WriteContribution {
+    ExpressionValue value;
+    bool mayBeSkipped;
+    /// Unconditional sites used to prove initialization before each individual read.
+    llvm::DenseSet<mlir::Operation *> guaranteedWrites;
+  };
+  /// Keep the no-write alternative separate so a guaranteed write can remove it later.
+  llvm::DenseMap<SourceRef, WriteContribution> writeContributions;
 
   void setToEntryState(Lattice *lattice) override {
     // Initialize the value with an interval in our specified field.
@@ -441,6 +489,16 @@ private:
 
   ExpressionValue performUnaryArithmetic(mlir::Operation *op, const LatticeValue &a);
 
+  /// Refresh forward bounds and preserve refinements unless those bounds expand.
+  void updateComputedValue(Lattice *lattice, ExpressionValue value);
+
+  /// Restore inputs and invalidate derived bounds reachable through refinement dependencies.
+  void restoreRefinements(Lattice *expanded);
+
+  /// Save the pre-refinement value before applying a constraint-derived update.
+  mlir::ChangeResult
+  setRefinedValue(mlir::Operation *cause, Lattice *lattice, const ExpressionValue &value);
+
   /// @brief Recursively applies the new interval to the val's lattice value and to that value's
   /// operands, if possible. For example, if we know that X*Y is non-zero, then we know X and Y are
   /// non-zero, and can update X and Y's intervals accordingly.
@@ -450,6 +508,7 @@ private:
   void applyInterval(mlir::Operation *originalOp, mlir::Value val, Interval newInterval);
 
   /// @brief Special handling for generalized (s - c0) * (s - c1) * ... * (s - cN) = 0 patterns.
+  /// Factors must reuse one SSA value or reads proven equal across intervening operations.
   mlir::FailureOr<std::pair<llvm::DenseSet<mlir::Value>, Interval>>
   getGeneralizedDecompInterval(mlir::Operation *baseOp, mlir::Value lhs, mlir::Value rhs);
 
@@ -481,20 +540,41 @@ private:
   /// or an already-initialized root lattice value.
   Interval getRefInterval(const SourceRef &ref);
 
-  /// @brief Return the best known ExpressionValue for a SourceRef, reusing an exact
-  /// written value when available and otherwise pairing a fresh SSA symbol with the
-  /// SourceRef's current interval.
-  /// Ranged selections always retain the read's SSA symbol because matching ranges
-  /// do not establish equality between independently selected values.
+  /// @brief Resolve a selection from all overlapping stored values, retaining a default
+  /// when concrete writes do not cover the selection. Ranged selections use the caller's
+  /// symbol because matching ranges do not establish equality of independent reads.
+  /// When readSite is provided, only preceding guaranteed writes can remove its default.
+  ExpressionValue getRefValue(
+      const SourceRef &ref, llvm::SMTExprRef selectionSymbol, mlir::Operation *readSite = nullptr
+  );
+
+  /// Resolve a scalar value and subscribe reads to changes in the selected storage.
   ExpressionValue getRefValue(const SourceRef &ref, mlir::Value val);
 
-  /// @brief Record a write to the given SourceRef and eagerly refine any reads that
-  /// are currently tracking the same storage location.
+  /// Reuse a ranged leaf's symbol for repeated or proven-equal source values only when
+  /// the copy sites cannot observe intervening mutations. Keep revisits stable.
+  llvm::SMTExprRef getAggregateCopySymbol(
+      const SourceRef &selected, mlir::Value sourceValue, mlir::Operation *copySite
+  );
+
+  /// @brief Resolve and translate stored descendants of an aggregate selection, including
+  /// overlapping concrete and ranged writes, once per destination leaf. Preserve the
+  /// identity of sourceValue at copySite rather than assigning each destination a new value.
+  /// Keep retained range contributions separate from defaults for unwritten copied elements.
+  llvm::SmallVector<std::pair<SourceRef, ExpressionValue>> getAggregateWrites(
+      const SourceRef &source, const SourceRef &destination, mlir::Value sourceValue,
+      mlir::Operation *copySite
+  );
+
+  /// @brief Record a write to the given SourceRef and revisit reads of that location
+  /// when its stored value changes, including when new contributions expand it.
   ///
   /// When `mayBeSkipped` is true, handle the write as control-dependent instead
   /// of unconditional, so the stored value also keeps the prior/no-write state.
+  /// Reads retain their default unless a guaranteed write precedes them in program order.
   void recordRefWrite(
-      const SourceRef &writtenRef, const ExpressionValue &writeVal, bool mayBeSkipped = false
+      const SourceRef &writtenRef, const ExpressionValue &writeVal, mlir::Operation *writeSite,
+      bool mayBeSkipped = false
   );
 
   /// @brief Get the SourceRef state that defines `val`.
