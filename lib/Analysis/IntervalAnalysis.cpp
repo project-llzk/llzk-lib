@@ -2092,8 +2092,14 @@ void IntervalDataFlowAnalysis::recordConditionalAggregateYields(Operation *yield
     }
 
     SourceRefSet destinations;
+    llvm::SmallDenseSet<SourceRef, 4> seenSources;
     bool pendingSource = false;
     for (const YieldedSource &source : sources) {
+      // Leaf discovery depends only on the selected path. Keep every yield's observation
+      // in sources for the value merge below.
+      if (!seenSources.insert(source.ref).second) {
+        continue;
+      }
       if (!awaitAggregateInitialization(source.ref, consumer)) {
         pendingSource = true;
         continue;

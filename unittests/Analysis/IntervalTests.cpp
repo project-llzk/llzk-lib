@@ -940,7 +940,7 @@ module attributes {llzk.lang} {
 
 namespace {
 
-/// Count real interval transfer visits to test dependency invalidation independently of precision.
+/// Count interval transfers and aggregate leaf collections independently of their results.
 class CountingIntervalAnalysis : public IntervalDataFlowAnalysis {
 public:
   MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(CountingIntervalAnalysis)
@@ -958,11 +958,70 @@ public:
   /// Return the number of transfers performed for an operation.
   unsigned getVisits(Operation *op) const { return visits.lookup(op); }
 
+  /// Return how many times the analysis looked for stored aggregate leaves.
+  unsigned getLeafCollections() const { return leafCollections; }
+
 private:
+  AggregateCopyLeaves collectAggregateCopyLeaves(
+      const SourceRef &source, const SourceRef &destination, Operation *consumer
+  ) override {
+    ++leafCollections;
+    return IntervalDataFlowAnalysis::collectAggregateCopyLeaves(source, destination, consumer);
+  }
+
   llvm::DenseMap<Operation *, unsigned> visits;
+  unsigned leafCollections = 0;
 };
 
 } // namespace
+
+TEST_F(IntervalAnalysisAPITests, ConditionalMergeDiscoversLeavesOncePerSourceSelection) {
+  auto mod = parseModule(R"mlir(
+!M = !array.type<2,1 x !felt.type>
+!R = !array.type<1 x !felt.type>
+module attributes {llzk.lang} {
+  function.def @test(%selector: index, %matrix: !M) {
+    %zero = arith.constant 0 : index
+    %one = arith.constant 1 : index
+    %seven = felt.const 7
+    %nine = felt.const 9
+    array.write %matrix[%zero, %zero] = %seven : !M, !felt.type
+    array.write %matrix[%one, %zero] = %nine : !M, !felt.type
+    %first = array.extract %matrix[%zero] : !M
+    %second = array.extract %matrix[%one] : !M
+    %row = scf.index_switch %selector -> !R
+    case 0 { scf.yield %first : !R }
+    case 1 { scf.yield %first : !R }
+    case 2 { scf.yield %first : !R }
+    default { scf.yield %second : !R }
+    function.return
+  }
+}
+)mlir");
+  ASSERT_TRUE(mod);
+  const Field &field = Field::getField("babybear");
+  DataFlowSolver solver(DataFlowConfig().setInterprocedural(false));
+  llzk::dataflow::loadRequiredAnalyses(solver);
+  solver.load<SourceRefAnalysis>();
+  auto *analysis =
+      solver.load<CountingIntervalAnalysis>(llvm::CreateZ3Solver(), field, false, true);
+  ASSERT_TRUE(succeeded(solver.initializeAndRun(*mod)));
+
+  // Measure one complete merge after all four arms have been visited.
+  auto fn = *mod->getOps<function::FuncDefOp>().begin();
+  auto conditional = *fn.getOps<scf::IndexSwitchOp>().begin();
+  auto *yield = conditional.getDefaultBlock().getTerminator();
+  auto *operand = solver.lookupState<IntervalAnalysisLattice>(yield->getOperand(0));
+  ASSERT_NE(operand, nullptr);
+  unsigned before = analysis->getLeafCollections();
+  ASSERT_TRUE(succeeded(analysis->visitOperation(yield, {operand}, {})));
+  EXPECT_EQ(analysis->getLeafCollections() - before, 2U);
+
+  SourceRef cell(conditional->getResult(0), {SourceRefIndex(0)});
+  const auto &writes = analysis->getWriteResults();
+  ASSERT_NE(writes.find(cell), writes.end());
+  EXPECT_EQ(writes.at(cell).getOptionalUnreducedInterval(), UnreducedInterval(7, 9));
+}
 
 // Ranged subscriptions must observe writes through concrete aliases of the same storage.
 TEST_F(IntervalAnalysisAPITests, OverlappingArrayWritesNotifyRangedSubscribers) {

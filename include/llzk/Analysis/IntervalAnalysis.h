@@ -339,6 +339,19 @@ public:
   /// Return the implicit interval of an unwritten cell in a yielded array or its copies.
   std::optional<Interval> getImplicitArrayDefault(const SourceRef &ref) const;
 
+protected:
+  /// Stored paths selected for a copy and their retained ranged writes.
+  struct AggregateCopyLeaves {
+    SourceRefSet selections;
+    llvm::DenseMap<SourceRef, ExpressionValue> rangedContributions;
+  };
+
+  /// Discover selected source paths and subscribe their consumer to changes. For copies that
+  /// retain a range, collect its actual writes separately from the unwritten default.
+  virtual AggregateCopyLeaves collectAggregateCopyLeaves(
+      const SourceRef &source, const SourceRef &destination, mlir::Operation *consumer
+  );
+
 private:
   /// Dataflow solver used to query source-reference analysis state.
   mlir::DataFlowSolver &_dataflowSolver;
@@ -624,17 +637,6 @@ private:
   llvm::SMTExprRef getAggregateCopySymbol(
       const SourceRef &selected, const SourceRef &destination, mlir::Value sourceValue,
       mlir::Operation *copySite
-  );
-
-  struct AggregateCopyLeaves {
-    SourceRefSet selections;
-    llvm::DenseMap<SourceRef, ExpressionValue> rangedContributions;
-  };
-
-  /// Discover selected source paths and subscribe their consumer to changes. For copies that
-  /// retain a range, collect its actual writes separately from the unwritten default.
-  AggregateCopyLeaves collectAggregateCopyLeaves(
-      const SourceRef &source, const SourceRef &destination, mlir::Operation *consumer
   );
 
   /// @brief Resolve and translate stored descendants of an aggregate selection, including
