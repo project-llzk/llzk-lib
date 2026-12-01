@@ -233,14 +233,22 @@ module attributes {llzk.lang} {
 
 // -----
 
-// A selected POD depends on its i1 predicate, but only PODs have a value field.
-!P = !pod.type<[@value: !felt.type]>
+// Merge the two possible PODs. A field written on only one alternative stays unknown.
+!P = !pod.type<[@value: !felt.type, @partial: !felt.type]>
 module attributes {llzk.lang} {
   struct.def @YieldSelectedPod {
     struct.member @result : !P
     function.def @compute(%inner: i1, %outer: i1, %left: !P, %right: !P) -> !struct.type<@YieldSelectedPod> {
       %self = struct.new : !struct.type<@YieldSelectedPod>
-      %selected = arith.select %inner, %left, %right : !P
+      %five = felt.const 5
+      %nine = felt.const 9
+      pod.write %left[@value] = %five : !P, !felt.type
+      pod.write %right[@value] = %nine : !P, !felt.type
+      pod.write %left[@partial] = %five : !P, !felt.type
+      %true = arith.constant true
+      %unused = pod.new : !P
+      %live = arith.select %true, %left, %unused : !P
+      %selected = arith.select %inner, %live, %right : !P
       %result = scf.if %outer -> (!P) {
         scf.yield %selected : !P
       } else {
@@ -256,7 +264,8 @@ module attributes {llzk.lang} {
 }
 // CHECK-LABEL: @YieldSelectedPod StructIntervals {
 // CHECK-NEXT:      compute {
-// CHECK:               %self.result.value in Entire
+// CHECK:          %self.result.partial in Entire
+// CHECK-NEXT:          %self.result.value in TypeA:[ 5, 9 ]
 
 // -----
 
