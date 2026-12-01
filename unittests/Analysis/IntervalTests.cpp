@@ -731,21 +731,12 @@ module attributes {llzk.lang} {
       const Field &field = Field::getField("babybear");
       auto smt = llvm::CreateZ3Solver();
       DataFlowSolver solver(DataFlowConfig().setInterprocedural(false));
-      llzk::dataflow::loadRequiredAnalyses(solver);
-      solver.load<SourceRefAnalysis>();
-      ASSERT_TRUE(succeeded(solver.initializeAndRun(*mod)));
-      auto *analysis = solver.load<IntervalDataFlowAnalysis>(smt, field, false, true);
-      auto visit = [&](Operation *op) {
-        SmallVector<const IntervalAnalysisLattice *> operands;
-        SmallVector<IntervalAnalysisLattice *> results;
-        for (Value value : op->getOperands()) {
-          operands.push_back(solver.getOrCreateState<IntervalAnalysisLattice>(value));
-        }
-        for (Value value : op->getResults()) {
-          results.push_back(solver.getOrCreateState<IntervalAnalysisLattice>(value));
-        }
-        return analysis->visitOperation(op, operands, results);
-      };
+      ASSERT_TRUE(succeeded(test::initializeIntervalTestReferences(solver, *mod)));
+      auto *analysis = solver.load<IntervalDataFlowAnalysis>(
+          smt, field, false, /*shouldTrackUnreducedIntervals=*/true
+      );
+      auto visit =
+          test::makeIntervalTestVisit(solver, *analysis, test::UseDefSubscriptions::Disabled);
       auto fn = *mod->getOps<function::FuncDefOp>().begin();
       auto returned = fn.getBody().front().getTerminator()->getOperands();
       auto checkReads = [&](int64_t upper) {
@@ -758,7 +749,7 @@ module attributes {llzk.lang} {
         }
       };
       SmallVector<Operation *> writes;
-      auto *driver = solver.load<llzk::test::IntervalTestInitialization>([&] {
+      auto initialize = [&] {
         for (Operation &op : fn.getBody().front()) {
           if (isa<pod::WritePodOp, array::WriteArrayOp>(op)) {
             writes.push_back(&op);
@@ -780,10 +771,8 @@ module attributes {llzk.lang} {
             ASSERT_TRUE(succeeded(visit(write)));
           }
         }
-      });
-      ASSERT_TRUE(succeeded(solver.initializeAndRun(*mod, [&](DataFlowAnalysis &candidate) {
-        return &candidate == driver;
-      })));
+      };
+      ASSERT_TRUE(succeeded(test::IntervalTestInitialization::run(solver, *mod, initialize)));
       checkReads(9);
     }
   }
@@ -828,21 +817,12 @@ module attributes {llzk.lang} {
       const Field &field = Field::getField("babybear");
       auto smt = llvm::CreateZ3Solver();
       DataFlowSolver solver(DataFlowConfig().setInterprocedural(false));
-      llzk::dataflow::loadRequiredAnalyses(solver);
-      solver.load<SourceRefAnalysis>();
-      ASSERT_TRUE(succeeded(solver.initializeAndRun(*mod)));
-      auto *analysis = solver.load<IntervalDataFlowAnalysis>(smt, field, false, true);
-      auto visit = [&](Operation *op) {
-        SmallVector<const IntervalAnalysisLattice *> operands;
-        SmallVector<IntervalAnalysisLattice *> results;
-        for (Value value : op->getOperands()) {
-          operands.push_back(solver.getOrCreateState<IntervalAnalysisLattice>(value));
-        }
-        for (Value value : op->getResults()) {
-          results.push_back(solver.getOrCreateState<IntervalAnalysisLattice>(value));
-        }
-        return analysis->visitOperation(op, operands, results);
-      };
+      ASSERT_TRUE(succeeded(test::initializeIntervalTestReferences(solver, *mod)));
+      auto *analysis = solver.load<IntervalDataFlowAnalysis>(
+          smt, field, false, /*shouldTrackUnreducedIntervals=*/true
+      );
+      auto visit =
+          test::makeIntervalTestVisit(solver, *analysis, test::UseDefSubscriptions::Disabled);
       auto fn = *mod->getOps<function::FuncDefOp>().begin();
       auto conditional = *fn.getOps<scf::IfOp>().begin();
       auto arrays = llvm::to_vector(fn.getOps<array::CreateArrayOp>());
@@ -850,7 +830,7 @@ module attributes {llzk.lang} {
                              .createChild(SourceRefIndex(StringAttr::get(&ctx, "value")));
       ASSERT_TRUE(succeeded(resultField));
       SmallVector<Operation *> writes;
-      auto *driver = solver.load<llzk::test::IntervalTestInitialization>([&] {
+      auto initialize = [&] {
         for (Operation &op : fn.getBody().front()) {
           if (&op == conditional.getOperation()) {
             break;
@@ -878,10 +858,8 @@ module attributes {llzk.lang} {
             ASSERT_TRUE(succeeded(visit(write)));
           }
         }
-      });
-      ASSERT_TRUE(succeeded(solver.initializeAndRun(*mod, [&](DataFlowAnalysis &candidate) {
-        return &candidate == driver;
-      })));
+      };
+      ASSERT_TRUE(succeeded(test::IntervalTestInitialization::run(solver, *mod, initialize)));
       auto check = [&](const SourceRef &ref, int64_t upper) {
         const auto &stored = analysis->getWriteResults();
         auto it = stored.find(ref);
@@ -1092,26 +1070,17 @@ module attributes {llzk.lang} {
       const Field &field = Field::getField("babybear");
       auto smt = llvm::CreateZ3Solver();
       DataFlowSolver solver(DataFlowConfig().setInterprocedural(false));
-      llzk::dataflow::loadRequiredAnalyses(solver);
-      solver.load<SourceRefAnalysis>();
-      ASSERT_TRUE(succeeded(solver.initializeAndRun(*mod)));
-      auto *analysis = solver.load<CountingIntervalAnalysis>(smt, field, false, false);
-      auto visit = [&](Operation *op) {
-        SmallVector<const IntervalAnalysisLattice *> operands;
-        SmallVector<IntervalAnalysisLattice *> results;
-        for (Value value : op->getOperands()) {
-          operands.push_back(solver.getOrCreateState<IntervalAnalysisLattice>(value));
-        }
-        for (Value value : op->getResults()) {
-          results.push_back(solver.getOrCreateState<IntervalAnalysisLattice>(value));
-        }
-        return analysis->visitOperation(op, operands, results);
-      };
+      ASSERT_TRUE(succeeded(test::initializeIntervalTestReferences(solver, *mod)));
+      auto *analysis = solver.load<CountingIntervalAnalysis>(
+          smt, field, false, /*shouldTrackUnreducedIntervals=*/false
+      );
+      auto visit =
+          test::makeIntervalTestVisit(solver, *analysis, test::UseDefSubscriptions::Disabled);
       SmallVector<Operation *> yields;
       for (Region &region : conditional->getRegions()) {
         yields.push_back(region.front().getTerminator());
       }
-      auto *driver = solver.load<llzk::test::IntervalTestInitialization>([&] {
+      auto initialize = [&] {
         // Initialize roots before subscribing ranged consumers: pending-producer root
         // subscriptions would otherwise conceal the missing overlapping-path dependency.
         for (Operation &op : fn.getBody().front()) {
@@ -1131,10 +1100,8 @@ module attributes {llzk.lang} {
           EXPECT_EQ(analysis->getVisits(yield), 1U);
         }
         ASSERT_TRUE(succeeded(visit(write)));
-      });
-      ASSERT_TRUE(succeeded(solver.initializeAndRun(*mod, [&](DataFlowAnalysis &candidate) {
-        return &candidate == driver;
-      })));
+      };
+      ASSERT_TRUE(succeeded(test::IntervalTestInitialization::run(solver, *mod, initialize)));
       EXPECT_GT(analysis->getVisits(pods[1]), 1U);
       // One backing write should schedule one merge across all four live alternatives.
       unsigned yieldVisits = 0;
@@ -1203,21 +1170,12 @@ module attributes {llzk.lang} {
       const Field &field = Field::getField("babybear");
       auto smt = llvm::CreateZ3Solver();
       DataFlowSolver solver(DataFlowConfig().setInterprocedural(false));
-      llzk::dataflow::loadRequiredAnalyses(solver);
-      solver.load<SourceRefAnalysis>();
-      ASSERT_TRUE(succeeded(solver.initializeAndRun(*mod)));
-      auto *analysis = solver.load<CountingIntervalAnalysis>(smt, field, false, true);
-      auto visit = [&](Operation *op) {
-        SmallVector<const IntervalAnalysisLattice *> operands;
-        SmallVector<IntervalAnalysisLattice *> results;
-        for (Value value : op->getOperands()) {
-          operands.push_back(solver.getOrCreateState<IntervalAnalysisLattice>(value));
-        }
-        for (Value value : op->getResults()) {
-          results.push_back(solver.getOrCreateState<IntervalAnalysisLattice>(value));
-        }
-        return analysis->visitOperation(op, operands, results);
-      };
+      ASSERT_TRUE(succeeded(test::initializeIntervalTestReferences(solver, *mod)));
+      auto *analysis = solver.load<CountingIntervalAnalysis>(
+          smt, field, false, /*shouldTrackUnreducedIntervals=*/true
+      );
+      auto visit =
+          test::makeIntervalTestVisit(solver, *analysis, test::UseDefSubscriptions::Disabled);
       SourceRefIndex selected(StringAttr::get(&ctx, "selected"));
       SourceRefIndex payload(StringAttr::get(&ctx, "payload"));
       SourceRefIndex value(StringAttr::get(&ctx, "value"));
@@ -1240,7 +1198,7 @@ module attributes {llzk.lang} {
           check(*copy.createChild(other), 7);
         }
       };
-      auto *driver = solver.load<llzk::test::IntervalTestInitialization>([&] {
+      auto initialize = [&] {
         for (Operation &op : fn.getBody().front()) {
           if (&op == pods[3].getOperation() && !delayedWrite) {
             ASSERT_TRUE(succeeded(visit(write)));
@@ -1259,10 +1217,8 @@ module attributes {llzk.lang} {
         if (delayedWrite) {
           ASSERT_TRUE(succeeded(visit(write)));
         }
-      });
-      ASSERT_TRUE(succeeded(solver.initializeAndRun(*mod, [&](DataFlowAnalysis &candidate) {
-        return &candidate == driver;
-      })));
+      };
+      ASSERT_TRUE(succeeded(test::IntervalTestInitialization::run(solver, *mod, initialize)));
       checkCopies(9);
       check(SourceRef(pods[5]->getResult(0), {selected, payload, value}), 7);
       EXPECT_EQ(analysis->getVisits(pods[5]), 1U);
@@ -1292,30 +1248,20 @@ module attributes {llzk.lang} {
   const Field &field = Field::getField("babybear");
   auto smt = llvm::CreateZ3Solver();
   DataFlowSolver solver(DataFlowConfig().setInterprocedural(false));
-  llzk::dataflow::loadRequiredAnalyses(solver);
-  solver.load<SourceRefAnalysis>();
-  ASSERT_TRUE(succeeded(solver.initializeAndRun(*mod)));
-  auto *analysis = solver.load<IntervalDataFlowAnalysis>(smt, field, false, true);
+  ASSERT_TRUE(succeeded(test::initializeIntervalTestReferences(solver, *mod)));
+  auto *analysis = solver.load<IntervalDataFlowAnalysis>(
+      smt, field, false, /*shouldTrackUnreducedIntervals=*/true
+  );
 
   // Settle liveness and storage identities first, then explicitly exercise the legal
   // worklist order where both yields precede the writes that materialize their sources.
-  auto visit = [&](Operation *op) {
-    SmallVector<const IntervalAnalysisLattice *> operands;
-    SmallVector<IntervalAnalysisLattice *> results;
-    for (Value value : op->getOperands()) {
-      operands.push_back(solver.getOrCreateState<IntervalAnalysisLattice>(value));
-    }
-    for (Value value : op->getResults()) {
-      results.push_back(solver.getOrCreateState<IntervalAnalysisLattice>(value));
-    }
-    return analysis->visitOperation(op, operands, results);
-  };
+  auto visit = test::makeIntervalTestVisit(solver, *analysis, test::UseDefSubscriptions::Disabled);
   auto fn = *mod->getOps<function::FuncDefOp>().begin();
   auto conditional = *fn.getOps<scf::IfOp>().begin();
   auto resultField = SourceRef(conditional->getResult(0))
                          .createChild(SourceRefIndex(StringAttr::get(&ctx, "value")));
   ASSERT_TRUE(succeeded(resultField));
-  auto *driver = solver.load<llzk::test::IntervalTestInitialization>([&] {
+  auto initialize = [&] {
     ASSERT_TRUE(succeeded(visit(conditional.thenBlock()->getTerminator())));
     ASSERT_TRUE(succeeded(visit(conditional.elseBlock()->getTerminator())));
     EXPECT_FALSE(analysis->getWriteResults().contains(*resultField));
@@ -1325,12 +1271,10 @@ module attributes {llzk.lang} {
         ASSERT_TRUE(succeeded(visit(&op)));
       }
     }
-  });
+  };
   // Drain only queued dependencies. Reinitializing the analysis would revisit every yield
   // and mask a missing storage subscription.
-  ASSERT_TRUE(succeeded(solver.initializeAndRun(*mod, [&](DataFlowAnalysis &candidate) {
-    return &candidate == driver;
-  })));
+  ASSERT_TRUE(succeeded(test::IntervalTestInitialization::run(solver, *mod, initialize)));
   const auto &writes = analysis->getWriteResults();
   auto stored = writes.find(*resultField);
   ASSERT_NE(stored, writes.end());
@@ -1365,26 +1309,16 @@ module attributes {llzk.lang} {
   const Field &field = Field::getField("babybear");
   auto smt = llvm::CreateZ3Solver();
   DataFlowSolver solver(DataFlowConfig().setInterprocedural(false));
-  llzk::dataflow::loadRequiredAnalyses(solver);
-  solver.load<SourceRefAnalysis>();
-  ASSERT_TRUE(succeeded(solver.initializeAndRun(*mod)));
-  auto *analysis = solver.load<IntervalDataFlowAnalysis>(smt, field, false, true);
-  auto visit = [&](Operation *op) {
-    SmallVector<const IntervalAnalysisLattice *> operands;
-    SmallVector<IntervalAnalysisLattice *> results;
-    for (Value value : op->getOperands()) {
-      operands.push_back(solver.getOrCreateState<IntervalAnalysisLattice>(value));
-    }
-    for (Value value : op->getResults()) {
-      results.push_back(solver.getOrCreateState<IntervalAnalysisLattice>(value));
-    }
-    return analysis->visitOperation(op, operands, results);
-  };
+  ASSERT_TRUE(succeeded(test::initializeIntervalTestReferences(solver, *mod)));
+  auto *analysis = solver.load<IntervalDataFlowAnalysis>(
+      smt, field, false, /*shouldTrackUnreducedIntervals=*/true
+  );
+  auto visit = test::makeIntervalTestVisit(solver, *analysis, test::UseDefSubscriptions::Disabled);
 
   auto fn = *mod->getOps<function::FuncDefOp>().begin();
   auto conditional = *fn.getOps<scf::IfOp>().begin();
   auto pods = llvm::to_vector(fn.getOps<pod::NewPodOp>());
-  auto *driver = solver.load<llzk::test::IntervalTestInitialization>([&] {
+  auto initialize = [&] {
     // Visit the entire consumer chain first, so every later copy needs a storage notification.
     for (Operation *op = conditional->getNextNode(); op != nullptr; op = op->getNextNode()) {
       ASSERT_TRUE(succeeded(visit(op)));
@@ -1397,10 +1331,8 @@ module attributes {llzk.lang} {
       }
       ASSERT_TRUE(succeeded(visit(&op)));
     }
-  });
-  ASSERT_TRUE(succeeded(solver.initializeAndRun(*mod, [&](DataFlowAnalysis &candidate) {
-    return &candidate == driver;
-  })));
+  };
+  ASSERT_TRUE(succeeded(test::IntervalTestInitialization::run(solver, *mod, initialize)));
 
   const auto &writes = analysis->getWriteResults();
   for (int64_t index : {0, 1}) {
