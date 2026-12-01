@@ -335,6 +335,9 @@ public:
 
   const llvm::DenseMap<SourceRef, ExpressionValue> &getWriteResults() const { return writeResults; }
 
+  /// Return the implicit interval of an unwritten cell in a yielded array or its copies.
+  std::optional<Interval> getImplicitArrayDefault(const SourceRef &ref) const;
+
 private:
   /// Dataflow solver used to query source-reference analysis state.
   mlir::DataFlowSolver &_dataflowSolver;
@@ -410,6 +413,9 @@ private:
   llvm::DenseMap<mlir::Operation *, llvm::DenseSet<Lattice *>> refinementTargets;
   /// Track SourceRef-indexed writes. For now, we'll overapproximate repeated writes.
   llvm::DenseMap<SourceRef, ExpressionValue> writeResults;
+
+  /// Array prefixes whose unwritten cells carry their type defaults through aggregate copies.
+  llvm::DenseMap<mlir::Value, SourceRefSet> implicitArrayDefaults;
 
   /// Storage references with the same root and field path, ignoring array indices and ranges.
   struct StorageRefGroup {
@@ -649,6 +655,8 @@ private:
   std::pair<SourceRefSet, bool>
   getAggregateRoots(mlir::Value aggregate, bool observeResult = false);
 
+  /// Record one sparse default for an array and wake copies that can observe it.
+  void recordImplicitArrayDefault(const SourceRef &prefix);
   /// Merge every live conditional aggregate alternative, including unwritten fields.
   void recordConditionalAggregateYields(mlir::Operation *yield);
   /// Wait for a storage producer's first publication before consuming an unwritten field.

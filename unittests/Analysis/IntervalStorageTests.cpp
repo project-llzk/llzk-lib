@@ -1437,6 +1437,54 @@ module attributes {llzk.lang} {
   });
 }
 
+// Only written indices need storage entries when a conditional array is copied into a POD.
+TEST_F(IntervalStorageTests, ConditionalArrayDefaultsStaySparse) {
+  auto mod = parseModule(R"mlir(
+!Flags = !array.type<256 x i1>
+!P = !pod.type<[@flags: !Flags]>
+module attributes {llzk.lang} {
+  function.def @test(%condition: i1) -> (i1, i1, i1, i1) {
+    %zero = arith.constant 0 : index
+    %one = arith.constant 1 : index
+    %two = arith.constant 2 : index
+    %three = arith.constant 3 : index
+    %true = arith.constant true
+    %left = array.new : !Flags
+    %right = array.new : !Flags
+    array.write %left[%zero] = %true : !Flags, i1
+    array.write %right[%zero] = %true : !Flags, i1
+    array.write %left[%one] = %true : !Flags, i1
+    %chosen = scf.if %condition -> (!Flags) {
+      scf.yield %left : !Flags
+    } else {
+      scf.yield %right : !Flags
+    }
+    %initial = array.new : !Flags
+    array.write %initial[%two] = %true : !Flags, i1
+    %copy = pod.new { @flags = %initial } : !P
+    pod.write %copy[@flags] = %chosen : !P, !Flags
+    %flags = pod.read %copy[@flags] : !P, !Flags
+    %known = array.read %flags[%zero] : !Flags, i1
+    %maybe = array.read %flags[%one] : !Flags, i1
+    %overwritten = array.read %flags[%two] : !Flags, i1
+    %unwritten = array.read %flags[%three] : !Flags, i1
+    function.return %known, %maybe, %overwritten, %unwritten : i1, i1, i1, i1
+  }
+}
+)mlir");
+  ASSERT_TRUE(mod);
+  auto fn = *mod->getOps<function::FuncDefOp>().begin();
+  auto values = fn.getBody().front().getTerminator()->getOperands();
+  run(*mod, [&](IntervalDataFlowAnalysis &analysis, DataFlowSolver &solver) {
+    expectValue(solver, values[0], UnreducedInterval(1, 1));
+    expectValue(solver, values[1], UnreducedInterval(0, 1));
+    expectValue(solver, values[2], UnreducedInterval(0, 1));
+    expectValue(solver, values[3], UnreducedInterval(0, 1));
+    // Four written backing cells, two materialized result cells and three destination cells.
+    EXPECT_LE(analysis.getWriteResults().size(), 9u);
+  });
+}
+
 // An inserted row contributes its written leaf and the unknown value of its unwritten leaf.
 TEST_F(IntervalStorageTests, InsertedRowIncludesUnwrittenLeaves) {
   auto mod = parseModule(R"mlir(

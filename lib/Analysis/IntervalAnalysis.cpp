@@ -1432,6 +1432,38 @@ llvm::SMTExprRef IntervalDataFlowAnalysis::getAggregateCopySymbol(
   return symbol;
 }
 
+std::optional<Interval>
+IntervalDataFlowAnalysis::getImplicitArrayDefault(const SourceRef &ref) const {
+  auto root = ref.getRoot();
+  if (succeeded(root)) {
+    auto defaults = implicitArrayDefaults.find(*root);
+    if (defaults != implicitArrayDefaults.end()) {
+      for (const SourceRef &prefix : defaults->second) {
+        if (ref.hasOverlappingPrefix(prefix)) {
+          return getDefaultIntervalForType(ref.getType());
+        }
+      }
+    }
+  }
+  return std::nullopt;
+}
+
+void IntervalDataFlowAnalysis::recordImplicitArrayDefault(const SourceRef &prefix) {
+  Value root = *prefix.getRoot();
+  if (!implicitArrayDefaults[root].insert(prefix).second) {
+    return;
+  }
+  if (auto readers = aggregateReaders.find(root); readers != aggregateReaders.end()) {
+    for (const auto &[source, consumers] : readers->second) {
+      if (prefix.hasOverlappingPrefix(source) || source.hasOverlappingPrefix(prefix)) {
+        for (Operation *consumer : consumers) {
+          enqueueStorageConsumer(consumer);
+        }
+      }
+    }
+  }
+}
+
 SmallVector<std::pair<SourceRef, ExpressionValue>> IntervalDataFlowAnalysis::getAggregateWrites(
     const SourceRef &source, const SourceRef &destination, Value sourceValue, Operation *copySite,
     SourceRefSet *possiblyUnwritten
@@ -1443,9 +1475,37 @@ SmallVector<std::pair<SourceRef, ExpressionValue>> IntervalDataFlowAnalysis::get
       readers[prefix].insert(copySite);
     }
   };
+  auto selectLeaf = [](SourceRef prefix, llvm::ArrayRef<SourceRefIndex> suffix) {
+    for (const SourceRefIndex &index : suffix) {
+      auto child = prefix.createChild(index);
+      ensure(succeeded(child), "could not select aggregate descendant");
+      prefix = *child;
+    }
+    return prefix;
+  };
   subscribe(source);
+  // Carry an entire unwritten array through a copy as one prefix. A copy can select a
+  // descendant of the array, or contain the array inside a larger aggregate.
+  SmallVector<SourceRef> copiedDefaults;
+  if (auto root = source.getRoot(); succeeded(root)) {
+    if (auto defaults = implicitArrayDefaults.find(*root);
+        defaults != implicitArrayDefaults.end()) {
+      for (const SourceRef &prefix : defaults->second) {
+        if (source.hasOverlappingPrefix(prefix)) {
+          copiedDefaults.push_back(destination);
+        } else if (prefix.hasOverlappingPrefix(source)) {
+          copiedDefaults.push_back(
+              selectLeaf(destination, prefix.getPath().drop_front(source.getPath().size()))
+          );
+        }
+      }
+    }
+  }
+  for (const SourceRef &prefix : copiedDefaults) {
+    recordImplicitArrayDefault(prefix);
+  }
   const bool inserting = llvm::isa<InsertArrayOp>(copySite);
-  if (inserting) {
+  if (inserting || !copiedDefaults.empty()) {
     // A destination field discovered later still receives an unwritten source's default.
     subscribe(destination);
   }
@@ -1455,21 +1515,12 @@ SmallVector<std::pair<SourceRef, ExpressionValue>> IntervalDataFlowAnalysis::get
   const bool mergesAlternatives =
       llvm::isa<scf::YieldOp>(copySite) &&
       (!executeRegion || !llvm::hasSingleElement(executeRegion.getRegion()));
-  // Retain the selected source prefix when translating either source or destination leaves.
-  auto selectSourceLeaf = [&](llvm::ArrayRef<SourceRefIndex> suffix) {
-    SourceRef selected = source;
-    for (const SourceRefIndex &index : suffix) {
-      auto child = selected.createChild(index);
-      ensure(succeeded(child), "could not select aggregate descendant");
-      selected = *child;
-    }
-    return selected;
-  };
   for (const auto &[writtenRef, writtenVal] : writeResults) {
     if (!writtenRef.hasOverlappingPrefix(source)) {
       continue;
     }
-    SourceRef selected = selectSourceLeaf(writtenRef.getPath().drop_front(source.getPath().size()));
+    SourceRef selected =
+        selectLeaf(source, writtenRef.getPath().drop_front(source.getPath().size()));
     selections.insert(selected);
     // A retained range contributes actual writes, not defaults for its unwritten elements.
     // Singleton suffixes still resolve source-prefix uncertainty. Branch and loop yields
@@ -1490,14 +1541,21 @@ SmallVector<std::pair<SourceRef, ExpressionValue>> IntervalDataFlowAnalysis::get
       }
     }
   }
-  if (inserting || !rangedContributions.empty()) {
+  if (inserting || !rangedContributions.empty() || !copiedDefaults.empty()) {
     // An unwritten source element also overwrites an already known destination element.
     // Materialize its default separately, including guaranteed singleton-range entries.
     for (const auto &[writtenRef, writtenVal] : writeResults) {
-      if (writtenRef.hasOverlappingPrefix(destination) &&
-          !hasNonSingletonRange(writtenRef, destination.getPath().size())) {
+      if (!writtenRef.hasOverlappingPrefix(destination) ||
+          hasNonSingletonRange(writtenRef, destination.getPath().size())) {
+        continue;
+      }
+      auto coversWrittenRef = [&](const SourceRef &prefix) {
+        return writtenRef.hasOverlappingPrefix(prefix);
+      };
+      if (inserting || !rangedContributions.empty() ||
+          llvm::any_of(copiedDefaults, coversWrittenRef)) {
         selections.insert(
-            selectSourceLeaf(writtenRef.getPath().drop_front(destination.getPath().size()))
+            selectLeaf(source, writtenRef.getPath().drop_front(destination.getPath().size()))
         );
       }
     }
@@ -1953,13 +2011,19 @@ void IntervalDataFlowAnalysis::recordConditionalAggregateYields(Operation *yield
       continue;
     }
 
-    // No alternative may have written a leaf yet. Include the type's scalar paths so
-    // unwritten fields (especially i1) retain their defaults when the result is copied.
+    // Preserve type defaults for unwritten fields. Array dimensions stay sparse:
+    // only paths discovered from the alternatives need individual publications.
     auto rootModule = getRootModule(parent);
     ensure(succeeded(rootModule), "conditional aggregate result must be within a module");
-    for (const SourceRef &ref : SourceRef::getAllSourceRefs(tables, *rootModule, resultRef)) {
-      if (ref.isScalar()) {
+    SmallVector<SourceRef> fields {resultRef};
+    while (!fields.empty()) {
+      SourceRef ref = fields.pop_back_val();
+      if (llvm::isa<ArrayType>(ref.getType())) {
+        recordImplicitArrayDefault(ref);
+      } else if (ref.isScalar()) {
         destinations.insert(ref);
+      } else {
+        llvm::append_range(fields, ref.getAllChildren(tables, *rootModule));
       }
     }
 
@@ -3437,9 +3501,10 @@ LogicalResult StructIntervals::computeIntervals(
       fn.walk(mergeChildConstrainIntervals);
     }
 
-    // For all unfound refs, default to the entire range.
+    // Unwritten cells copied from a conditional array retain their type's default (including i1).
     for (const auto &ref : searchSet) {
-      memberRanges[ref] = Interval::Entire(ctx.getField());
+      memberRanges[ref] =
+          ctx.intervalDFA->getImplicitArrayDefault(ref).value_or(Interval::Entire(ctx.getField()));
       if (ctx.doTrackUnreducedIntervals()) {
         setUnreducedRange(ref, memberRanges[ref].firstUnreduced());
       }
