@@ -257,3 +257,44 @@ module attributes {llzk.lang} {
 // CHECK-LABEL: @YieldSelectedPod StructIntervals {
 // CHECK-NEXT:      compute {
 // CHECK:               %self.result.value in Entire
+
+// -----
+
+// The selected POD supplies the component handle yielded by the first arm.
+!H = !struct.type<@Child>
+!P = !pod.type<[@p: !H]>
+!Out = !struct.type<@YieldSelectedChild>
+module attributes {llzk.lang} {
+  struct.def @Child {
+    struct.member @value : !felt.type
+    function.def @compute() -> !H {
+      %self = struct.new : !H
+      function.return %self : !H
+    }
+    function.def @constrain(%self: !H) {
+      function.return
+    }
+  }
+  struct.def @YieldSelectedChild {
+    struct.member @result : !H
+    function.def @compute(%inner: i1, %outer: i1, %left: !P, %right: !P, %other: !H) -> !Out {
+      %self = struct.new : !Out
+      %selected = arith.select %inner, %left, %right : !P
+      %child = pod.read %selected[@p] : !P, !H
+      %result = scf.if %outer -> (!H) {
+        scf.yield %child : !H
+      } else {
+        scf.yield %other : !H
+      }
+      struct.writem %self[@result] = %result : !Out, !H
+      function.return %self : !Out
+    }
+    function.def @constrain(%self: !Out, %inner: i1, %outer: i1, %left: !P, %right: !P, %other: !H) {
+      function.return
+    }
+  }
+}
+// CHECK-LABEL: @YieldSelectedChild StructIntervals {
+// CHECK-NEXT:      compute {
+// CHECK-NOT: constrain {
+// CHECK:          %self.result.value in Entire

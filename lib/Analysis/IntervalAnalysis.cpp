@@ -1127,8 +1127,11 @@ SourceRefLatticeValue IntervalDataFlowAnalysis::getSourceRefState(Value val, boo
   }
   // Scalar and aggregate reads must use the same materialized roots as their writes.
   if (auto readPod = llvm::dyn_cast_if_present<pod::ReadPodOp>(definition)) {
-    auto refs = getSourceRefState(readPod.getPodRef(), true)
-                    .referencePodRecord(readPod.getRecordNameAttr());
+    // A POD dependency set may include a select predicate. Project the field only
+    // from possible POD storage roots.
+    auto pods = getAggregateRoots(readPod.getPodRef(), /*observeResult=*/true).first;
+    auto refs =
+        SourceRefLatticeValue(std::move(pods)).referencePodRecord(readPod.getRecordNameAttr());
     ensure(succeeded(refs), "could not resolve pod read");
     return refs->first;
   }
