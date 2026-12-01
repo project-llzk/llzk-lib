@@ -507,6 +507,16 @@ scf::ForOp getFreshAggregateLoop(Value value) {
              : scf::ForOp();
 }
 
+/// Choose the point at which a copy observes the source, including an earlier extraction.
+Operation *
+getAggregateCopyObservation(Value sourceValue, const SourceRef &source, Operation *copySite) {
+  auto root = source.getRoot();
+  bool observesCopySite = llvm::isa<InsertArrayOp>(copySite) ||
+                          (succeeded(root) && getFreshAggregateLoop(*root)) ||
+                          hasConditionalResultRoot(source);
+  return getArrayObservation(sourceValue, source, observesCopySite ? copySite : nullptr);
+}
+
 bool isDirectSourceRefValue(Value value) {
   if (llvm::isa<BlockArgument>(value)) {
     return true;
@@ -1465,8 +1475,11 @@ std::optional<ExpressionValue> IntervalDataFlowAnalysis::getStoredRefValue(
 }
 
 llvm::SMTExprRef IntervalDataFlowAnalysis::getAggregateCopySymbol(
-    const SourceRef &selected, Value sourceValue, Operation *copySite
+    const SourceRef &selected, const SourceRef &destination, Value sourceValue, Operation *copySite
 ) {
+  if (!hasRangedSelection(selected)) {
+    return getOrCreateSymbol(destination);
+  }
   auto &observations = aggregateCopySymbols[selected];
   for (const auto &prior : observations) {
     if (prior.sourceValue == sourceValue && prior.copySite == copySite) {
@@ -1529,9 +1542,8 @@ void IntervalDataFlowAnalysis::recordImplicitArrayDefault(const SourceRef &prefi
   }
 }
 
-SmallVector<std::pair<SourceRef, ExpressionValue>> IntervalDataFlowAnalysis::getAggregateWrites(
-    const SourceRef &source, const SourceRef &destination, Value sourceValue, Operation *copySite,
-    SourceRefSet *possiblyUnwritten
+IntervalDataFlowAnalysis::AggregateCopyLeaves IntervalDataFlowAnalysis::collectAggregateCopyLeaves(
+    const SourceRef &source, const SourceRef &destination, Operation *copySite
 ) {
   // Subscribe even if the source has no stored descendants yet.
   auto subscribe = [&](const SourceRef &prefix) {
@@ -1574,8 +1586,8 @@ SmallVector<std::pair<SourceRef, ExpressionValue>> IntervalDataFlowAnalysis::get
     // A destination field discovered later still receives an unwritten source's default.
     subscribe(destination);
   }
-  SourceRefSet selections;
-  llvm::DenseMap<SourceRef, ExpressionValue> rangedContributions;
+  AggregateCopyLeaves leaves;
+  auto &[selections, rangedContributions] = leaves;
   auto executeRegion = llvm::dyn_cast<scf::ExecuteRegionOp>(copySite->getParentOp());
   const bool mergesAlternatives =
       llvm::isa<scf::YieldOp>(copySite) &&
@@ -1625,21 +1637,22 @@ SmallVector<std::pair<SourceRef, ExpressionValue>> IntervalDataFlowAnalysis::get
       }
     }
   }
+  return leaves;
+}
+
+SmallVector<std::pair<SourceRef, ExpressionValue>> IntervalDataFlowAnalysis::getAggregateWrites(
+    const SourceRef &source, const SourceRef &destination, Value sourceValue, Operation *copySite,
+    SourceRefSet *possiblyUnwritten
+) {
+  auto [selections, rangedContributions] =
+      collectAggregateCopyLeaves(source, destination, copySite);
   SmallVector<std::pair<SourceRef, ExpressionValue>> writes;
-  // A copy made before a definite write to a result still observes its unwritten leaf.
-  auto root = source.getRoot();
-  bool observesLoopResult = succeeded(root) && getFreshAggregateLoop(*root);
-  Operation *observation = getArrayObservation(
-      sourceValue, source,
-      inserting || observesLoopResult || hasConditionalResultRoot(source) ? copySite : nullptr
-  );
+  Operation *observation = getAggregateCopyObservation(sourceValue, source, copySite);
   for (const SourceRef &selected : selections) {
     auto translated = selected.translate(source, destination);
     ensure(succeeded(translated), "could not translate aggregate descendant");
     // Resolve the complete selection once for each destination leaf.
-    const auto *symbol = hasRangedSelection(selected)
-                             ? getAggregateCopySymbol(selected, sourceValue, copySite)
-                             : getOrCreateSymbol(*translated);
+    const auto *symbol = getAggregateCopySymbol(selected, *translated, sourceValue, copySite);
     auto contribution = rangedContributions.find(selected);
     bool mayBeUnwritten = false;
     writes.emplace_back(
@@ -2081,9 +2094,11 @@ void IntervalDataFlowAnalysis::recordConditionalAggregateYields(Operation *yield
         pendingSource = true;
         continue;
       }
-      for (const auto &[destination, value] :
-           getAggregateWrites(source.ref, resultRef, source.operand, source.yield)) {
-        destinations.insert(destination);
+      auto leaves = collectAggregateCopyLeaves(source.ref, resultRef, source.yield);
+      for (const SourceRef &selected : leaves.selections) {
+        auto destination = selected.translate(source.ref, resultRef);
+        ensure(succeeded(destination), "could not translate conditional aggregate descendant");
+        destinations.insert(*destination);
       }
     }
     if (pendingSource) {
@@ -2116,13 +2131,10 @@ void IntervalDataFlowAnalysis::recordConditionalAggregateYields(Operation *yield
         auto selected = destination.translate(resultRef, source.ref);
         ensure(succeeded(selected), "could not select conditional aggregate alternative");
         // Even an unwritten leaf contributes the value observed on this branch.
-        const auto *symbol = hasRangedSelection(*selected)
-                                 ? getAggregateCopySymbol(*selected, source.operand, source.yield)
-                                 : getOrCreateSymbol(destination);
-        Operation *observation = getArrayObservation(
-            source.operand, source.ref,
-            hasConditionalResultRoot(source.ref) ? source.yield : nullptr
-        );
+        const auto *symbol =
+            getAggregateCopySymbol(*selected, destination, source.operand, source.yield);
+        Operation *observation =
+            getAggregateCopyObservation(source.operand, source.ref, source.yield);
         if (auto written = getStoredRefValue(*selected, symbol, observation, &mayBeUnwritten)) {
           merged = merged ? joinStoredValues(destination, *merged, *written) : *written;
         }

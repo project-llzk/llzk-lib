@@ -616,10 +616,22 @@ private:
   /// Resolve a scalar value and subscribe reads to changes in the selected storage.
   ExpressionValue getRefValue(const SourceRef &ref, mlir::Value val);
 
-  /// Reuse a ranged leaf's symbol for repeated or proven-equal source values only when
-  /// the copy sites cannot observe intervening mutations. Keep revisits stable.
+  /// Use the destination symbol for a concrete leaf. Ranged copies can share a symbol
+  /// only when the source selections are equal and the copy sites observe the same value.
   llvm::SMTExprRef getAggregateCopySymbol(
-      const SourceRef &selected, mlir::Value sourceValue, mlir::Operation *copySite
+      const SourceRef &selected, const SourceRef &destination, mlir::Value sourceValue,
+      mlir::Operation *copySite
+  );
+
+  struct AggregateCopyLeaves {
+    SourceRefSet selections;
+    llvm::DenseMap<SourceRef, ExpressionValue> rangedContributions;
+  };
+
+  /// Discover selected source paths and subscribe the copy to changes. For copies that
+  /// retain a range, collect its actual writes separately from the unwritten default.
+  AggregateCopyLeaves collectAggregateCopyLeaves(
+      const SourceRef &source, const SourceRef &destination, mlir::Operation *copySite
   );
 
   /// @brief Resolve and translate stored descendants of an aggregate selection, including
