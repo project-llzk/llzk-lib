@@ -1695,6 +1695,66 @@ IntervalDataFlowAnalysis::getRefUnreducedInterval(const SourceRef &ref) {
   return getRefInterval(ref).firstUnreduced();
 }
 
+SmallVector<SmallVector<Value, 1>> IntervalDataFlowAnalysis::collectSelectedMemberReads(
+    MemberReadOp read, ReadArrayOp selection, CreateArrayOp array
+) {
+  Block *block = read->getBlock();
+  // A read's lattice can include a restriction imposed by a conditional user elsewhere
+  // in the function. Only use these facts where constraints execute unconditionally.
+  if (!llvm::isa<FuncDefOp>(block->getParentOp()) || !llvm::hasSingleElement(*block->getParent()) ||
+      llvm::any_of(*block, [](Operation &op) { return op.getNumRegions() != 0; }) ||
+      !hasReadPreservingPath(array, selection)) {
+    return {};
+  }
+
+  SmallVector<SmallVector<Value, 1>> sources;
+  for (Value element : array.getElements()) {
+    auto &observations = sources.emplace_back();
+    for (Operation *user : element.getUsers()) {
+      auto prior = llvm::dyn_cast<MemberReadOp>(user);
+      if (prior && !prior.getTableOffsetAttr() &&
+          prior.getMemberNameAttr() == read.getMemberNameAttr() &&
+          hasReadPreservingPath(prior, read)) {
+        observations.push_back(prior.getResult());
+      }
+    }
+    // An unobserved alternative leaves only the ordinary storage bound.
+    if (observations.empty()) {
+      return {};
+    }
+  }
+  return sources;
+}
+
+ExpressionValue
+IntervalDataFlowAnalysis::refineSelectedMember(MemberReadOp read, ExpressionValue stored) {
+  auto selection = read.getComponent().getDefiningOp<ReadArrayOp>();
+  auto array = selection ? selection.getArrRef().getDefiningOp<CreateArrayOp>() : nullptr;
+  if (!array || array.getElements().empty() || read.getTableOffsetAttr()) {
+    return stored;
+  }
+  auto [it, inserted] = selectedMemberReads.try_emplace(read.getResult());
+  if (inserted) {
+    it->second = collectSelectedMemberReads(read, selection, array);
+  }
+  if (it->second.empty()) {
+    return stored;
+  }
+  Interval alternatives = Interval::Empty(field.get());
+  for (const auto &observations : it->second) {
+    Interval candidate = Interval::Entire(field.get());
+    for (Value prior : observations) {
+      const auto &expr =
+          getLatticeElementFor(getProgramPointAfter(read), prior)->getValue().getScalarValue();
+      if (expr.getExpr()) {
+        candidate = candidate.intersect(expr.getInterval());
+      }
+    }
+    alternatives = alternatives.join(candidate);
+  }
+  return refineReducedInterval(stored, stored.getInterval().intersect(alternatives));
+}
+
 ExpressionValue IntervalDataFlowAnalysis::getRefValue(const SourceRef &ref, Value val) {
   Operation *definition = val.getDefiningOp();
   const bool storageRead = definition && isReadOp(definition);
@@ -2777,6 +2837,9 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
 
     const SourceRef &ref = refSet.getSingleValue();
     auto stored = getRefValue(ref, value);
+    if (auto read = value.getDefiningOp<MemberReadOp>(); read && hasRangedSelection(ref)) {
+      stored = refineSelectedMember(read, std::move(stored));
+    }
     if (isBooleanType(value.getType())) {
       stored = refineReducedInterval(
           stored, stored.getInterval().intersect(Interval::Boolean(field.get()))

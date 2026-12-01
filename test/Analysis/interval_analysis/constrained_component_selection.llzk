@@ -1,0 +1,194 @@
+// RUN: llzk-opt -split-input-file -llzk-print-interval-analysis="field=babybear print-ssa-intervals" %s -o /dev/null 2>&1 | FileCheck %s --match-full-lines --implicit-check-not=error:
+
+// Both candidate members have bounds, although the index is dynamic.
+!Cell = !struct.type<@ConstrainedCandidates>
+!Cells = !array.type<2 x !Cell>
+module attributes {llzk.lang} {
+  struct.def @ConstrainedCandidates {
+    struct.member @value : !felt.type {llzk.pub}
+    function.def @product(%i: index) -> !Cell {
+      %a = struct.new : !Cell
+      %b = struct.new : !Cell
+      %three = felt.const 3
+      %five = felt.const 5
+      %seven = felt.const 7
+      %nine = felt.const 9
+      %zero = felt.const 0
+      %aValue = struct.readm %a[@value] : !Cell, !felt.type
+      %aLow = felt.sub %aValue, %three
+      %aHigh = felt.sub %aValue, %five
+      %aProduct = felt.mul %aLow, %aHigh
+      constrain.eq %aProduct, %zero : !felt.type
+      %bValue = struct.readm %b[@value] : !Cell, !felt.type
+      %bLow = felt.sub %bValue, %seven
+      %bHigh = felt.sub %bValue, %nine
+      %bProduct = felt.mul %bLow, %bHigh
+      constrain.eq %bProduct, %zero : !felt.type
+      %array = array.new %a, %b : !Cells
+      %selected = array.read %array[%i] : !Cells, !Cell
+      %x = struct.readm %selected[@value] : !Cell, !felt.type
+      function.return %a : !Cell
+    }
+  }
+}
+
+// CHECK-LABEL: @ConstrainedCandidates SSAIntervals {
+// CHECK:          %[[VAL_6:[0-9a-zA-Z_.-]+]] [struct.readm] in TypeA:[ 3, 5 ]
+// CHECK:          %[[VAL_10:[0-9a-zA-Z_.-]+]] [struct.readm] in TypeA:[ 7, 9 ]
+// CHECK:          %[[VAL_14:[0-9a-zA-Z_.-]+]] [struct.readm] in TypeA:[ 3, 9 ]
+// CHECK-NEXT:      }
+
+// -----
+
+// The second candidate has no bound.
+!Cell = !struct.type<@UnconstrainedCandidate>
+!Cells = !array.type<2 x !Cell>
+module attributes {llzk.lang} {
+  struct.def @UnconstrainedCandidate {
+    struct.member @value : !felt.type {llzk.pub}
+    function.def @product(%i: index) -> !Cell {
+      %a = struct.new : !Cell
+      %b = struct.new : !Cell
+      %three = felt.const 3
+      %aValue = struct.readm %a[@value] : !Cell, !felt.type
+      constrain.eq %aValue, %three : !felt.type
+      %array = array.new %a, %b : !Cells
+      %selected = array.read %array[%i] : !Cells, !Cell
+      %x = struct.readm %selected[@value] : !Cell, !felt.type
+      function.return %a : !Cell
+    }
+  }
+}
+
+// CHECK-LABEL: @UnconstrainedCandidate SSAIntervals {
+// CHECK:          %[[VAL_3:[0-9a-zA-Z_.-]+]] [struct.readm] in Entire
+// CHECK-NEXT:      }
+
+// -----
+
+// The handle selection precedes the write, but its member is read afterward.
+!Cell = !struct.type<@OverwrittenMember>
+!Cells = !array.type<2 x !Cell>
+module attributes {llzk.lang} {
+  struct.def @OverwrittenMember {
+    struct.member @value : !felt.type {llzk.pub}
+    function.def @product(%i: index, %unknown: !felt.type) -> !Cell {
+      %a = struct.new : !Cell
+      %b = struct.new : !Cell
+      %three = felt.const 3
+      %seven = felt.const 7
+      %aValue = struct.readm %a[@value] : !Cell, !felt.type
+      constrain.eq %aValue, %three : !felt.type
+      %bValue = struct.readm %b[@value] : !Cell, !felt.type
+      constrain.eq %bValue, %seven : !felt.type
+      %array = array.new %a, %b : !Cells
+      %selected = array.read %array[%i] : !Cells, !Cell
+      struct.writem %b[@value] = %unknown : !Cell, !felt.type
+      %x = struct.readm %selected[@value] : !Cell, !felt.type
+      function.return %a : !Cell
+    }
+  }
+}
+
+// CHECK-LABEL: @OverwrittenMember SSAIntervals {
+// CHECK:          %[[VAL_6:[0-9a-zA-Z_.-]+]] [struct.readm] in Entire
+// CHECK-NEXT:      }
+
+// -----
+
+// The written slot can select a third, unconstrained component.
+!Cell = !struct.type<@ReplacedArraySlot>
+!Cells = !array.type<2 x !Cell>
+module attributes {llzk.lang} {
+  struct.def @ReplacedArraySlot {
+    struct.member @value : !felt.type {llzk.pub}
+    function.def @product(%i: index) -> !Cell {
+      %a = struct.new : !Cell
+      %b = struct.new : !Cell
+      %c = struct.new : !Cell
+      %zeroIndex = arith.constant 0 : index
+      %three = felt.const 3
+      %seven = felt.const 7
+      %aValue = struct.readm %a[@value] : !Cell, !felt.type
+      constrain.eq %aValue, %three : !felt.type
+      %bValue = struct.readm %b[@value] : !Cell, !felt.type
+      constrain.eq %bValue, %seven : !felt.type
+      %array = array.new %a, %b : !Cells
+      array.write %array[%zeroIndex] = %c : !Cells, !Cell
+      %selected = array.read %array[%i] : !Cells, !Cell
+      %x = struct.readm %selected[@value] : !Cell, !felt.type
+      function.return %a : !Cell
+    }
+  }
+}
+
+// CHECK-LABEL: @ReplacedArraySlot SSAIntervals {
+// CHECK:          %[[VAL_6:[0-9a-zA-Z_.-]+]] [struct.readm] in Entire
+// CHECK-NEXT:      }
+
+// -----
+
+// The earlier read dominates the selection; its constraint need only hold on one branch.
+!Cell = !struct.type<@ConditionalConstraint>
+!Cells = !array.type<2 x !Cell>
+module attributes {llzk.lang} {
+  struct.def @ConditionalConstraint {
+    struct.member @value : !felt.type {llzk.pub}
+    function.def @product(%i: index, %condition: i1) -> !Cell {
+      %a = struct.new : !Cell
+      %b = struct.new : !Cell
+      %three = felt.const 3
+      %seven = felt.const 7
+      %aValue = struct.readm %a[@value] : !Cell, !felt.type
+      constrain.eq %aValue, %three : !felt.type
+      %bValue = struct.readm %b[@value] : !Cell, !felt.type
+      scf.if %condition {
+        constrain.eq %bValue, %seven : !felt.type
+      }
+      %array = array.new %a, %b : !Cells
+      %selected = array.read %array[%i] : !Cells, !Cell
+      %x = struct.readm %selected[@value] : !Cell, !felt.type
+      function.return %a : !Cell
+    }
+  }
+}
+
+// CHECK-LABEL: @ConditionalConstraint SSAIntervals {
+// CHECK:          %[[VAL_6:[0-9a-zA-Z_.-]+]] [struct.readm] in Entire
+// CHECK-NEXT:      }
+
+// -----
+
+// Bounds for one table row cannot be used at a different row.
+!Cell = !struct.type<@DifferentRows>
+!Cells = !array.type<2 x !Cell>
+module attributes {llzk.lang} {
+  struct.def @DifferentRows {
+    struct.member @value : !felt.type {column, llzk.pub}
+    function.def @product(%i: index) -> !Cell {
+      %a = struct.new : !Cell
+      %b = struct.new : !Cell
+      %c = struct.new : !Cell
+      %three = felt.const 3
+      %seven = felt.const 7
+      %aPrevious = struct.readm %a[@value] : !Cell, !felt.type {tableOffset = -1 : index}
+      constrain.eq %aPrevious, %three : !felt.type
+      %bCurrent = struct.readm %b[@value] : !Cell, !felt.type
+      constrain.eq %bCurrent, %seven : !felt.type
+      %cCurrent = struct.readm %c[@value] : !Cell, !felt.type
+      constrain.eq %cCurrent, %three : !felt.type
+      %ab = array.new %a, %b : !Cells
+      %selectedAB = array.read %ab[%i] : !Cells, !Cell
+      %current = struct.readm %selectedAB[@value] : !Cell, !felt.type
+      %bc = array.new %b, %c : !Cells
+      %selectedBC = array.read %bc[%i] : !Cells, !Cell
+      %previous = struct.readm %selectedBC[@value] : !Cell, !felt.type {tableOffset = -1 : index}
+      function.return %a : !Cell
+    }
+  }
+}
+
+// CHECK-LABEL: @DifferentRows SSAIntervals {
+// CHECK:          %[[VAL_6:[0-9a-zA-Z_.-]+]] [struct.readm] in Entire
+// CHECK:          %[[VAL_7:[0-9a-zA-Z_.-]+]] [struct.readm] in Entire
+// CHECK-NEXT:      }
