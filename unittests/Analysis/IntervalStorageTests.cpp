@@ -121,6 +121,9 @@ protected:
     EXPECT_EQ(smt->check(), std::optional<bool>(!shouldAlias));
   }
 
+  /// Check definite and optional writes through arrays yielded by live conditional branches.
+  void checkConditionalArrayMutation(StringRef mutation);
+
   /// Complete references, then initialize interval analysis normally through the solver.
   void
   run(ModuleOp mod,
@@ -1520,6 +1523,157 @@ module attributes {llzk.lang} {
     EXPECT_TRUE(revisitedAfterWrite);
     checkReads(*delayedFn.getOps<function::ReturnOp>().begin(), solver);
   });
+}
+
+/// Each form selects the same SSA operand twice or two different backing allocations.
+constexpr StringLiteral conditionalAggregateSelections[] = {
+    R"mlir(%selected = scf.if %condition -> (!T) {
+      scf.yield %lhs : !T
+    } else {
+      scf.yield OTHER : !T
+    })mlir",
+    R"mlir(%selected = scf.index_switch %selector -> !T
+    case 0 { scf.yield %lhs : !T }
+    default { scf.yield OTHER : !T })mlir",
+    R"mlir(%selected = scf.execute_region -> !T {
+      cf.cond_br %condition, ^left, ^right
+    ^left:
+      scf.yield %lhs : !T
+    ^right:
+      scf.yield OTHER : !T
+    })mlir",
+};
+
+void IntervalStorageTests::checkConditionalArrayMutation(StringRef mutation) {
+  ctx.getOrLoadDialect<cf::ControlFlowDialect>();
+  for (StringRef selection : conditionalAggregateSelections) {
+    SCOPED_TRACE(selection.str());
+    for (bool sameMatrix : {false, true}) {
+      SCOPED_TRACE(sameMatrix ? "same matrix" : "distinct matrices");
+      std::string source = R"mlir(
+!T = !array.type<2,2 x !felt.type>
+!R = !array.type<2 x !felt.type>
+module attributes {llzk.lang} {
+  function.def @test(%condition: i1, %selector: index) {
+    %zero = arith.constant 0 : index
+    %one = arith.constant 1 : index
+    %five = felt.const 5
+    %seven = felt.const 7
+    %nine = felt.const 9
+    %eleven = felt.const 11
+    %lhs = array.new : !T
+    %rhs = array.new : !T
+    array.write %lhs[%zero, %zero] = %five : !T, !felt.type
+    array.write %rhs[%zero, %zero] = %eleven : !T, !felt.type
+    array.write %lhs[%one, %zero] = %seven : !T, !felt.type
+    // SELECT
+    // MUTATE
+    %merged = array.read %selected[%zero, %zero] : !T, !felt.type
+    %left = array.read %lhs[%zero, %zero] : !T, !felt.type
+    %right = array.read %rhs[%zero, %zero] : !T, !felt.type
+    %leftUnwritten = array.read %lhs[%zero, %one] : !T, !felt.type
+    %rightUnwritten = array.read %rhs[%zero, %one] : !T, !felt.type
+    %untouched = array.read %lhs[%one, %zero] : !T, !felt.type
+    function.return
+  }
+}
+)mlir";
+      source.replace(source.find("// SELECT"), StringRef("// SELECT").size(), selection.str());
+      source.replace(source.find("// MUTATE"), StringRef("// MUTATE").size(), mutation.str());
+      source.replace(source.find("OTHER"), StringRef("OTHER").size(), sameMatrix ? "%lhs" : "%rhs");
+      auto mod = parseModule(source);
+      ASSERT_TRUE(mod);
+      auto fn = *mod->getOps<function::FuncDefOp>().begin();
+      auto reads = llvm::to_vector(fn.getOps<array::ReadArrayOp>());
+      ASSERT_EQ(reads.size(), 6u);
+      run(*mod, [&](IntervalDataFlowAnalysis &, DataFlowSolver &solver) {
+        expectValue(solver, reads[0].getResult(), UnreducedInterval(5, sameMatrix ? 9 : 11));
+        expectValue(solver, reads[1].getResult(), UnreducedInterval(5, 9));
+        expectValue(solver, reads[2].getResult(), UnreducedInterval(sameMatrix ? 11 : 9, 11));
+        // Only a unique target is guaranteed to initialize its previously unwritten element.
+        auto unknown = Interval::Entire(field).firstUnreduced();
+        expectValue(solver, reads[3].getResult(), sameMatrix ? UnreducedInterval(9, 9) : unknown);
+        expectValue(solver, reads[4].getResult(), unknown);
+        expectValue(solver, reads[5].getResult(), UnreducedInterval(7, 7));
+      });
+    }
+  }
+}
+
+TEST_F(IntervalStorageTests, InsertThroughConditionalArrayUpdatesYieldedAllocations) {
+  checkConditionalArrayMutation(R"mlir(
+    %row = array.new %nine, %nine : !R
+    array.insert %selected[%zero] = %row : !T, !R
+)mlir");
+}
+
+TEST_F(IntervalStorageTests, ScalarWriteThroughConditionalArrayUpdatesYieldedAllocations) {
+  checkConditionalArrayMutation(R"mlir(
+    array.write %selected[%zero, %zero] = %nine : !T, !felt.type
+    array.write %selected[%zero, %one] = %nine : !T, !felt.type
+)mlir");
+}
+
+TEST_F(IntervalStorageTests, PodWriteThroughConditionalResultUpdatesYieldedObjects) {
+  ctx.getOrLoadDialect<cf::ControlFlowDialect>();
+  for (StringRef selection : conditionalAggregateSelections) {
+    SCOPED_TRACE(selection.str());
+    for (bool samePod : {false, true}) {
+      SCOPED_TRACE(samePod ? "same POD" : "distinct PODs");
+      std::string source = R"mlir(
+!Child = !pod.type<[@n: !felt.type]>
+!T = !pod.type<[@v: !felt.type, @fresh: !felt.type, @child: !Child]>
+module attributes {llzk.lang} {
+  function.def @test(%condition: i1, %selector: index) {
+    %seven = felt.const 7
+    %nine = felt.const 9
+    %old = pod.new { @n = %seven } : !Child
+    %new = pod.new { @n = %nine } : !Child
+    %lhs = pod.new { @v = %seven, @child = %old } : !T
+    %rhs = pod.new { @v = %seven, @child = %old } : !T
+    // SELECT
+    pod.write %selected[@v] = %nine : !T, !felt.type
+    pod.write %selected[@fresh] = %nine : !T, !felt.type
+    pod.write %selected[@child] = %new : !T, !Child
+    %merged = pod.read %selected[@v] : !T, !felt.type
+    %left = pod.read %lhs[@v] : !T, !felt.type
+    %right = pod.read %rhs[@v] : !T, !felt.type
+    %leftFresh = pod.read %lhs[@fresh] : !T, !felt.type
+    %rightFresh = pod.read %rhs[@fresh] : !T, !felt.type
+    %leftChild = pod.read %lhs[@child] : !T, !Child
+    %rightChild = pod.read %rhs[@child] : !T, !Child
+    %leftNested = pod.read %leftChild[@n] : !Child, !felt.type
+    %rightNested = pod.read %rightChild[@n] : !Child, !felt.type
+    function.return
+  }
+}
+)mlir";
+      source.replace(source.find("// SELECT"), StringRef("// SELECT").size(), selection.str());
+      source.replace(source.find("OTHER"), StringRef("OTHER").size(), samePod ? "%lhs" : "%rhs");
+      auto mod = parseModule(source);
+      ASSERT_TRUE(mod);
+      auto fn = *mod->getOps<function::FuncDefOp>().begin();
+      SmallVector<Value> reads;
+      for (auto read : fn.getOps<pod::ReadPodOp>()) {
+        if (llvm::isa<felt::FeltType>(read.getType())) {
+          reads.push_back(read.getResult());
+        }
+      }
+      ASSERT_EQ(reads.size(), 7u);
+      run(*mod, [&](IntervalDataFlowAnalysis &, DataFlowSolver &solver) {
+        UnreducedInterval updated(7, 9), right(7, samePod ? 7 : 9);
+        auto unknown = Interval::Entire(field).firstUnreduced();
+        expectValue(solver, reads[0], updated);
+        expectValue(solver, reads[1], updated);
+        expectValue(solver, reads[2], right);
+        // A unique backing definitely receives the write to its previously unwritten field.
+        expectValue(solver, reads[3], samePod ? UnreducedInterval(9, 9) : unknown);
+        expectValue(solver, reads[4], unknown);
+        expectValue(solver, reads[5], updated);
+        expectValue(solver, reads[6], right);
+      });
+    }
+  }
 }
 
 // Writes must revisit initialized concrete and ranged readers in the same storage group.
