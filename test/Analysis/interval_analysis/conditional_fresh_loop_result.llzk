@@ -31,5 +31,5 @@ module attributes {llzk.lang} {
 }
 
 // CHECK-LABEL: @ConditionalFreshLoopResult SSAIntervals {
-// CHECK:           %[[BEFORE:[0-9a-zA-Z_.-]+]] [array.read] in Entire ( unreduced: Unreduced:[ 0, 2013265920 ] )
-// CHECK-NEXT:          %[[AFTER:[0-9a-zA-Z_.-]+]] [array.read] in Degenerate(9) ( unreduced: Unreduced:[ 9, 9 ] )
+// CHECK:           %{{[0-9a-zA-Z_.-]+}} [array.read] in Entire ( unreduced: Unreduced:[ 0, 2013265920 ] )
+// CHECK-NEXT:      %{{[0-9a-zA-Z_.-]+}} [array.read] in Degenerate(9) ( unreduced: Unreduced:[ 9, 9 ] )
