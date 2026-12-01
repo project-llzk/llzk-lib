@@ -206,7 +206,7 @@ bool preservesReadStorage(Operation *op, Operation *read, const DominanceInfo &d
   if (auto podWrite = llvm::dyn_cast<pod::WritePodOp>(op)) {
     auto podRead = llvm::dyn_cast<pod::ReadPodOp>(read);
     return !podRead || podWrite.getRecordNameAttr() != podRead.getRecordNameAttr() ||
-           haveDisjointStorage(podWrite.getPodRef(), podRead.getPodRef());
+           haveDisjointStorage(podWrite.getPodRef(), podRead.getPodRef(), dominance);
   }
   if (llvm::isa<CreateArrayOp, CreateStructOp, pod::NewPodOp>(op)) {
     return true;
@@ -2292,7 +2292,7 @@ llvm::SMTExprRef
 IntervalDataFlowAnalysis::getOrCreateConcreteReadSymbol(Value value, const SourceRef &ref) {
   auto &representatives = concreteReadRepresentatives[ref];
   for (Value representative : representatives) {
-    if (haveSameReadValue(value, representative)) {
+    if (haveSameReadValue(value, representative, dominance)) {
       return getOrCreateSymbol(representative);
     }
   }
