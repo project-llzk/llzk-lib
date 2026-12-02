@@ -2290,9 +2290,14 @@ llvm::SMTExprRef IntervalDataFlowAnalysis::getOrCreateSymbol(Value val) {
 
 llvm::SMTExprRef
 IntervalDataFlowAnalysis::getOrCreateConcreteReadSymbol(Value value, const SourceRef &ref) {
+  auto [cached, inserted] = concreteReadRepresentativeCache.try_emplace({ref, value}, value);
+  if (!inserted) {
+    return getOrCreateSymbol(cached->second);
+  }
   auto &representatives = concreteReadRepresentatives[ref];
   for (Value representative : representatives) {
     if (haveSameReadValue(value, representative, dominance)) {
+      cached->second = representative;
       return getOrCreateSymbol(representative);
     }
   }

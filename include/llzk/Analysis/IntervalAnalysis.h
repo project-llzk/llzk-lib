@@ -350,7 +350,10 @@ private:
 
   /// Representatives of concrete reads connected by storage-preserving paths.
   /// A location may have several independent values across intervening writes.
-  llvm::DenseMap<SourceRef, llvm::SmallVector<mlir::Value, 1>> concreteReadRepresentatives;
+  mlir::DenseMap<SourceRef, llvm::SmallVector<mlir::Value, 1>> concreteReadRepresentatives;
+
+  /// Remember the representative selected for each read at each concrete location.
+  mlir::DenseMap<std::pair<SourceRef, mlir::Value>, mlir::Value> concreteReadRepresentativeCache;
 
   /// Cached inverse symbols keyed by operation identity, separate from value and ref symbols.
   mlir::DenseMap<mlir::Operation *, llvm::SMTExprRef> inverseSymbols;
