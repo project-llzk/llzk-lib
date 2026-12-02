@@ -256,66 +256,6 @@ std::optional<UnreducedInterval> getBooleanUnreducedInterval(const Interval &int
                               : std::nullopt;
 }
 
-FailureOr<std::vector<SourceRef>>
-translateRef(const SourceRef &ref, const SourceRefRemappings &translations) {
-  std::vector<SourceRef> refs;
-  for (const auto &[prefix, vals] : translations) {
-    if (!ref.isValidPrefix(prefix)) {
-      continue;
-    }
-
-    if (vals.isArray()) {
-      auto suffix = ref.getSuffix(prefix);
-      ensure(succeeded(suffix), "prefix checked before SourceRef suffix extraction");
-
-      std::vector<SourceRefIndex> arraySuffix, remainingSuffix;
-      bool suffixIsPastArray = false;
-      for (const SourceRefIndex &idx : *suffix) {
-        if (!suffixIsPastArray && arraySuffix.size() < vals.getNumArrayDims() &&
-            (idx.isIndex() || idx.isIndexRange())) {
-          arraySuffix.push_back(idx);
-          continue;
-        }
-        suffixIsPastArray = true;
-        remainingSuffix.push_back(idx);
-      }
-
-      auto resolvedValsRes = vals.extract(arraySuffix);
-      ensure(succeeded(resolvedValsRes), "could not resolve translated SourceRef array child");
-      SourceRefSet folded = resolvedValsRes->first.foldToScalar();
-      if (remainingSuffix.empty()) {
-        refs.insert(refs.end(), folded.begin(), folded.end());
-        continue;
-      }
-
-      for (const SourceRef &baseRef : folded) {
-        auto translatedRef = mlir::FailureOr<SourceRef>(baseRef);
-        for (const SourceRefIndex &idx : remainingSuffix) {
-          if (failed(translatedRef)) {
-            break;
-          }
-          translatedRef = translatedRef->createChild(idx);
-        }
-        if (succeeded(translatedRef)) {
-          refs.push_back(*translatedRef);
-        }
-      }
-    } else {
-      for (const SourceRef &replacement : vals.getScalarValue()) {
-        auto translated = ref.translate(prefix, replacement);
-        if (succeeded(translated)) {
-          refs.push_back(*translated);
-        }
-      }
-    }
-  }
-
-  if (refs.empty()) {
-    return failure();
-  }
-  return refs;
-}
-
 /// Whether the array is forwarded by an execute region or one of its CFG edges.
 bool isExecuteRegionArray(Value value) {
   if (!llvm::isa<ArrayType>(value.getType())) {
@@ -1380,7 +1320,9 @@ void IntervalDataFlowAnalysis::visitArrayInsert(InsertArrayOp insert) {
         destination.getPath().empty() && *destination.getRoot() == insert.getArrRef();
     const bool mayBeSkipped = maySkipInsert || (!direct && arrays.size() > 1);
     for (const SourceRefIndex &index : indices) {
-      destination = *destination.createChild(index);
+      auto child = destination.createChild(index);
+      ensure(succeeded(child), "could not select array.insert destination");
+      destination = *child;
     }
     // Resolve every candidate before publishing. One operand can select a source where
     // a known leaf of another candidate has never been written.
@@ -2951,7 +2893,7 @@ LogicalResult StructIntervals::computeIntervals(
         const auto &constrainUnreducedIntervals = childIntervals.getConstrainUnreducedIntervals();
         for (const auto &[childRef, childInterval] : constrainIntervals) {
           auto translatedRefs = translateRef(childRef, identityTranslations);
-          if (failed(translatedRefs)) {
+          if (translatedRefs.size() != 1) {
             continue;
           }
 
@@ -2961,15 +2903,7 @@ LogicalResult StructIntervals::computeIntervals(
             childUnreduced = childUnreducedIt->second;
           }
 
-          SourceRefSet uniqueTranslatedRefs;
-          for (const SourceRef &translatedRef : *translatedRefs) {
-            uniqueTranslatedRefs.insert(translatedRef);
-          }
-          if (uniqueTranslatedRefs.size() != 1) {
-            continue;
-          }
-
-          const SourceRef &translatedRef = *uniqueTranslatedRefs.begin();
+          const SourceRef &translatedRef = *translatedRefs.begin();
           if (functionRefs.contains(translatedRef)) {
             mergeInterval(translatedRef, childInterval, childUnreduced);
             searchSet.erase(translatedRef);
@@ -3004,20 +2938,15 @@ LogicalResult StructIntervals::computeIntervals(
             }
 
             auto translatedRefs = translateRef(member, identityTranslations);
-            if (failed(translatedRefs)) {
+            if (translatedRefs.empty()) {
               continue;
             }
-
-            SourceRefSet uniqueTranslatedRefs;
-            for (const SourceRef &translatedRef : *translatedRefs) {
-              uniqueTranslatedRefs.insert(translatedRef);
-            }
-            if (uniqueTranslatedRefs.size() != 1) {
+            if (translatedRefs.size() != 1) {
               ambiguousTranslation = true;
               break;
             }
 
-            const SourceRef &translatedRef = *uniqueTranslatedRefs.begin();
+            const SourceRef &translatedRef = *translatedRefs.begin();
             if (!functionRefs.contains(translatedRef)) {
               continue;
             }

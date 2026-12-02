@@ -371,6 +371,9 @@ public:
   /// @return
   mlir::FailureOr<SourceRef> translate(const SourceRef &prefix, const SourceRef &other) const;
 
+  /// Append a path to a rooted reference. Constants continue to identify the same dependency.
+  SourceRef withSuffix(llvm::ArrayRef<SourceRefIndex> suffix) const;
+
   /// @brief Create a new reference that is the immediate prefix of this reference if possible.
   mlir::FailureOr<SourceRef> getParentPrefix() const {
     if (!isRooted() || getPath().empty()) {

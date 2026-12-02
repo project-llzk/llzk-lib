@@ -244,6 +244,38 @@ SourceRefLatticeValue::extract(const std::vector<SourceRefIndex> &indices) const
   }
 }
 
+SourceRefSet SourceRefLatticeValue::resolvePath(ArrayRef<SourceRefIndex> path) const {
+  if (path.empty()) {
+    return foldToScalar();
+  }
+  if (isArray()) {
+    auto indices = path.take_front(getNumArrayDims()).take_while([](const SourceRefIndex &idx) {
+      return idx.isIndex() || idx.isIndexRange();
+    });
+    if (!indices.empty()) {
+      auto selected = extract(indices.vec());
+      ensure(succeeded(selected), "could not resolve translated SourceRef array element");
+      return selected->first.resolvePath(path.drop_front(indices.size()));
+    }
+  }
+
+  SourceRefSet resolved;
+  for (const SourceRef &ref : foldToScalar()) {
+    resolved.insert(ref.withSuffix(path));
+  }
+  return resolved;
+}
+
+SourceRefSet translateRef(const SourceRef &ref, const SourceRefRemappings &translations) {
+  SourceRefSet resolved;
+  for (const auto &[prefix, replacement] : translations) {
+    if (auto suffix = ref.getSuffix(prefix); succeeded(suffix)) {
+      resolved.join(replacement.resolvePath(*suffix));
+    }
+  }
+  return resolved;
+}
+
 mlir::ChangeResult SourceRefLatticeValue::translateScalar(const TranslationMap &translation) {
   auto res = mlir::ChangeResult::NoChange;
   // copy the current value
@@ -255,13 +287,8 @@ mlir::ChangeResult SourceRefLatticeValue::translateScalar(const TranslationMap &
   // by the translation value.
   for (const SourceRef &currRef : currVal) {
     for (const auto &[prefix, replacementVal] : translation) {
-      if (currRef.isValidPrefix(prefix)) {
-        for (const SourceRef &replacementPrefix : replacementVal.foldToScalar()) {
-          auto translatedRefRes = currRef.translate(prefix, replacementPrefix);
-          if (succeeded(translatedRefRes)) {
-            res |= insert(*translatedRefRes);
-          }
-        }
+      if (auto suffix = currRef.getSuffix(prefix); succeeded(suffix)) {
+        res |= updateScalar(replacementVal.resolvePath(*suffix));
       }
     }
   }
@@ -274,15 +301,9 @@ mlir::ChangeResult SourceRefLatticeValue::replacePrefixesScalar(const Translatio
   for (const SourceRef &currentRef : current) {
     bool matched = false;
     for (const auto &[prefix, replacementVal] : translation) {
-      if (!currentRef.isValidPrefix(prefix)) {
-        continue;
-      }
-      matched = true;
-      for (const SourceRef &replacementPrefix : replacementVal.foldToScalar()) {
-        auto translated = currentRef.translate(prefix, replacementPrefix);
-        if (succeeded(translated)) {
-          replaced.insert(*translated);
-        }
+      if (auto suffix = currentRef.getSuffix(prefix); succeeded(suffix)) {
+        matched = true;
+        replaced.join(replacementVal.resolvePath(*suffix));
       }
     }
     if (!matched) {
@@ -403,7 +424,9 @@ ChangeResult SourceRefLattice::join(const AbstractSparseLattice &rhs) {
           SourceRef selected = ref;
           if (ref.isRooted() && ref.getType() == arrayType) {
             for (int64_t coordinate : coordinates) {
-              selected = *selected.createChild(SourceRefIndex(coordinate));
+              auto child = selected.createChild(SourceRefIndex(coordinate));
+              ensure(succeeded(child), "could not select array element during SourceRef join");
+              selected = *child;
             }
           }
           (void)element->insert(selected);
