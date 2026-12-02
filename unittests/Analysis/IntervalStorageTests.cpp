@@ -21,10 +21,12 @@
 #include "llzk/Util/StreamHelper.h"
 
 #include <mlir/Analysis/DataFlowFramework.h>
-#include <mlir/Dialect/ControlFlow/IR/ControlFlow.h>
+#include <mlir/Dialect/ControlFlow/IR/ControlFlowOps.h>
 #include <mlir/Dialect/SCF/IR/SCF.h>
+#include <mlir/IR/Verifier.h>
 #include <mlir/Parser/Parser.h>
 
+#include <llvm/ADT/STLFunctionalExtras.h>
 #include <llvm/Support/raw_ostream.h>
 
 #include <functional>
@@ -205,6 +207,65 @@ protected:
       return &candidate == analysis;
     })));
     check(*analysis, solver);
+  }
+
+  /// Run the production analysis initialization sequence and observe transfers after they finish.
+  void runObserved(
+      ModuleOp mod,
+      llvm::function_ref<void(Operation *, IntervalDataFlowAnalysis &, DataFlowSolver &)> observe,
+      llvm::function_ref<void(IntervalDataFlowAnalysis &, DataFlowSolver &)> check
+  ) {
+    ASSERT_TRUE(succeeded(verify(mod)));
+    auto smt = llvm::CreateZ3Solver();
+    DataFlowSolver solver(DataFlowConfig().setInterprocedural(false));
+    ASSERT_TRUE(succeeded(llzk::dataflow::loadAndRunRequiredAnalyses(solver, mod)));
+    solver.load<SourceRefAnalysis>();
+    ObservedIntervalAnalysis *analysis = nullptr;
+    analysis = solver.load<ObservedIntervalAnalysis>(
+        smt, field,
+        [&](Operation *op, ArrayRef<IntervalAnalysisLattice *>) { observe(op, *analysis, solver); }
+    );
+    ASSERT_TRUE(succeeded(solver.initializeAndRun(mod)));
+    check(*analysis, solver);
+  }
+
+  /// Check the consumers' first pass and their settled bounds. For the delayed case, list
+  /// the consumer block before its dominating producer so the solver discovers its value later.
+  void runWithProducerOrder(
+      ModuleOp mod, Operation *producer, bool delayProducer,
+      llvm::function_ref<void(IntervalDataFlowAnalysis &, DataFlowSolver &)> checkFirstPass,
+      llvm::function_ref<void(IntervalDataFlowAnalysis &, DataFlowSolver &)> checkFinal
+  ) {
+    Block *entry = producer->getBlock();
+    Operation *endOfConsumers = entry->getTerminator();
+    if (delayProducer) {
+      ctx.getOrLoadDialect<cf::ControlFlowDialect>();
+      Block *producerBlock = entry->splitBlock(producer);
+      Block *consumers = producerBlock->splitBlock(producer->getNextNode());
+      consumers->moveBefore(producerBlock);
+      OpBuilder builder(mod.getContext());
+      builder.setInsertionPointToEnd(entry);
+      cf::BranchOp::create(builder, producer->getLoc(), producerBlock);
+      builder.setInsertionPointToEnd(producerBlock);
+      cf::BranchOp::create(builder, producer->getLoc(), consumers);
+    }
+
+    bool sawProducer = false;
+    bool checkedFirstPass = false;
+    runObserved(
+        mod, [&](Operation *op, IntervalDataFlowAnalysis &analysis, DataFlowSolver &solver) {
+      if (op == producer) {
+        sawProducer = true;
+      }
+      if (op == endOfConsumers && !checkedFirstPass) {
+        checkedFirstPass = true;
+        EXPECT_EQ(sawProducer, !delayProducer);
+        checkFirstPass(analysis, solver);
+      }
+    }, checkFinal
+    );
+    EXPECT_TRUE(checkedFirstPass);
+    EXPECT_TRUE(sawProducer);
   }
 
   /// Check a scalar result after the solver has propagated storage changes to its users.
@@ -900,32 +961,32 @@ module attributes {llzk.lang} {
 )mlir");
     ASSERT_TRUE(mod);
     auto fn = *mod->getOps<function::FuncDefOp>().begin();
-    auto writes = llvm::to_vector(fn.getOps<array::WriteArrayOp>());
-    auto conditional = *fn.getOps<scf::IfOp>().begin();
+    auto firstRead = *fn.getOps<array::ReadArrayOp>().begin();
     auto pods = llvm::to_vector(fn.getOps<pod::NewPodOp>());
     auto copiedRead = llvm::to_vector(fn.getOps<array::ReadArrayOp>()).back();
-    runOrdered(*mod, [&](IntervalDataFlowAnalysis &, const Visit &visit) {
-      for (Operation &op : fn.getBody().front()) {
-        if (&op == writes.front().getOperation()) {
-          break;
+    llvm::DenseSet<Operation *> pendingFirst, pendingSecond;
+    fn.walk([&](array::WriteArrayOp write) {
+      bool ranged = write.getIndices().front() == fn.getArgument(4);
+      (ranged == rangedFirst ? pendingFirst : pendingSecond).insert(write);
+    });
+    ASSERT_FALSE(pendingFirst.empty());
+    ASSERT_FALSE(pendingSecond.empty());
+    if (!rangedFirst) {
+      // Move the four dynamic-index writes after the conditional concrete write, before the reads.
+      for (auto write : llvm::to_vector(fn.getOps<array::WriteArrayOp>())) {
+        if (pendingSecond.contains(write)) {
+          write->moveBefore(firstRead);
         }
-        ASSERT_TRUE(succeeded(visit(&op)));
       }
-      auto visitWrites = [&](bool ranged) {
-        for (auto [i, write] : llvm::enumerate(writes)) {
-          if ((i < 4) == ranged) {
-            ASSERT_TRUE(succeeded(visit(write)));
-          }
-        }
-        if (!ranged) {
-          ASSERT_TRUE(succeeded(visit(&conditional.thenBlock()->front())));
-        }
-      };
-      visitWrites(rangedFirst);
-      visitWrites(!rangedFirst);
-      // Read and copy only after all writes, independently of storage notifications.
-      for (Operation *op = conditional->getNextNode(); op; op = op->getNextNode()) {
-        ASSERT_TRUE(succeeded(visit(op)));
+    }
+    runObserved(*mod, [&](Operation *op, IntervalDataFlowAnalysis &, DataFlowSolver &) {
+      pendingFirst.erase(op);
+      if (pendingSecond.erase(op)) {
+        EXPECT_TRUE(pendingFirst.empty());
+      }
+      if (isa<array::ReadArrayOp, pod::ReadPodOp, pod::NewPodOp>(op)) {
+        EXPECT_TRUE(pendingFirst.empty());
+        EXPECT_TRUE(pendingSecond.empty());
       }
     }, [&](IntervalDataFlowAnalysis &analysis, DataFlowSolver &solver) {
       llvm::StringRef names[] = {"full", "partial", "optional", "unbounded"};
@@ -1532,29 +1593,68 @@ module attributes {llzk.lang} {
 )mlir");
   ASSERT_TRUE(mod);
   auto fn = *mod->getOps<function::FuncDefOp>().begin();
-  auto values = fn.getBody().front().getTerminator()->getOperands();
-  auto check = [&](IntervalDataFlowAnalysis &, DataFlowSolver &solver) {
+  auto checkReads = [&](function::ReturnOp ret, DataFlowSolver &solver) {
+    auto values = ret->getOperands();
     expectValue(solver, values[0], UnreducedInterval(7, 9));
     expectValue(solver, values[1], Interval::Entire(field).firstUnreduced());
     expectValue(solver, values[2], UnreducedInterval(7, 7));
   };
-  run(*mod, check);
+  run(*mod, [&](IntervalDataFlowAnalysis &, DataFlowSolver &solver) {
+    checkReads(*fn.getOps<function::ReturnOp>().begin(), solver);
+  });
 
-  // Visit the insert with neither array populated. Initialize the destination only after
-  // notifications for the source write have drained.
-  auto matrix = *fn.getOps<array::CreateArrayOp>().begin();
-  auto sourceWrite = *fn.getOps<array::WriteArrayOp>().begin();
-  runOrdered(*mod, [&](IntervalDataFlowAnalysis &, const Visit &visit) {
-    for (Operation &op : fn.getBody().front()) {
-      if (&op != matrix.getOperation() && &op != sourceWrite.getOperation()) {
-        ASSERT_TRUE(succeeded(visit(&op)));
+  // The initializer executes first. Listing the insert block first makes the solver discover
+  // destination cells after the insert has subscribed to their storage.
+  ctx.getOrLoadDialect<cf::ControlFlowDialect>();
+  auto delayed = parseModule(R"mlir(
+!M = !array.type<2,2 x !felt.type>
+!R = !array.type<2 x !felt.type>
+module attributes {llzk.lang} {
+  function.def @test(%row: !R, %matrix: !M) -> (!felt.type, !felt.type, !felt.type) {
+    %zero = arith.constant 0 : index
+    %one = arith.constant 1 : index
+    %seven = felt.const 7
+    %nine = felt.const 9
+    cf.br ^init
+  ^insert:
+    array.write %row[%zero] = %nine : !R, !felt.type
+    array.insert %matrix[%one] = %row : !M, !R
+    %written = array.read %view[%one, %zero] : !M, !felt.type
+    %unwritten = array.read %view[%one, %one] : !M, !felt.type
+    %disjoint = array.read %view[%zero, %one] : !M, !felt.type
+    function.return %written, %unwritten, %disjoint : !felt.type, !felt.type, !felt.type
+  ^init:
+    array.write %matrix[%zero, %zero] = %seven : !M, !felt.type
+    array.write %matrix[%zero, %one] = %seven : !M, !felt.type
+    array.write %matrix[%one, %zero] = %seven : !M, !felt.type
+    array.write %matrix[%one, %one] = %seven : !M, !felt.type
+    %view = array.extract %matrix[] : !M
+    cf.br ^insert
+  }
+}
+)mlir");
+  ASSERT_TRUE(delayed);
+  auto delayedFn = *delayed->getOps<function::FuncDefOp>().begin();
+  auto insert = *delayedFn.getOps<array::InsertArrayOp>().begin();
+  auto matrix = delayedFn.getArgument(1);
+  bool destinationVisited = false;
+  bool sawInsertBeforeWrite = false;
+  bool revisitedAfterWrite = false;
+  runObserved(*delayed, [&](Operation *op, IntervalDataFlowAnalysis &, DataFlowSolver &) {
+    if (auto write = dyn_cast<array::WriteArrayOp>(op); write && write.getArrRef() == matrix) {
+      destinationVisited = true;
+    }
+    if (op == insert) {
+      if (destinationVisited) {
+        revisitedAfterWrite = true;
+      } else {
+        sawInsertBeforeWrite = true;
       }
     }
-    ASSERT_TRUE(succeeded(visit(sourceWrite)));
-  }, [&](IntervalDataFlowAnalysis &analysis, DataFlowSolver &solver) {
-    solver.enqueue({solver.getProgramPointAfter(matrix), &analysis});
-    ASSERT_TRUE(succeeded(solver.initializeAndRun(*mod, [](DataFlowAnalysis &) { return false; })));
-    check(analysis, solver);
+  }, [&](IntervalDataFlowAnalysis &, DataFlowSolver &solver) {
+    EXPECT_TRUE(sawInsertBeforeWrite);
+    EXPECT_TRUE(revisitedAfterWrite);
+    checkReads(*delayedFn.getOps<function::ReturnOp>().begin(), solver);
   });
 }
 
@@ -2116,17 +2216,15 @@ module attributes {llzk.lang} {
     SourceRefIndex child(StringAttr::get(&ctx, "child"));
     SourceRefIndex value(StringAttr::get(&ctx, "value"));
     SourceRefIndex values(StringAttr::get(&ctx, "values"));
-    runOrdered(*mod, [&](IntervalDataFlowAnalysis &, const Visit &visit) {
-      for (Operation &op : fn.getBody().front()) {
-        if (delayedWrite && &op == write.getOperation()) {
-          continue;
-        }
-        ASSERT_TRUE(succeeded(visit(&op)));
-      }
-      if (delayedWrite) {
-        ASSERT_TRUE(succeeded(visit(write)));
-      }
-    }, [&](IntervalDataFlowAnalysis &analysis, DataFlowSolver &) {
+    auto read = llvm::to_vector(fn.getOps<pod::ReadPodOp>()).back();
+    runWithProducerOrder(
+        *mod, write, delayedWrite, [&](IntervalDataFlowAnalysis &, DataFlowSolver &solver) {
+      expectValue(
+          solver, read.getResult(),
+          delayedWrite ? Interval::Entire(field).firstUnreduced() : UnreducedInterval(7, 7)
+      );
+    }, [&](IntervalDataFlowAnalysis &analysis, DataFlowSolver &solver) {
+      expectValue(solver, read.getResult(), UnreducedInterval(7, 7));
       auto expected = Interval::Degenerate(field, field.felt(7));
       expectStored(analysis, SourceRef(pods[0]->getResult(0), {value}), expected);
       for (unsigned i : {1U, 2U}) {
@@ -2144,7 +2242,8 @@ module attributes {llzk.lang} {
         );
       }
       expectStored(analysis, SourceRef(pods[4]->getResult(0), {value}), expected);
-    });
+    }
+    );
   }
 }
 
@@ -2204,18 +2303,9 @@ module attributes {llzk.lang} {
           UnreducedInterval(1, high + 1).reduce(field)
       );
     };
-    runOrdered(
-        *mod, [&](IntervalDataFlowAnalysis &analysis, const Visit &visit, DataFlowSolver &solver) {
-      for (Operation &op : fn.getBody().front()) {
-        if (late && &op == write.getOperation()) {
-          continue;
-        }
-        ASSERT_TRUE(succeeded(visit(&op)));
-      }
+    runWithProducerOrder(
+        *mod, write, late, [&](IntervalDataFlowAnalysis &analysis, DataFlowSolver &solver) {
       checkValues(analysis, solver, late ? 7 : 9);
-      if (late) {
-        ASSERT_TRUE(succeeded(visit(write)));
-      }
     }, [&](IntervalDataFlowAnalysis &analysis, DataFlowSolver &solver) {
       checkValues(analysis, solver, 9);
     }
@@ -2253,21 +2343,12 @@ module attributes {llzk.lang} {
   auto pods = llvm::to_vector(fn.getOps<pod::NewPodOp>());
   SourceRefIndex child(StringAttr::get(&ctx, "child"));
   SourceRefIndex value(StringAttr::get(&ctx, "value"));
-  runOrdered(*mod, [&](IntervalDataFlowAnalysis &analysis, const Visit &visit) {
-    for (Operation &op : fn.getBody().front()) {
-      if (&op == guaranteed.getOperation()) {
-        continue;
-      }
-      if (auto conditional = dyn_cast<scf::IfOp>(op)) {
-        ASSERT_TRUE(succeeded(visit(&conditional.thenBlock()->front())));
-      } else {
-        ASSERT_TRUE(succeeded(visit(&op)));
-      }
-    }
+  runWithProducerOrder(
+      *mod, guaranteed, /*delayProducer=*/true,
+      [&](IntervalDataFlowAnalysis &analysis, DataFlowSolver &) {
     expectStored(
         analysis, SourceRef(pods.back()->getResult(0), {child, value}), Interval::Entire(field)
     );
-    ASSERT_TRUE(succeeded(visit(guaranteed)));
   }, [&](IntervalDataFlowAnalysis &analysis, DataFlowSolver &) {
     expectStored(
         analysis, SourceRef(pods.front()->getResult(0), {value}),
@@ -2279,7 +2360,8 @@ module attributes {llzk.lang} {
           UnreducedInterval(7, 9).reduce(field)
       );
     }
-  });
+  }
+  );
 }
 
 // A revisited yield replaces its stale default while preserving the other branch's contribution.
@@ -2319,22 +2401,10 @@ module attributes {llzk.lang} {
     auto sourcePod = *fn.getOps<pod::NewPodOp>().begin();
     SourceRefIndex value(StringAttr::get(&ctx, "value"));
     SourceRef resultRef(conditionals.back()->getResult(0), {value});
-    runOrdered(*mod, [&](IntervalDataFlowAnalysis &analysis, const Visit &visit, DataFlowSolver &) {
-      for (Operation &op : fn.getBody().front()) {
-        if (&op == guaranteed.getOperation()) {
-          continue;
-        }
-        if (&op == conditionals.front().getOperation()) {
-          ASSERT_TRUE(succeeded(visit(&conditionals.front().thenBlock()->front())));
-        } else if (&op == conditionals.back().getOperation()) {
-          ASSERT_TRUE(succeeded(visit(conditionals.back().thenBlock()->getTerminator())));
-          ASSERT_TRUE(succeeded(visit(conditionals.back().elseBlock()->getTerminator())));
-        } else {
-          ASSERT_TRUE(succeeded(visit(&op)));
-        }
-      }
+    runWithProducerOrder(
+        *mod, guaranteed, /*delayProducer=*/true,
+        [&](IntervalDataFlowAnalysis &analysis, DataFlowSolver &) {
       expectStored(analysis, resultRef, Interval::Entire(field));
-      ASSERT_TRUE(succeeded(visit(guaranteed)));
     }, [&](IntervalDataFlowAnalysis &analysis, DataFlowSolver &) {
       expectStored(
           analysis, SourceRef(sourcePod->getResult(0), {value}),
@@ -2345,7 +2415,8 @@ module attributes {llzk.lang} {
           separateSource ? UnreducedInterval(7, 9).reduce(field)
                          : Interval::Degenerate(field, field.felt(7))
       );
-    });
+    }
+    );
   }
 }
 
@@ -2430,19 +2501,15 @@ module attributes {llzk.lang} {
     SourceRefIndex child(StringAttr::get(&ctx, "child"));
     SourceRefIndex value(StringAttr::get(&ctx, "value"));
     SourceRefIndex other(StringAttr::get(&ctx, "other"));
-    runOrdered(*mod, [&](IntervalDataFlowAnalysis &analysis, const Visit &visit) {
-      for (Operation &op : fn.getBody().front()) {
-        if (&op != lateWrite.getOperation()) {
-          ASSERT_TRUE(succeeded(visit(&op)));
-        }
-      }
+    runWithProducerOrder(
+        *mod, lateWrite, /*delayProducer=*/true,
+        [&](IntervalDataFlowAnalysis &analysis, DataFlowSolver &) {
       for (auto copy : copies) {
         expectStored(
             analysis, SourceRef(copy->getResult(0), {child, value}),
             Interval::Degenerate(field, field.felt(7))
         );
       }
-      ASSERT_TRUE(succeeded(visit(lateWrite)));
     }, [&](IntervalDataFlowAnalysis &analysis, DataFlowSolver &) {
       auto expected = selection == 2 ? Interval::Degenerate(field, field.felt(7))
                                      : UnreducedInterval(7, 9).reduce(field);
@@ -2453,7 +2520,8 @@ module attributes {llzk.lang} {
             Interval::Degenerate(field, field.felt(7))
         );
       }
-    });
+    }
+    );
   }
 }
 
@@ -2482,14 +2550,9 @@ module attributes {llzk.lang} {
   SourceRefIndex child(StringAttr::get(&ctx, "child"));
   SourceRefIndex value(StringAttr::get(&ctx, "value"));
   SourceRefIndex values(StringAttr::get(&ctx, "values"));
-  runOrdered(*mod, [&](IntervalDataFlowAnalysis &analysis, const Visit &visit) {
-    for (Operation &op : fn.getBody().front()) {
-      if (&op != sum.getOperation()) {
-        ASSERT_TRUE(succeeded(visit(&op)));
-      }
-    }
+  runWithProducerOrder(
+      *mod, sum, /*delayProducer=*/true, [&](IntervalDataFlowAnalysis &analysis, DataFlowSolver &) {
     expectStored(analysis, SourceRef(pods.front()->getResult(0), {value}), Interval::Entire(field));
-    ASSERT_TRUE(succeeded(visit(sum)));
   }, [&](IntervalDataFlowAnalysis &analysis, DataFlowSolver &) {
     auto expected = Interval::Degenerate(field, field.felt(7));
     expectStored(analysis, SourceRef(pods.front()->getResult(0), {value}), expected);
@@ -2498,7 +2561,8 @@ module attributes {llzk.lang} {
     expectStored(
         analysis, SourceRef(pods.back()->getResult(0), {values, SourceRefIndex(0)}), expected
     );
-  });
+  }
+  );
 }
 
 // A delayed field reaches copies of its subtree without revisiting other users of the component.
@@ -2680,22 +2744,19 @@ module attributes {llzk.lang} {
   auto reads = llvm::to_vector(fn.getOps<array::ReadArrayOp>());
   auto podRead = llvm::to_vector(fn.getOps<pod::ReadPodOp>()).back();
   auto memberRead = *fn.getOps<component::MemberReadOp>().begin();
-  runOrdered(*mod, [&](IntervalDataFlowAnalysis &, const Visit &visit, DataFlowSolver &solver) {
-    for (Operation &op : fn.getBody().front()) {
-      if (&op != delayed.getOperation()) {
-        ASSERT_TRUE(succeeded(visit(&op)));
-      }
-    }
+  runWithProducerOrder(
+      *mod, delayed, /*delayProducer=*/true,
+      [&](IntervalDataFlowAnalysis &, DataFlowSolver &solver) {
     for (auto read : reads) {
       expectValue(solver, read.getResult(), Interval::Entire(field).firstUnreduced());
     }
-    ASSERT_TRUE(succeeded(visit(delayed)));
   }, [&](IntervalDataFlowAnalysis &, DataFlowSolver &solver) {
     expectValue(solver, reads.front().getResult(), UnreducedInterval(7, 7));
     expectValue(solver, reads.back().getResult(), UnreducedInterval(7, 9));
     expectValue(solver, podRead.getResult(), UnreducedInterval(7, 9));
     expectValue(solver, memberRead.getResult(), UnreducedInterval(7, 7));
-  });
+  }
+  );
 }
 
 // The consumer block precedes its dominating initializer in the solver's traversal.
