@@ -2002,6 +2002,44 @@ module attributes {llzk.lang} {
   }
 }
 
+// A dynamic index on a singleton array makes both copies observe the same element, first at 7
+// and then at 9, while exercising the symbol used for a ranged selection.
+TEST_F(IntervalStorageTests, ArrayCopiesAcrossWriteKeepDistinctSymbols) {
+  auto mod = parseModule(R"mlir(
+!A = !array.type<1 x !felt.type>
+!Box = !pod.type<[@cells: !A]>
+module attributes {llzk.lang} {
+  function.def @test(%a: !A, %i: index) {
+    %seven = felt.const 7
+    %nine = felt.const 9
+    array.write %a[%i] = %seven : !A, !felt.type
+    %before = pod.new { @cells = %a } : !Box
+    array.write %a[%i] = %nine : !A, !felt.type
+    %after = pod.new { @cells = %a } : !Box
+    function.return
+  }
+}
+)mlir");
+  ASSERT_TRUE(mod);
+  auto fn = *mod->getOps<function::FuncDefOp>().begin();
+  SourceRef::Path path {
+      SourceRefIndex(StringAttr::get(&ctx, "cells")), SourceRefIndex::forArrayDimension(1)
+  };
+  run(*mod, [&](IntervalDataFlowAnalysis &analysis, DataFlowSolver &) {
+    const auto &writes = analysis.getWriteResults();
+    SmallVector<llvm::SMTExprRef, 2> expressions;
+    for (auto copy : fn.getOps<pod::NewPodOp>()) {
+      auto it = writes.find(SourceRef(copy->getResult(0), path));
+      ASSERT_NE(it, writes.end());
+      const auto *expr = it->second.getExpr();
+      ASSERT_NE(expr, nullptr);
+      expressions.push_back(expr);
+    }
+    ASSERT_EQ(expressions.size(), 2u);
+    EXPECT_FALSE(*expressions[0] == *expressions[1]);
+  });
+}
+
 // Storage notifications must cross every copy, including materialized array roots and reads.
 TEST_F(IntervalStorageTests, DelayedWritesReachEveryAggregateCopy) {
   for (bool delayedWrite : {false, true}) {

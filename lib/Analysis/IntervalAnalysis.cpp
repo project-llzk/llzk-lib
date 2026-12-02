@@ -239,6 +239,8 @@ bool preservesReadStorage(Operation *op, Operation *read, const DominanceInfo &d
 
 /// Prove equal source observations across copies, allowing fresh aggregate allocations.
 /// Include the earlier endpoint because an aggregate assignment can itself mutate storage.
+/// Checking only the endpoints with preservesReadStorage would miss a write to the source array
+/// between two pod.new initializers that copy it.
 bool hasCopyPreservingSameBlockPath(Operation *first, Operation *second) {
   if (first == second) {
     return true;
