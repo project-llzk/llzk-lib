@@ -191,18 +191,6 @@ protected:
     }, check);
   }
 
-  /// Visit a function in source order before checking its stored intervals.
-  void runOrdered(
-      ModuleOp mod, function::FuncDefOp fn,
-      const std::function<void(IntervalDataFlowAnalysis &, DataFlowSolver &)> &check
-  ) {
-    runOrdered(mod, [&](IntervalDataFlowAnalysis &, const Visit &visit) {
-      for (Operation &op : fn.getBody().front()) {
-        ASSERT_TRUE(succeeded(visit(&op)));
-      }
-    }, check);
-  }
-
   /// Complete references, then initialize interval analysis normally through the solver.
   void
   run(ModuleOp mod,
@@ -1378,7 +1366,7 @@ module attributes {llzk.lang} {
             {SourceRefIndex(member)}
         )
     };
-    runOrdered(*mod, fn, [&](IntervalDataFlowAnalysis &analysis, DataFlowSolver &) {
+    run(*mod, [&](IntervalDataFlowAnalysis &analysis, DataFlowSolver &) {
       for (const SourceRef &copy : copies) {
         expectStored(analysis, *copy.createChild(value), UnreducedInterval(7, 9).reduce(field));
         expectStored(
@@ -1427,7 +1415,7 @@ module attributes {llzk.lang} {
 )mlir");
   ASSERT_TRUE(mod);
   auto fn = *mod->getOps<function::FuncDefOp>().begin();
-  runOrdered(*mod, fn, [&](IntervalDataFlowAnalysis &, DataFlowSolver &solver) {
+  run(*mod, [&](IntervalDataFlowAnalysis &, DataFlowSolver &solver) {
     SmallVector<UnreducedInterval> expected {{7, 9}, {field.zero(), field.maxVal()},
                                              {3, 9}, {field.zero(), field.maxVal()},
                                              {7, 9}, {field.zero(), field.maxVal()},
@@ -1477,7 +1465,7 @@ module attributes {llzk.lang} {
     auto mod = parseModule(source);
     ASSERT_TRUE(mod);
     auto fn = *mod->getOps<function::FuncDefOp>().begin();
-    runOrdered(*mod, fn, [&](IntervalDataFlowAnalysis &, DataFlowSolver &solver) {
+    run(*mod, [&](IntervalDataFlowAnalysis &, DataFlowSolver &solver) {
       for (auto read : fn.getOps<array::ReadArrayOp>()) {
         expectValue(solver, read.getResult(), UnreducedInterval(field.zero(), field.maxVal()));
       }
@@ -1507,7 +1495,7 @@ module attributes {llzk.lang} {
 )mlir");
   ASSERT_TRUE(mod);
   auto fn = *mod->getOps<function::FuncDefOp>().begin();
-  runOrdered(*mod, fn, [&](IntervalDataFlowAnalysis &analysis, DataFlowSolver &solver) {
+  run(*mod, [&](IntervalDataFlowAnalysis &analysis, DataFlowSolver &solver) {
     SourceRefIndex values(StringAttr::get(&ctx, "values"));
     expectStored(
         analysis,
@@ -1909,7 +1897,7 @@ module attributes {llzk.lang} {
   auto fn = *mod->getOps<function::FuncDefOp>().begin();
   auto copy = *fn.getOps<pod::NewPodOp>().begin();
   SourceRefIndex pod(StringAttr::get(&ctx, "pod"));
-  runOrdered(*mod, fn, [&](IntervalDataFlowAnalysis &analysis, DataFlowSolver &solver) {
+  run(*mod, [&](IntervalDataFlowAnalysis &analysis, DataFlowSolver &solver) {
     for (unsigned i = 0; i < count; ++i) {
       SCOPED_TRACE(i);
       SourceRefIndex member(StringAttr::get(&ctx, "field" + std::to_string(i)));
@@ -1946,7 +1934,7 @@ module attributes {llzk.lang} {
   SourceRef::Path path {
       SourceRefIndex(StringAttr::get(&ctx, "child")), SourceRefIndex(StringAttr::get(&ctx, "value"))
   };
-  runOrdered(*mod, fn, [&](IntervalDataFlowAnalysis &analysis, DataFlowSolver &) {
+  run(*mod, [&](IntervalDataFlowAnalysis &analysis, DataFlowSolver &) {
     SmallVector<llvm::SMTExprRef> expressions;
     for (auto copy : copies) {
       SourceRef ref(copy->getResult(0), path);
@@ -2078,7 +2066,7 @@ module attributes {llzk.lang} {
 )mlir");
   ASSERT_TRUE(mod);
   auto fn = *mod->getOps<function::FuncDefOp>().begin();
-  runOrdered(*mod, fn, [&](IntervalDataFlowAnalysis &analysis, DataFlowSolver &) {
+  run(*mod, [&](IntervalDataFlowAnalysis &analysis, DataFlowSolver &) {
     for (auto copy : fn.getOps<pod::NewPodOp>()) {
       expectStored(
           analysis,
@@ -2392,17 +2380,7 @@ module attributes {llzk.lang} {
   ASSERT_TRUE(mod);
   auto fn = *mod->getOps<function::FuncDefOp>().begin();
   auto result = *fn.getOps<scf::ExecuteRegionOp>().begin();
-  runOrdered(*mod, [&](IntervalDataFlowAnalysis &, const Visit &visit, DataFlowSolver &) {
-    for (Operation &op : fn.getBody().front()) {
-      if (isa<scf::IfOp, scf::ExecuteRegionOp>(op)) {
-        for (Region &region : op.getRegions()) {
-          ASSERT_TRUE(succeeded(visit(region.front().getTerminator())));
-        }
-      } else {
-        ASSERT_TRUE(succeeded(visit(&op)));
-      }
-    }
-  }, [&](IntervalDataFlowAnalysis &analysis, DataFlowSolver &) {
+  run(*mod, [&](IntervalDataFlowAnalysis &analysis, DataFlowSolver &) {
     auto expected = UnreducedInterval(7, 9).reduce(field);
     SourceRefIndex value(StringAttr::get(&ctx, "value"));
     expectStored(analysis, SourceRef(result->getResult(0), {value}), expected);
