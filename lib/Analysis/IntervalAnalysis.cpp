@@ -2296,7 +2296,7 @@ IntervalDataFlowAnalysis::getOrCreateConcreteReadSymbol(Value value, const Sourc
   }
   auto &representatives = concreteReadRepresentatives[ref];
   for (Value representative : representatives) {
-    if (haveSameReadValue(value, representative, dominance)) {
+    if (haveSameReadValue(value, representative)) {
       cached->second = representative;
       return getOrCreateSymbol(representative);
     }
