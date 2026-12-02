@@ -986,7 +986,7 @@ module attributes {llzk.lang} {
   auto fn = *mod->getOps<function::FuncDefOp>().begin();
   auto published = *fn.getOps<scf::IfOp>().begin();
   auto conditional = *fn.getOps<scf::IndexSwitchOp>().begin();
-  auto *driver = solver.load<IntervalTestInitialization>([&] {
+  auto initialize = [&] {
     // Revisit one yield with the solver running after all four arms have been visited.
     auto *yield = conditional.getDefaultBlock().getTerminator();
     const auto *operand = solver.lookupState<IntervalAnalysisLattice>(yield->getOperand(0));
@@ -999,10 +999,8 @@ module attributes {llzk.lang} {
     // two more writes at identical paths under an unrelated root.
     EXPECT_EQ(analysis->getWriteCandidateCount(published->getResult(0)), 4U);
     EXPECT_EQ(analysis->getWriteCandidateCount(conditional->getResult(0)), 2U);
-  });
-  ASSERT_TRUE(succeeded(solver.initializeAndRun(*mod, [&](DataFlowAnalysis &candidate) {
-    return &candidate == driver;
-  })));
+  };
+  ASSERT_TRUE(succeeded(test::IntervalTestInitialization::run(solver, *mod, initialize)));
 
   SourceRef cell(conditional->getResult(0), {SourceRefIndex(0)});
   const auto &writes = analysis->getWriteResults();
