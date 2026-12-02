@@ -352,6 +352,9 @@ protected:
       const SourceRef &source, const SourceRef &destination, mlir::Operation *consumer
   );
 
+  /// Return all written paths sharing the prefix's SSA root, including ranged writes.
+  virtual llvm::ArrayRef<SourceRef> getWritesForRoot(const SourceRef &prefix) const;
+
 private:
   /// Dataflow solver used to query source-reference analysis state.
   mlir::DataFlowSolver &_dataflowSolver;
@@ -427,6 +430,9 @@ private:
   llvm::DenseMap<mlir::Operation *, llvm::DenseSet<Lattice *>> refinementTargets;
   /// Track SourceRef-indexed writes. For now, we'll overapproximate repeated writes.
   llvm::DenseMap<SourceRef, ExpressionValue> writeResults;
+
+  /// Keys of writeResults grouped by SSA root for aggregate descendant lookups.
+  llvm::DenseMap<mlir::Value, llvm::SmallVector<SourceRef, 1>> writesByRoot;
 
   /// Array prefixes whose unwritten cells carry their type defaults through aggregate copies.
   llvm::DenseMap<mlir::Value, SourceRefSet> implicitArrayDefaults;

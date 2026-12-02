@@ -961,7 +961,27 @@ public:
   /// Return how many times the analysis looked for stored aggregate leaves.
   unsigned getLeafCollections() const { return leafCollections; }
 
+  /// Return how many candidate writes the collections examined under this root.
+  size_t getWriteCandidateCount(Value root) const { return writeCandidates.lookup(root); }
+
+  /// Start measuring a single aggregate merge after the solver has reached a fixed point.
+  void resetCopyCounts() {
+    leafCollections = 0;
+    writeCandidates.clear();
+  }
+
 private:
+  ArrayRef<SourceRef> getWritesForRoot(const SourceRef &prefix) const override {
+    auto writes = IntervalDataFlowAnalysis::getWritesForRoot(prefix);
+    if (auto root = prefix.getRoot(); succeeded(root)) {
+      writeCandidates[*root] += writes.size();
+      for (const SourceRef &write : writes) {
+        EXPECT_TRUE(write.isRooted() && *write.getRoot() == *root);
+      }
+    }
+    return writes;
+  }
+
   AggregateCopyLeaves collectAggregateCopyLeaves(
       const SourceRef &source, const SourceRef &destination, Operation *consumer
   ) override {
@@ -971,29 +991,35 @@ private:
 
   llvm::DenseMap<Operation *, unsigned> visits;
   unsigned leafCollections = 0;
+  mutable llvm::DenseMap<Value, size_t> writeCandidates;
 };
 
 } // namespace
 
 TEST_F(IntervalAnalysisAPITests, ConditionalMergeDiscoversLeavesOncePerSourceSelection) {
   auto mod = parseModule(R"mlir(
-!M = !array.type<2,1 x !felt.type>
-!R = !array.type<1 x !felt.type>
+!M = !array.type<2,2 x !felt.type>
+!R = !array.type<2 x !felt.type>
 module attributes {llzk.lang} {
-  function.def @test(%selector: index, %matrix: !M) {
+  function.def @test(%condition: i1, %selector: index, %index: index, %matrix: !M) {
     %zero = arith.constant 0 : index
     %one = arith.constant 1 : index
     %seven = felt.const 7
     %nine = felt.const 9
     array.write %matrix[%zero, %zero] = %seven : !M, !felt.type
     array.write %matrix[%one, %zero] = %nine : !M, !felt.type
-    %first = array.extract %matrix[%zero] : !M
-    %second = array.extract %matrix[%one] : !M
+    %published = scf.if %condition -> (!M) {
+      scf.yield %matrix : !M
+    } else {
+      scf.yield %matrix : !M
+    }
+    %first = array.extract %published[%zero] : !M
+    %any = array.extract %published[%index] : !M
     %row = scf.index_switch %selector -> !R
     case 0 { scf.yield %first : !R }
     case 1 { scf.yield %first : !R }
     case 2 { scf.yield %first : !R }
-    default { scf.yield %second : !R }
+    default { scf.yield %any : !R }
     function.return
   }
 }
@@ -1008,15 +1034,21 @@ module attributes {llzk.lang} {
   ASSERT_TRUE(succeeded(solver.initializeAndRun(*mod)));
 
   auto fn = *mod->getOps<function::FuncDefOp>().begin();
+  auto published = *fn.getOps<scf::IfOp>().begin();
   auto conditional = *fn.getOps<scf::IndexSwitchOp>().begin();
   auto *driver = solver.load<IntervalTestInitialization>([&] {
     // Revisit one yield with the solver running after all four arms have been visited.
     auto *yield = conditional.getDefaultBlock().getTerminator();
     const auto *operand = solver.lookupState<IntervalAnalysisLattice>(yield->getOperand(0));
     ASSERT_NE(operand, nullptr);
-    unsigned before = analysis->getLeafCollections();
+    analysis->resetCopyCounts();
     ASSERT_TRUE(succeeded(analysis->visitOperation(yield, {operand}, {})));
-    EXPECT_EQ(analysis->getLeafCollections() - before, 2U);
+    EXPECT_EQ(analysis->getLeafCollections(), 2U);
+    // Each distinct row selection scans two source cells. Its implicit default also
+    // requires checking the one published destination cell. The original matrix has
+    // two more writes at identical paths under an unrelated root.
+    EXPECT_EQ(analysis->getWriteCandidateCount(published->getResult(0)), 4U);
+    EXPECT_EQ(analysis->getWriteCandidateCount(conditional->getResult(0)), 2U);
   });
   ASSERT_TRUE(succeeded(solver.initializeAndRun(*mod, [&](DataFlowAnalysis &candidate) {
     return &candidate == driver;

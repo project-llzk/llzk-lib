@@ -1542,6 +1542,15 @@ void IntervalDataFlowAnalysis::recordImplicitArrayDefault(const SourceRef &prefi
   }
 }
 
+ArrayRef<SourceRef> IntervalDataFlowAnalysis::getWritesForRoot(const SourceRef &prefix) const {
+  if (auto root = prefix.getRoot(); succeeded(root)) {
+    if (auto it = writesByRoot.find(*root); it != writesByRoot.end()) {
+      return it->second;
+    }
+  }
+  return {};
+}
+
 IntervalDataFlowAnalysis::AggregateCopyLeaves IntervalDataFlowAnalysis::collectAggregateCopyLeaves(
     const SourceRef &source, const SourceRef &destination, Operation *consumer
 ) {
@@ -1592,7 +1601,7 @@ IntervalDataFlowAnalysis::AggregateCopyLeaves IntervalDataFlowAnalysis::collectA
   const bool mergesAlternatives =
       llvm::isa<scf::YieldOp>(consumer) &&
       (!executeRegion || !llvm::hasSingleElement(executeRegion.getRegion()));
-  for (const auto &[writtenRef, writtenVal] : writeResults) {
+  for (const SourceRef &writtenRef : getWritesForRoot(source)) {
     if (!writtenRef.hasOverlappingPrefix(source)) {
       continue;
     }
@@ -1621,7 +1630,7 @@ IntervalDataFlowAnalysis::AggregateCopyLeaves IntervalDataFlowAnalysis::collectA
   if (inserting || !rangedContributions.empty() || !copiedDefaults.empty()) {
     // An unwritten source element also overwrites an already known destination element.
     // Materialize its default separately, including guaranteed singleton-range entries.
-    for (const auto &[writtenRef, writtenVal] : writeResults) {
+    for (const SourceRef &writtenRef : getWritesForRoot(destination)) {
       if (!writtenRef.hasOverlappingPrefix(destination) ||
           hasNonSingletonRange(writtenRef, destination.getPath().size())) {
         continue;
@@ -1815,6 +1824,9 @@ void IntervalDataFlowAnalysis::updateRefWrite(
         combined ? joinStoredValues(writtenRef, *combined, contribution.value) : contribution.value;
   }
   if (newRef) {
+    if (auto root = writtenRef.getRoot(); succeeded(root)) {
+      writesByRoot[*root].push_back(writtenRef);
+    }
     auto &group = writeGroups[getStorageGroupKey(writtenRef)];
     group.all.push_back(writtenRef);
     if (hasRangedSelection(writtenRef)) {
