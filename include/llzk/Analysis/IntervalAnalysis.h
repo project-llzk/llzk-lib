@@ -28,6 +28,7 @@
 
 #include <mlir/Analysis/DataFlow/DenseAnalysis.h>
 #include <mlir/IR/BuiltinOps.h>
+#include <mlir/IR/Dominance.h>
 #include <mlir/Pass/AnalysisManager.h>
 #include <mlir/Support/LLVM.h>
 
@@ -376,6 +377,12 @@ private:
   /// Cached symbol tables used to resolve struct member definitions.
   mlir::SymbolTableCollection tables;
 
+  /// Reuse lazy dominance information across read-alias queries; analysis does not mutate IR.
+  mlir::DominanceInfo dominance;
+
+  /// Whole-loop storage checks depend only on the unchanged IR and the specific read.
+  llvm::DenseMap<std::pair<mlir::Operation *, mlir::Operation *>, bool> loopReadPreservation;
+
   /// Track SourceRef-indexed reads so writes to rooted storage can update existing readers.
   llvm::DenseMap<SourceRef, llvm::DenseSet<Lattice *>> readResults;
 
@@ -425,6 +432,15 @@ private:
   llvm::DenseSet<mlir::Operation *> pendingStorageConsumers;
   /// A CFG backedge can feed a view of a forwarded array back into its own block argument.
   llvm::DenseSet<mlir::Value> resolvingForwardedArrays;
+
+  /// Check whether the loop preserves the read's storage across iterations.
+  bool loopPreservesReadStorage(mlir::Operation *loop, mlir::Operation *read);
+
+  /// Exclude potentially overlapping writes along an SCF path and crossed loop backedges.
+  bool hasReadPreservingPath(mlir::Operation *first, mlir::Operation *second);
+
+  /// Prove reads equivalent using equal or singleton indices and storage-preserving SCF paths.
+  bool haveSameReadValue(mlir::Value lhs, mlir::Value rhs);
 
   void setToEntryState(Lattice *lattice) override {
     // Initialize the value with an interval in our specified field.
