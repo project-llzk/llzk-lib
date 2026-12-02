@@ -1,63 +1,5 @@
 // RUN: llzk-opt --llzk-while-to-for --verify-diagnostics %s | FileCheck %s
 
-// CHECK-LABEL: module attributes {llzk.lang} {
-// CHECK-NEXT:    function.def private @effect() -> !felt.type
-// CHECK-NEXT:    function.def @effectful(%[[VAL_0:[0-9a-zA-Z_.-]+]]: !felt.type, %[[VAL_1:[0-9a-zA-Z_.-]+]]: !felt.type) attributes {function.allow_non_native_field_ops} {
-// CHECK-NEXT:      %[[VAL_2:[0-9a-zA-Z_.-]+]] = scf.while (%[[VAL_3:[0-9a-zA-Z_.-]+]] = %[[VAL_0]]) : (!felt.type) -> !felt.type {
-// CHECK-NEXT:        %[[VAL_4:[0-9a-zA-Z_.-]+]] = function.call @effect() : () -> !felt.type
-// CHECK-NEXT:        %[[VAL_5:[0-9a-zA-Z_.-]+]] = bool.cmp lt(%[[VAL_3]], %[[VAL_4]]) : !felt.type, !felt.type
-// CHECK-NEXT:        scf.condition(%[[VAL_5]]) %[[VAL_3]] : !felt.type
-// CHECK-NEXT:      } do {
-// CHECK-NEXT:      ^bb0(%[[VAL_6:[0-9a-zA-Z_.-]+]]: !felt.type):
-// CHECK-NEXT:        %[[VAL_7:[0-9a-zA-Z_.-]+]] = felt.const  1
-// CHECK-NEXT:        %[[VAL_8:[0-9a-zA-Z_.-]+]] = felt.add %[[VAL_6]], %[[VAL_7]] : !felt.type, !felt.type
-// CHECK-NEXT:        scf.yield %[[VAL_8]] : !felt.type
-// CHECK-NEXT:      }
-// CHECK-NEXT:      function.return
-// CHECK-NEXT:    }
-// CHECK-NEXT:    function.def @region(%[[VAL_9:[0-9a-zA-Z_.-]+]]: !felt.type, %[[VAL_10:[0-9a-zA-Z_.-]+]]: !felt.type) attributes {function.allow_non_native_field_ops} {
-// CHECK-NEXT:      %[[VAL_11:[0-9a-zA-Z_.-]+]] = scf.while (%[[VAL_12:[0-9a-zA-Z_.-]+]] = %[[VAL_9]]) : (!felt.type) -> !felt.type {
-// CHECK-NEXT:        %[[VAL_13:[0-9a-zA-Z_.-]+]] = scf.execute_region -> !felt.type {
-// CHECK-NEXT:          scf.yield %[[VAL_10]] : !felt.type
-// CHECK-NEXT:        }
-// CHECK-NEXT:        %[[VAL_14:[0-9a-zA-Z_.-]+]] = bool.cmp lt(%[[VAL_12]], %[[VAL_13]]) : !felt.type, !felt.type
-// CHECK-NEXT:        scf.condition(%[[VAL_14]]) %[[VAL_12]] : !felt.type
-// CHECK-NEXT:      } do {
-// CHECK-NEXT:      ^bb0(%[[VAL_15:[0-9a-zA-Z_.-]+]]: !felt.type):
-// CHECK-NEXT:        %[[VAL_16:[0-9a-zA-Z_.-]+]] = felt.const  1
-// CHECK-NEXT:        %[[VAL_17:[0-9a-zA-Z_.-]+]] = felt.add %[[VAL_15]], %[[VAL_16]] : !felt.type, !felt.type
-// CHECK-NEXT:        scf.yield %[[VAL_17]] : !felt.type
-// CHECK-NEXT:      }
-// CHECK-NEXT:      function.return
-// CHECK-NEXT:    }
-// CHECK-NEXT:    function.def @empty_unsafe_step(%[[VAL_18:[0-9a-zA-Z_.-]+]]: index) attributes {function.allow_non_native_field_ops} {
-// CHECK-NEXT:      %[[VAL_19:[0-9a-zA-Z_.-]+]] = felt.const  0
-// CHECK-NEXT:      %[[VAL_20:[0-9a-zA-Z_.-]+]] = scf.while (%[[VAL_21:[0-9a-zA-Z_.-]+]] = %[[VAL_19]]) : (!felt.type) -> !felt.type {
-// CHECK-NEXT:        %[[VAL_22:[0-9a-zA-Z_.-]+]] = bool.cmp lt(%[[VAL_21]], %[[VAL_19]]) : !felt.type, !felt.type
-// CHECK-NEXT:        scf.condition(%[[VAL_22]]) %[[VAL_21]] : !felt.type
-// CHECK-NEXT:      } do {
-// CHECK-NEXT:      ^bb0(%[[VAL_23:[0-9a-zA-Z_.-]+]]: !felt.type):
-// CHECK-NEXT:        %[[VAL_24:[0-9a-zA-Z_.-]+]] = cast.tofelt %[[VAL_18]] : index, !felt.type
-// CHECK-NEXT:        %[[VAL_25:[0-9a-zA-Z_.-]+]] = felt.add %[[VAL_23]], %[[VAL_24]] : !felt.type, !felt.type
-// CHECK-NEXT:        scf.yield %[[VAL_25]] : !felt.type
-// CHECK-NEXT:      }
-// CHECK-NEXT:      function.return
-// CHECK-NEXT:    }
-// CHECK-NEXT:    function.def @transitive_carried(%[[VAL_26:[0-9a-zA-Z_.-]+]]: !felt.type, %[[VAL_27:[0-9a-zA-Z_.-]+]]: !felt.type) attributes {function.allow_non_native_field_ops} {
-// CHECK-NEXT:      %[[VAL_28:[0-9a-zA-Z_.-]+]] = scf.while (%[[VAL_29:[0-9a-zA-Z_.-]+]] = %[[VAL_26]]) : (!felt.type) -> !felt.type {
-// CHECK-NEXT:        %[[VAL_30:[0-9a-zA-Z_.-]+]] = felt.add %[[VAL_29]], %[[VAL_27]] : !felt.type, !felt.type
-// CHECK-NEXT:        %[[VAL_31:[0-9a-zA-Z_.-]+]] = felt.add %[[VAL_30]], %[[VAL_27]] : !felt.type, !felt.type
-// CHECK-NEXT:        %[[VAL_32:[0-9a-zA-Z_.-]+]] = bool.cmp lt(%[[VAL_29]], %[[VAL_31]]) : !felt.type, !felt.type
-// CHECK-NEXT:        scf.condition(%[[VAL_32]]) %[[VAL_29]] : !felt.type
-// CHECK-NEXT:      } do {
-// CHECK-NEXT:      ^bb0(%[[VAL_33:[0-9a-zA-Z_.-]+]]: !felt.type):
-// CHECK-NEXT:        %[[VAL_34:[0-9a-zA-Z_.-]+]] = felt.const  1
-// CHECK-NEXT:        %[[VAL_35:[0-9a-zA-Z_.-]+]] = felt.add %[[VAL_33]], %[[VAL_34]] : !felt.type, !felt.type
-// CHECK-NEXT:        scf.yield %[[VAL_35]] : !felt.type
-// CHECK-NEXT:      }
-// CHECK-NEXT:      function.return
-// CHECK-NEXT:    }
-// CHECK-NEXT:  }
 module attributes {llzk.lang} {
   function.def private @effect() -> !felt.type
   function.def @effectful(%lo: !felt.type, %hi: !felt.type) attributes {function.allow_non_native_field_ops} {
@@ -125,3 +67,62 @@ module attributes {llzk.lang} {
     function.return
   }
 }
+
+// CHECK-LABEL: module attributes {llzk.lang} {
+// CHECK-NEXT:    function.def private @effect() -> !felt.type
+// CHECK-NEXT:    function.def @effectful(%[[VAL_0:[0-9a-zA-Z_.-]+]]: !felt.type, %[[VAL_1:[0-9a-zA-Z_.-]+]]: !felt.type) attributes {function.allow_non_native_field_ops} {
+// CHECK-NEXT:      %[[VAL_2:[0-9a-zA-Z_.-]+]] = scf.while (%[[VAL_3:[0-9a-zA-Z_.-]+]] = %[[VAL_0]]) : (!felt.type) -> !felt.type {
+// CHECK-NEXT:        %[[VAL_4:[0-9a-zA-Z_.-]+]] = function.call @effect() : () -> !felt.type
+// CHECK-NEXT:        %[[VAL_5:[0-9a-zA-Z_.-]+]] = bool.cmp lt(%[[VAL_3]], %[[VAL_4]]) : !felt.type, !felt.type
+// CHECK-NEXT:        scf.condition(%[[VAL_5]]) %[[VAL_3]] : !felt.type
+// CHECK-NEXT:      } do {
+// CHECK-NEXT:      ^bb0(%[[VAL_6:[0-9a-zA-Z_.-]+]]: !felt.type):
+// CHECK-NEXT:        %[[VAL_7:[0-9a-zA-Z_.-]+]] = felt.const  1
+// CHECK-NEXT:        %[[VAL_8:[0-9a-zA-Z_.-]+]] = felt.add %[[VAL_6]], %[[VAL_7]] : !felt.type, !felt.type
+// CHECK-NEXT:        scf.yield %[[VAL_8]] : !felt.type
+// CHECK-NEXT:      }
+// CHECK-NEXT:      function.return
+// CHECK-NEXT:    }
+// CHECK-NEXT:    function.def @region(%[[VAL_9:[0-9a-zA-Z_.-]+]]: !felt.type, %[[VAL_10:[0-9a-zA-Z_.-]+]]: !felt.type) attributes {function.allow_non_native_field_ops} {
+// CHECK-NEXT:      %[[VAL_11:[0-9a-zA-Z_.-]+]] = scf.while (%[[VAL_12:[0-9a-zA-Z_.-]+]] = %[[VAL_9]]) : (!felt.type) -> !felt.type {
+// CHECK-NEXT:        %[[VAL_13:[0-9a-zA-Z_.-]+]] = scf.execute_region -> !felt.type {
+// CHECK-NEXT:          scf.yield %[[VAL_10]] : !felt.type
+// CHECK-NEXT:        }
+// CHECK-NEXT:        %[[VAL_14:[0-9a-zA-Z_.-]+]] = bool.cmp lt(%[[VAL_12]], %[[VAL_13]]) : !felt.type, !felt.type
+// CHECK-NEXT:        scf.condition(%[[VAL_14]]) %[[VAL_12]] : !felt.type
+// CHECK-NEXT:      } do {
+// CHECK-NEXT:      ^bb0(%[[VAL_15:[0-9a-zA-Z_.-]+]]: !felt.type):
+// CHECK-NEXT:        %[[VAL_16:[0-9a-zA-Z_.-]+]] = felt.const  1
+// CHECK-NEXT:        %[[VAL_17:[0-9a-zA-Z_.-]+]] = felt.add %[[VAL_15]], %[[VAL_16]] : !felt.type, !felt.type
+// CHECK-NEXT:        scf.yield %[[VAL_17]] : !felt.type
+// CHECK-NEXT:      }
+// CHECK-NEXT:      function.return
+// CHECK-NEXT:    }
+// CHECK-NEXT:    function.def @empty_unsafe_step(%[[VAL_18:[0-9a-zA-Z_.-]+]]: index) attributes {function.allow_non_native_field_ops} {
+// CHECK-NEXT:      %[[VAL_19:[0-9a-zA-Z_.-]+]] = felt.const  0
+// CHECK-NEXT:      %[[VAL_20:[0-9a-zA-Z_.-]+]] = scf.while (%[[VAL_21:[0-9a-zA-Z_.-]+]] = %[[VAL_19]]) : (!felt.type) -> !felt.type {
+// CHECK-NEXT:        %[[VAL_22:[0-9a-zA-Z_.-]+]] = bool.cmp lt(%[[VAL_21]], %[[VAL_19]]) : !felt.type, !felt.type
+// CHECK-NEXT:        scf.condition(%[[VAL_22]]) %[[VAL_21]] : !felt.type
+// CHECK-NEXT:      } do {
+// CHECK-NEXT:      ^bb0(%[[VAL_23:[0-9a-zA-Z_.-]+]]: !felt.type):
+// CHECK-NEXT:        %[[VAL_24:[0-9a-zA-Z_.-]+]] = cast.tofelt %[[VAL_18]] : index, !felt.type
+// CHECK-NEXT:        %[[VAL_25:[0-9a-zA-Z_.-]+]] = felt.add %[[VAL_23]], %[[VAL_24]] : !felt.type, !felt.type
+// CHECK-NEXT:        scf.yield %[[VAL_25]] : !felt.type
+// CHECK-NEXT:      }
+// CHECK-NEXT:      function.return
+// CHECK-NEXT:    }
+// CHECK-NEXT:    function.def @transitive_carried(%[[VAL_26:[0-9a-zA-Z_.-]+]]: !felt.type, %[[VAL_27:[0-9a-zA-Z_.-]+]]: !felt.type) attributes {function.allow_non_native_field_ops} {
+// CHECK-NEXT:      %[[VAL_28:[0-9a-zA-Z_.-]+]] = scf.while (%[[VAL_29:[0-9a-zA-Z_.-]+]] = %[[VAL_26]]) : (!felt.type) -> !felt.type {
+// CHECK-NEXT:        %[[VAL_30:[0-9a-zA-Z_.-]+]] = felt.add %[[VAL_29]], %[[VAL_27]] : !felt.type, !felt.type
+// CHECK-NEXT:        %[[VAL_31:[0-9a-zA-Z_.-]+]] = felt.add %[[VAL_30]], %[[VAL_27]] : !felt.type, !felt.type
+// CHECK-NEXT:        %[[VAL_32:[0-9a-zA-Z_.-]+]] = bool.cmp lt(%[[VAL_29]], %[[VAL_31]]) : !felt.type, !felt.type
+// CHECK-NEXT:        scf.condition(%[[VAL_32]]) %[[VAL_29]] : !felt.type
+// CHECK-NEXT:      } do {
+// CHECK-NEXT:      ^bb0(%[[VAL_33:[0-9a-zA-Z_.-]+]]: !felt.type):
+// CHECK-NEXT:        %[[VAL_34:[0-9a-zA-Z_.-]+]] = felt.const  1
+// CHECK-NEXT:        %[[VAL_35:[0-9a-zA-Z_.-]+]] = felt.add %[[VAL_33]], %[[VAL_34]] : !felt.type, !felt.type
+// CHECK-NEXT:        scf.yield %[[VAL_35]] : !felt.type
+// CHECK-NEXT:      }
+// CHECK-NEXT:      function.return
+// CHECK-NEXT:    }
+// CHECK-NEXT:  }

@@ -1,5 +1,102 @@
 // RUN: llzk-opt --llzk-while-to-for %s | FileCheck %s
 
+
+module attributes {llzk.lang} {
+  function.def @internal_constant(%lo: !felt.type, %hi: !felt.type) attributes {function.allow_non_native_field_ops} {
+    scf.while (%iv = %lo) : (!felt.type) -> !felt.type {
+      %c = felt.const 4
+      %bound = felt.mul %hi, %c
+      %cond = bool.cmp lt(%iv, %bound)
+      scf.condition(%cond) %iv : !felt.type
+    } do {
+    ^bb0(%iv: !felt.type):
+      %step = felt.const 1
+      %next = felt.add %iv, %step
+      scf.yield %next : !felt.type
+    }
+    function.return
+  }
+  function.def @subtraction_chain(%lo: !felt.type, %hi: !felt.type) attributes {function.allow_non_native_field_ops} {
+    scf.while (%iv = %lo) : (!felt.type) -> !felt.type {
+      %c = felt.const 1
+      %a = felt.sub %hi, %c
+      %bound = felt.sub %a, %c
+      %cond = bool.cmp lt(%iv, %bound)
+      scf.condition(%cond) %iv : !felt.type
+    } do {
+    ^bb0(%iv: !felt.type):
+      %step = felt.const 1
+      %next = felt.add %iv, %step
+      scf.yield %next : !felt.type
+    }
+    function.return
+  }
+  function.def @shared_dependencies(%lo: !felt.type, %hi: !felt.type) attributes {function.allow_non_native_field_ops} {
+    scf.while (%iv = %lo) : (!felt.type) -> !felt.type {
+      %c = felt.const 1
+      %a = felt.sub %hi, %c
+      %bound = felt.add %a, %a
+      %cond = bool.cmp lt(%iv, %bound)
+      scf.condition(%cond) %iv : !felt.type
+    } do {
+    ^bb0(%iv: !felt.type):
+      %one = felt.const 1
+      %two = felt.add %one, %one
+      %step = felt.add %two, %two
+      %next = felt.add %iv, %step
+      scf.yield %next : !felt.type
+    }
+    function.return
+  }
+  function.def @external_bound(%lo: !felt.type, %hi: !felt.type) attributes {function.allow_non_native_field_ops} {
+    %bound = felt.add %hi, %hi
+    scf.while (%iv = %lo) : (!felt.type) -> !felt.type {
+      %cond = bool.cmp lt(%iv, %bound)
+      scf.condition(%cond) %iv : !felt.type
+    } do {
+    ^bb0(%iv: !felt.type):
+      %step = felt.const 1
+      %next = felt.add %iv, %step
+      scf.yield %next : !felt.type
+    }
+    function.return
+  }
+  function.def @second_result(%lo: !felt.type, %a: i1, %b: i1) attributes {function.allow_non_native_field_ops} {
+    scf.while (%iv = %lo) : (!felt.type) -> !felt.type {
+      %sum, %overflow = arith.addui_extended %a, %b : i1, i1
+      %bound = cast.tofelt %overflow : i1, !felt.type
+      %cond = bool.cmp lt(%iv, %bound)
+      scf.condition(%cond) %iv : !felt.type
+    } do {
+    ^bb0(%iv: !felt.type):
+      %step = felt.const 1
+      %next = felt.add %iv, %step
+      scf.yield %next : !felt.type
+    }
+    function.return
+  }
+  // Enclosing loop arguments are invariant with respect to the inner loop.
+  function.def @nested(%lo: !felt.type, %hi: !felt.type) attributes {function.allow_non_native_field_ops} {
+    %zero = arith.constant 0 : index
+    %one = arith.constant 1 : index
+    scf.for %outer = %zero to %one step %one iter_args(%bound = %hi) -> (!felt.type) {
+      scf.while (%iv = %lo) : (!felt.type) -> !felt.type {
+        %c = felt.const 1
+        %ub = felt.add %bound, %c
+        %cond = bool.cmp lt(%iv, %ub)
+        scf.condition(%cond) %iv : !felt.type
+      } do {
+      ^bb0(%iv: !felt.type):
+        %step = felt.const 1
+        %next = felt.add %iv, %step
+        scf.yield %next : !felt.type
+      }
+      scf.yield %bound : !felt.type
+    }
+    function.return
+  }
+}
+
 // CHECK-LABEL: module attributes {llzk.lang} {
 // CHECK-NEXT:    function.def @internal_constant(%[[VAL_0:[0-9a-zA-Z_.-]+]]: !felt.type, %[[VAL_1:[0-9a-zA-Z_.-]+]]: !felt.type) attributes {function.allow_non_native_field_ops} {
 // CHECK-NEXT:      %[[VAL_2:[0-9a-zA-Z_.-]+]] = felt.const  4
@@ -114,98 +211,3 @@
 // CHECK-NEXT:      function.return
 // CHECK-NEXT:    }
 // CHECK-NEXT:  }
-module attributes {llzk.lang} {
-  function.def @internal_constant(%lo: !felt.type, %hi: !felt.type) attributes {function.allow_non_native_field_ops} {
-    scf.while (%iv = %lo) : (!felt.type) -> !felt.type {
-      %c = felt.const 4
-      %bound = felt.mul %hi, %c
-      %cond = bool.cmp lt(%iv, %bound)
-      scf.condition(%cond) %iv : !felt.type
-    } do {
-    ^bb0(%iv: !felt.type):
-      %step = felt.const 1
-      %next = felt.add %iv, %step
-      scf.yield %next : !felt.type
-    }
-    function.return
-  }
-  function.def @subtraction_chain(%lo: !felt.type, %hi: !felt.type) attributes {function.allow_non_native_field_ops} {
-    scf.while (%iv = %lo) : (!felt.type) -> !felt.type {
-      %c = felt.const 1
-      %a = felt.sub %hi, %c
-      %bound = felt.sub %a, %c
-      %cond = bool.cmp lt(%iv, %bound)
-      scf.condition(%cond) %iv : !felt.type
-    } do {
-    ^bb0(%iv: !felt.type):
-      %step = felt.const 1
-      %next = felt.add %iv, %step
-      scf.yield %next : !felt.type
-    }
-    function.return
-  }
-  function.def @shared_dependencies(%lo: !felt.type, %hi: !felt.type) attributes {function.allow_non_native_field_ops} {
-    scf.while (%iv = %lo) : (!felt.type) -> !felt.type {
-      %c = felt.const 1
-      %a = felt.sub %hi, %c
-      %bound = felt.add %a, %a
-      %cond = bool.cmp lt(%iv, %bound)
-      scf.condition(%cond) %iv : !felt.type
-    } do {
-    ^bb0(%iv: !felt.type):
-      %one = felt.const 1
-      %two = felt.add %one, %one
-      %step = felt.add %two, %two
-      %next = felt.add %iv, %step
-      scf.yield %next : !felt.type
-    }
-    function.return
-  }
-  function.def @external_bound(%lo: !felt.type, %hi: !felt.type) attributes {function.allow_non_native_field_ops} {
-    %bound = felt.add %hi, %hi
-    scf.while (%iv = %lo) : (!felt.type) -> !felt.type {
-      %cond = bool.cmp lt(%iv, %bound)
-      scf.condition(%cond) %iv : !felt.type
-    } do {
-    ^bb0(%iv: !felt.type):
-      %step = felt.const 1
-      %next = felt.add %iv, %step
-      scf.yield %next : !felt.type
-    }
-    function.return
-  }
-  function.def @second_result(%lo: !felt.type, %a: i1, %b: i1) attributes {function.allow_non_native_field_ops} {
-    scf.while (%iv = %lo) : (!felt.type) -> !felt.type {
-      %sum, %overflow = arith.addui_extended %a, %b : i1, i1
-      %bound = cast.tofelt %overflow : i1, !felt.type
-      %cond = bool.cmp lt(%iv, %bound)
-      scf.condition(%cond) %iv : !felt.type
-    } do {
-    ^bb0(%iv: !felt.type):
-      %step = felt.const 1
-      %next = felt.add %iv, %step
-      scf.yield %next : !felt.type
-    }
-    function.return
-  }
-  // Enclosing loop arguments are invariant with respect to the inner loop.
-  function.def @nested(%lo: !felt.type, %hi: !felt.type) attributes {function.allow_non_native_field_ops} {
-    %zero = arith.constant 0 : index
-    %one = arith.constant 1 : index
-    scf.for %outer = %zero to %one step %one iter_args(%bound = %hi) -> (!felt.type) {
-      scf.while (%iv = %lo) : (!felt.type) -> !felt.type {
-        %c = felt.const 1
-        %ub = felt.add %bound, %c
-        %cond = bool.cmp lt(%iv, %ub)
-        scf.condition(%cond) %iv : !felt.type
-      } do {
-      ^bb0(%iv: !felt.type):
-        %step = felt.const 1
-        %next = felt.add %iv, %step
-        scf.yield %next : !felt.type
-      }
-      scf.yield %bound : !felt.type
-    }
-    function.return
-  }
-}
