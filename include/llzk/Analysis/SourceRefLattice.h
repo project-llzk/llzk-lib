@@ -125,6 +125,9 @@ public:
   mlir::FailureOr<std::pair<SourceRefLatticeValue, mlir::ChangeResult>>
   extract(const std::vector<SourceRefIndex> &indices) const;
 
+  /// Select the indexed array elements, then apply any remaining path to their source references.
+  SourceRefSet resolvePath(llvm::ArrayRef<SourceRefIndex> path) const;
+
 protected:
   /// @brief Translate this value using the translation map, assuming this value
   /// is a scalar.
@@ -140,6 +143,11 @@ protected:
       llvm::function_ref<mlir::FailureOr<SourceRef>(const SourceRef &)> transform
   ) const;
 };
+
+using SourceRefRemappings = std::vector<std::pair<SourceRef, SourceRefLatticeValue>>;
+
+/// Resolve a callee reference against the actual arguments for every matching prefix.
+SourceRefSet translateRef(const SourceRef &ref, const SourceRefRemappings &translations);
 
 /// Sparse SSA-value lattice for SourceRef propagation.
 class SourceRefLattice : public dataflow::AbstractSparseLattice {

@@ -411,11 +411,20 @@ private:
   struct WriteContribution {
     ExpressionValue value;
     bool mayBeSkipped;
-    /// Unconditional sites used to prove initialization before each individual read.
-    llvm::DenseSet<mlir::Operation *> guaranteedWrites;
   };
-  /// Keep the no-write alternative separate so a guaranteed write can remove it later.
-  llvm::DenseMap<SourceRef, WriteContribution> writeContributions;
+  /// Recomputing one write site must preserve other sites that can write the same location.
+  llvm::DenseMap<SourceRef, llvm::DenseMap<mlir::Operation *, WriteContribution>>
+      writeContributions;
+
+  /// Revisit consumers when overlapping storage descendants appear or change, including
+  /// fields that were not stored when an aggregate was first copied. Group subscriptions by
+  /// root so writes inspect only prefixes that can overlap the changed storage.
+  llvm::DenseMap<mlir::Value, llvm::DenseMap<SourceRef, llvm::DenseSet<mlir::Operation *>>>
+      aggregateReaders;
+  /// Coalesce storage notifications until a consumer runs; later writes may notify it again.
+  llvm::DenseSet<mlir::Operation *> pendingStorageConsumers;
+  /// A CFG backedge can feed a view of a forwarded array back into its own block argument.
+  llvm::DenseSet<mlir::Value> resolvingForwardedArrays;
 
   void setToEntryState(Lattice *lattice) override {
     // Initialize the value with an interval in our specified field.
@@ -514,7 +523,8 @@ private:
 
   static bool isReadOp(mlir::Operation *op) {
     return llvm::isa<
-        component::MemberReadOp, polymorphic::ConstReadOp, array::ReadArrayOp, pod::ReadPodOp>(op);
+        component::MemberReadOp, polymorphic::ConstReadOp, array::ReadArrayOp,
+        array::ExtractArrayOp, pod::ReadPodOp>(op);
   }
 
   static bool isDefinitionOp(mlir::Operation *op) {
@@ -536,6 +546,9 @@ private:
   mlir::FailureOr<SourceRef>
   getArrayAccessRef(mlir::Operation *baseOp, array::ArrayAccessOpInterface arrayAccessOp);
 
+  /// Publish the source row's leaf bounds under each possible destination prefix.
+  void visitArrayInsert(array::InsertArrayOp insert);
+
   /// @brief Compute the best known interval for a SourceRef from writes, constants,
   /// or an already-initialized root lattice value.
   Interval getRefInterval(const SourceRef &ref);
@@ -544,8 +557,10 @@ private:
   /// when concrete writes do not cover the selection. Ranged selections use the caller's
   /// symbol because matching ranges do not establish equality of independent reads.
   /// When readSite is provided, only preceding guaranteed writes can remove its default.
+  /// A loop publication can carry the unwritten alternative separately from the written values.
   ExpressionValue getRefValue(
-      const SourceRef &ref, llvm::SMTExprRef selectionSymbol, mlir::Operation *readSite = nullptr
+      const SourceRef &ref, llvm::SMTExprRef selectionSymbol, mlir::Operation *readSite = nullptr,
+      bool *mayBeUnwritten = nullptr
   );
 
   /// Resolve a scalar value and subscribe reads to changes in the selected storage.
@@ -561,10 +576,19 @@ private:
   /// overlapping concrete and ranged writes, once per destination leaf. Preserve the
   /// identity of sourceValue at copySite rather than assigning each destination a new value.
   /// Keep retained range contributions separate from defaults for unwritten copied elements.
+  /// Subscribe copySite to new or changed descendants of source.
+  /// For loop yields, collect destination leaves whose incoming writes can all be skipped.
   llvm::SmallVector<std::pair<SourceRef, ExpressionValue>> getAggregateWrites(
       const SourceRef &source, const SourceRef &destination, mlir::Value sourceValue,
-      mlir::Operation *copySite
+      mlir::Operation *copySite, SourceRefSet *possiblyUnwritten = nullptr
   );
+
+  /// Construct the type default for an alternative that leaves this location unwritten.
+  ExpressionValue getUnwrittenValue(const SourceRef &ref);
+
+  /// Join possible storage values, retaining their expression when both refer to the same value.
+  ExpressionValue
+  joinStoredValues(const SourceRef &ref, const ExpressionValue &lhs, const ExpressionValue &rhs);
 
   /// @brief Record a write to the given SourceRef and revisit reads of that location
   /// when its stored value changes, including when new contributions expand it.
@@ -572,13 +596,24 @@ private:
   /// When `mayBeSkipped` is true, handle the write as control-dependent instead
   /// of unconditional, so the stored value also keeps the prior/no-write state.
   /// Reads retain their default unless a guaranteed write precedes them in program order.
+  /// Each site replaces its previous contribution, including a loop site's current summary.
   void recordRefWrite(
       const SourceRef &writtenRef, const ExpressionValue &writeVal, mlir::Operation *writeSite,
       bool mayBeSkipped = false
   );
 
-  /// @brief Get the SourceRef state that defines `val`.
-  SourceRefLatticeValue getSourceRefState(mlir::Value val);
+  /// Compute a scalar iteration argument from the current entry and backedge values.
+  std::optional<ExpressionValue>
+  getLoopCarriedValue(mlir::BlockArgument arg, mlir::Operation *user);
+
+  /// Return possible storage roots and whether an unresolved alternative required a fallback.
+  std::pair<SourceRefSet, bool>
+  getAggregateRoots(mlir::Value aggregate, bool observeResult = false);
+
+  /// @brief Resolve storage used by reads and copies, retaining original component handle
+  /// identities and addressing materialized value arrays at their result roots.
+  /// Reads and copies can observe materialized loop results separately from write-through aliases.
+  SourceRefLatticeValue getSourceRefState(mlir::Value val, bool observeResult = false);
 };
 
 /* StructIntervals */

@@ -21,6 +21,8 @@
 
 #include <mlir/IR/AsmState.h>
 
+#include <llvm/ADT/STLExtras.h>
+
 using namespace mlir;
 
 namespace llzk {
@@ -491,13 +493,15 @@ FailureOr<SourceRef> SourceRef::translate(const SourceRef &prefix, const SourceR
     return failure();
   }
 
-  SourceRef newSignalUsage = other; // copy
-  if (newSignalUsage.isRooted()) {
-    SourceRef::Path &pathRef = newSignalUsage.getPathMut();
-    pathRef.insert(pathRef.end(), suffix->begin(), suffix->end());
-  }
+  return other.withSuffix(*suffix);
+}
 
-  return newSignalUsage;
+SourceRef SourceRef::withSuffix(llvm::ArrayRef<SourceRefIndex> suffix) const {
+  SourceRef result = *this;
+  if (result.isRooted()) {
+    llvm::append_range(result.getPathMut(), suffix);
+  }
+  return result;
 }
 
 std::vector<SourceRef> getAllChildren(

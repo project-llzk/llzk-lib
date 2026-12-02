@@ -27,8 +27,6 @@ class DataFlowSolver;
 
 namespace llzk {
 
-using SourceRefRemappings = std::vector<std::pair<SourceRef, SourceRefLatticeValue>>;
-
 /// @brief The dataflow analysis that computes the set of references that
 /// LLZK operations use and produce. The analysis is simple: any operation will
 /// simply output a union of its input references, regardless of what type of
