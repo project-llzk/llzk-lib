@@ -257,8 +257,17 @@ bool hasCopyPreservingSameBlockPath(Operation *first, Operation *second) {
   return true;
 }
 
-/// Exclude potentially overlapping writes along an SCF path and crossed loop backedges.
-bool hasReadPreservingPath(Operation *first, Operation *second, const DominanceInfo &dominance) {
+} // namespace
+
+bool IntervalDataFlowAnalysis::loopPreservesReadStorage(Operation *loop, Operation *read) {
+  auto [it, inserted] = loopReadPreservation.try_emplace(std::make_pair(loop, read));
+  if (inserted) {
+    it->second = preservesReadStorage(loop, read, dominance);
+  }
+  return it->second;
+}
+
+bool IntervalDataFlowAnalysis::hasReadPreservingPath(Operation *first, Operation *second) {
   Operation *enclosing = first->getBlock()->findAncestorOpInBlock(*second);
   // Preceding the enclosing operation establishes dominance of the nested read.
   if (!enclosing || first == enclosing || !first->isBeforeInBlock(enclosing)) {
@@ -283,7 +292,7 @@ bool hasReadPreservingPath(Operation *first, Operation *second, const DominanceI
     Operation *parent = region->getParentOp();
     if (llvm::isa<LoopLikeOpInterface>(parent)) {
       // Writes after this read, including in another while region, can affect a later iteration.
-      if (!preservesReads(parent)) {
+      if (!loopPreservesReadStorage(parent, first) || !loopPreservesReadStorage(parent, second)) {
         return false;
       }
       continue;
@@ -301,8 +310,7 @@ bool hasReadPreservingPath(Operation *first, Operation *second, const DominanceI
   return true;
 }
 
-/// Prove reads equivalent using equal or singleton indices and storage-preserving SCF paths.
-bool haveSameReadValue(Value lhs, Value rhs, const DominanceInfo &dominance) {
+bool IntervalDataFlowAnalysis::haveSameReadValue(Value lhs, Value rhs) {
   if (lhs == rhs) {
     return true;
   }
@@ -334,19 +342,18 @@ bool haveSameReadValue(Value lhs, Value rhs, const DominanceInfo &dominance) {
     }
     equivalentArrayIndices = true;
   }
-  auto sameOperand = [left, right, equivalentArrayIndices, &dominance](Value a, Value b) {
+  auto sameOperand = [this, left, right, equivalentArrayIndices](Value a, Value b) {
     if (a == b || (equivalentArrayIndices && a.getType().isIndex() && b.getType().isIndex())) {
       return success();
     }
-    if (!llvm::isa<ArrayType, StructType>(a.getType()) || !haveSameReadValue(a, b, dominance)) {
+    if (!llvm::isa<ArrayType, StructType>(a.getType()) || !haveSameReadValue(a, b)) {
       return failure();
     }
     // Equal array copies can diverge before either scalar read. Protect each copy from
     // its creation through its use, in addition to the interval between the scalar reads.
     return success(
-        !llvm::isa<ArrayType>(a.getType()) ||
-        (hasReadPreservingPath(a.getDefiningOp(), left, dominance) &&
-         hasReadPreservingPath(b.getDefiningOp(), right, dominance))
+        !llvm::isa<ArrayType>(a.getType()) || (hasReadPreservingPath(a.getDefiningOp(), left) &&
+                                               hasReadPreservingPath(b.getDefiningOp(), right))
     );
   };
   if (!OperationEquivalence::isEquivalentTo(
@@ -354,9 +361,10 @@ bool haveSameReadValue(Value lhs, Value rhs, const DominanceInfo &dominance) {
       )) {
     return false;
   }
-  return hasReadPreservingPath(left, right, dominance) ||
-         hasReadPreservingPath(right, left, dominance);
+  return hasReadPreservingPath(left, right) || hasReadPreservingPath(right, left);
 }
+
+namespace {
 
 template <typename Fn>
 std::optional<UnreducedInterval>
@@ -1303,7 +1311,7 @@ llvm::SMTExprRef IntervalDataFlowAnalysis::getAggregateCopySymbol(
   }
   llvm::SMTExprRef symbol = nullptr;
   for (const auto &prior : observations) {
-    if (!haveSameReadValue(prior.sourceValue, sourceValue, dominance) ||
+    if (!haveSameReadValue(prior.sourceValue, sourceValue) ||
         (!hasCopyPreservingSameBlockPath(prior.copySite, copySite) &&
          !hasCopyPreservingSameBlockPath(copySite, prior.copySite))) {
       continue;
@@ -2646,7 +2654,7 @@ void IntervalDataFlowAnalysis::applyInterval(Operation *valUser, Value val, Inte
     SmallVector<Lattice *> aliases;
     Interval shared = newLatticeVal.getInterval();
     for (Lattice *reader : readers) {
-      if (haveSameReadValue(val, reader->getAnchor(), dominance)) {
+      if (haveSameReadValue(val, reader->getAnchor())) {
         aliases.push_back(reader);
         shared = shared.intersect(reader->getValue().getScalarValue().getInterval());
       }
@@ -2810,8 +2818,7 @@ IntervalDataFlowAnalysis::getGeneralizedDecompInterval(
       // Even a concrete address can hold different values across a write.
       // Require SSA identity or a proven read alias for every selection.
       if (signalRef.has_value() &&
-          (signalRef.value() != r ||
-           !haveSameReadValue(signalVal, *signalVals.begin(), dominance))) {
+          (signalRef.value() != r || !haveSameReadValue(signalVal, *signalVals.begin()))) {
         return failure();
       } else if (!signalRef.has_value()) {
         signalRef = r;

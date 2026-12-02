@@ -16,6 +16,9 @@
 
 #include <mlir/Parser/Parser.h>
 
+#include <llvm/ADT/ArrayRef.h>
+#include <llvm/ADT/STLExtras.h>
+
 #include <gtest/gtest.h>
 #include <tuple>
 
@@ -151,8 +154,8 @@ module attributes {llzk.lang} {
     EXPECT_EQ(smt->check(), std::optional<bool>(!shouldAlias));
   }
 
-  /// Query one asserted inequality between reads in a custom storage scenario.
-  void checkInequality(StringRef source, bool shouldAlias) {
+  /// Query each asserted read inequality independently against the same analysis result.
+  void checkInequalities(StringRef source, ArrayRef<bool> expectedAliases) {
     auto mod = parseSourceString<ModuleOp>(source, ParserConfig(&ctx));
     ASSERT_TRUE(mod);
     auto smt = llvm::CreateZ3Solver();
@@ -163,15 +166,19 @@ module attributes {llzk.lang} {
     ASSERT_TRUE(succeeded(solver.initializeAndRun(*mod)));
     SmallVector<boolean::CmpOp> comparisons;
     mod->walk([&](boolean::CmpOp comparison) { comparisons.push_back(comparison); });
-    ASSERT_EQ(comparisons.size(), 1U);
-    const auto *lattice =
-        solver.lookupState<IntervalAnalysisLattice>(comparisons.front().getResult());
-    ASSERT_NE(lattice, nullptr);
-    ASSERT_FALSE(lattice->getConstraints().empty());
-    for (const ExpressionValue &constraint : lattice->getConstraints()) {
-      smt->addConstraint(constraint.getExpr());
+    ASSERT_EQ(comparisons.size(), expectedAliases.size());
+    for (auto [comparison, shouldAlias] : llvm::zip(comparisons, expectedAliases)) {
+      SCOPED_TRACE(shouldAlias ? "expect equal reads" : "expect potentially different reads");
+      const auto *lattice = solver.lookupState<IntervalAnalysisLattice>(comparison.getResult());
+      ASSERT_NE(lattice, nullptr);
+      ASSERT_FALSE(lattice->getConstraints().empty());
+      smt->push();
+      for (const ExpressionValue &constraint : lattice->getConstraints()) {
+        smt->addConstraint(constraint.getExpr());
+      }
+      EXPECT_EQ(smt->check(), std::optional<bool>(!shouldAlias));
+      smt->pop();
     }
-    EXPECT_EQ(smt->check(), std::optional<bool>(!shouldAlias));
   }
 };
 
@@ -472,7 +479,44 @@ module attributes {llzk.lang} {
 }
 )mlir";
     source.replace(source.find("// WRITE"), std::string("// WRITE").size(), write.str());
-    checkInequality(source, shouldAlias);
+    checkInequalities(source, {shouldAlias});
+  }
+}
+
+TEST_F(IntervalReadAliasTests, LoopPreservesOnlyDisjointReadInEitherQueryOrder) {
+  for (bool firstReadPreserved : {true, false}) {
+    SCOPED_TRACE(firstReadPreserved ? "preserved read first" : "invalidated read first");
+    std::string source = R"mlir(
+module attributes {llzk.lang} {
+  function.def @test(%array: !array.type<2,2 x !felt.type>, %i: index, %input: !felt.type, %checkFirst: i1) {
+    %zero = arith.constant 0 : index
+    %one = arith.constant 1 : index
+    %two = arith.constant 2 : index
+    %outer0 = array.read %array[%zero, %i] : !array.type<2,2 x !felt.type>, !felt.type
+    %outer1 = array.read %array[%one, %i] : !array.type<2,2 x !felt.type>, !felt.type
+    scf.for %iv = %zero to %two step %one {
+      %firstIteration = arith.cmpi eq, %iv, %zero : index
+      scf.if %firstIteration {
+        array.write %array[WRITE_ROW, %i] = %input : !array.type<2,2 x !felt.type>, !felt.type
+      } else {
+        scf.if %checkFirst {
+          %inner0 = array.read %array[%zero, %i] : !array.type<2,2 x !felt.type>, !felt.type
+          %different0 = bool.cmp ne(%outer0, %inner0)
+          bool.assert %different0
+        } else {
+          %inner1 = array.read %array[%one, %i] : !array.type<2,2 x !felt.type>, !felt.type
+          %different1 = bool.cmp ne(%outer1, %inner1)
+          bool.assert %different1
+        }
+      }
+    }
+    function.return
+  }
+}
+)mlir";
+    constexpr StringLiteral writeRow = "WRITE_ROW";
+    source.replace(source.find(writeRow), writeRow.size(), firstReadPreserved ? "%one" : "%zero");
+    checkInequalities(source, {firstReadPreserved, !firstReadPreserved});
   }
 }
 
@@ -510,7 +554,7 @@ module attributes {llzk.lang} {
       source.replace(
           source.find("MEMBER"), std::string("MEMBER").size(), otherMember ? "@other" : "@value"
       );
-      checkInequality(source, freshTarget || otherMember);
+      checkInequalities(source, {freshTarget || otherMember});
     }
   }
 }
