@@ -1007,15 +1007,20 @@ module attributes {llzk.lang} {
       solver.load<CountingIntervalAnalysis>(llvm::CreateZ3Solver(), field, false, true);
   ASSERT_TRUE(succeeded(solver.initializeAndRun(*mod)));
 
-  // Measure one complete merge after all four arms have been visited.
   auto fn = *mod->getOps<function::FuncDefOp>().begin();
   auto conditional = *fn.getOps<scf::IndexSwitchOp>().begin();
-  auto *yield = conditional.getDefaultBlock().getTerminator();
-  const auto *operand = solver.lookupState<IntervalAnalysisLattice>(yield->getOperand(0));
-  ASSERT_NE(operand, nullptr);
-  unsigned before = analysis->getLeafCollections();
-  ASSERT_TRUE(succeeded(analysis->visitOperation(yield, {operand}, {})));
-  EXPECT_EQ(analysis->getLeafCollections() - before, 2U);
+  auto *driver = solver.load<IntervalTestInitialization>([&] {
+    // Revisit one yield with the solver running after all four arms have been visited.
+    auto *yield = conditional.getDefaultBlock().getTerminator();
+    const auto *operand = solver.lookupState<IntervalAnalysisLattice>(yield->getOperand(0));
+    ASSERT_NE(operand, nullptr);
+    unsigned before = analysis->getLeafCollections();
+    ASSERT_TRUE(succeeded(analysis->visitOperation(yield, {operand}, {})));
+    EXPECT_EQ(analysis->getLeafCollections() - before, 2U);
+  });
+  ASSERT_TRUE(succeeded(solver.initializeAndRun(*mod, [&](DataFlowAnalysis &candidate) {
+    return &candidate == driver;
+  })));
 
   SourceRef cell(conditional->getResult(0), {SourceRefIndex(0)});
   const auto &writes = analysis->getWriteResults();
