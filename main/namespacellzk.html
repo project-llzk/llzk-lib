@@ -340,9 +340,9 @@ Concepts</h2></td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-typedef-members" class="groupheader"><a id="typedef-members" name="typedef-members"></a>
 Typedefs</h2></td></tr>
-<tr class="memitem:a1780e9185d5b6b142a646abf09ec26c7" id="r_a1780e9185d5b6b142a646abf09ec26c7"><td class="memItemLeft">using&#160;</td><td class="memItemRight"><a class="el" href="#a1780e9185d5b6b142a646abf09ec26c7">SourceRefRemappings</a> = std::vector&lt;std::pair&lt;<a class="el" href="classllzk_1_1SourceRef.html">SourceRef</a>, <a class="el" href="classllzk_1_1SourceRefLatticeValue.html">SourceRefLatticeValue</a>&gt;&gt;</td></tr>
 <tr class="memitem:a21c4d99bf342aa12b3700d61bbfa5644" id="r_a21c4d99bf342aa12b3700d61bbfa5644"><td class="memItemLeft">using&#160;</td><td class="memItemRight"><a class="el" href="#a21c4d99bf342aa12b3700d61bbfa5644">Overwrite</a> = std::pair&lt;<a class="el" href="classllzk_1_1component_1_1MemberWriteOp.html">component::MemberWriteOp</a>, <a class="el" href="classllzk_1_1component_1_1MemberWriteOp.html">component::MemberWriteOp</a>&gt;</td></tr>
 <tr class="memitem:a6424545e301f08405b938316b59bb751" id="r_a6424545e301f08405b938316b59bb751"><td class="memItemLeft">using&#160;</td><td class="memItemRight"><a class="el" href="#a6424545e301f08405b938316b59bb751">TranslationMap</a> = std::unordered_map&lt;<a class="el" href="classllzk_1_1SourceRef.html">SourceRef</a>, <a class="el" href="classllzk_1_1SourceRefLatticeValue.html">SourceRefLatticeValue</a>, <a class="el" href="structllzk_1_1SourceRef_1_1Hash.html">SourceRef::Hash</a>&gt;</td></tr>
+<tr class="memitem:a1780e9185d5b6b142a646abf09ec26c7" id="r_a1780e9185d5b6b142a646abf09ec26c7"><td class="memItemLeft">using&#160;</td><td class="memItemRight"><a class="el" href="#a1780e9185d5b6b142a646abf09ec26c7">SourceRefRemappings</a> = std::vector&lt;std::pair&lt;<a class="el" href="classllzk_1_1SourceRef.html">SourceRef</a>, <a class="el" href="classllzk_1_1SourceRefLatticeValue.html">SourceRefLatticeValue</a>&gt;&gt;</td></tr>
 <tr class="memitem:a55eb9bd3756426974f8a8cfe20d1deb7" id="r_a55eb9bd3756426974f8a8cfe20d1deb7"><td class="memItemLeft">using&#160;</td><td class="memItemRight"><a class="el" href="#a55eb9bd3756426974f8a8cfe20d1deb7">EmitErrorFn</a> = llvm::function_ref&lt;<a class="el" href="classllzk_1_1InFlightDiagnosticWrapper.html">InFlightDiagnosticWrapper</a>()&gt;</td></tr>
 <tr class="memdesc:a55eb9bd3756426974f8a8cfe20d1deb7"><td class="mdescLeft">&#160;</td><td class="mdescRight">Callback to produce an error diagnostic.  <br /></td></tr>
 <tr class="memitem:ab5453821bd84f89bfb591269a9554005" id="r_ab5453821bd84f89bfb591269a9554005"><td class="memItemLeft">using&#160;</td><td class="memItemRight"><a class="el" href="#ab5453821bd84f89bfb591269a9554005">OwningEmitErrorFn</a> = std::function&lt;<a class="el" href="classllzk_1_1InFlightDiagnosticWrapper.html">InFlightDiagnosticWrapper</a>()&gt;</td></tr>
@@ -446,6 +446,8 @@ Functions</h2></td></tr>
 <tr class="memitem:a5d53fd22e97d25b2e902d7be58def81d" id="r_a5d53fd22e97d25b2e902d7be58def81d"><td class="memItemLeft">std::vector&lt; <a class="el" href="classllzk_1_1SourceRef.html">SourceRef</a> &gt;&#160;</td><td class="memItemRight"><a class="el" href="#a5d53fd22e97d25b2e902d7be58def81d">getAllChildren</a> (<a class="el" href="classllzk_1_1pod_1_1PodType.html">pod::PodType</a> podTy, const <a class="el" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;root)</td></tr>
 <tr class="memitem:a81905d7681e7da8a711f7f47c5c58010" id="r_a81905d7681e7da8a711f7f47c5c58010"><td class="memItemLeft">raw_ostream &amp;&#160;</td><td class="memItemRight"><a class="el" href="#a81905d7681e7da8a711f7f47c5c58010">operator&lt;&lt;</a> (raw_ostream &amp;os, const <a class="el" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;rhs)</td></tr>
 <tr class="memitem:a447bbb953a832bd45da3eaef39a7575c" id="r_a447bbb953a832bd45da3eaef39a7575c"><td class="memItemLeft">raw_ostream &amp;&#160;</td><td class="memItemRight"><a class="el" href="#a447bbb953a832bd45da3eaef39a7575c">operator&lt;&lt;</a> (raw_ostream &amp;os, const <a class="el" href="classllzk_1_1SourceRefSet.html">SourceRefSet</a> &amp;rhs)</td></tr>
+<tr class="memitem:a74d6f194169ab95bacb544cab669efd9" id="r_a74d6f194169ab95bacb544cab669efd9"><td class="memItemLeft"><a class="el" href="classllzk_1_1SourceRefSet.html">SourceRefSet</a>&#160;</td><td class="memItemRight"><a class="el" href="#a74d6f194169ab95bacb544cab669efd9">translateRef</a> (const <a class="el" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;ref, const <a class="el" href="#a1780e9185d5b6b142a646abf09ec26c7">SourceRefRemappings</a> &amp;translations)</td></tr>
+<tr class="memdesc:a74d6f194169ab95bacb544cab669efd9"><td class="mdescLeft">&#160;</td><td class="mdescRight">Resolve a callee reference against the actual arguments for every matching prefix.  <br /></td></tr>
 <tr class="memitem:afa48de8546ad8c80839a2697159d702a" id="r_afa48de8546ad8c80839a2697159d702a"><td class="memItemLeft">mlir::raw_ostream &amp;&#160;</td><td class="memItemRight"><a class="el" href="#afa48de8546ad8c80839a2697159d702a">operator&lt;&lt;</a> (mlir::raw_ostream &amp;os, const <a class="el" href="classllzk_1_1SourceRefLatticeValue.html">SourceRefLatticeValue</a> &amp;v)</td></tr>
 <tr class="memitem:a0ea74b059c8ebd3b6827e2f2a74333da" id="r_a0ea74b059c8ebd3b6827e2f2a74333da"><td class="memItemLeft">std::unique_ptr&lt;::mlir::Pass &gt;&#160;</td><td class="memItemRight"><a class="el" href="#a0ea74b059c8ebd3b6827e2f2a74333da">createSymbolDefTreePrinterPass</a> ()</td></tr>
 <tr class="memitem:a1504341f52fe20c3dd58ddcbd91f09e7" id="r_a1504341f52fe20c3dd58ddcbd91f09e7"><td class="memItemLeft">std::unique_ptr&lt;::mlir::Pass &gt;&#160;</td><td class="memItemRight"><a class="el" href="#a1504341f52fe20c3dd58ddcbd91f09e7">createSymbolDefTreePrinterPass</a> (<a class="el" href="structllzk_1_1SymbolDefTreePrinterPassOptions.html">SymbolDefTreePrinterPassOptions</a> options)</td></tr>
@@ -1188,7 +1190,7 @@ Variables</h2></td></tr>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="ConstraintDependencyGraph_8h_source.html#l00030">30</a> of file <a class="el" href="ConstraintDependencyGraph_8h_source.html">ConstraintDependencyGraph.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRefLattice_8h_source.html#l00147">147</a> of file <a class="el" href="SourceRefLattice_8h_source.html">SourceRefLattice.h</a>.</p>
 
 </div>
 </div>
@@ -1342,7 +1344,7 @@ Variables</h2></td></tr>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="IntervalAnalysis_8cpp_source.html#l00458">458</a> of file <a class="el" href="IntervalAnalysis_8cpp_source.html">IntervalAnalysis.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="IntervalAnalysis_8cpp_source.html#l00588">588</a> of file <a class="el" href="IntervalAnalysis_8cpp_source.html">IntervalAnalysis.cpp</a>.</p>
 
 </div>
 </div>
@@ -1932,7 +1934,7 @@ template&lt;typename OpClass&gt; </div>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="IntervalAnalysis_8cpp_source.html#l00581">581</a> of file <a class="el" href="IntervalAnalysis_8cpp_source.html">IntervalAnalysis.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="IntervalAnalysis_8cpp_source.html#l00711">711</a> of file <a class="el" href="IntervalAnalysis_8cpp_source.html">IntervalAnalysis.cpp</a>.</p>
 
 </div>
 </div>
@@ -1960,7 +1962,7 @@ template&lt;typename OpClass&gt; </div>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="IntervalAnalysis_8cpp_source.html#l00589">589</a> of file <a class="el" href="IntervalAnalysis_8cpp_source.html">IntervalAnalysis.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="IntervalAnalysis_8cpp_source.html#l00719">719</a> of file <a class="el" href="IntervalAnalysis_8cpp_source.html">IntervalAnalysis.cpp</a>.</p>
 
 </div>
 </div>
@@ -1988,7 +1990,7 @@ template&lt;typename OpClass&gt; </div>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="IntervalAnalysis_8cpp_source.html#l00597">597</a> of file <a class="el" href="IntervalAnalysis_8cpp_source.html">IntervalAnalysis.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="IntervalAnalysis_8cpp_source.html#l00727">727</a> of file <a class="el" href="IntervalAnalysis_8cpp_source.html">IntervalAnalysis.cpp</a>.</p>
 
 </div>
 </div>
@@ -2039,7 +2041,7 @@ template&lt;typename OpClass&gt; </div>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="IntervalAnalysis_8cpp_source.html#l00692">692</a> of file <a class="el" href="IntervalAnalysis_8cpp_source.html">IntervalAnalysis.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="IntervalAnalysis_8cpp_source.html#l00822">822</a> of file <a class="el" href="IntervalAnalysis_8cpp_source.html">IntervalAnalysis.cpp</a>.</p>
 
 </div>
 </div>
@@ -2081,7 +2083,7 @@ template&lt;typename OpClass&gt; </div>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="IntervalAnalysis_8cpp_source.html#l00738">738</a> of file <a class="el" href="IntervalAnalysis_8cpp_source.html">IntervalAnalysis.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="IntervalAnalysis_8cpp_source.html#l00868">868</a> of file <a class="el" href="IntervalAnalysis_8cpp_source.html">IntervalAnalysis.cpp</a>.</p>
 
 </div>
 </div>
@@ -2132,7 +2134,7 @@ template&lt;typename OpClass&gt; </div>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="IntervalAnalysis_8cpp_source.html#l00701">701</a> of file <a class="el" href="IntervalAnalysis_8cpp_source.html">IntervalAnalysis.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="IntervalAnalysis_8cpp_source.html#l00831">831</a> of file <a class="el" href="IntervalAnalysis_8cpp_source.html">IntervalAnalysis.cpp</a>.</p>
 
 </div>
 </div>
@@ -2160,7 +2162,7 @@ template&lt;typename OpClass&gt; </div>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="IntervalAnalysis_8cpp_source.html#l00409">409</a> of file <a class="el" href="IntervalAnalysis_8cpp_source.html">IntervalAnalysis.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="IntervalAnalysis_8cpp_source.html#l00539">539</a> of file <a class="el" href="IntervalAnalysis_8cpp_source.html">IntervalAnalysis.cpp</a>.</p>
 
 </div>
 </div>
@@ -2211,7 +2213,7 @@ template&lt;typename OpClass&gt; </div>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="IntervalAnalysis_8cpp_source.html#l00710">710</a> of file <a class="el" href="IntervalAnalysis_8cpp_source.html">IntervalAnalysis.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="IntervalAnalysis_8cpp_source.html#l00840">840</a> of file <a class="el" href="IntervalAnalysis_8cpp_source.html">IntervalAnalysis.cpp</a>.</p>
 
 </div>
 </div>
@@ -3092,7 +3094,7 @@ template&lt;typename T, typename U&gt; </div>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="IntervalAnalysis_8cpp_source.html#l00627">627</a> of file <a class="el" href="IntervalAnalysis_8cpp_source.html">IntervalAnalysis.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="IntervalAnalysis_8cpp_source.html#l00757">757</a> of file <a class="el" href="IntervalAnalysis_8cpp_source.html">IntervalAnalysis.cpp</a>.</p>
 
 </div>
 </div>
@@ -3495,7 +3497,7 @@ template&lt;typename OpTy, typename... Args&gt; </div>
 
 <p>Build the inverse relation using a symbol reserved by the calling analysis. </p>
 
-<p class="definition">Definition at line <a class="el" href="IntervalAnalysis_8cpp_source.html#l00377">377</a> of file <a class="el" href="IntervalAnalysis_8cpp_source.html">IntervalAnalysis.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="IntervalAnalysis_8cpp_source.html#l00507">507</a> of file <a class="el" href="IntervalAnalysis_8cpp_source.html">IntervalAnalysis.cpp</a>.</p>
 
 </div>
 </div>
@@ -4119,7 +4121,7 @@ template&lt;typename OpClass, typename... Args&gt; </div>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="IntervalAnalysis_8cpp_source.html#l00485">485</a> of file <a class="el" href="IntervalAnalysis_8cpp_source.html">IntervalAnalysis.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="IntervalAnalysis_8cpp_source.html#l00615">615</a> of file <a class="el" href="IntervalAnalysis_8cpp_source.html">IntervalAnalysis.cpp</a>.</p>
 
 </div>
 </div>
@@ -4221,7 +4223,7 @@ template&lt;typename OpClass, typename... Args&gt; </div>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="IntervalAnalysis_8cpp_source.html#l00746">746</a> of file <a class="el" href="IntervalAnalysis_8cpp_source.html">IntervalAnalysis.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="IntervalAnalysis_8cpp_source.html#l00876">876</a> of file <a class="el" href="IntervalAnalysis_8cpp_source.html">IntervalAnalysis.cpp</a>.</p>
 
 </div>
 </div>
@@ -4607,7 +4609,7 @@ template&lt;typename OpClass, typename... Args&gt; </div>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8cpp_source.html#l00544">544</a> of file <a class="el" href="SourceRef_8cpp_source.html">SourceRef.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8cpp_source.html#l00548">548</a> of file <a class="el" href="SourceRef_8cpp_source.html">SourceRef.cpp</a>.</p>
 
 </div>
 </div>
@@ -4640,7 +4642,7 @@ template&lt;typename OpClass, typename... Args&gt; </div>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8cpp_source.html#l00503">503</a> of file <a class="el" href="SourceRef_8cpp_source.html">SourceRef.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8cpp_source.html#l00507">507</a> of file <a class="el" href="SourceRef_8cpp_source.html">SourceRef.cpp</a>.</p>
 
 </div>
 </div>
@@ -4673,7 +4675,7 @@ template&lt;typename OpClass, typename... Args&gt; </div>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8cpp_source.html#l00517">517</a> of file <a class="el" href="SourceRef_8cpp_source.html">SourceRef.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8cpp_source.html#l00521">521</a> of file <a class="el" href="SourceRef_8cpp_source.html">SourceRef.cpp</a>.</p>
 
 </div>
 </div>
@@ -5905,7 +5907,7 @@ template&lt;typename OpClass&gt; </div>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>A <span class="tt"><a class="el" href="classllzk_1_1SymbolLookupResult.html">SymbolLookupResult</a></span> for the <span class="tt"><a class="el" href="classllzk_1_1component_1_1StructDefOp.html">StructDefOp</a></span> found. Note that returning the lookup result is important, as it may manage a ModuleOp if the struct is found via an include. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8cpp_source.html#l00302">302</a> of file <a class="el" href="SourceRef_8cpp_source.html">SourceRef.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8cpp_source.html#l00304">304</a> of file <a class="el" href="SourceRef_8cpp_source.html">SourceRef.cpp</a>.</p>
 
 </div>
 </div>
@@ -6568,7 +6570,7 @@ template&lt;typename GraphT&gt; </div>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd></dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="IntervalAnalysis_8cpp_source.html#l00449">449</a> of file <a class="el" href="IntervalAnalysis_8cpp_source.html">IntervalAnalysis.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="IntervalAnalysis_8cpp_source.html#l00579">579</a> of file <a class="el" href="IntervalAnalysis_8cpp_source.html">IntervalAnalysis.cpp</a>.</p>
 
 </div>
 </div>
@@ -7677,7 +7679,7 @@ template&lt;typename OpType, typename LhsMatcher, typename RhsMatcher&gt; </div>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="IntervalAnalysis_8cpp_source.html#l00565">565</a> of file <a class="el" href="IntervalAnalysis_8cpp_source.html">IntervalAnalysis.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="IntervalAnalysis_8cpp_source.html#l00695">695</a> of file <a class="el" href="IntervalAnalysis_8cpp_source.html">IntervalAnalysis.cpp</a>.</p>
 
 </div>
 </div>
@@ -7805,7 +7807,7 @@ template&lt;typename OpType, typename LhsMatcher, typename RhsMatcher&gt; </div>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="IntervalAnalysis_8cpp_source.html#l00476">476</a> of file <a class="el" href="IntervalAnalysis_8cpp_source.html">IntervalAnalysis.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="IntervalAnalysis_8cpp_source.html#l00606">606</a> of file <a class="el" href="IntervalAnalysis_8cpp_source.html">IntervalAnalysis.cpp</a>.</p>
 
 </div>
 </div>
@@ -7828,7 +7830,7 @@ template&lt;typename OpType, typename LhsMatcher, typename RhsMatcher&gt; </div>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="IntervalAnalysis_8cpp_source.html#l00721">721</a> of file <a class="el" href="IntervalAnalysis_8cpp_source.html">IntervalAnalysis.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="IntervalAnalysis_8cpp_source.html#l00851">851</a> of file <a class="el" href="IntervalAnalysis_8cpp_source.html">IntervalAnalysis.cpp</a>.</p>
 
 </div>
 </div>
@@ -7893,7 +7895,7 @@ template&lt;typename... AdditionalOpClasses&gt; </div>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="IntervalAnalysis_8cpp_source.html#l00731">731</a> of file <a class="el" href="IntervalAnalysis_8cpp_source.html">IntervalAnalysis.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="IntervalAnalysis_8cpp_source.html#l00861">861</a> of file <a class="el" href="IntervalAnalysis_8cpp_source.html">IntervalAnalysis.cpp</a>.</p>
 
 </div>
 </div>
@@ -8338,7 +8340,7 @@ template&lt;typename... AdditionalOpClasses&gt; </div>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="SourceRefLattice_8cpp_source.html#l00330">330</a> of file <a class="el" href="SourceRefLattice_8cpp_source.html">SourceRefLattice.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRefLattice_8cpp_source.html#l00353">353</a> of file <a class="el" href="SourceRefLattice_8cpp_source.html">SourceRefLattice.cpp</a>.</p>
 
 </div>
 </div>
@@ -8361,7 +8363,7 @@ template&lt;typename... AdditionalOpClasses&gt; </div>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8cpp_source.html#l00743">743</a> of file <a class="el" href="SourceRef_8cpp_source.html">SourceRef.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8cpp_source.html#l00747">747</a> of file <a class="el" href="SourceRef_8cpp_source.html">SourceRef.cpp</a>.</p>
 
 </div>
 </div>
@@ -8384,7 +8386,7 @@ template&lt;typename... AdditionalOpClasses&gt; </div>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8cpp_source.html#l00755">755</a> of file <a class="el" href="SourceRef_8cpp_source.html">SourceRef.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8cpp_source.html#l00759">759</a> of file <a class="el" href="SourceRef_8cpp_source.html">SourceRef.cpp</a>.</p>
 
 </div>
 </div>
@@ -11378,7 +11380,7 @@ template&lt;typename T&gt; </div>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="IntervalAnalysis_8cpp_source.html#l00416">416</a> of file <a class="el" href="IntervalAnalysis_8cpp_source.html">IntervalAnalysis.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="IntervalAnalysis_8cpp_source.html#l00546">546</a> of file <a class="el" href="IntervalAnalysis_8cpp_source.html">IntervalAnalysis.cpp</a>.</p>
 
 </div>
 </div>
@@ -11462,7 +11464,7 @@ template&lt;typename T&gt; </div>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="IntervalAnalysis_8cpp_source.html#l00608">608</a> of file <a class="el" href="IntervalAnalysis_8cpp_source.html">IntervalAnalysis.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="IntervalAnalysis_8cpp_source.html#l00738">738</a> of file <a class="el" href="IntervalAnalysis_8cpp_source.html">IntervalAnalysis.cpp</a>.</p>
 
 </div>
 </div>
@@ -11490,7 +11492,7 @@ template&lt;typename T&gt; </div>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="IntervalAnalysis_8cpp_source.html#l00617">617</a> of file <a class="el" href="IntervalAnalysis_8cpp_source.html">IntervalAnalysis.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="IntervalAnalysis_8cpp_source.html#l00747">747</a> of file <a class="el" href="IntervalAnalysis_8cpp_source.html">IntervalAnalysis.cpp</a>.</p>
 
 </div>
 </div>
@@ -11618,7 +11620,7 @@ template&lt;typename Iter1, typename Iter2&gt; </div>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="IntervalAnalysis_8cpp_source.html#l00544">544</a> of file <a class="el" href="IntervalAnalysis_8cpp_source.html">IntervalAnalysis.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="IntervalAnalysis_8cpp_source.html#l00674">674</a> of file <a class="el" href="IntervalAnalysis_8cpp_source.html">IntervalAnalysis.cpp</a>.</p>
 
 </div>
 </div>
@@ -11646,7 +11648,7 @@ template&lt;typename Iter1, typename Iter2&gt; </div>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="IntervalAnalysis_8cpp_source.html#l00573">573</a> of file <a class="el" href="IntervalAnalysis_8cpp_source.html">IntervalAnalysis.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="IntervalAnalysis_8cpp_source.html#l00703">703</a> of file <a class="el" href="IntervalAnalysis_8cpp_source.html">IntervalAnalysis.cpp</a>.</p>
 
 </div>
 </div>
@@ -11805,7 +11807,7 @@ template&lt;typename Iter1, typename Iter2&gt; </div>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="IntervalAnalysis_8cpp_source.html#l00467">467</a> of file <a class="el" href="IntervalAnalysis_8cpp_source.html">IntervalAnalysis.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="IntervalAnalysis_8cpp_source.html#l00597">597</a> of file <a class="el" href="IntervalAnalysis_8cpp_source.html">IntervalAnalysis.cpp</a>.</p>
 
 </div>
 </div>
@@ -12239,6 +12241,31 @@ template&lt;&gt; </div>
 
 </div>
 </div>
+<a id="a74d6f194169ab95bacb544cab669efd9" name="a74d6f194169ab95bacb544cab669efd9"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a74d6f194169ab95bacb544cab669efd9">&#9670;&#160;</a></span>translateRef()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="classllzk_1_1SourceRefSet.html">SourceRefSet</a> llzk::translateRef </td>
+          <td>(</td>
+          <td class="paramtype">const <a class="el" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>ref</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const <a class="el" href="#a1780e9185d5b6b142a646abf09ec26c7">SourceRefRemappings</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>translations</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Resolve a callee reference against the actual arguments for every matching prefix. </p>
+
+<p class="definition">Definition at line <a class="el" href="SourceRefLattice_8cpp_source.html#l00269">269</a> of file <a class="el" href="SourceRefLattice_8cpp_source.html">SourceRefLattice.cpp</a>.</p>
+
+</div>
+</div>
 <a id="ad9aa681c2fc2160938a72878439bad3d" name="ad9aa681c2fc2160938a72878439bad3d"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#ad9aa681c2fc2160938a72878439bad3d">&#9670;&#160;</a></span>tryDetectSpecifiedField()</h2>
 
@@ -12519,7 +12546,7 @@ template&lt;typename Iter1, typename Iter2&gt; </div>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="IntervalAnalysis_8cpp_source.html#l00524">524</a> of file <a class="el" href="IntervalAnalysis_8cpp_source.html">IntervalAnalysis.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="IntervalAnalysis_8cpp_source.html#l00654">654</a> of file <a class="el" href="IntervalAnalysis_8cpp_source.html">IntervalAnalysis.cpp</a>.</p>
 
 </div>
 </div>

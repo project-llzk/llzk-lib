@@ -1,5 +1,10 @@
 var NAVTREEINDEX74 =
 {
+"namespacellzk_1_1polymorphic_1_1impl.html#a10731cb5da57e5c09b5dbcdd7b049aed":[11,0,3,17,1,6],
+"namespacellzk_1_1polymorphic_1_1impl.html#a263a1e290fe11309f34c42f864fe036d":[11,0,3,17,1,11],
+"namespacellzk_1_1polymorphic_1_1impl.html#a2e5cf6f63b6241bfdd29584246522989":[11,0,3,17,1,7],
+"namespacellzk_1_1polymorphic_1_1impl.html#a955ff135daddc754effad52771cf78c7":[11,0,3,17,1,8],
+"namespacellzk_1_1polymorphic_1_1impl.html#a99b5f4f8048201576cad4d8f2ec11151":[11,0,3,17,1,10],
 "namespacellzk_1_1polymorphic_1_1impl.html#ac7355b80fb85bd7bbab3f413dfedd80e":[11,0,3,17,1,14],
 "namespacellzk_1_1polymorphic_1_1impl.html#ac8e53b3a5768255afb895c5259f00daf":[11,0,3,17,1,13],
 "namespacellzk_1_1polymorphic_1_1impl.html#ae39de184abcb3634585c00b25e46e3f4":[11,0,3,17,1,12],
@@ -244,10 +249,5 @@ var NAVTREEINDEX74 =
 "r1cs-backend.html#attributes-33":[8,0,0,0,5,0],
 "r1cs-backend.html#attributes-34":[8,0,0,1],
 "r1cs-backend.html#cast-range-checks":[8,0,0,5],
-"r1cs-backend.html#feltattr":[8,0,0,1,0],
-"r1cs-backend.html#layout-based-lowering":[8,0,0,4],
-"r1cs-backend.html#lineartype":[8,0,0,2,0],
-"r1cs-backend.html#operands-47":[8,0,0,0,0,0],
-"r1cs-backend.html#operands-48":[8,0,0,0,3,0],
-"r1cs-backend.html#operands-49":[8,0,0,0,5,1]
+"r1cs-backend.html#feltattr":[8,0,0,1,0]
 };

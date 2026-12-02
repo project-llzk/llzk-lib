@@ -1,5 +1,10 @@
 var NAVTREEINDEX84 =
 {
+"zklean-backend.html#zkbuilder-dialect":[8,3,1],
+"zklean-backend.html#zkbuilderallocwitness-llzkzkbuilderallocwitnessop":[8,3,1,0,0],
+"zklean-backend.html#zkbuilderconstraineq-llzkzkbuilderconstraineqop":[8,3,1,0,1],
+"zklean-backend.html#zkbuilderconstrainr1cs-llzkzkbuilderconstrainr1csop":[8,3,1,0,2],
+"zklean-backend.html#zkbuilderstatetype":[8,3,1,1,0],
 "zklean-backend.html#zkexpr-dialect":[8,3,0],
 "zklean-backend.html#zkexpradd-llzkzkexpraddop":[8,3,0,0,0],
 "zklean-backend.html#zkexprliteral-llzkzkexprliteralop":[8,3,0,0,1],

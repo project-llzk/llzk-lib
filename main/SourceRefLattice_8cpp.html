@@ -141,9 +141,11 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('SourceRefLatti
 <code>#include &quot;<a class="el" href="Function_2IR_2Ops_8h_source.html">llzk/Dialect/Function/IR/Ops.h</a>&quot;</code><br />
 <code>#include &quot;<a class="el" href="Global_2IR_2Ops_8h_source.html">llzk/Dialect/Global/IR/Ops.h</a>&quot;</code><br />
 <code>#include &quot;<a class="el" href="POD_2IR_2Ops_8h_source.html">llzk/Dialect/POD/IR/Ops.h</a>&quot;</code><br />
+<code>#include &quot;<a class="el" href="Compare_8h_source.html">llzk/Util/Compare.h</a>&quot;</code><br />
 <code>#include &quot;<a class="el" href="Hash_8h_source.html">llzk/Util/Hash.h</a>&quot;</code><br />
 <code>#include &quot;<a class="el" href="SymbolHelper_8h_source.html">llzk/Util/SymbolHelper.h</a>&quot;</code><br />
 <code>#include &lt;mlir/Analysis/DataFlow/DeadCodeAnalysis.h&gt;</code><br />
+<code>#include &lt;mlir/Dialect/Utils/IndexingUtils.h&gt;</code><br />
 <code>#include &lt;mlir/IR/Value.h&gt;</code><br />
 <code>#include &lt;llvm/ADT/STLExtras.h&gt;</code><br />
 <code>#include &lt;llvm/Support/Debug.h&gt;</code><br />
@@ -152,7 +154,7 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('SourceRefLatti
 </div><div class="textblock"><div class="dynheader">
 Include dependency graph for SourceRefLattice.cpp:</div>
 <div class="dyncontent">
-<div class="center"><iframe scrolling="no" loading="lazy" frameborder="0" src="SourceRefLattice_8cpp__incl.svg" width="4624" height="915"><p><b>This browser is not able to show SVG: try Firefox, Chrome, Safari, or Opera instead.</b></p></iframe></div>
+<div class="center"><iframe scrolling="no" loading="lazy" frameborder="0" src="SourceRefLattice_8cpp__incl.svg" width="4099" height="915"><p><b>This browser is not able to show SVG: try Firefox, Chrome, Safari, or Opera instead.</b></p></iframe></div>
 </div>
 </div>
 <p><a href="SourceRefLattice_8cpp_source.html">Go to the source code of this file.</a></p>
@@ -168,6 +170,8 @@ Macros</h2></td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-func-members" class="groupheader"><a id="func-members" name="func-members"></a>
 Functions</h2></td></tr>
+<tr class="memitem:a74d6f194169ab95bacb544cab669efd9" id="r_a74d6f194169ab95bacb544cab669efd9"><td class="memItemLeft"><a class="el" href="classllzk_1_1SourceRefSet.html">SourceRefSet</a>&#160;</td><td class="memItemRight"><a class="el" href="namespacellzk.html#a74d6f194169ab95bacb544cab669efd9">llzk::translateRef</a> (const <a class="el" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;ref, const <a class="el" href="namespacellzk.html#a1780e9185d5b6b142a646abf09ec26c7">SourceRefRemappings</a> &amp;translations)</td></tr>
+<tr class="memdesc:a74d6f194169ab95bacb544cab669efd9"><td class="mdescLeft">&#160;</td><td class="mdescRight">Resolve a callee reference against the actual arguments for every matching prefix.  <br /></td></tr>
 <tr class="memitem:afa48de8546ad8c80839a2697159d702a" id="r_afa48de8546ad8c80839a2697159d702a"><td class="memItemLeft">mlir::raw_ostream &amp;&#160;</td><td class="memItemRight"><a class="el" href="namespacellzk.html#afa48de8546ad8c80839a2697159d702a">llzk::operator&lt;&lt;</a> (mlir::raw_ostream &amp;os, const <a class="el" href="classllzk_1_1SourceRefLatticeValue.html">SourceRefLatticeValue</a> &amp;v)</td></tr>
 <tr class="memitem:a5fd8a1866579e360203d0ae936fa7920" id="r_a5fd8a1866579e360203d0ae936fa7920"><td class="memItemLeft">raw_ostream &amp;&#160;</td><td class="memItemRight"><a class="el" href="namespacellvm.html#a5fd8a1866579e360203d0ae936fa7920">llvm::operator&lt;&lt;</a> (raw_ostream &amp;os, llvm::PointerUnion&lt; mlir::Value, mlir::Operation * &gt; ptr)</td></tr>
 </table>
@@ -184,7 +188,7 @@ Functions</h2></td></tr>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="SourceRefLattice_8cpp_source.html#l00030">30</a> of file <a class="el" href="SourceRefLattice_8cpp_source.html">SourceRefLattice.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRefLattice_8cpp_source.html#l00032">32</a> of file <a class="el" href="SourceRefLattice_8cpp_source.html">SourceRefLattice.cpp</a>.</p>
 
 </div>
 </div>

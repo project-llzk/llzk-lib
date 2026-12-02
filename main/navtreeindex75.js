@@ -1,5 +1,10 @@
 var NAVTREEINDEX75 =
 {
+"r1cs-backend.html#layout-based-lowering":[8,0,0,4],
+"r1cs-backend.html#lineartype":[8,0,0,2,0],
+"r1cs-backend.html#operands-47":[8,0,0,0,0,0],
+"r1cs-backend.html#operands-48":[8,0,0,0,3,0],
+"r1cs-backend.html#operands-49":[8,0,0,0,5,1],
 "r1cs-backend.html#operands-50":[8,0,0,0,6,0],
 "r1cs-backend.html#operands-51":[8,0,0,0,7,0],
 "r1cs-backend.html#operations-13":[8,0,0,0],
@@ -244,10 +249,5 @@ var NAVTREEINDEX75 =
 "structMlirValueRange.html#aafbcc65a54341152d7c3cbeb48a30072":[13,0,79,0],
 "structMulFeltOpBuildFuncHelper.html":[13,0,80],
 "structMulFeltOpBuildFuncHelper.html#a33324efd0c9341c648ce5af45f32b795":[13,0,80,0],
-"structMulFeltOpBuildFuncHelper.html#ab92b0b677730b705265dc3765be73932":[13,0,80,1],
-"structNegFeltOpBuildFuncHelper.html":[13,0,81],
-"structNegFeltOpBuildFuncHelper.html#a359654d1afab6f4506e70aa223ef985d":[13,0,81,0],
-"structNegFeltOpBuildFuncHelper.html#aa7b3d568791e4b2d8da1459b34664e2f":[13,0,81,1],
-"structNonDetOpBuildFuncHelper.html":[13,0,82],
-"structNonDetOpBuildFuncHelper.html#a0f1c35e64673cbefb596aa88ff323bbc":[13,0,82,1]
+"structMulFeltOpBuildFuncHelper.html#ab92b0b677730b705265dc3765be73932":[13,0,80,1]
 };

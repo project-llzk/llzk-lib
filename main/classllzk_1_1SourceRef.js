@@ -53,5 +53,6 @@ var classllzk_1_1SourceRef =
     [ "overlaps", "classllzk_1_1SourceRef.html#a0960f96d359b2ee6beb071f9e3d61348", null ],
     [ "print", "classllzk_1_1SourceRef.html#a34e6a6ea3f7e1b96753c57d43b878859", null ],
     [ "translate", "classllzk_1_1SourceRef.html#abf7267ebf9d6ba04624925f41d34d551", null ],
+    [ "withSuffix", "classllzk_1_1SourceRef.html#a8c05a55a91d37f5602ba3c4ab28e6ac5", null ],
     [ "llvm::DenseMapInfo< SourceRef >", "classllzk_1_1SourceRef.html#a922558ccd0c16d32f1709e5e77b27937", null ]
 ];

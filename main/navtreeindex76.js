@@ -1,5 +1,10 @@
 var NAVTREEINDEX76 =
 {
+"structNegFeltOpBuildFuncHelper.html":[13,0,81],
+"structNegFeltOpBuildFuncHelper.html#a359654d1afab6f4506e70aa223ef985d":[13,0,81,0],
+"structNegFeltOpBuildFuncHelper.html#aa7b3d568791e4b2d8da1459b34664e2f":[13,0,81,1],
+"structNonDetOpBuildFuncHelper.html":[13,0,82],
+"structNonDetOpBuildFuncHelper.html#a0f1c35e64673cbefb596aa88ff323bbc":[13,0,82,1],
 "structNonDetOpBuildFuncHelper.html#af3e5cbb767285e6dde42777ed07ae902":[13,0,82,0],
 "structNotBoolOpBuildFuncHelper.html":[13,0,83],
 "structNotBoolOpBuildFuncHelper.html#a4d343e63f64cded4c9e60a6685987e29":[13,0,83,0],
@@ -244,10 +249,5 @@ var NAVTREEINDEX76 =
 "structllvm_1_1GraphTraits_3_01const_01llzk_1_1SymbolDefTree_01_5_01_4.html#af48d11d5b37f93fd9114d256cc5f1ce5":[11,0,2,18,1],
 "structllvm_1_1GraphTraits_3_01const_01llzk_1_1SymbolDefTree_01_5_01_4.html#af48d11d5b37f93fd9114d256cc5f1ce5":[13,0,0,18,1],
 "structllvm_1_1GraphTraits_3_01const_01llzk_1_1SymbolUseGraphNode_01_5_01_4.html":[11,0,2,21],
-"structllvm_1_1GraphTraits_3_01const_01llzk_1_1SymbolUseGraphNode_01_5_01_4.html":[13,0,0,21],
-"structllvm_1_1GraphTraits_3_01const_01llzk_1_1SymbolUseGraphNode_01_5_01_4.html#a95c1538cb92b77118049539822c46441":[11,0,2,21,1],
-"structllvm_1_1GraphTraits_3_01const_01llzk_1_1SymbolUseGraphNode_01_5_01_4.html#a95c1538cb92b77118049539822c46441":[13,0,0,21,1],
-"structllvm_1_1GraphTraits_3_01const_01llzk_1_1SymbolUseGraphNode_01_5_01_4.html#abb4f3c7b78155935beb249d1010b42e5":[11,0,2,21,0],
-"structllvm_1_1GraphTraits_3_01const_01llzk_1_1SymbolUseGraphNode_01_5_01_4.html#abb4f3c7b78155935beb249d1010b42e5":[13,0,0,21,0],
-"structllvm_1_1GraphTraits_3_01const_01llzk_1_1SymbolUseGraph_01_5_01_4.html":[11,0,2,20]
+"structllvm_1_1GraphTraits_3_01const_01llzk_1_1SymbolUseGraphNode_01_5_01_4.html":[13,0,0,21]
 };

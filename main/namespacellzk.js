@@ -605,6 +605,7 @@ var namespacellzk =
     [ "toSignedDynamicAPInt", "namespacellzk.html#a64be4f9cd510f0edf0e70b6423517ecf", null ],
     [ "toStream", "namespacellzk.html#a0945f9ad594a3348205dcfcc5b1fbfaa", null ],
     [ "toStream", "namespacellzk.html#a42cb6a92faed14a82333740ab343d167", null ],
+    [ "translateRef", "namespacellzk.html#a74d6f194169ab95bacb544cab669efd9", null ],
     [ "tryDetectSpecifiedField", "namespacellzk.html#ad9aa681c2fc2160938a72878439bad3d", null ],
     [ "typeListsUnify", "namespacellzk.html#a290cbd8f2848b2ab447a3b296adf6830", null ],
     [ "typeParamsUnify", "namespacellzk.html#a65be8a8027f956741851720ef5047350", null ],

@@ -1,5 +1,9 @@
 var NAVTREEINDEX68 =
 {
+"dialects.html#feltsintdiv-llzkfeltsignedintdivfeltop":[7,4,0,13],
+"dialects.html#feltsmod-llzkfeltsignedmodfeltop":[7,4,0,14],
+"dialects.html#feltsub-llzkfeltsubfeltop":[7,4,0,15],
+"dialects.html#felttype":[7,4,2,0],
 "dialects.html#feltuintdiv-llzkfeltunsignedintdivfeltop":[7,4,0,16],
 "dialects.html#feltumod-llzkfeltunsignedmodfeltop":[7,4,0,17],
 "dialects.html#fieldspecattr":[7,4,1,1],
@@ -245,9 +249,5 @@ var NAVTREEINDEX68 =
 "dir_71c7724dafa9a7d3a16fc9c6f047b610.html":[14,0,0,0,0,2,13],
 "dir_72599baae9f92b963caa6e32100d0eb6.html":[14,0,0,0,0,2,1,1],
 "dir_7c91c4a680812d9798c7f5382ee8858f.html":[14,0,2,0,2,13],
-"dir_7cd65e7901416fd0d2f87c71ddc27dff.html":[14,0,3,3,14],
-"dir_7e2804bcc10ad74e4cdf72f15229a980.html":[14,0,0,0,0,2,0],
-"dir_7ffa7d2298bc408bd49e79287d86cc12.html":[14,0,0,0,0,2,7],
-"dir_82f1a4695bc7c91c56fe419f64ce16ea.html":[14,0,2,0,2,6,1],
-"dir_85c338a369c289f6d40b1416a55396c6.html":[14,0,3,3,10]
+"dir_7cd65e7901416fd0d2f87c71ddc27dff.html":[14,0,3,3,14]
 };
