@@ -1503,7 +1503,12 @@ module attributes {llzk.lang} {
     %zero = arith.constant 0 : index
     %seven = felt.const 7
     %nine = felt.const 9
-    array.write %matrix[%zero, %zero] = %seven : !M, !felt.type
+)mlir";
+    // In the singleton case the dynamic write alone must preserve the unwritten row alternative.
+    if (size == "2") {
+      source += "    array.write %matrix[%zero, %zero] = %seven : !M, !felt.type\n";
+    }
+    source += R"mlir(
     array.write %matrix[%zero, %j] = %nine : !M, !felt.type
     %old = pod.read %assigned[@values] : !W, !A
     array.write %old[%j] = %seven : !A, !felt.type
@@ -2378,6 +2383,7 @@ module attributes {llzk.lang} {
       pod.write %source[@value] = %seven : !P, !felt.type
     }
     pod.write %source[@value] = %seven : !P, !felt.type
+    %array = array.new %source : !array.type<1 x !P>
     %copy = pod.new { @child = %source } : !W
     %alias = pod.read %copy[@child] : !W, !P
     scf.if %condition {
@@ -2392,15 +2398,19 @@ module attributes {llzk.lang} {
   auto fn = *mod->getOps<function::FuncDefOp>().begin();
   auto guaranteed = *fn.getOps<pod::WritePodOp>().begin();
   auto pods = llvm::to_vector(fn.getOps<pod::NewPodOp>());
+  auto array = *fn.getOps<array::CreateArrayOp>().begin();
   SourceRefIndex child(StringAttr::get(&ctx, "child"));
   SourceRefIndex value(StringAttr::get(&ctx, "value"));
+  SourceRef arrayLeaf(array->getResult(0), {SourceRefIndex(0), value});
   runWithProducerOrder(
       *mod, guaranteed, /*delayProducer=*/true,
       [&](IntervalDataFlowAnalysis &analysis, DataFlowSolver &) {
+    expectStored(analysis, arrayLeaf, Interval::Entire(field));
     expectStored(
         analysis, SourceRef(pods.back()->getResult(0), {child, value}), Interval::Entire(field)
     );
   }, [&](IntervalDataFlowAnalysis &analysis, DataFlowSolver &) {
+    expectStored(analysis, arrayLeaf, Interval::Degenerate(field, field.felt(7)));
     expectStored(
         analysis, SourceRef(pods.front()->getResult(0), {value}),
         Interval::Degenerate(field, field.felt(7))
