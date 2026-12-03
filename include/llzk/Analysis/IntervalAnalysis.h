@@ -36,6 +36,7 @@
 #include <llvm/ADT/DynamicAPInt.h>
 #include <llvm/ADT/MapVector.h>
 #include <llvm/ADT/ScopeExit.h>
+#include <llvm/ADT/SetVector.h>
 #include <llvm/Support/SMTAPI.h>
 
 #include <array>
@@ -335,9 +336,31 @@ public:
 
   const llvm::DenseMap<SourceRef, ExpressionValue> &getWriteResults() const { return writeResults; }
 
+  /// Return the implicit interval of an unwritten cell in a yielded array or its copies.
+  std::optional<Interval> getImplicitArrayDefault(const SourceRef &ref) const;
+
+protected:
+  /// Stored paths selected for a copy and their retained ranged writes.
+  struct AggregateCopyLeaves {
+    SourceRefSet selections;
+    llvm::DenseMap<SourceRef, ExpressionValue> rangedContributions;
+  };
+
+  /// Discover selected source paths and subscribe their consumer to changes. For copies that
+  /// retain a range, collect its actual writes separately from the unwritten default.
+  virtual AggregateCopyLeaves collectAggregateCopyLeaves(
+      const SourceRef &source, const SourceRef &destination, mlir::Operation *consumer
+  );
+
+  /// Return all written paths sharing the prefix's SSA root, including ranged writes.
+  virtual llvm::ArrayRef<SourceRef> getWritesForRoot(const SourceRef &prefix) const;
+
 private:
   /// Dataflow solver used to query source-reference analysis state.
   mlir::DataFlowSolver &_dataflowSolver;
+
+  /// The operation whose transfer depends on selectors found while resolving aggregate storage.
+  mlir::Operation *currentConsumer = nullptr;
 
   /// Shared SMT solver that owns the symbols and expressions used by this analysis.
   llvm::SMTSolverRef smtSolver;
@@ -411,6 +434,12 @@ private:
   /// Track SourceRef-indexed writes. For now, we'll overapproximate repeated writes.
   llvm::DenseMap<SourceRef, ExpressionValue> writeResults;
 
+  /// Keys of writeResults grouped by SSA root for aggregate descendant lookups.
+  llvm::DenseMap<mlir::Value, llvm::SmallVector<SourceRef, 1>> writesByRoot;
+
+  /// Array prefixes whose unwritten cells carry their type defaults through aggregate copies.
+  llvm::DenseMap<mlir::Value, SourceRefSet> implicitArrayDefaults;
+
   /// Storage references with the same root and field path, ignoring array indices and ranges.
   struct StorageRefGroup {
     llvm::SmallVector<SourceRef> all;
@@ -435,10 +464,24 @@ private:
   /// root so writes inspect only prefixes that can overlap the changed storage.
   llvm::DenseMap<mlir::Value, llvm::DenseMap<SourceRef, llvm::DenseSet<mlir::Operation *>>>
       aggregateReaders;
+
   /// Coalesce storage notifications until a consumer runs; later writes may notify it again.
   llvm::DenseSet<mlir::Operation *> pendingStorageConsumers;
-  /// A CFG backedge can feed a view of a forwarded array back into its own block argument.
-  llvm::DenseSet<mlir::Value> resolvingForwardedArrays;
+
+  /// A CFG backedge can feed a view of a forwarded aggregate back into its own block argument.
+  llvm::DenseSet<mlir::Value> resolvingForwardedAggregates;
+
+  /// Track visited yields per conditional. Its first live yield receives storage notifications
+  /// for every arm and stays the same if more arms become executable.
+  llvm::DenseMap<mlir::Operation *, llvm::SmallSetVector<mlir::Operation *, 2>>
+      visitedConditionalYields;
+
+  /// Aggregate results whose producers have published their initial storage state.
+  /// An empty state is enough for consumers to proceed.
+  llvm::DenseSet<mlir::Value> initializedAggregates;
+
+  /// Consumers waiting for an initial publication, including an empty one.
+  llvm::DenseMap<mlir::Value, llvm::DenseSet<mlir::Operation *>> aggregateInitializationWaiters;
 
   /// Check whether the loop preserves the read's storage across iterations.
   bool loopPreservesReadStorage(mlir::Operation *loop, mlir::Operation *read);
@@ -589,13 +632,20 @@ private:
       bool *mayBeUnwritten = nullptr
   );
 
+  /// With mayBeUnwritten, return just the actual writes, or no value for an unwritten leaf.
+  std::optional<ExpressionValue> getStoredRefValue(
+      const SourceRef &ref, llvm::SMTExprRef selectionSymbol, mlir::Operation *readSite,
+      bool *mayBeUnwritten
+  );
+
   /// Resolve a scalar value and subscribe reads to changes in the selected storage.
   ExpressionValue getRefValue(const SourceRef &ref, mlir::Value val);
 
-  /// Reuse a ranged leaf's symbol for repeated or proven-equal source values only when
-  /// the copy sites cannot observe intervening mutations. Keep revisits stable.
+  /// Use the destination symbol for a concrete leaf. Ranged copies can share a symbol
+  /// only when the source selections are equal and the copy sites observe the same value.
   llvm::SMTExprRef getAggregateCopySymbol(
-      const SourceRef &selected, mlir::Value sourceValue, mlir::Operation *copySite
+      const SourceRef &selected, const SourceRef &destination, mlir::Value sourceValue,
+      mlir::Operation *copySite
   );
 
   /// @brief Resolve and translate stored descendants of an aggregate selection, including
@@ -628,13 +678,50 @@ private:
       bool mayBeSkipped = false
   );
 
+  /// A null value publishes an unwritten default without adding a writer to the leaf.
+  void updateRefWrite(
+      const SourceRef &writtenRef, const ExpressionValue *writeVal, mlir::Operation *writeSite,
+      bool mayBeSkipped
+  );
+
   /// Compute a scalar iteration argument from the current entry and backedge values.
   std::optional<ExpressionValue>
   getLoopCarriedValue(mlir::BlockArgument arg, mlir::Operation *user);
 
+  /// Read the folded integer selector and revisit the consuming transfer if it changes.
+  mlir::IntegerAttr getFoldedSelector(mlir::Value value);
+
+  /// Follow nested aggregate selects to the values admitted by their conditions.
+  mlir::SmallVector<mlir::Value> getSelectedAggregateValues(mlir::Value value);
+
+  /// Distinguish parallel CFG edges by their successor index and folded selector.
+  bool canTakeSuccessor(mlir::Operation *terminator, unsigned index);
+
+  /// Follow live SCF yields and execute-region CFG arguments to their candidate aggregate
+  /// allocations. Set `throughExtract` if a write through a yielded extract can leave its parent
+  /// unchanged.
+  SourceRefSet getForwardedAggregateRoots(
+      mlir::Value aggregate, bool observeResult, bool *throughExtract = nullptr
+  );
+
   /// Return possible storage roots and whether an unresolved alternative required a fallback.
   std::pair<SourceRefSet, bool>
   getAggregateRoots(mlir::Value aggregate, bool observeResult = false);
+
+  /// Record one sparse default for an array and wake copies that can observe it.
+  void recordImplicitArrayDefault(const SourceRef &prefix);
+
+  /// Merge every live conditional aggregate alternative, including unwritten fields.
+  void recordConditionalAggregateYields(mlir::Operation *yield);
+
+  /// Wait for a storage producer's first publication before consuming an unwritten field.
+  bool awaitAggregateInitialization(const SourceRef &source, mlir::Operation *consumer);
+
+  /// Wake consumers once the producer has published its complete initial storage state.
+  void markAggregateInitialized(mlir::OpResult result);
+
+  /// Coalesce storage notifications until the consumer runs.
+  void enqueueStorageConsumer(mlir::Operation *consumer);
 
   /// @brief Resolve storage used by reads and copies, retaining original component handle
   /// identities and addressing materialized value arrays at their result roots.

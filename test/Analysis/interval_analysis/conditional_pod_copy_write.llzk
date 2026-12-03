@@ -1,0 +1,46 @@
+// RUN: llzk-opt -verify-diagnostics -llzk-print-interval-analysis="field=babybear print-ssa-intervals print-unreduced-intervals" %s -o /dev/null 2>&1 | FileCheck %s --match-full-lines
+
+// The live CFG edge forwards a copied field and an original POD to a common exit.
+// Writing the copied field leaves its source unknown. The original POD is definitely initialized.
+!P = !pod.type<[@v: !felt.type]>
+!Outer = !pod.type<[@child: !P]>
+module attributes {llzk.lang} {
+  struct.def @ConditionalPodCopyWrite {
+    function.def @product() -> !struct.type<@ConditionalPodCopyWrite> {
+      %self = struct.new : !struct.type<@ConditionalPodCopyWrite>
+      %nine = felt.const 9
+      %original = pod.new : !P
+      %initialChild = pod.new : !P
+      %parent = pod.new { @child = %initialChild } : !Outer
+      %child = pod.read %parent[@child] : !Outer, !P
+      %copied, %backing = scf.execute_region -> (!P, !P) {
+        %true = arith.constant true
+        // expected-warning @+1 {{unhandled operation, analysis may be incomplete}}
+        cf.cond_br %true, ^live, ^dead
+      ^live:
+        // expected-warning @+1 {{unhandled operation, analysis may be incomplete}}
+        cf.br ^exit(%child, %original : !P, !P)
+      ^dead:
+        cf.br ^exit(%original, %child : !P, !P)
+      ^exit(%copyArg: !P, %originalArg: !P):
+        scf.yield %copyArg, %originalArg : !P, !P
+      }
+      pod.write %copied[@v] = %nine : !P, !felt.type
+      pod.write %backing[@v] = %nine : !P, !felt.type
+      %reread = pod.read %parent[@child] : !Outer, !P
+      %sourceValue = pod.read %reread[@v] : !P, !felt.type
+      %originalValue = pod.read %original[@v] : !P, !felt.type
+      function.return %self : !struct.type<@ConditionalPodCopyWrite>
+    }
+  }
+}
+
+// SSAIntervals prints the two scalar reads only (i.e. %sourceValue and %originalValue, in that order).
+// CHECK-LABEL: @ConditionalPodCopyWrite SSAIntervals {
+// CHECK-NEXT:      product {
+// CHECK-NEXT:          %{{[0-9a-zA-Z_.-]+}} [felt.const] in Degenerate(9) ( unreduced: Unreduced:[ 9, 9 ] )
+// CHECK-NEXT:          %{{[0-9a-zA-Z_.-]+}} [arith.constant] in Degenerate(1) ( unreduced: Unreduced:[ 1, 1 ] )
+// CHECK-NEXT:          %{{[0-9a-zA-Z_.-]+}} [pod.read] in Entire ( unreduced: Unreduced:[ 0, 2013265920 ] )
+// CHECK-NEXT:          %{{[0-9a-zA-Z_.-]+}} [pod.read] in Degenerate(9) ( unreduced: Unreduced:[ 9, 9 ] )
+// CHECK-NEXT:      }
+// CHECK-NEXT:  }
