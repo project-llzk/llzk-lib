@@ -410,6 +410,21 @@ private:
   /// Reuse lazy dominance information across read-alias queries; analysis does not mutate IR.
   mlir::DominanceInfo dominance;
 
+  /// Potential writes to a direct member, POD record, or array in one function's IR.
+  /// A null base covers writes through handles that may alias other allocations.
+  struct PotentialStorageWrites {
+    llvm::DenseSet<std::pair<mlir::Value, mlir::Attribute>> groups;
+    llvm::DenseSet<mlir::Operation *> guardedAssertions;
+    bool requiresPathProof = false;
+  };
+  llvm::DenseMap<mlir::Operation *, PotentialStorageWrites> potentialStorageWrites;
+
+  /// Index writes and conditional constraints before sharing concrete read symbols.
+  const PotentialStorageWrites &getPotentialStorageWrites(function::FuncDefOp fn);
+
+  /// Prove a direct concrete location immutable before relying on its shared symbol.
+  bool isUnwrittenRead(mlir::Operation *read, const SourceRef &ref, function::FuncDefOp fn);
+
   /// Whole-loop storage checks depend only on the unchanged IR and the specific read.
   llvm::DenseMap<std::pair<mlir::Operation *, mlir::Operation *>, bool> loopReadPreservation;
 

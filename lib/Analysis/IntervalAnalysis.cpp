@@ -32,6 +32,7 @@
 #include <llvm/ADT/TypeSwitch.h>
 #include <llvm/Support/SaveAndRestore.h>
 
+#include <cstdint>
 #include <functional>
 #include <limits>
 #include <map>
@@ -175,6 +176,89 @@ bool haveDisjointStorage(Value lhs, Value rhs, const DominanceInfo &dominance) {
   return predatesAllocation(lhs, rhs) || predatesAllocation(rhs, lhs);
 }
 
+/// Check direct effects only; callers inspect nested operations separately.
+bool hasReadOnlyDirectEffects(Operation *op) {
+  // These checks may terminate execution, but their direct effects cannot change read values.
+  if (llvm::isa<
+          boolean::AssertOp, EmitEqualityOp, EmitContainmentOp, IntToFeltOp, FeltToIndexOp,
+          verif::ConditionOpInterface, verif::AssumeDetOp>(op)) {
+    return true;
+  }
+  if (auto effectInterface = llvm::dyn_cast<MemoryEffectOpInterface>(op)) {
+    SmallVector<MemoryEffects::EffectInstance> effects;
+    effectInterface.getEffects(effects);
+    return llvm::all_of(effects, [](const auto &effect) {
+      return llvm::isa<MemoryEffects::Read>(effect.getEffect());
+    });
+  }
+  return op->hasTrait<OpTrait::HasRecursiveMemoryEffects>();
+}
+
+/// Group array writes across indices, and named field writes by member or POD record.
+Attribute getDirectStorageGroup(Operation *op) {
+  if (auto access = llvm::dyn_cast<MemberRefOpInterface>(op)) {
+    return access.getMemberNameAttr();
+  }
+  if (auto access = llvm::dyn_cast<pod::PodAccessOpInterface>(op)) {
+    return access.getRecordNameAttr();
+  }
+  if (llvm::isa<ArrayAccessOpInterface>(op)) {
+    return UnitAttr::get(op->getContext());
+  }
+  return {};
+}
+
+/// Direct storage reads whose base and selector stay fixed as the worklist grows.
+Attribute getStableReadGroup(Operation *read, FuncDefOp fn) {
+  Attribute group = getDirectStorageGroup(read);
+  auto member = llvm::dyn_cast<MemberReadOp>(read);
+  if (!group || (member && member.getTableOffsetAttr())) {
+    return {};
+  }
+  Value base = read->getOperand(0);
+  auto arg = llvm::dyn_cast<BlockArgument>(base);
+  if (!isFreshStorage(base) && (!arg || arg.getOwner() != &fn.getBody().front())) {
+    return {};
+  }
+  if (auto array = llvm::dyn_cast<ArrayAccessOpInterface>(read)) {
+    for (auto [dimension, index] : llvm::enumerate(array.getIndices())) {
+      if (array.getArrRefType().getDimSize(dimension) != 1 &&
+          !index.getDefiningOp<arith::ConstantIndexOp>()) {
+        return {};
+      }
+    }
+  }
+  return group;
+}
+
+/// Classify the execution predicate for a constraint. Entry arguments and literals
+/// keep a single SMT identity across solver revisits.
+enum class ConstraintPath : uint8_t { Always, GuardedIf, Unknown };
+ConstraintPath getConstraintPath(Operation *op, FuncDefOp fn) {
+  if (!llvm::hasSingleElement(fn.getBody())) {
+    return ConstraintPath::Unknown;
+  }
+  ConstraintPath path = ConstraintPath::Always;
+  for (Operation *parent = op->getParentOp(); parent != fn; parent = parent->getParentOp()) {
+    if (auto execute = llvm::dyn_cast<scf::ExecuteRegionOp>(parent);
+        execute && llvm::hasSingleElement(execute.getRegion())) {
+      continue;
+    }
+    auto branch = llvm::dyn_cast<scf::IfOp>(parent);
+    if (!branch) {
+      return ConstraintPath::Unknown;
+    }
+    Value cond = branch.getCondition();
+    auto arg = llvm::dyn_cast<BlockArgument>(cond);
+    if ((!arg || arg.getOwner() != &fn.getBody().front()) &&
+        !cond.getDefiningOp<arith::ConstantOp>()) {
+      return ConstraintPath::Unknown;
+    }
+    path = ConstraintPath::GuardedIf;
+  }
+  return path;
+}
+
 /// Check whether an operation leaves the direct storage of an array/member read unchanged.
 /// Aggregate writes copy values: replacing an array/POD element does not mutate a component
 /// handle stored there, and replacing a component member does not mutate an earlier array copy.
@@ -217,23 +301,8 @@ bool preservesReadStorage(Operation *op, Operation *read, const DominanceInfo &d
   if (llvm::isa<CreateArrayOp, CreateStructOp, pod::NewPodOp>(op)) {
     return true;
   }
-  // These checks may terminate execution, but their direct effects cannot change read values.
-  // Keep inspecting regions below, even when the operation itself only performs a check.
-  if (!llvm::isa<
-          boolean::AssertOp, EmitEqualityOp, EmitContainmentOp, IntToFeltOp, FeltToIndexOp,
-          verif::ConditionOpInterface, verif::AssumeDetOp>(op)) {
-    const bool recursive = op->hasTrait<OpTrait::HasRecursiveMemoryEffects>();
-    if (auto effectInterface = llvm::dyn_cast<MemoryEffectOpInterface>(op)) {
-      SmallVector<MemoryEffects::EffectInstance> effects;
-      effectInterface.getEffects(effects);
-      if (llvm::any_of(effects, [](const auto &effect) {
-        return !llvm::isa<MemoryEffects::Read>(effect.getEffect());
-      })) {
-        return false;
-      }
-    } else if (!recursive) {
-      return false;
-    }
+  if (!hasReadOnlyDirectEffects(op)) {
+    return false;
   }
   // Direct effects can be empty even when an operation's regions contain writes.
   for (Region &region : op->getRegions()) {
@@ -269,6 +338,114 @@ bool hasCopyPreservingSameBlockPath(Operation *first, Operation *second) {
 }
 
 } // namespace
+
+const IntervalDataFlowAnalysis::PotentialStorageWrites &
+IntervalDataFlowAnalysis::getPotentialStorageWrites(FuncDefOp fn) {
+  auto [it, inserted] = potentialStorageWrites.try_emplace(fn);
+  auto &writes = it->second;
+  if (!inserted) {
+    return writes;
+  }
+  SmallVector<std::pair<Value, bool>> pending;
+  llvm::DenseSet<Operation *> guardableAssertions;
+  fn.getBody().walk([&](Operation *op) {
+    if (Attribute group = getDirectStorageGroup(op)) {
+      if (!isReadOp(op)) {
+        Value target = op->getOperand(0);
+        writes.groups.insert({isFreshStorage(target) ? target : Value(), group});
+      }
+    } else if (
+        !isa<CreateArrayOp, CreateStructOp, pod::NewPodOp>(op) && !hasReadOnlyDirectEffects(op)
+    ) {
+      writes.requiresPathProof = true;
+      return WalkResult::interrupt();
+    }
+    if (isa<boolean::AssertOp, EmitEqualityOp, EmitContainmentOp, InvFeltOp, DivFeltOp>(op)) {
+      ConstraintPath path = getConstraintPath(op, fn);
+      if (path != ConstraintPath::Always) {
+        const bool canGuard = isa<boolean::AssertOp>(op) && path == ConstraintPath::GuardedIf;
+        if (canGuard) {
+          guardableAssertions.insert(op);
+        }
+        for (Value operand : op->getOperands()) {
+          pending.emplace_back(operand, canGuard);
+        }
+      }
+    }
+    return WalkResult::advance();
+  });
+
+  // The solver conjoins recorded formulas. Guard an optional assertion that consumes a
+  // shared location; other optional constraints must retain the old path-based identities.
+  llvm::DenseSet<Value> guardedInputs, unguardedInputs;
+  SmallVector<std::pair<Value, Attribute>> unguardedGroups;
+  SmallVector<Value> sharedReads;
+  while (!pending.empty() && !writes.requiresPathProof) {
+    auto [value, canGuard] = pending.pop_back_val();
+    if (!(canGuard ? guardedInputs : unguardedInputs).insert(value).second) {
+      continue;
+    }
+    Operation *def = value.getDefiningOp();
+    if (!def) {
+      writes.requiresPathProof =
+          llvm::cast<BlockArgument>(value).getOwner() != &fn.getBody().front();
+      continue;
+    }
+    if (isReadOp(def) && getDirectStorageGroup(def)) {
+      Attribute group = getStableReadGroup(def, fn);
+      Value base = def->getOperand(0);
+      if (!group || writes.groups.contains({{}, group}) || writes.groups.contains({base, group})) {
+        // The expression may have arrived through a store or a copied aggregate.
+        writes.requiresPathProof = true;
+        break;
+      }
+      if (canGuard) {
+        sharedReads.push_back(value);
+      } else {
+        unguardedGroups.emplace_back(base, group);
+      }
+    }
+    if (def->getNumRegions() != 0) {
+      writes.requiresPathProof = true;
+      break;
+    }
+    for (Value operand : def->getOperands()) {
+      pending.emplace_back(operand, canGuard);
+    }
+  }
+  writes.groups.insert(unguardedGroups.begin(), unguardedGroups.end());
+  llvm::erase_if(sharedReads, [&](Value read) {
+    auto *def = read.getDefiningOp();
+    return writes.groups.contains({def->getOperand(0), getDirectStorageGroup(def)});
+  });
+  // Follow the already identified SSA dependencies just once even if assertions share them.
+  while (!sharedReads.empty() && !writes.requiresPathProof) {
+    Value input = sharedReads.pop_back_val();
+    if (!guardedInputs.erase(input)) {
+      continue;
+    }
+    for (Operation *user : input.getUsers()) {
+      if (guardableAssertions.contains(user)) {
+        writes.guardedAssertions.insert(user);
+      }
+      llvm::append_range(sharedReads, user->getResults());
+    }
+  }
+  return writes;
+}
+
+bool IntervalDataFlowAnalysis::isUnwrittenRead(
+    Operation *read, const SourceRef &ref, FuncDefOp fn
+) {
+  Attribute group = getStableReadGroup(read, fn);
+  auto root = ref.getRoot();
+  if (!group || failed(root) || *root != read->getOperand(0)) {
+    return false;
+  }
+  const auto &writes = getPotentialStorageWrites(fn);
+  return !writes.requiresPathProof && !writes.groups.contains({{}, group}) &&
+         !writes.groups.contains({*root, group});
+}
 
 bool IntervalDataFlowAnalysis::loopPreservesReadStorage(Operation *loop, Operation *read) {
   auto [it, inserted] = loopReadPreservation.try_emplace(std::make_pair(loop, read));
@@ -2269,7 +2446,8 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
     const SourceRef &ref = refSet.getSingleValue();
     auto stored = getRefValue(ref, value);
     if (isReadOp(value.getDefiningOp()) && !ref.getPath().empty() && !hasRangedSelection(ref) &&
-        stored.getExpr() == getOrCreateSymbol(ref)) {
+        stored.getExpr() == getOrCreateSymbol(ref) &&
+        !isUnwrittenRead(value.getDefiningOp(), ref, fn)) {
       // Storage summaries are flow-insensitive. Their unknown/merged location symbol
       // must not equate reads separated by a write, including after worklist revisits.
       stored = stored.withExpression(getOrCreateConcreteReadSymbol(value, ref));
@@ -2422,6 +2600,23 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
     // Also add the solver constraint that the expression must be true.
     auto assertExpr = operandVals[0].getScalarValue();
     // No need to propagate the constraint
+    const auto &writes = getPotentialStorageWrites(fn);
+    if (!writes.requiresPathProof && writes.guardedAssertions.contains(op)) {
+      const auto *expr = assertExpr.getExpr();
+      for (Operation *nested = op; nested->getParentOp() != fn; nested = nested->getParentOp()) {
+        if (auto branch = llvm::dyn_cast<scf::IfOp>(nested->getParentOp())) {
+          Value condition = branch.getCondition();
+          auto constant = condition.getDefiningOp<arith::ConstantOp>();
+          const auto *guard =
+              constant
+                  ? createConstBoolExpr(llvm::cast<IntegerAttr>(constant.getValue()).getInt() != 0)
+                  : getOrCreateSymbol(condition);
+          const bool thenArm = nested->getParentRegion() == &branch.getThenRegion();
+          expr = smtSolver->mkOr(thenArm ? smtSolver->mkNot(guard) : guard, expr);
+        }
+      }
+      assertExpr = assertExpr.withExpression(expr);
+    }
     (void)getLatticeElement(cond)->addSolverConstraint(assertExpr);
   } else if (auto writePod = llvm::dyn_cast<pod::WritePodOp>(op)) {
     Value pod = writePod.getPodRef();
