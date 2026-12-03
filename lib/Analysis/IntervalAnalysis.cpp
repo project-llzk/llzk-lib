@@ -3210,8 +3210,8 @@ void IntervalDataFlowAnalysis::applyInterval(Operation *valUser, Value val, Inte
     }
   };
 
-  auto readArrCase = [&](ReadArrayOp) {
-    auto arrayRef = getArrayAccessRef(valUser, llvm::cast<ReadArrayOp>(definingOp));
+  auto readArrCase = [&](ReadArrayOp read) {
+    auto arrayRef = getArrayAccessRef(valUser, read);
     if (succeeded(arrayRef)) {
       propagateRead(*arrayRef);
     }
@@ -3219,7 +3219,8 @@ void IntervalDataFlowAnalysis::applyInterval(Operation *valUser, Value val, Inte
     SourceRefLatticeValue sourceRefVal = getSourceRefState(val);
 
     // Equivalent aggregate copies have different SSA roots but the same resolved selection.
-    if (sourceRefVal.isSingleValue()) {
+    if (sourceRefVal.isSingleValue() &&
+        (failed(arrayRef) || sourceRefVal.getSingleValue() != *arrayRef)) {
       propagateRead(sourceRefVal.getSingleValue());
     }
   };
