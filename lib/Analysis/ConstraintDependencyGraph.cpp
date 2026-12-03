@@ -18,6 +18,7 @@
 #include "llzk/Dialect/Function/IR/Ops.h"
 #include "llzk/Dialect/POD/IR/Ops.h"
 #include "llzk/Dialect/Polymorphic/IR/Types.h"
+#include "llzk/Util/DynamicAPIntHelper.h"
 #include "llzk/Util/Hash.h"
 #include "llzk/Util/SymbolHelper.h"
 #include "llzk/Util/TypeHelper.h"
@@ -64,7 +65,11 @@ static std::optional<SourceRefIndex::IndexRange> getStaticLoopIndexRange(Value i
     auto lower = forOp.getLowerBound().getDefiningOp<arith::ConstantIndexOp>();
     auto upper = forOp.getUpperBound().getDefiningOp<arith::ConstantIndexOp>();
     if (lower && upper) {
-      return std::pair(DynamicAPInt(lower.value()), DynamicAPInt(upper.value()));
+      auto getBound = [isUnsigned = forOp.getUnsignedCmp()](arith::ConstantIndexOp bound) {
+        auto attr = llvm::cast<IntegerAttr>(bound.getValue());
+        return toDynamicAPInt(llvm::APSInt(attr.getValue(), isUnsigned));
+      };
+      return std::pair(getBound(lower), getBound(upper));
     }
     return std::nullopt;
   }
