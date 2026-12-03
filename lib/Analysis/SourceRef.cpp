@@ -212,6 +212,24 @@ bool SourceRefIndex::overlaps(const SourceRefIndex &rhs) const {
   return *this == rhs;
 }
 
+std::optional<SourceRefIndex> SourceRefIndex::intersect(const SourceRefIndex &rhs) const {
+  if (!overlaps(rhs)) {
+    return std::nullopt;
+  }
+  if (!isIndexRange()) {
+    return *this;
+  }
+  if (!rhs.isIndexRange()) {
+    return rhs;
+  }
+  auto [low, high] = getIndexRange();
+  auto [rhsLow, rhsHigh] = rhs.getIndexRange();
+  if (hasUnboundedUpperBound() || (!rhs.hasUnboundedUpperBound() && rhsHigh < high)) {
+    high = rhsHigh;
+  }
+  return SourceRefIndex(std::max(low, rhsLow), high);
+}
+
 /* SourceRef */
 
 SourceRef::SortCategory SourceRef::getSortCategory() const {
@@ -466,6 +484,29 @@ SourceRef SourceRef::narrowRanges(const SourceRef &rhs) const {
       index = selections[dimension];
     }
     ++dimension;
+  }
+  return result;
+}
+
+std::optional<SourceRef>
+SourceRef::intersectElementwiseIndices(const SourceRef &source, const SourceRef &query) const {
+  auto isArrayIndex = [](const SourceRefIndex &index) {
+    return index.isIndex() || index.isIndexRange();
+  };
+  SourceRef result = *this;
+  auto targetIndices = llvm::make_filter_range(result.path, isArrayIndex);
+  auto sourceIndices = llvm::make_filter_range(source.path, isArrayIndex);
+  auto queryIndices = llvm::make_filter_range(query.path, isArrayIndex);
+  auto selected = queryIndices.begin();
+  for (auto [targetIndex, sourceIndex] : llvm::zip_equal(targetIndices, sourceIndices)) {
+    auto common = targetIndex.intersect(sourceIndex);
+    if (common && selected != queryIndices.end()) {
+      common = common->intersect(*selected++);
+    }
+    if (!common) {
+      return std::nullopt;
+    }
+    targetIndex = std::move(*common);
   }
   return result;
 }

@@ -31,6 +31,7 @@
 #include <llvm/ADT/TypeSwitch.h>
 
 #include <compare>
+#include <optional>
 #include <unordered_set>
 #include <variant>
 #include <vector>
@@ -109,6 +110,9 @@ public:
   /// Return true when these path components select any common storage.
   /// Index ranges are half-open.
   bool overlaps(const SourceRefIndex &rhs) const;
+
+  /// Return the common selection, or no value when the selections are disjoint.
+  std::optional<SourceRefIndex> intersect(const SourceRefIndex &rhs) const;
 
   std::strong_ordering operator<=>(const SourceRefIndex &rhs) const;
 
@@ -356,6 +360,11 @@ public:
   /// For example, narrowing `%self.out[0:4].values[0:8]` with `%arg0[2][5]` produces
   /// `%self.out[2].values[5]`.
   SourceRef narrowRanges(const SourceRef &rhs) const;
+
+  /// Project a query across an elementwise edge from source to this target. Corresponding
+  /// array dimensions must intersect at both endpoints and, when present, in the query.
+  std::optional<SourceRef>
+  intersectElementwiseIndices(const SourceRef &source, const SourceRef &query) const;
 
   /// @brief If `prefix` is a valid prefix of this reference, return a view of the suffix that
   /// remains after removing the prefix. I.e., `this` = `prefix` + `suffix`.
