@@ -418,6 +418,30 @@ module attributes {llzk.lang} {
   }
 }
 
+// An overwrite of a nested POD snapshot leaves a sibling free to satisfy a different constraint.
+TEST_F(IntervalStorageTests, NestedPodCopiesKeepFieldConstraintsIndependentAfterWrite) {
+  checkReadConstraints(
+      R"mlir(
+!P = !pod.type<[@value: !felt.type]>
+!Outer = !pod.type<[@child: !P]>
+module attributes {llzk.lang} {
+  function.def @test(%outer: !Outer) -> (!felt.type, !felt.type) {
+    %seven = felt.const 7
+    %nine = felt.const 9
+    %p = pod.read %outer[@child] : !Outer, !P
+    %q = pod.read %outer[@child] : !Outer, !P
+    pod.write %p[@value] = %seven : !P, !felt.type
+    %left = pod.read %p[@value] : !P, !felt.type
+    %right = pod.read %q[@value] : !P, !felt.type
+    // CONSTRAINTS
+    function.return %left, %right : !felt.type, !felt.type
+  }
+}
+)mlir",
+      /*constants=*/true, /*shouldAlias=*/false
+  );
+}
+
 // A POD read returns a mutable copy. An overwrite can distinguish its field from a sibling copy.
 TEST_F(IntervalStorageTests, EquivalentPodCopiesRespectFieldWrites) {
   for (StringRef write : {"none", "other", "value", "conditional"}) {
