@@ -1362,6 +1362,13 @@ std::optional<ExpressionValue> IntervalDataFlowAnalysis::getStoredRefValue(
     const SourceRef &ref, llvm::SMTExprRef selectionSymbol, Operation *readSite,
     bool *mayBeUnwritten
 ) {
+  Value readPod;
+  if (auto read = llvm::dyn_cast_if_present<pod::ReadPodOp>(readSite);
+      read && !hasRangedSelection(ref)) {
+    // A select forwards a particular POD copy only when every live operand names it.
+    auto pods = getSelectedAggregateValues(read.getPodRef());
+    readPod = pods.size() == 1 ? pods.front() : read.getPodRef();
+  }
   auto getStoredValue = [&](const SourceRef &writtenRef,
                             const ExpressionValue &writtenVal) -> std::optional<ExpressionValue> {
     const auto &contributions = writeContributions.at(writtenRef);
@@ -1385,9 +1392,9 @@ std::optional<ExpressionValue> IntervalDataFlowAnalysis::getStoredRefValue(
       }
       // A store into one POD copy cannot initialize a scalar field on another copy
       // of the same concrete selection, even if they share a backing SourceRef.
-      if (auto read = llvm::dyn_cast<pod::ReadPodOp>(readSite); read && !hasRangedSelection(ref)) {
+      if (readPod) {
         auto write = llvm::dyn_cast_if_present<pod::WritePodOp>(entry.first);
-        if (write && write.getPodRef() != read.getPodRef() && write.getPodRef().getDefiningOp() &&
+        if (write && write.getPodRef() != readPod && write.getPodRef().getDefiningOp() &&
             isReadOp(write.getPodRef().getDefiningOp())) {
           return false;
         }
