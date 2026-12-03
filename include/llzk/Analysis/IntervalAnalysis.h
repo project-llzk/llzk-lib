@@ -359,6 +359,9 @@ private:
   /// Dataflow solver used to query source-reference analysis state.
   mlir::DataFlowSolver &_dataflowSolver;
 
+  /// The operation whose transfer depends on selectors found while resolving aggregate storage.
+  mlir::Operation *currentConsumer = nullptr;
+
   /// Shared SMT solver that owns the symbols and expressions used by this analysis.
   llvm::SMTSolverRef smtSolver;
 
@@ -684,6 +687,15 @@ private:
   /// Compute a scalar iteration argument from the current entry and backedge values.
   std::optional<ExpressionValue>
   getLoopCarriedValue(mlir::BlockArgument arg, mlir::Operation *user);
+
+  /// Read the folded integer selector and revisit the consuming transfer if it changes.
+  mlir::IntegerAttr getFoldedSelector(mlir::Value value);
+
+  /// Follow nested aggregate selects to the values admitted by their conditions.
+  mlir::SmallVector<mlir::Value> getSelectedAggregateValues(mlir::Value value);
+
+  /// Distinguish parallel CFG edges by their successor index and folded selector.
+  bool canTakeSuccessor(mlir::Operation *terminator, unsigned index);
 
   /// Follow live SCF yields and execute-region CFG arguments to their candidate aggregate
   /// allocations. Set `throughExtract` if a write through a yielded extract can leave its parent

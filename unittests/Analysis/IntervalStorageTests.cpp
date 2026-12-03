@@ -1573,6 +1573,56 @@ module attributes {llzk.lang} {
   });
 }
 
+// Both the select and the parallel CFG edges change their selected pod on the second iteration.
+TEST_F(IntervalStorageTests, WideningSelectorsRevisitAggregateReads) {
+  ctx.getOrLoadDialect<cf::ControlFlowDialect>();
+  auto mod = parseModule(R"mlir(
+!P = !pod.type<[@v: !felt.type]>
+module attributes {llzk.lang} {
+  function.def @test() {
+    %true = arith.constant true
+    %false = arith.constant false
+    %two = felt.const 2
+    %five = felt.const 5
+    %left = pod.new { @v = %two } : !P
+    %right = pod.new { @v = %five } : !P
+    scf.execute_region {
+      cf.br ^loop(%true : i1)
+    ^loop(%first: i1):
+      %selected = arith.select %first, %left, %right : !P
+      %fromSelect = pod.read %selected[@v] : !P, !felt.type
+      cf.cond_br %first, ^read(%left : !P), ^read(%right : !P)
+    ^read(%forwarded: !P):
+      %fromBranch = pod.read %forwarded[@v] : !P, !felt.type
+      cf.cond_br %first, ^again, ^done
+    ^again:
+      cf.br ^loop(%false : i1)
+    ^done:
+      scf.yield
+    }
+    function.return
+  }
+}
+)mlir");
+  ASSERT_TRUE(mod);
+  ASSERT_TRUE(succeeded(verify(*mod)));
+
+  // Let constant propagation and interval analysis discover the backedge in the same run.
+  DataFlowSolver solver(DataFlowConfig().setInterprocedural(false));
+  llzk::dataflow::loadRequiredAnalyses(solver);
+  solver.load<SourceRefAnalysis>();
+  solver.load<IntervalDataFlowAnalysis>(llvm::CreateZ3Solver(), field, false, true);
+  ASSERT_TRUE(succeeded(solver.initializeAndRun(*mod)));
+  auto fn = *mod->getOps<function::FuncDefOp>().begin();
+  auto region = *fn.getOps<scf::ExecuteRegionOp>().begin();
+  auto reads = llvm::to_vector(region.getRegion().getOps<pod::ReadPodOp>());
+  ASSERT_EQ(reads.size(), 2u);
+  for (auto read : reads) {
+    SCOPED_TRACE(debug::toStringOne(*read));
+    expectValue(solver, read.getResult(), UnreducedInterval(2, 5));
+  }
+}
+
 /// Each form selects the same SSA operand twice or two different backing allocations.
 constexpr StringLiteral conditionalAggregateSelections[] = {
     R"mlir(%selected = scf.if %condition -> (!T) {

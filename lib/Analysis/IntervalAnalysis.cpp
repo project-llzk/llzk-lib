@@ -30,6 +30,7 @@
 
 #include <llvm/ADT/EquivalenceClasses.h>
 #include <llvm/ADT/TypeSwitch.h>
+#include <llvm/Support/SaveAndRestore.h>
 
 #include <functional>
 #include <limits>
@@ -427,25 +428,26 @@ std::optional<UnreducedInterval> getBooleanUnreducedInterval(const Interval &int
                               : std::nullopt;
 }
 
-/// Return the folded integer selector, or a null attribute if either branch is possible.
-IntegerAttr getFoldedSelector(Value value, DataFlowSolver &solver) {
+} // namespace
+
+IntegerAttr IntervalDataFlowAnalysis::getFoldedSelector(Value value) {
+  using ConstantLattice = mlir::dataflow::Lattice<mlir::dataflow::ConstantValue>;
   const auto *constant =
-      solver.lookupState<mlir::dataflow::Lattice<mlir::dataflow::ConstantValue>>(value);
-  if (!constant || constant->getValue().isUninitialized()) {
+      getOrCreateFor<ConstantLattice>(getProgramPointAfter(currentConsumer), value);
+  if (constant->getValue().isUninitialized()) {
     return {};
   }
   return llvm::dyn_cast_if_present<IntegerAttr>(constant->getValue().getConstantValue());
 }
 
-/// Follow the data operands of nested aggregate selects, preserving each operand's SSA observation.
-SmallVector<Value> getSelectedAggregateValues(Value value, DataFlowSolver &solver) {
+SmallVector<Value> IntervalDataFlowAnalysis::getSelectedAggregateValues(Value value) {
   if (!value.getDefiningOp<arith::SelectOp>()) {
     return {value};
   }
   SmallVector<Value> values;
   walkSlice(value, [&](Value candidate) {
     if (auto select = candidate.getDefiningOp<arith::SelectOp>()) {
-      if (auto condition = getFoldedSelector(select.getCondition(), solver)) {
+      if (auto condition = getFoldedSelector(select.getCondition())) {
         return WalkContinuation::advanceTo(
             condition.getValue().isZero() ? select.getFalseValue() : select.getTrueValue()
         );
@@ -458,14 +460,12 @@ SmallVector<Value> getSelectedAggregateValues(Value value, DataFlowSolver &solve
   return values;
 }
 
-/// Dead-code analysis identifies edges by block pair. When multiple successor indices lead to
-/// the same block, the folded CF selector determines which successor operands can reach it.
-bool canTakeSuccessor(Operation *terminator, unsigned index, DataFlowSolver &solver) {
+bool IntervalDataFlowAnalysis::canTakeSuccessor(Operation *terminator, unsigned index) {
   if (!llvm::isa<cf::CondBranchOp, cf::SwitchOp>(terminator)) {
     return true;
   }
   // The condition or switch flag is the first operand of both operations.
-  auto selector = getFoldedSelector(terminator->getOperand(0), solver);
+  auto selector = getFoldedSelector(terminator->getOperand(0));
   if (!selector) {
     return true;
   }
@@ -481,6 +481,8 @@ bool canTakeSuccessor(Operation *terminator, unsigned index, DataFlowSolver &sol
   return index == 0 ? !llvm::is_contained(values, selector.getValue())
                     : values[index - 1] == selector.getValue();
 }
+
+namespace {
 
 /// Whether an execute region forwards this aggregate argument or single-block array result.
 bool isForwardedExecuteAggregate(Value value) {
@@ -1060,7 +1062,7 @@ SourceRefSet IntervalDataFlowAnalysis::getForwardedAggregateRoots(
   auto cleanup = llvm::scope_exit([&] { resolvingForwardedAggregates.erase(aggregate); });
   walkSlice(aggregate, [&](Value value) {
     if (value.getDefiningOp<arith::SelectOp>()) {
-      return WalkContinuation::advanceTo(getSelectedAggregateValues(value, _dataflowSolver));
+      return WalkContinuation::advanceTo(getSelectedAggregateValues(value));
     }
     if (auto result = llvm::dyn_cast<OpResult>(value);
         result &&
@@ -1085,8 +1087,9 @@ SourceRefSet IntervalDataFlowAnalysis::getForwardedAggregateRoots(
         auto *edge =
             _dataflowSolver.getLatticeAnchor<mlir::dataflow::CFGEdge>(std::make_pair(*pred, block));
         Operation *terminator = (*pred)->getTerminator();
-        if (!getOrCreate<mlir::dataflow::Executable>(edge)->isLive() ||
-            !canTakeSuccessor(terminator, pred.getSuccessorIndex(), _dataflowSolver)) {
+        const auto *executable =
+            getOrCreateFor<mlir::dataflow::Executable>(getProgramPointAfter(currentConsumer), edge);
+        if (!executable->isLive() || !canTakeSuccessor(terminator, pred.getSuccessorIndex())) {
           continue;
         }
         auto branch = llvm::dyn_cast<BranchOpInterface>(terminator);
@@ -1166,7 +1169,7 @@ SourceRefLatticeValue IntervalDataFlowAnalysis::getSourceRefState(Value val, boo
   // Scalar and aggregate reads must use the same materialized roots as their writes.
   if (auto readPod = llvm::dyn_cast_if_present<pod::ReadPodOp>(definition)) {
     SourceRefLatticeValue pods;
-    for (Value pod : getSelectedAggregateValues(readPod.getPodRef(), _dataflowSolver)) {
+    for (Value pod : getSelectedAggregateValues(readPod.getPodRef())) {
       (void)pods.update(
           SourceRefLatticeValue(getAggregateRoots(pod, /*observeResult=*/true).first)
       );
@@ -2084,7 +2087,7 @@ void IntervalDataFlowAnalysis::recordConditionalAggregateYields(Operation *yield
     bool unknownSource = false;
     for (scf::YieldOp alternative : alternatives) {
       Value yielded = alternative.getOperand(result.getResultNumber());
-      for (Value value : getSelectedAggregateValues(yielded, _dataflowSolver)) {
+      for (Value value : getSelectedAggregateValues(yielded)) {
         SourceRefLatticeValue refs = getSourceRefState(value, true);
         if (refs.isScalar()) {
           for (const SourceRef &ref : refs.getScalarValue()) {
@@ -2184,6 +2187,8 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
   if (operands.empty() && results.empty()) {
     return success();
   }
+
+  llvm::SaveAndRestore consumerScope(currentConsumer, op);
 
   // Get the values or defaults from the operand lattices
   llvm::SmallVector<LatticeValue> operandVals;
