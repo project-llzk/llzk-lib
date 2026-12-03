@@ -893,6 +893,59 @@ module attributes {llzk.lang} {
   }
 }
 
+// Repeated nested reads need only a spanning tree of solver equalities. A different
+// table-offset operand selects an independent member even when the operation's attributes match.
+TEST_F(IntervalStorageTests, UnrolledMemberReadsUseLinearSolverEqualities) {
+  std::string source = R"mlir(
+!C = !struct.type<@Cell>
+!A = !array.type<2 x !C>
+module attributes {llzk.lang} {
+  struct.def @Cell {
+    struct.member @value : !felt.type {column, llzk.pub}
+    function.def @compute() -> !C {
+      %self = struct.new : !C
+      function.return %self : !C
+    }
+    function.def @constrain(%self: !C) {
+      function.return
+    }
+  }
+  function.def @test(%cells: !A, %i: index, %j: index) {
+)mlir";
+  llvm::raw_string_ostream os(source);
+  constexpr unsigned repeats = 8;
+  for (unsigned i = 0; i <= repeats; ++i) {
+    os << "    %cell" << i << " = array.read %cells[%i] : !A, !C\n"
+       << "    %v" << i << " = struct.readm %cell" << i << "[@value] {()[%"
+       << (i == repeats ? "j" : "i") << "]} : !C, !felt.type "
+       << "{tableOffset = affine_map<()[s0] -> (s0 - 1)>}\n"
+       << "    %test" << i << " = bool.cmp eq(%v" << i << ", %v" << i << ")\n"
+       << "    bool.assert %test" << i << "\n";
+  }
+  os << "    function.return\n  }\n}\n";
+  auto mod = parseModule(source);
+  ASSERT_TRUE(mod);
+  auto fn = *mod->getOps<function::FuncDefOp>().begin();
+  auto members = llvm::to_vector(fn.getOps<component::MemberReadOp>());
+  auto smt = llvm::CreateZ3Solver();
+  DataFlowSolver solver(DataFlowConfig().setInterprocedural(false));
+  llzk::dataflow::loadRequiredAnalyses(solver);
+  solver.load<SourceRefAnalysis>();
+  solver.load<IntervalDataFlowAnalysis>(smt, field, false, false);
+  ASSERT_TRUE(succeeded(solver.initializeAndRun(*mod)));
+  EXPECT_EQ(StringRef(buildStringViaPrint(*smt)).count("(assert "), repeats - 1);
+  auto expr = [&](unsigned i) {
+    return solver.lookupState<IntervalAnalysisLattice>(members[i].getResult())
+        ->getValue()
+        .getScalarValue()
+        .getExpr();
+  };
+  smt->addConstraint(smt->mkNot(smt->mkEqual(expr(0), expr(repeats))));
+  EXPECT_EQ(smt->check(), std::optional<bool>(true));
+  smt->addConstraint(smt->mkNot(smt->mkEqual(expr(0), expr(repeats - 1))));
+  EXPECT_EQ(smt->check(), std::optional<bool>(false));
+}
+
 // Missing read expressions defer only the SMT equality, which a later visit can still assert.
 TEST_F(IntervalStorageTests, RangedAliasesWithMissingExpressionsCanBeRevisited) {
   for (unsigned initializedReads : {0U, 1U, 2U}) {

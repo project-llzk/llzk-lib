@@ -29,6 +29,7 @@
 #include <mlir/Interfaces/SideEffectInterfaces.h>
 
 #include <llvm/ADT/EquivalenceClasses.h>
+#include <llvm/ADT/PointerUnion.h>
 #include <llvm/ADT/TypeSwitch.h>
 #include <llvm/Support/SaveAndRestore.h>
 
@@ -337,6 +338,45 @@ bool hasCopyPreservingSameBlockPath(Operation *first, Operation *second) {
   return true;
 }
 
+bool isComparableRead(Operation *op) {
+  return llvm::isa_and_present<ReadArrayOp, ExtractArrayOp, MemberReadOp, pod::ReadPodOp>(op);
+}
+
+// Constant indices compare by value. Two dynamic indices of a singleton dimension can
+// only observe element zero. Keep constants distinct here because the disjoint-write
+// proof uses literal index values.
+using ReadIndex = llvm::PointerUnion<Value, Attribute>;
+ReadIndex getReadIndex(Value index, bool singleton) {
+  llvm::APInt constant;
+  if (matchPattern(index, m_ConstantInt(&constant))) {
+    return Attribute(IntegerAttr::get(index.getType(), constant));
+  }
+  return singleton ? ReadIndex() : ReadIndex(index);
+}
+
+bool sameAccess(Operation *lhs, Operation *rhs) {
+  if (!OperationEquivalence::isEquivalentTo(
+          lhs, rhs, OperationEquivalence::ignoreValueEquivalence, nullptr,
+          OperationEquivalence::IgnoreLocations
+      )) {
+    return false;
+  }
+  if (auto access = llvm::dyn_cast<ArrayAccessOpInterface>(lhs)) {
+    auto shape = access.getArrRef().getType().getShape();
+    auto other = llvm::cast<ArrayAccessOpInterface>(rhs);
+    for (auto [dim, indices] :
+         llvm::enumerate(llvm::zip(access.getIndices(), other.getIndices()))) {
+      if (getReadIndex(std::get<0>(indices), shape[dim] == 1) !=
+          getReadIndex(std::get<1>(indices), shape[dim] == 1)) {
+        return false;
+      }
+    }
+    return true;
+  }
+  // Affine table offsets on member reads can use additional SSA operands.
+  return lhs->getOperands().drop_front() == rhs->getOperands().drop_front();
+}
+
 } // namespace
 
 const IntervalDataFlowAnalysis::PotentialStorageWrites &
@@ -513,15 +553,125 @@ bool IntervalDataFlowAnalysis::hasReadPreservingPath(Operation *first, Operation
   return true;
 }
 
+IntervalDataFlowAnalysis::ReadRun IntervalDataFlowAnalysis::getReadRun(Value value) {
+  if (auto it = readRuns.find(value); it != readRuns.end()) {
+    return it->second;
+  }
+  Operation *read = value.getDefiningOp();
+  if (!isComparableRead(read)) {
+    return {value, value, hash_value(value)};
+  }
+
+  // Build this block in program order even if the worklist first visits a later read.
+  // Only check the path from the preceding identical access, never from every earlier read.
+  llvm::DenseMap<size_t, SmallVector<Value, 1>> previous;
+  SmallVector<Operation *> writes;
+  llvm::DenseMap<Value, size_t> writesBefore;
+  auto getBase = [&](Value result) -> std::pair<Value, size_t> {
+    Value base = result.getDefiningOp()->getOperand(0);
+    auto prior = readRuns.find(base);
+    if (prior != readRuns.end() && base.getParentBlock() == read->getBlock()) {
+      // Multiple copies can be used interchangeably within a write-free region. Including
+      // the region in the key prevents extending this proof past a mutation of either copy.
+      size_t end = writesBefore.at(result);
+      if (writesBefore.at(prior->second.start) == end) {
+        return {prior->second.start, end + 1};
+      }
+    }
+    return {base, 0};
+  };
+  for (Operation &op : *read->getBlock()) {
+    if (!isComparableRead(&op)) {
+      if (!llvm::isa<pod::NewPodOp, CreateArrayOp, CreateStructOp>(&op) &&
+          !hasNoStorageWrites(&op)) {
+        writes.push_back(&op);
+      }
+      continue;
+    }
+    Value result = op.getResult(0), sourceValue = op.getOperand(0);
+    writesBefore.try_emplace(result, writes.size());
+    auto base = getBase(result);
+    size_t shape = OperationEquivalence::computeHash(
+        &op, OperationEquivalence::ignoreHashValue, OperationEquivalence::ignoreHashValue,
+        OperationEquivalence::IgnoreLocations
+    );
+    // Recursively include the source access and its indices, even for a nested field
+    // whose own operation has no index. Non-read roots can only match by SSA identity.
+    size_t source = isComparableRead(sourceValue.getDefiningOp())
+                        ? getReadRun(sourceValue).candidateHash
+                        : static_cast<size_t>(hash_value(sourceValue));
+    size_t candidates = llvm::hash_combine(shape, source);
+    size_t exact = llvm::hash_combine(shape, base.first, base.second);
+    if (auto access = llvm::dyn_cast<ArrayAccessOpInterface>(&op)) {
+      auto dims = access.getArrRef().getType().getShape();
+      for (auto [dim, index] : llvm::enumerate(access.getIndices())) {
+        bool singleton = dims[dim] == 1;
+        auto *key = getReadIndex(index, singleton).getOpaqueValue();
+        exact = llvm::hash_combine(exact, key);
+        if (!singleton) {
+          candidates = llvm::hash_combine(candidates, key);
+        }
+      }
+    } else {
+      for (Value operand : op.getOperands().drop_front()) {
+        exact = llvm::hash_combine(exact, operand);
+        candidates = llvm::hash_combine(candidates, operand);
+      }
+    }
+    ReadRun run {result, result, candidates};
+    auto &bucket = previous[exact];
+    auto *found = llvm::find_if(bucket, [&](Value last) {
+      return getBase(last) == base && sameAccess(last.getDefiningOp(), &op);
+    });
+    if (found == bucket.end()) {
+      bucket.push_back(result);
+    } else {
+      const ReadRun &prior = readRuns.at(*found);
+      run.family = prior.family;
+      if (llvm::all_of(
+              llvm::ArrayRef(writes).drop_front(writesBefore.at(*found)), [&](Operation *write) {
+        return preservesReadStorage(write, found->getDefiningOp(), dominance) &&
+               preservesReadStorage(write, &op, dominance);
+      }
+          )) {
+        run.start = prior.start;
+      }
+      *found = result;
+    }
+    readRuns.try_emplace(result, run);
+  }
+  return readRuns.at(value);
+}
+
 bool IntervalDataFlowAnalysis::haveSameReadValue(Value lhs, Value rhs) {
   if (lhs == rhs) {
     return true;
   }
   Operation *left = lhs.getDefiningOp(), *right = rhs.getDefiningOp();
-  if (!llvm::isa_and_present<ReadArrayOp, ExtractArrayOp, MemberReadOp, pod::ReadPodOp>(left) ||
-      !llvm::isa_and_present<ReadArrayOp, ExtractArrayOp, MemberReadOp, pod::ReadPodOp>(right)) {
+  if (!isComparableRead(left) || !isComparableRead(right)) {
     return false;
   }
+  ReadRun a = getReadRun(lhs), b = getReadRun(rhs);
+  if (a.family == b.family) {
+    return a.start == b.start;
+  }
+  if (a.candidateHash != b.candidateHash) {
+    return false;
+  }
+  if (std::less<const void *> {}(rhs.getAsOpaquePointer(), lhs.getAsOpaquePointer())) {
+    std::swap(lhs, rhs);
+  }
+  auto key = std::make_pair(lhs, rhs);
+  if (auto it = readComparisons.find(key); it != readComparisons.end()) {
+    return it->second;
+  }
+  // The IR and its dominance information remain fixed across dataflow refinements.
+  bool equal = proveSameReadValue(left, right);
+  readComparisons.try_emplace(key, equal);
+  return equal;
+}
+
+bool IntervalDataFlowAnalysis::proveSameReadValue(Operation *left, Operation *right) {
   bool equivalentArrayIndices = false;
   if (auto leftAccess = llvm::dyn_cast<ArrayAccessOpInterface>(left)) {
     auto rightAccess = llvm::dyn_cast<ArrayAccessOpInterface>(right);
@@ -1217,6 +1367,10 @@ void IntervalAnalysisLattice::print(mlir::raw_ostream &os) const {
 ChangeResult IntervalAnalysisLattice::setValue(const LatticeValue &newVal) {
   if (val == newVal) {
     return ChangeResult::NoChange;
+  }
+  if (readRefinements && readRefinements->readers.contains(this)) {
+    readRefinements->interval.reset();
+    readRefinements->expression = nullptr;
   }
   val = newVal;
   return ChangeResult::Change;
@@ -2085,6 +2239,18 @@ void IntervalDataFlowAnalysis::updateRefWrite(
   }
 }
 
+void IntervalDataFlowAnalysis::equateReadSymbols(llvm::SMTExprRef lhs, llvm::SMTExprRef rhs) {
+  if (!lhs || !rhs || lhs == rhs) {
+    return;
+  }
+  if (std::less<llvm::SMTExprRef> {}(rhs, lhs)) {
+    std::swap(lhs, rhs);
+  }
+  if (assertedReadAliases.insert({lhs, rhs}).second) {
+    smtSolver->addConstraint(smtSolver->mkEqual(lhs, rhs));
+  }
+}
+
 void IntervalDataFlowAnalysis::updateComputedValue(Lattice *lattice, ExpressionValue value) {
   auto [it, inserted] = computedIntervals.try_emplace(lattice, value.getInterval());
   bool expands = !inserted && value.getInterval().intersect(it->second) != value.getInterval();
@@ -2109,11 +2275,17 @@ void IntervalDataFlowAnalysis::restoreRefinements(Lattice *expanded) {
   }
   SmallVector<Lattice *> pending {expanded};
   llvm::DenseSet<Lattice *> visited;
+  llvm::DenseSet<Lattice::ReadRefinements *> visitedRuns;
   llvm::DenseSet<Operation *> users;
   while (!pending.empty()) {
     Lattice *lattice = pending.pop_back_val();
     if (!visited.insert(lattice).second) {
       continue;
+    }
+    // A restriction on any read in a run can have narrowed all of its peers.
+    auto *group = lattice->readRefinements.get();
+    if (group && group->readers.contains(lattice) && visitedRuns.insert(group).second) {
+      llvm::append_range(pending, group->readers);
     }
     auto base = refinementBases.find(lattice);
     Operation *producer = lattice->getAnchor().getDefiningOp();
@@ -2981,19 +3153,27 @@ llvm::SMTExprRef IntervalDataFlowAnalysis::getOrCreateSymbol(Value val) {
 
 llvm::SMTExprRef
 IntervalDataFlowAnalysis::getOrCreateConcreteReadSymbol(Value value, const SourceRef &ref) {
-  auto [cached, inserted] = concreteReadRepresentativeCache.try_emplace({ref, value}, value);
-  if (!inserted) {
-    return getOrCreateSymbol(cached->second);
+  ReadRun run = getReadRun(value);
+  auto &families = concreteReadSymbols[{ref, run.candidateHash}];
+  auto &symbols = families[run.family];
+  if (auto it = symbols.find(run.start); it != symbols.end()) {
+    return getOrCreateSymbol(it->second);
   }
-  auto &representatives = concreteReadRepresentatives[ref];
-  for (Value representative : representatives) {
-    if (haveSameReadValue(value, representative)) {
-      cached->second = representative;
-      return getOrCreateSymbol(representative);
+  Value representative = value;
+  for (const auto &[family, other] : families) {
+    if (family == run.family) {
+      continue;
+    }
+    auto match = llvm::find_if(other, [&](const auto &entry) {
+      return haveSameReadValue(value, entry.second);
+    });
+    if (match != other.end()) {
+      representative = match->second;
+      break;
     }
   }
-  representatives.push_back(value);
-  return getOrCreateSymbol(value);
+  symbols.try_emplace(run.start, representative);
+  return getOrCreateSymbol(representative);
 }
 
 llvm::SMTExprRef IntervalDataFlowAnalysis::getOrCreateInverseSymbol(Operation *op) {
@@ -3372,35 +3552,68 @@ void IntervalDataFlowAnalysis::applyInterval(Operation *valUser, Value val, Inte
   };
 
   auto propagateRead = [&](const SourceRef &ref) {
-    auto &readers = hasRangedSelection(ref) ? rangedReadResults[ref] : readResults[ref];
-    readers.insert(valLattice);
-    SmallVector<Lattice *> aliases;
+    if (!hasRangedSelection(ref)) {
+      readResults[ref].insert(valLattice);
+    }
+    ReadRun run = getReadRun(val);
+    auto &families = refinementReaders[{ref, run.candidateHash}];
+    families[run.family].insert(valLattice);
+    auto &leader = getLatticeElement(run.start)->readRefinements;
+    if (!leader) {
+      leader = std::make_shared<Lattice::ReadRefinements>();
+    }
+    valLattice->readRefinements = leader;
+    auto &group = *leader;
+    group.readers.insert(valLattice);
+
     Interval shared = newLatticeVal.getInterval();
-    for (Lattice *reader : readers) {
-      if (haveSameReadValue(val, reader->getAnchor())) {
-        aliases.push_back(reader);
+    SmallVector<Lattice *> otherAliases;
+    for (const auto &[family, candidates] : families) {
+      if (family == run.family) {
+        continue;
+      }
+      for (Lattice *reader : candidates) {
+        if (haveSameReadValue(val, reader->getAnchor())) {
+          otherAliases.push_back(reader);
+          shared = shared.intersect(reader->getValue().getScalarValue().getInterval());
+        }
+      }
+    }
+
+    auto refine = [&](Lattice *reader) {
+      ExpressionValue refined = refineReducedInterval(reader->getValue().getScalarValue(), shared);
+      propagateIfChanged(reader, setRefinedValue(valUser, reader, refined));
+    };
+    if (group.interval) {
+      shared = shared.intersect(*group.interval);
+    } else {
+      for (Lattice *reader : group.readers) {
         shared = shared.intersect(reader->getValue().getScalarValue().getInterval());
       }
     }
-    for (Lattice *reader : aliases) {
-      // Keep per-read symbols, but equate proven aliases for relational solver constraints.
-      if (reader != valLattice) {
-        llvm::SMTExprRef lhs = newLatticeVal.getExpr();
-        llvm::SMTExprRef rhs = reader->getValue().getScalarValue().getExpr();
-        // Incomplete read analysis can leave expressions uninitialized. Keep the pair uncached
-        // so a later visit can assert the equality once both expressions are available.
-        if (lhs && rhs) {
-          // Canonicalize the pair so visits from either read share one assertion.
-          if (std::less<llvm::SMTExprRef> {}(rhs, lhs)) {
-            std::swap(lhs, rhs);
-          }
-          if (assertedReadAliases.insert({lhs, rhs}).second) {
-            smtSolver->addConstraint(smtSolver->mkEqual(lhs, rhs));
-          }
+    llvm::SMTExprRef commonExpr = group.expression;
+    if (!commonExpr) {
+      commonExpr = newLatticeVal.getExpr();
+    }
+    if (group.interval && shared == *group.interval) {
+      equateReadSymbols(commonExpr, newLatticeVal.getExpr());
+      refine(valLattice);
+    } else {
+      for (Lattice *reader : group.readers) {
+        llvm::SMTExprRef expr = reader->getValue().getScalarValue().getExpr();
+        if (!commonExpr) {
+          commonExpr = expr;
         }
+        equateReadSymbols(commonExpr, expr);
+        refine(reader);
       }
-      ExpressionValue refined = refineReducedInterval(reader->getValue().getScalarValue(), shared);
-      propagateIfChanged(reader, setRefinedValue(valUser, reader, refined));
+    }
+    group.interval = shared;
+    group.expression = commonExpr;
+
+    for (Lattice *reader : otherAliases) {
+      equateReadSymbols(newLatticeVal.getExpr(), reader->getValue().getScalarValue().getExpr());
+      refine(reader);
     }
   };
 

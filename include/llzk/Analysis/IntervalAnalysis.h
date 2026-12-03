@@ -40,6 +40,7 @@
 #include <llvm/Support/SMTAPI.h>
 
 #include <array>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <unordered_set>
@@ -296,6 +297,16 @@ public:
   mlir::ChangeResult setInterval(llvm::SMTExprRef expr, const Interval &i);
 
 private:
+  friend class IntervalDataFlowAnalysis;
+  /// Readers of the same value share bounds and one solver equality representative.
+  /// Any change to a member invalidates both until the next refinement.
+  struct ReadRefinements {
+    llvm::DenseSet<IntervalAnalysisLattice *> readers;
+    std::optional<Interval> interval;
+    llvm::SMTExprRef expression = nullptr;
+  };
+  std::shared_ptr<ReadRefinements> readRefinements;
+
   LatticeValue val;
   ConstraintSet constraints;
 };
@@ -371,12 +382,23 @@ private:
   /// Cached SMT symbols keyed by SSA value identity, independent of printed value names.
   mlir::DenseMap<mlir::Value, llvm::SMTExprRef> valueSymbols;
 
-  /// Representatives of concrete reads connected by storage-preserving paths.
-  /// A location may have several independent values across intervening writes.
-  mlir::DenseMap<SourceRef, llvm::SmallVector<mlir::Value, 1>> concreteReadRepresentatives;
+  /// Within one block, identical accesses form runs separated by writes to their storage.
+  /// The candidate hash also admits equivalent reads through different aggregate copies.
+  struct ReadRun {
+    mlir::Value family;
+    mlir::Value start;
+    size_t candidateHash;
+  };
+  llvm::DenseMap<mlir::Value, ReadRun> readRuns;
+  ReadRun getReadRun(mlir::Value value);
+  llvm::DenseMap<std::pair<mlir::Value, mlir::Value>, bool> readComparisons;
+  bool proveSameReadValue(mlir::Operation *left, mlir::Operation *right);
 
-  /// Remember the representative selected for each read at each concrete location.
-  mlir::DenseMap<std::pair<SourceRef, mlir::Value>, mlir::Value> concreteReadRepresentativeCache;
+  /// Per location and candidate hash, look up the symbol for an identical access by its run.
+  /// Only other access families need the recursive equality proof.
+  using ReadBucket = std::pair<SourceRef, size_t>;
+  using ReadSymbols = llvm::DenseMap<mlir::Value, mlir::Value>;
+  llvm::DenseMap<ReadBucket, llvm::DenseMap<mlir::Value, ReadSymbols>> concreteReadSymbols;
 
   /// Cached inverse symbols keyed by operation identity, separate from value and ref symbols.
   mlir::DenseMap<mlir::Operation *, llvm::SMTExprRef> inverseSymbols;
@@ -431,8 +453,11 @@ private:
   /// Track SourceRef-indexed reads so writes to rooted storage can update existing readers.
   llvm::DenseMap<SourceRef, llvm::DenseSet<Lattice *>> readResults;
 
-  /// Candidate dynamic reads; restrictions are shared only for proven equal SSA accesses.
-  llvm::DenseMap<SourceRef, llvm::DenseSet<Lattice *>> rangedReadResults;
+  /// Readers from different access families can still alias through equivalent operands or SCF.
+  using ReadFamilies = llvm::DenseMap<mlir::Value, llvm::DenseSet<Lattice *>>;
+  llvm::DenseMap<ReadBucket, ReadFamilies> refinementReaders;
+
+  void equateReadSymbols(llvm::SMTExprRef lhs, llvm::SMTExprRef rhs);
 
   /// Unordered pairs of stable read symbols whose equality is already asserted (to avoid
   /// adding redundant assertions to the solver).
