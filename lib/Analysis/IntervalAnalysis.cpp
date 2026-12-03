@@ -24,6 +24,7 @@
 #include <mlir/Analysis/SliceWalk.h>
 #include <mlir/Dialect/ControlFlow/IR/ControlFlowOps.h>
 #include <mlir/Dialect/SCF/IR/SCF.h>
+#include <mlir/Dialect/Utils/StaticValueUtils.h>
 #include <mlir/IR/OperationSupport.h>
 #include <mlir/Interfaces/LoopLikeInterface.h>
 #include <mlir/Interfaces/SideEffectInterfaces.h>
@@ -266,6 +267,61 @@ std::optional<std::pair<Value, Attribute>> getStableReadGroup(Operation *read, F
   return std::make_pair(base, group);
 }
 
+/// A pure expression of values defined outside the loop is the same on every iteration.
+bool dependsOnlyOnLoopInvariants(LoopLikeOpInterface loop, Value root) {
+  auto dependencies = walkSlice(root, [&](Value value) {
+    if (loop.isDefinedOutsideOfLoop(value)) {
+      return WalkContinuation::skip();
+    }
+    Operation *producer = value.getDefiningOp();
+    if (!producer || producer->getNumRegions() || !isMemoryEffectFree(producer)) {
+      return WalkContinuation::interrupt();
+    }
+    return WalkContinuation::advanceTo(producer->getOperands());
+  });
+  return !dependencies.wasInterrupted();
+}
+
+/// The first while test sees the initial operand of a directly forwarded block argument.
+Value getInitialWhileCondition(scf::WhileOp loop) {
+  Value condition = loop.getConditionOp().getCondition();
+  if (auto arg = dyn_cast<BlockArgument>(condition);
+      arg && arg.getOwner() == loop.getBeforeBody()) {
+    return loop.getInits()[arg.getArgNumber()];
+  }
+  return condition;
+}
+
+/// Counted loops enter when every lower bound is below its upper bound, regardless of step.
+bool alwaysEntersLoopRegion(LoopLikeOpInterface loop, Region *region) {
+  if (auto whileOp = dyn_cast<scf::WhileOp>(loop.getOperation())) {
+    if (region == &whileOp.getBefore()) {
+      return true;
+    }
+    llvm::APInt constant;
+    return matchPattern(getInitialWhileCondition(whileOp), m_ConstantInt(&constant)) &&
+           constant.getBoolValue();
+  }
+  if (!isa<scf::ForOp, scf::ParallelOp, scf::ForallOp>(loop.getOperation())) {
+    return false;
+  }
+  auto forOp = dyn_cast<scf::ForOp>(loop.getOperation());
+  if (forOp) {
+    // This also recognizes an upper bound offset from the lower bound without wrapping.
+    if (auto trips = forOp.getStaticTripCount()) {
+      return !trips->isZero();
+    }
+  }
+  bool unsignedCmp = forOp && forOp.getUnsignedCmp();
+  auto lower = *loop.getLoopLowerBounds();
+  auto upper = *loop.getLoopUpperBounds();
+  return llvm::all_of(llvm::zip_equal(lower, upper), [&](auto bounds) {
+    auto lo = getConstantAPIntValue(std::get<0>(bounds));
+    auto hi = getConstantAPIntValue(std::get<1>(bounds));
+    return lo && hi && (unsignedCmp ? lo->first.ult(hi->first) : lo->first.slt(hi->first));
+  });
+}
+
 /// Collect the optional regions that must execute to reach this operation. Other control flow
 /// can make the full path unknown, but the collected regions still scope interval bounds.
 bool getConstraintPath(Operation *op, FuncDefOp fn, SmallVectorImpl<Region *> &arms) {
@@ -291,6 +347,12 @@ bool getConstraintPath(Operation *op, FuncDefOp fn, SmallVectorImpl<Region *> &a
         }
       }
       arms.push_back(region);
+      continue;
+    }
+    if (auto loop = dyn_cast<LoopLikeOpInterface>(parent)) {
+      if (!alwaysEntersLoopRegion(loop, region)) {
+        arms.push_back(region);
+      }
       continue;
     }
     auto branch = llvm::dyn_cast<scf::IfOp>(parent);
@@ -2400,17 +2462,7 @@ IntervalDataFlowAnalysis::getLoopCarriedValue(BlockArgument arg, Operation *user
   if (backedge == arg || backedge == init->get()) {
     return entry;
   }
-  auto dependencies = walkSlice(backedge, [&](Value value) {
-    if (loop.isDefinedOutsideOfLoop(value)) {
-      return WalkContinuation::skip();
-    }
-    Operation *producer = value.getDefiningOp();
-    if (!producer || producer->getNumRegions() || !isMemoryEffectFree(producer)) {
-      return WalkContinuation::interrupt();
-    }
-    return WalkContinuation::advanceTo(producer->getOperands());
-  });
-  if (dependencies.wasInterrupted()) {
+  if (!dependsOnlyOnLoopInvariants(loop, backedge)) {
     return createUnknownValue(arg);
   }
   auto next = incoming(backedge);
@@ -2635,10 +2687,58 @@ llvm::SMTExprRef IntervalDataFlowAnalysis::getIntegerGuardOperand(
   return smtSolver->mkBVConcat(it->second, expr);
 }
 
+llvm::SMTExprRef
+IntervalDataFlowAnalysis::getLoopAssertionGuard(Region *region, Operation *assertion) {
+  auto loop = llvm::cast<LoopLikeOpInterface>(region->getParentOp());
+  if (auto whileOp = dyn_cast<scf::WhileOp>(loop.getOperation())) {
+    Value initial = getInitialWhileCondition(whileOp);
+    if (dependsOnlyOnLoopInvariants(loop, initial)) {
+      return getGuardOperand(initial, assertion);
+    }
+  } else if (isa<scf::ForOp, scf::ParallelOp, scf::ForallOp>(loop.getOperation())) {
+    auto forOp = dyn_cast<scf::ForOp>(loop.getOperation());
+    unsigned width = forOp && !forOp.getLowerBound().getType().isIndex()
+                         ? forOp.getLowerBound().getType().getIntOrFloatBitWidth()
+                         : IndexType::kInternalStorageBitWidth;
+    auto asOperand = [&](OpFoldResult bound) {
+      if (auto attr = dyn_cast<Attribute>(bound)) {
+        return smtSolver->mkBitvector(
+            llvm::APSInt(llvm::cast<IntegerAttr>(attr).getValue()), width
+        );
+      }
+      return getIntegerGuardOperand(llvm::cast<Value>(bound), assertion, width);
+    };
+    auto lower = *loop.getLoopLowerBounds();
+    auto upper = *loop.getLoopUpperBounds();
+    const auto *enters = smtSolver->mkBoolean(true);
+    for (auto [lo, hi] : llvm::zip_equal(lower, upper)) {
+      const auto *lhs = asOperand(lo), *rhs = asOperand(hi);
+      const auto *nonempty = forOp && forOp.getUnsignedCmp() ? smtSolver->mkBVUlt(lhs, rhs)
+                                                             : smtSolver->mkBVSlt(lhs, rhs);
+      enters = smtSolver->mkAnd(enters, nonempty);
+    }
+    return enters;
+  }
+  // The first evaluation of a changing while condition can differ from a later one.
+  return getUnknownEntryGuard(&region->front());
+}
+
+llvm::SMTExprRef IntervalDataFlowAnalysis::getUnknownEntryGuard(Block *block) {
+  auto [it, inserted] = unknownEntries.try_emplace(block);
+  if (inserted) {
+    auto name = symbolNamespace + "entry." + std::to_string(unknownEntries.size());
+    it->second = smtSolver->mkSymbol(name.c_str(), smtSolver->getBoolSort());
+  }
+  return it->second;
+}
+
 llvm::SMTExprRef IntervalDataFlowAnalysis::getAssertionGuard(Region *arm, Operation *assertion) {
   if (auto branch = llvm::dyn_cast<scf::IfOp>(arm->getParentOp())) {
     const auto *guard = getGuardOperand(branch.getCondition(), assertion);
     return arm == &branch.getThenRegion() ? guard : smtSolver->mkNot(guard);
+  }
+  if (isa<LoopLikeOpInterface>(arm->getParentOp())) {
+    return getLoopAssertionGuard(arm, assertion);
   }
   auto indexSwitch = llvm::cast<scf::IndexSwitchOp>(arm->getParentOp());
   constexpr unsigned width = IndexType::kInternalStorageBitWidth;
@@ -2867,12 +2967,16 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
   } else if (auto assertOp = llvm::dyn_cast<AssertOp>(op)) {
     Value cond = assertOp.getCondition();
     SmallVector<Region *, 2> arms;
-    bool guarded = getConstraintPath(op, fn, arms) && !arms.empty();
+    bool known = getConstraintPath(op, fn, arms);
     llvm::SaveAndRestore scope(assertionScope, arms.empty() ? nullptr : arms.front());
     applyInterval(assertOp, cond, Interval::True(field.get()));
     auto assertExpr = operandVals[0].getScalarValue();
-    if (guarded) {
+    if (!arms.empty()) {
       const auto *expr = assertExpr.getExpr();
+      if (!known) {
+        // An enclosing CFG may bypass this block even when every known arm is taken.
+        expr = smtSolver->mkOr(smtSolver->mkNot(getUnknownEntryGuard(op->getBlock())), expr);
+      }
       for (Region *arm : arms) {
         expr = smtSolver->mkOr(smtSolver->mkNot(getAssertionGuard(arm, op)), expr);
       }

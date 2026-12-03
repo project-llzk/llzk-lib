@@ -391,6 +391,13 @@ private:
   /// Cached SMT symbols keyed by SSA value identity, independent of printed value names.
   mlir::DenseMap<mlir::Value, llvm::SMTExprRef> valueSymbols;
 
+  /// Stable reachability symbols for blocks whose full entry condition is unknown.
+  mlir::DenseMap<mlir::Block *, llvm::SMTExprRef> unknownEntries;
+  llvm::SMTExprRef getUnknownEntryGuard(mlir::Block *block);
+
+  /// Build the first-entry condition for an optional loop region.
+  llvm::SMTExprRef getLoopAssertionGuard(mlir::Region *region, mlir::Operation *assertion);
+
   /// Within one block, identical accesses form runs separated by writes to their storage.
   /// The candidate hash also admits equivalent reads through different aggregate copies.
   struct ReadRun {
