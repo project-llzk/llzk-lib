@@ -455,8 +455,17 @@ private:
   /// Prove a direct concrete location immutable before relying on its shared symbol.
   bool isUnwrittenRead(mlir::Operation *read, const SourceRef &ref, function::FuncDefOp fn);
 
-  /// The innermost optional if arm of the assertion currently refining interval bounds.
+  /// The innermost optional region of the assertion currently refining interval bounds.
   mlir::Region *assertionScope = nullptr;
+  /// Execution predicate for an arm collected by getConstraintPath.
+  llvm::SMTExprRef getAssertionGuard(mlir::Region *arm, mlir::Operation *assertion);
+  /// Read a guard operand and revisit the assertion when its expression changes.
+  llvm::SMTExprRef getGuardOperand(mlir::Value value, mlir::Operation *assertion);
+  /// Recover a control-flow integer at the operation's comparison width.
+  llvm::SMTExprRef
+  getIntegerGuardOperand(mlir::Value value, mlir::Operation *assertion, unsigned width);
+  /// Preserve index bits above the field expression's width when evaluating control flow.
+  llvm::DenseMap<std::pair<mlir::Value, unsigned>, llvm::SMTExprRef> guardHighBits;
 
   /// Whole-loop storage checks depend only on the unchanged IR and the specific read.
   llvm::DenseMap<std::pair<mlir::Operation *, mlir::Operation *>, bool> loopReadPreservation;

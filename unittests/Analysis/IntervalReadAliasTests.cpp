@@ -34,7 +34,8 @@ protected:
   /// Instantiate a nested read scenario and query its asserted comparison constraints.
   void checkAliases(
       StringRef body, bool memberReads, bool sameIndex, bool constants, bool shouldAlias,
-      StringRef setup = {}, StringRef leftIndex = "%i"
+      StringRef setup = {}, StringRef leftIndex = "%i",
+      ArrayRef<std::pair<int64_t, bool>> switchPaths = {}, StringRef fieldName = "babybear"
   ) {
     SCOPED_TRACE(memberReads ? "component members" : "array elements");
     SCOPED_TRACE(sameIndex ? "same index" : "independent indices");
@@ -129,7 +130,7 @@ module attributes {llzk.lang} {
 )mlir");
     auto mod = parseSourceString<ModuleOp>(source, ParserConfig(&ctx));
     ASSERT_TRUE(mod);
-    const Field &field = Field::getField("babybear");
+    const Field &field = Field::getField(fieldName);
     auto smt = llvm::CreateZ3Solver();
     DataFlowSolver solver(DataFlowConfig().setInterprocedural(false));
     llzk::dataflow::loadRequiredAnalyses(solver);
@@ -151,7 +152,8 @@ module attributes {llzk.lang} {
         const auto *read = solver.lookupState<IntervalAnalysisLattice>(comparison.getLhs());
         ASSERT_NE(read, nullptr);
         bool beforeOptionalRead =
-            comparison == comparisons.front() && comparisons.back()->getParentOfType<scf::IfOp>();
+            comparison == comparisons.front() &&
+            (!switchPaths.empty() || comparisons.back()->getParentOfType<scf::IfOp>());
         EXPECT_EQ(
             read->getValue().getScalarValue().getInterval(),
             beforeOptionalRead ? Interval::Degenerate(field, field.felt(7)) : Interval::Empty(field)
@@ -167,7 +169,22 @@ module attributes {llzk.lang} {
         smt->addConstraint(arm == &branch.getThenRegion() ? guard : smt->mkNot(guard));
       }
     }
-    EXPECT_EQ(smt->check(), std::optional<bool>(!shouldAlias));
+    if (switchPaths.empty()) {
+      EXPECT_EQ(smt->check(), std::optional<bool>(!shouldAlias));
+      return;
+    }
+    auto indexSwitch = comparisons.back()->getParentOfType<scf::IndexSwitchOp>();
+    ASSERT_TRUE(indexSwitch);
+    const auto *selector = analysis->getOrCreateSymbol(indexSwitch.getArg());
+    for (auto [value, mustExecute] : switchPaths) {
+      SCOPED_TRACE(value);
+      smt->push();
+      smt->addConstraint(
+          smt->mkEqual(selector, smt->mkBitvector(llvm::APSInt::get(value), field.bitWidth()))
+      );
+      EXPECT_EQ(smt->check(), std::optional<bool>(!mustExecute || !shouldAlias));
+      smt->pop();
+    }
   }
 
   /// Query each asserted read inequality independently against the same analysis result.
@@ -257,14 +274,6 @@ TEST_F(IntervalReadAliasTests, NestedReadAliasesShareConstraints) {
       {"parallel", "scf.parallel (%iv) = (%zero) to (%two) step (%one) { // READ\n scf.reduce }"},
       {"forall", "scf.forall (%iv) in (%two) { // READ\n scf.forall.in_parallel { } }"},
       {"execute region", "scf.execute_region { // READ\n scf.yield }"},
-      {"index switch", R"mlir(
-        scf.index_switch %i
-        case 0 {
-          // READ
-          scf.yield
-        }
-        default { scf.yield }
-      )mlir"},
       {"intervening read-only region", R"mlir(
         scf.if %condition {
           %unused = array.read %array[%j] : !array.type<2 x !felt.type>, !felt.type
@@ -281,6 +290,43 @@ TEST_F(IntervalReadAliasTests, NestedReadAliasesShareConstraints) {
       }
     }
   }
+}
+
+// Labels that agree in their low 31 bits select different cases. The default executes
+// only when the selector misses both labels.
+TEST_F(IntervalReadAliasTests, SwitchReadConstraintsFollowSelectedArm) {
+  constexpr StringLiteral largeCase = R"mlir(
+    scf.index_switch %j
+    case 0 { scf.yield }
+    case 2147483648 {
+      // READ
+      scf.yield
+    }
+    default { scf.yield }
+  )mlir";
+  for (bool memberReads : {false, true}) {
+    for (bool constants : {false, true}) {
+      checkAliases(
+          largeCase, memberReads, true, constants, true, {}, "%i",
+          {{0, false}, {2147483648, true}, {1, false}}, "bn128"
+      );
+      checkAliases(
+          R"mlir(
+        scf.index_switch %j
+        case 0 { scf.yield }
+        case 2147483648 { scf.yield }
+        default {
+          // READ
+          scf.yield
+        }
+      )mlir",
+          memberReads, true, constants, true, {}, "%i",
+          {{0, false}, {2147483648, false}, {1, true}}, "bn128"
+      );
+    }
+  }
+  // On babybear the SMT query constrains only the low 31 bits. Zero still admits both labels.
+  checkAliases(largeCase, true, true, true, true, {}, "%i", {{0, false}});
 }
 
 // Exact reads can share constraints across a guaranteed region exit if their storage survives.

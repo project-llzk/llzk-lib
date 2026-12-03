@@ -266,9 +266,8 @@ std::optional<std::pair<Value, Attribute>> getStableReadGroup(Operation *read, F
   return std::make_pair(base, group);
 }
 
-/// Collect the dynamic if arms that must execute to reach this operation. A single-block
-/// execute_region and a statically taken if arm impose no additional condition. Other control
-/// flow makes the full SMT path unknown, but the collected if arms still scope interval bounds.
+/// Collect the optional regions that must execute to reach this operation. Other control flow
+/// can make the full path unknown, but the collected regions still scope interval bounds.
 bool getConstraintPath(Operation *op, FuncDefOp fn, SmallVectorImpl<Region *> &arms) {
   bool known = llvm::hasSingleElement(fn.getBody());
   for (Region *region = op->getParentRegion(); region->getParentOp() != fn;
@@ -276,6 +275,22 @@ bool getConstraintPath(Operation *op, FuncDefOp fn, SmallVectorImpl<Region *> &a
     auto *parent = region->getParentOp();
     if (auto execute = llvm::dyn_cast<scf::ExecuteRegionOp>(parent);
         execute && llvm::hasSingleElement(execute.getRegion())) {
+      continue;
+    }
+    if (auto indexSwitch = llvm::dyn_cast<scf::IndexSwitchOp>(parent)) {
+      auto cases = indexSwitch.getCases();
+      if (cases.empty()) {
+        continue;
+      }
+      if (auto literal = indexSwitch.getArg().getDefiningOp<arith::ConstantIndexOp>()) {
+        const auto *it = llvm::find(cases, literal.value());
+        Region *taken = it == cases.end() ? &indexSwitch.getDefaultRegion()
+                                          : &indexSwitch.getCaseRegions()[it - cases.begin()];
+        if (region == taken) {
+          continue;
+        }
+      }
+      arms.push_back(region);
       continue;
     }
     auto branch = llvm::dyn_cast<scf::IfOp>(parent);
@@ -2571,6 +2586,76 @@ void IntervalDataFlowAnalysis::recordConditionalAggregateYields(Operation *yield
   }
 }
 
+llvm::SMTExprRef IntervalDataFlowAnalysis::getGuardOperand(Value value, Operation *assertion) {
+  const auto *expr = getLatticeElementFor(getProgramPointAfter(assertion), value)
+                         ->getValue()
+                         .getScalarValue()
+                         .getExpr();
+  return expr ? expr : getOrCreateSymbol(value);
+}
+
+llvm::SMTExprRef IntervalDataFlowAnalysis::getIntegerGuardOperand(
+    Value value, Operation *assertion, unsigned width
+) {
+  auto constant = [&](const llvm::APInt &bits) {
+    return smtSolver->mkBitvector(llvm::APSInt(bits.sextOrTrunc(width)), width);
+  };
+  llvm::APInt literal;
+  if (matchPattern(value, m_ConstantInt(&literal))) {
+    return constant(literal);
+  }
+  const auto *expr = getGuardOperand(value, assertion);
+  if (isBooleanType(value.getType())) {
+    return smtSolver->mkIte(
+        expr, smtSolver->mkBitvector(llvm::APSInt::get(1), width),
+        smtSolver->mkBitvector(llvm::APSInt::get(0), width)
+    );
+  }
+  unsigned bits = smtSolver->getSort(expr)->getBitvectorSortSize();
+  if (bits >= width) {
+    return bits == width ? expr : smtSolver->mkBVExtract(width - 1, 0, expr);
+  }
+  // A select between literals still carries their full index values on a small field.
+  if (auto select = value.getDefiningOp<arith::SelectOp>()) {
+    llvm::APInt onTrue, onFalse;
+    if (matchPattern(select.getTrueValue(), m_ConstantInt(&onTrue)) &&
+        matchPattern(select.getFalseValue(), m_ConstantInt(&onFalse))) {
+      return smtSolver->mkIte(
+          getGuardOperand(select.getCondition(), assertion), constant(onTrue), constant(onFalse)
+      );
+    }
+  }
+  // A small field represents only the low bits of an index. Its unknown high bits must
+  // stay consistent across cases, including other switches on this same SSA value.
+  auto [it, inserted] = guardHighBits.try_emplace({value, width});
+  if (inserted) {
+    std::string name = symbolNamespace + "guard.high." + std::to_string(guardHighBits.size());
+    it->second = smtSolver->mkSymbol(name.c_str(), smtSolver->getBitvectorSort(width - bits));
+  }
+  return smtSolver->mkBVConcat(it->second, expr);
+}
+
+llvm::SMTExprRef IntervalDataFlowAnalysis::getAssertionGuard(Region *arm, Operation *assertion) {
+  if (auto branch = llvm::dyn_cast<scf::IfOp>(arm->getParentOp())) {
+    const auto *guard = getGuardOperand(branch.getCondition(), assertion);
+    return arm == &branch.getThenRegion() ? guard : smtSolver->mkNot(guard);
+  }
+  auto indexSwitch = llvm::cast<scf::IndexSwitchOp>(arm->getParentOp());
+  constexpr unsigned width = IndexType::kInternalStorageBitWidth;
+  const auto *selector = getIntegerGuardOperand(indexSwitch.getArg(), assertion, width);
+  auto matches = [&](int64_t label) {
+    return smtSolver->mkEqual(selector, smtSolver->mkBitvector(llvm::APSInt::get(label), width));
+  };
+  if (arm != &indexSwitch.getDefaultRegion()) {
+    return matches(indexSwitch.getCases()[arm->getRegionNumber() - 1]);
+  }
+  const auto *isDefault = smtSolver->mkBoolean(true);
+  for (int64_t label : indexSwitch.getCases()) {
+    isDefault = smtSolver->mkAnd(isDefault, smtSolver->mkNot(matches(label)));
+  }
+  return isDefault;
+}
+
 mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
     Operation *op, ArrayRef<const Lattice *> operands, ArrayRef<Lattice *> results
 ) {
@@ -2789,17 +2874,7 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
     if (guarded) {
       const auto *expr = assertExpr.getExpr();
       for (Region *arm : arms) {
-        auto branch = llvm::cast<scf::IfOp>(arm->getParentOp());
-        Value condition = branch.getCondition();
-        const auto *guard = getLatticeElementFor(getProgramPointAfter(op), condition)
-                                ->getValue()
-                                .getScalarValue()
-                                .getExpr();
-        if (!guard) {
-          guard = getOrCreateSymbol(condition);
-        }
-        expr =
-            smtSolver->mkOr(arm == &branch.getThenRegion() ? smtSolver->mkNot(guard) : guard, expr);
+        expr = smtSolver->mkOr(smtSolver->mkNot(getAssertionGuard(arm, op)), expr);
       }
       // A skipped arm satisfies the implication even when the condition itself is false.
       getLatticeElement(cond)->setGuardedAssertion(
@@ -3885,11 +3960,15 @@ LogicalResult StructIntervals::computeIntervals(
     // points with different precision, so picking an arbitrary lattice from the DenseSet is
     // nondeterministic. Joining preserves the overapproximation regardless of iteration order.
     for (const auto &[ref, lattices] : ctx.intervalDFA->getReadResults()) {
-      if (!lattices.empty() && searchSet.erase(ref)) {
+      if (searchSet.contains(ref)) {
         Interval joinedInterval = Interval::Empty(ctx.getField());
         std::optional<UnreducedInterval> joinedUnreduced = std::nullopt;
         bool sawFirst = false;
         for (const IntervalAnalysisLattice *lattice : lattices) {
+          // A case-local bound cannot describe the member on paths that skip the read.
+          if (getReadScope(lattice->getAnchor())) {
+            continue;
+          }
           const ExpressionValue &expr = lattice->getValue().getScalarValue();
           joinedInterval = joinedInterval.join(expr.getInterval());
           if (!sawFirst) {
@@ -3900,6 +3979,10 @@ LogicalResult StructIntervals::computeIntervals(
                 mergeUnreducedIntervals(joinedUnreduced, expr.getOptionalUnreducedInterval());
           }
         }
+        if (!sawFirst) {
+          continue;
+        }
+        searchSet.erase(ref);
         memberRanges[ref] = joinedInterval;
         if (joinedUnreduced.has_value()) {
           setUnreducedRange(ref, *joinedUnreduced);
