@@ -307,6 +307,15 @@ private:
   };
   std::shared_ptr<ReadRefinements> readRefinements;
 
+  /// The active formulas for guarded assertions can change as branch conditions resolve.
+  /// Keep independent constraints even when an assertion contributed the same formula.
+  struct GuardedAssertions {
+    llvm::SmallDenseMap<mlir::Operation *, ExpressionValue, 1> bySite;
+    llvm::DenseSet<ExpressionValue> independent;
+  };
+  std::unique_ptr<GuardedAssertions> guardedAssertions;
+  void setGuardedAssertion(mlir::Operation *site, const ExpressionValue &condition);
+
   LatticeValue val;
   ConstraintSet constraints;
 };
@@ -436,7 +445,6 @@ private:
   /// A null base covers writes through handles that may alias other allocations.
   struct PotentialStorageWrites {
     llvm::DenseSet<std::pair<mlir::Value, mlir::Attribute>> groups;
-    llvm::DenseSet<mlir::Operation *> guardedAssertions;
     bool requiresPathProof = false;
   };
   llvm::DenseMap<mlir::Operation *, PotentialStorageWrites> potentialStorageWrites;
@@ -446,6 +454,9 @@ private:
 
   /// Prove a direct concrete location immutable before relying on its shared symbol.
   bool isUnwrittenRead(mlir::Operation *read, const SourceRef &ref, function::FuncDefOp fn);
+
+  /// The innermost optional if arm of the assertion currently refining interval bounds.
+  mlir::Region *assertionScope = nullptr;
 
   /// Whole-loop storage checks depend only on the unchanged IR and the specific read.
   llvm::DenseMap<std::pair<mlir::Operation *, mlir::Operation *>, bool> loopReadPreservation;

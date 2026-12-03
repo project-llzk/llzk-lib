@@ -266,32 +266,38 @@ std::optional<std::pair<Value, Attribute>> getStableReadGroup(Operation *read, F
   return std::make_pair(base, group);
 }
 
-/// Classify the execution predicate for a constraint. Entry arguments and literals
-/// keep a single SMT identity across solver revisits.
-enum class ConstraintPath : uint8_t { Always, GuardedIf, Unknown };
-ConstraintPath getConstraintPath(Operation *op, FuncDefOp fn) {
-  if (!llvm::hasSingleElement(fn.getBody())) {
-    return ConstraintPath::Unknown;
-  }
-  ConstraintPath path = ConstraintPath::Always;
-  for (Operation *parent = op->getParentOp(); parent != fn; parent = parent->getParentOp()) {
+/// Collect the dynamic if arms that must execute to reach this operation. A single-block
+/// execute_region and a statically taken if arm impose no additional condition. Other control
+/// flow makes the full SMT path unknown, but the collected if arms still scope interval bounds.
+bool getConstraintPath(Operation *op, FuncDefOp fn, SmallVectorImpl<Region *> &arms) {
+  bool known = llvm::hasSingleElement(fn.getBody());
+  for (Region *region = op->getParentRegion(); region->getParentOp() != fn;
+       region = region->getParentRegion()) {
+    auto *parent = region->getParentOp();
     if (auto execute = llvm::dyn_cast<scf::ExecuteRegionOp>(parent);
         execute && llvm::hasSingleElement(execute.getRegion())) {
       continue;
     }
     auto branch = llvm::dyn_cast<scf::IfOp>(parent);
     if (!branch) {
-      return ConstraintPath::Unknown;
+      known = false;
+      continue;
     }
-    Value cond = branch.getCondition();
-    auto arg = llvm::dyn_cast<BlockArgument>(cond);
-    if ((!arg || arg.getOwner() != &fn.getBody().front()) &&
-        !cond.getDefiningOp<arith::ConstantOp>()) {
-      return ConstraintPath::Unknown;
+    llvm::APInt constant;
+    if (!matchPattern(branch.getCondition(), m_ConstantInt(&constant)) ||
+        constant.getBoolValue() != (region == &branch.getThenRegion())) {
+      arms.push_back(region);
     }
-    path = ConstraintPath::GuardedIf;
   }
-  return path;
+  return known;
+}
+
+/// Bounds established only in one optional arm cannot restrict a read outside that arm.
+Region *getReadScope(Value read) {
+  Operation *op = read.getDefiningOp();
+  SmallVector<Region *, 2> arms;
+  getConstraintPath(op, op->getParentOfType<FuncDefOp>(), arms);
+  return arms.empty() ? nullptr : arms.front();
 }
 
 /// Check whether an operation leaves the direct storage of an array/member read unchanged.
@@ -420,8 +426,7 @@ IntervalDataFlowAnalysis::getPotentialStorageWrites(FuncDefOp fn) {
   if (!inserted) {
     return writes;
   }
-  SmallVector<std::pair<Value, bool>> pending;
-  llvm::DenseSet<Operation *> guardableAssertions;
+  SmallVector<Value> pending;
   fn.getBody().walk([&](Operation *op) {
     if (Attribute group = getDirectStorageGroup(op)) {
       if (!isReadOp(op)) {
@@ -435,28 +440,21 @@ IntervalDataFlowAnalysis::getPotentialStorageWrites(FuncDefOp fn) {
       return WalkResult::interrupt();
     }
     if (isa<boolean::AssertOp, EmitEqualityOp, EmitContainmentOp, InvFeltOp, DivFeltOp>(op)) {
-      ConstraintPath path = getConstraintPath(op, fn);
-      if (path != ConstraintPath::Always) {
-        const bool canGuard = isa<boolean::AssertOp>(op) && path == ConstraintPath::GuardedIf;
-        if (canGuard) {
-          guardableAssertions.insert(op);
-        }
-        for (Value operand : op->getOperands()) {
-          pending.emplace_back(operand, canGuard);
-        }
+      SmallVector<Region *, 2> arms;
+      bool known = getConstraintPath(op, fn, arms);
+      if (!known || (!arms.empty() && !isa<boolean::AssertOp>(op))) {
+        llvm::append_range(pending, op->getOperands());
       }
     }
     return WalkResult::advance();
   });
 
-  // The solver conjoins recorded formulas. Guard an optional assertion that consumes a
-  // shared location; other optional constraints must retain the old path-based identities.
-  llvm::DenseSet<Value> guardedInputs, unguardedInputs;
+  // Optional constraints without a representable guard must retain path-based read identities.
+  llvm::DenseSet<Value> seen;
   SmallVector<std::pair<Value, Attribute>> unguardedGroups;
-  SmallVector<Value> sharedReads;
   while (!pending.empty() && !writes.requiresPathProof) {
-    auto [value, canGuard] = pending.pop_back_val();
-    if (!(canGuard ? guardedInputs : unguardedInputs).insert(value).second) {
+    Value value = pending.pop_back_val();
+    if (!seen.insert(value).second) {
       continue;
     }
     Operation *def = value.getDefiningOp();
@@ -472,37 +470,15 @@ IntervalDataFlowAnalysis::getPotentialStorageWrites(FuncDefOp fn) {
         writes.requiresPathProof = true;
         break;
       }
-      if (canGuard) {
-        sharedReads.push_back(value);
-      } else {
-        unguardedGroups.push_back(*group);
-      }
+      unguardedGroups.push_back(*group);
     }
     if (def->getNumRegions() != 0) {
       writes.requiresPathProof = true;
       break;
     }
-    for (Value operand : def->getOperands()) {
-      pending.emplace_back(operand, canGuard);
-    }
+    llvm::append_range(pending, def->getOperands());
   }
   writes.groups.insert(unguardedGroups.begin(), unguardedGroups.end());
-  llvm::erase_if(sharedReads, [&](Value read) {
-    return writes.groups.contains(*getStableReadGroup(read.getDefiningOp(), fn));
-  });
-  // Follow the already identified SSA dependencies just once even if assertions share them.
-  while (!sharedReads.empty() && !writes.requiresPathProof) {
-    Value input = sharedReads.pop_back_val();
-    if (!guardedInputs.erase(input)) {
-      continue;
-    }
-    for (Operation *user : input.getUsers()) {
-      if (guardableAssertions.contains(user)) {
-        writes.guardedAssertions.insert(user);
-      }
-      llvm::append_range(sharedReads, user->getResults());
-    }
-  }
   return writes;
 }
 
@@ -1400,11 +1376,32 @@ ChangeResult IntervalAnalysisLattice::setValue(const ExpressionValue &e) {
 }
 
 ChangeResult IntervalAnalysisLattice::addSolverConstraint(const ExpressionValue &e) {
-  if (!constraints.contains(e)) {
-    constraints.insert(e);
-    return ChangeResult::Change;
+  if (guardedAssertions) {
+    guardedAssertions->independent.insert(e);
   }
-  return ChangeResult::NoChange;
+  return constraints.insert(e) ? ChangeResult::Change : ChangeResult::NoChange;
+}
+
+void IntervalAnalysisLattice::setGuardedAssertion(
+    Operation *site, const ExpressionValue &condition
+) {
+  if (!guardedAssertions) {
+    guardedAssertions = std::make_unique<GuardedAssertions>();
+    guardedAssertions->independent.insert(constraints.begin(), constraints.end());
+  }
+  auto &[bySite, independent] = *guardedAssertions;
+  auto [it, inserted] = bySite.try_emplace(site, condition);
+  if (!inserted) {
+    if (it->second == condition) {
+      return;
+    }
+    ExpressionValue old = std::exchange(it->second, condition);
+    if (!independent.contains(old) &&
+        llvm::none_of(bySite, [&](const auto &entry) { return entry.second == old; })) {
+      constraints.remove(old);
+    }
+  }
+  constraints.insert(condition);
 }
 
 /* IntervalDataFlowAnalysis */
@@ -2783,31 +2780,37 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
     applyInterval(emitEq, lhsVal, constrainInterval);
     applyInterval(emitEq, rhsVal, constrainInterval);
   } else if (auto assertOp = llvm::dyn_cast<AssertOp>(op)) {
-    // assert enforces that the operand is true. So we apply an interval of [1, 1]
-    // to the operand.
     Value cond = assertOp.getCondition();
+    SmallVector<Region *, 2> arms;
+    bool guarded = getConstraintPath(op, fn, arms) && !arms.empty();
+    llvm::SaveAndRestore scope(assertionScope, arms.empty() ? nullptr : arms.front());
     applyInterval(assertOp, cond, Interval::True(field.get()));
-    // Also add the solver constraint that the expression must be true.
     auto assertExpr = operandVals[0].getScalarValue();
-    // No need to propagate the constraint
-    const auto &writes = getPotentialStorageWrites(fn);
-    if (!writes.requiresPathProof && writes.guardedAssertions.contains(op)) {
+    if (guarded) {
       const auto *expr = assertExpr.getExpr();
-      for (Operation *nested = op; nested->getParentOp() != fn; nested = nested->getParentOp()) {
-        if (auto branch = llvm::dyn_cast<scf::IfOp>(nested->getParentOp())) {
-          Value condition = branch.getCondition();
-          auto constant = condition.getDefiningOp<arith::ConstantOp>();
-          const auto *guard =
-              constant
-                  ? createConstBoolExpr(llvm::cast<IntegerAttr>(constant.getValue()).getInt() != 0)
-                  : getOrCreateSymbol(condition);
-          const bool thenArm = nested->getParentRegion() == &branch.getThenRegion();
-          expr = smtSolver->mkOr(thenArm ? smtSolver->mkNot(guard) : guard, expr);
+      for (Region *arm : arms) {
+        auto branch = llvm::cast<scf::IfOp>(arm->getParentOp());
+        Value condition = branch.getCondition();
+        const auto *guard = getLatticeElementFor(getProgramPointAfter(op), condition)
+                                ->getValue()
+                                .getScalarValue()
+                                .getExpr();
+        if (!guard) {
+          guard = getOrCreateSymbol(condition);
         }
+        expr =
+            smtSolver->mkOr(arm == &branch.getThenRegion() ? smtSolver->mkNot(guard) : guard, expr);
       }
-      assertExpr = assertExpr.withExpression(expr);
+      // A skipped arm satisfies the implication even when the condition itself is false.
+      getLatticeElement(cond)->setGuardedAssertion(
+          op, ExpressionValue(
+                  expr, Interval::Boolean(field.get()),
+                  getDefaultUnreducedIntervalForType(cond.getType())
+              )
+      );
+    } else {
+      (void)getLatticeElement(cond)->addSolverConstraint(assertExpr);
     }
-    (void)getLatticeElement(cond)->addSolverConstraint(assertExpr);
   } else if (auto writePod = llvm::dyn_cast<pod::WritePodOp>(op)) {
     Value pod = writePod.getPodRef();
     SourceRefLatticeValue podRefs = getSourceRefState(pod);
@@ -3310,14 +3313,19 @@ void IntervalDataFlowAnalysis::applyInterval(Operation *valUser, Value val, Inte
   ExpressionValue oldLatticeVal = valLattice->getValue().getScalarValue();
   // Intersect with the current value to accumulate restrictions across constraints.
   Interval intersection = oldLatticeVal.getInterval().intersect(newInterval);
-  ExpressionValue newLatticeVal = refineReducedInterval(oldLatticeVal, intersection);
-  ChangeResult changed = setRefinedValue(valUser, valLattice, newLatticeVal);
+  // Still visit an outer operand to discover equal read symbols, but its bounds must
+  // hold even when the assertion's arm is skipped.
+  bool inScope = !assertionScope || assertionScope->isAncestor(val.getParentRegion());
+  ExpressionValue newLatticeVal =
+      inScope ? refineReducedInterval(oldLatticeVal, intersection) : oldLatticeVal;
+  ChangeResult changed =
+      inScope ? setRefinedValue(valUser, valLattice, newLatticeVal) : ChangeResult::NoChange;
 
   if (auto blockArg = llvm::dyn_cast<BlockArgument>(val)) {
     auto fnOp = dyn_cast<FuncDefOp>(blockArg.getOwner()->getParentOp());
 
     // Apply the interval from the constrain function inputs to the compute function inputs
-    if (propagateInputConstraints && fnOp && fnOp.isStructConstrain() &&
+    if (inScope && propagateInputConstraints && fnOp && fnOp.isStructConstrain() &&
         blockArg.getArgNumber() > 0 && !newInterval.isEntire()) {
       auto structOp = fnOp->getParentOfType<StructDefOp>();
       FuncDefOp computeFn = structOp.getComputeFuncOp();
@@ -3585,21 +3593,29 @@ void IntervalDataFlowAnalysis::applyInterval(Operation *valUser, Value val, Inte
     group.readers.insert(valLattice);
 
     Interval shared = newLatticeVal.getInterval();
-    SmallVector<Lattice *> otherAliases;
+    SmallVector<std::pair<Lattice *, bool>> otherAliases;
+    Region *scope = families.size() > 1 ? getReadScope(val) : nullptr;
     for (const auto &[family, candidates] : families) {
       if (family == run.family) {
         continue;
       }
       for (Lattice *reader : candidates) {
         if (haveSameReadValue(val, reader->getAnchor())) {
-          otherAliases.push_back(reader);
-          shared = shared.intersect(reader->getValue().getScalarValue().getInterval());
+          // Bounds flow into nested arms. The equality of the reads holds in either direction.
+          Region *otherScope = getReadScope(reader->getAnchor());
+          if (!otherScope || otherScope->isAncestor(val.getParentRegion())) {
+            shared = shared.intersect(reader->getValue().getScalarValue().getInterval());
+          }
+          otherAliases.emplace_back(
+              reader, !scope || scope->isAncestor(reader->getAnchor().getParentRegion())
+          );
         }
       }
     }
 
     auto refine = [&](Lattice *reader) {
-      ExpressionValue refined = refineReducedInterval(reader->getValue().getScalarValue(), shared);
+      const ExpressionValue &prior = reader->getValue().getScalarValue();
+      ExpressionValue refined = refineReducedInterval(prior, prior.getInterval().intersect(shared));
       propagateIfChanged(reader, setRefinedValue(valUser, reader, refined));
     };
     if (group.interval) {
@@ -3629,9 +3645,11 @@ void IntervalDataFlowAnalysis::applyInterval(Operation *valUser, Value val, Inte
     group.interval = shared;
     group.expression = commonExpr;
 
-    for (Lattice *reader : otherAliases) {
+    for (auto [reader, canRefine] : otherAliases) {
       equateReadSymbols(newLatticeVal.getExpr(), reader->getValue().getScalarValue().getExpr());
-      refine(reader);
+      if (canRefine) {
+        refine(reader);
+      }
     }
   };
 
