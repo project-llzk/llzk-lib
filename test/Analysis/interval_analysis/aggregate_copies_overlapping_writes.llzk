@@ -1,0 +1,123 @@
+// RUN: llzk-opt -split-input-file -llzk-print-interval-analysis="field=babybear print-compute-intervals print-ssa-intervals print-unreduced-intervals" %s -o /dev/null 2>&1 | FileCheck %s --match-full-lines --implicit-check-not=error:
+
+// Copy a concrete element after a dynamic write to @value.
+// Every copy must include that write and preserve the disjoint @other field.
+!P = !pod.type<[@value: !felt.type, @other: !felt.type]>
+!W = !pod.type<[@child: !P]>
+module attributes {llzk.lang} {
+  struct.def @ConcreteElementCopies {
+    struct.member @stored : !P
+    function.def @compute(%array: !array.type<2 x !P>, %i: index) -> !struct.type<@ConcreteElementCopies> {
+      %self = struct.new : !struct.type<@ConcreteElementCopies>
+      %zero = arith.constant 0 : index
+      %one = arith.constant 1 : index
+      %seven = felt.const 7
+      %nine = felt.const 9
+
+      %first = array.read %array[%zero] : !array.type<2 x !P>, !P
+      %second = array.read %array[%one] : !array.type<2 x !P>, !P
+      %dynamic = array.read %array[%i] : !array.type<2 x !P>, !P
+      pod.write %first[@value] = %seven : !P, !felt.type
+      pod.write %second[@value] = %seven : !P, !felt.type
+      pod.write %first[@other] = %seven : !P, !felt.type
+      pod.write %second[@other] = %seven : !P, !felt.type
+      pod.write %dynamic[@value] = %nine : !P, !felt.type
+
+      %source = array.read %array[%one] : !array.type<2 x !P>, !P
+      %podCopy = pod.new { @child = %source } : !W
+      %arrayCopy = array.new %source : !array.type<1 x !P>
+      %assigned = pod.new : !W
+      pod.write %assigned[@child] = %source : !W, !P
+      struct.writem %self[@stored] = %source : !struct.type<@ConcreteElementCopies>, !P
+
+      %podChild = pod.read %podCopy[@child] : !W, !P
+      %podChildValue = pod.read %podChild[@value] : !P, !felt.type
+      %podChildOther = pod.read %podChild[@other] : !P, !felt.type
+      %arrayElement = array.read %arrayCopy[%zero] : !array.type<1 x !P>, !P
+      %arrayElementValue = pod.read %arrayElement[@value] : !P, !felt.type
+      %arrayElementOther = pod.read %arrayElement[@other] : !P, !felt.type
+      %assignedChild = pod.read %assigned[@child] : !W, !P
+      %assignedChildValue = pod.read %assignedChild[@value] : !P, !felt.type
+      %assignedChildOther = pod.read %assignedChild[@other] : !P, !felt.type
+      %storedMember = struct.readm %self[@stored] : !struct.type<@ConcreteElementCopies>, !P
+      %storedMemberValue = pod.read %storedMember[@value] : !P, !felt.type
+      %storedMemberOther = pod.read %storedMember[@other] : !P, !felt.type
+      function.return %self : !struct.type<@ConcreteElementCopies>
+    }
+    function.def @constrain(%self: !struct.type<@ConcreteElementCopies>, %array: !array.type<2 x !P>, %i: index) {
+      function.return
+    }
+  }
+}
+
+// CHECK-LABEL: @ConcreteElementCopies SSAIntervals {
+// CHECK:          %[[POD_VALUE:[0-9a-zA-Z_.-]+]] [pod.read] in TypeA:[ 7, 9 ] ( unreduced: Unreduced:[ 7, 9 ] )
+// CHECK-NEXT:          %[[POD_OTHER:[0-9a-zA-Z_.-]+]] [pod.read] in Degenerate(7) ( unreduced: Unreduced:[ 7, 7 ] )
+// CHECK-NEXT:          %[[ARRAY_VALUE:[0-9a-zA-Z_.-]+]] [pod.read] in TypeA:[ 7, 9 ] ( unreduced: Unreduced:[ 7, 9 ] )
+// CHECK-NEXT:          %[[ARRAY_OTHER:[0-9a-zA-Z_.-]+]] [pod.read] in Degenerate(7) ( unreduced: Unreduced:[ 7, 7 ] )
+// CHECK-NEXT:          %[[ASSIGNED_VALUE:[0-9a-zA-Z_.-]+]] [pod.read] in TypeA:[ 7, 9 ] ( unreduced: Unreduced:[ 7, 9 ] )
+// CHECK-NEXT:          %[[ASSIGNED_OTHER:[0-9a-zA-Z_.-]+]] [pod.read] in Degenerate(7) ( unreduced: Unreduced:[ 7, 7 ] )
+// CHECK-NEXT:          %[[MEMBER_VALUE:[0-9a-zA-Z_.-]+]] [pod.read] in TypeA:[ 7, 9 ] ( unreduced: Unreduced:[ 7, 9 ] )
+// CHECK-NEXT:          %[[MEMBER_OTHER:[0-9a-zA-Z_.-]+]] [pod.read] in Degenerate(7) ( unreduced: Unreduced:[ 7, 7 ] )
+
+// -----
+
+// Copy an independently indexed element after a dynamic write to @value.
+// Every copy must include that write and preserve the disjoint @other field.
+!P = !pod.type<[@value: !felt.type, @other: !felt.type]>
+!W = !pod.type<[@child: !P]>
+module attributes {llzk.lang} {
+  struct.def @DynamicElementCopies {
+    struct.member @stored : !P
+    function.def @compute(%array: !array.type<2 x !P>, %i: index, %j: index) -> !struct.type<@DynamicElementCopies> {
+      %self = struct.new : !struct.type<@DynamicElementCopies>
+      %zero = arith.constant 0 : index
+      %one = arith.constant 1 : index
+      %seven = felt.const 7
+      %nine = felt.const 9
+
+      %first = array.read %array[%zero] : !array.type<2 x !P>, !P
+      %second = array.read %array[%one] : !array.type<2 x !P>, !P
+      %dynamic = array.read %array[%i] : !array.type<2 x !P>, !P
+      pod.write %first[@value] = %seven : !P, !felt.type
+      pod.write %second[@value] = %seven : !P, !felt.type
+      pod.write %first[@other] = %seven : !P, !felt.type
+      pod.write %second[@other] = %seven : !P, !felt.type
+      pod.write %dynamic[@value] = %nine : !P, !felt.type
+
+      %source = array.read %array[%j] : !array.type<2 x !P>, !P
+      %podCopy = pod.new { @child = %source } : !W
+      %arrayCopy = array.new %source : !array.type<1 x !P>
+      %assigned = pod.new : !W
+      pod.write %assigned[@child] = %source : !W, !P
+      struct.writem %self[@stored] = %source : !struct.type<@DynamicElementCopies>, !P
+
+      %podChild = pod.read %podCopy[@child] : !W, !P
+      %podChildValue = pod.read %podChild[@value] : !P, !felt.type
+      %podChildOther = pod.read %podChild[@other] : !P, !felt.type
+      %arrayElement = array.read %arrayCopy[%zero] : !array.type<1 x !P>, !P
+      %arrayElementValue = pod.read %arrayElement[@value] : !P, !felt.type
+      %arrayElementOther = pod.read %arrayElement[@other] : !P, !felt.type
+      %assignedChild = pod.read %assigned[@child] : !W, !P
+      %assignedChildValue = pod.read %assignedChild[@value] : !P, !felt.type
+      %assignedChildOther = pod.read %assignedChild[@other] : !P, !felt.type
+      %storedMember = struct.readm %self[@stored] : !struct.type<@DynamicElementCopies>, !P
+      %storedMemberValue = pod.read %storedMember[@value] : !P, !felt.type
+      %storedMemberOther = pod.read %storedMember[@other] : !P, !felt.type
+      function.return %self : !struct.type<@DynamicElementCopies>
+    }
+    function.def @constrain(%self: !struct.type<@DynamicElementCopies>, %array: !array.type<2 x !P>, %i: index, %j: index) {
+      function.return
+    }
+  }
+}
+
+// CHECK-LABEL: @DynamicElementCopies SSAIntervals {
+// CHECK:          %[[POD_VALUE:[0-9a-zA-Z_.-]+]] [pod.read] in TypeA:[ 7, 9 ] ( unreduced: Unreduced:[ 7, 9 ] )
+// CHECK-NEXT:          %[[POD_OTHER:[0-9a-zA-Z_.-]+]] [pod.read] in Degenerate(7) ( unreduced: Unreduced:[ 7, 7 ] )
+// CHECK-NEXT:          %[[ARRAY_VALUE:[0-9a-zA-Z_.-]+]] [pod.read] in TypeA:[ 7, 9 ] ( unreduced: Unreduced:[ 7, 9 ] )
+// CHECK-NEXT:          %[[ARRAY_OTHER:[0-9a-zA-Z_.-]+]] [pod.read] in Degenerate(7) ( unreduced: Unreduced:[ 7, 7 ] )
+// CHECK-NEXT:          %[[ASSIGNED_VALUE:[0-9a-zA-Z_.-]+]] [pod.read] in TypeA:[ 7, 9 ] ( unreduced: Unreduced:[ 7, 9 ] )
+// CHECK-NEXT:          %[[ASSIGNED_OTHER:[0-9a-zA-Z_.-]+]] [pod.read] in Degenerate(7) ( unreduced: Unreduced:[ 7, 7 ] )
+// CHECK-NEXT:          %[[MEMBER_VALUE:[0-9a-zA-Z_.-]+]] [pod.read] in TypeA:[ 7, 9 ] ( unreduced: Unreduced:[ 7, 9 ] )
+// CHECK-NEXT:          %[[MEMBER_OTHER:[0-9a-zA-Z_.-]+]] [pod.read] in Degenerate(7) ( unreduced: Unreduced:[ 7, 7 ] )

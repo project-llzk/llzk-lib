@@ -566,41 +566,6 @@ void ConstraintDependencyGraph::walkConstrainOp(
 ConstraintDependencyGraph
 ConstraintDependencyGraph::translate(SourceRefRemappings translation) const {
   ConstraintDependencyGraph res(mod, structDef, ctx);
-  auto translate =
-      [&translation](const SourceRef &elem) -> mlir::FailureOr<std::vector<SourceRef>> {
-    std::vector<SourceRef> refs;
-    for (auto &[prefix, vals] : translation) {
-      if (!elem.isValidPrefix(prefix)) {
-        continue;
-      }
-
-      if (vals.isArray()) {
-        // Try to index into the array
-        auto suffix = elem.getSuffix(prefix);
-        ensure(
-            mlir::succeeded(suffix), "failure is nonsensical, we already checked for valid prefix"
-        );
-
-        auto resolvedValsRes = vals.extract(suffix.value());
-        ensure(succeeded(resolvedValsRes), "could not create SourceRef child while resolving refs");
-        auto [resolvedVals, _] = *resolvedValsRes;
-        auto folded = resolvedVals.foldToScalar();
-        refs.insert(refs.end(), folded.begin(), folded.end());
-      } else {
-        for (const auto &replacement : vals.getScalarValue()) {
-          auto translated = elem.translate(prefix, replacement);
-          if (mlir::succeeded(translated)) {
-            refs.push_back(translated.value());
-          }
-        }
-      }
-    }
-    if (refs.empty()) {
-      return mlir::failure();
-    }
-    return refs;
-  };
-
   for (const auto *entry : signalSets) {
     if (!entry->isLeader()) {
       continue;
@@ -608,11 +573,11 @@ ConstraintDependencyGraph::translate(SourceRefRemappings translation) const {
     // translate everything in this set first
     std::vector<SourceRef> translatedSignals, translatedConsts;
     for (const SourceRef &member : signalSets.members(*entry)) {
-      auto translated = translate(member);
-      if (mlir::failed(translated)) {
+      auto translated = translateRef(member, translation);
+      if (translated.empty()) {
         continue;
       }
-      for (const auto &ref : *translated) {
+      for (const auto &ref : translated) {
         if (ref.isConstant()) {
           translatedConsts.push_back(ref);
         } else {
@@ -646,11 +611,8 @@ ConstraintDependencyGraph::translate(SourceRefRemappings translation) const {
 
   // Translate ref2Val as well
   for (const auto &[ref, vals] : ref2Val) {
-    auto translationRes = translate(ref);
-    if (succeeded(translationRes)) {
-      for (const auto &translatedRef : *translationRes) {
-        res.ref2Val[translatedRef].insert(vals.begin(), vals.end());
-      }
+    for (const auto &translatedRef : translateRef(ref, translation)) {
+      res.ref2Val[translatedRef].insert(vals.begin(), vals.end());
     }
   }
 

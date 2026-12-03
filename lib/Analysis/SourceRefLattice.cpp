@@ -15,10 +15,12 @@
 #include "llzk/Dialect/Function/IR/Ops.h"
 #include "llzk/Dialect/Global/IR/Ops.h"
 #include "llzk/Dialect/POD/IR/Ops.h"
+#include "llzk/Util/Compare.h"
 #include "llzk/Util/Hash.h"
 #include "llzk/Util/SymbolHelper.h"
 
 #include <mlir/Analysis/DataFlow/DeadCodeAnalysis.h>
+#include <mlir/Dialect/Utils/IndexingUtils.h>
 #include <mlir/IR/Value.h>
 
 #include <llvm/ADT/STLExtras.h>
@@ -242,6 +244,38 @@ SourceRefLatticeValue::extract(const std::vector<SourceRefIndex> &indices) const
   }
 }
 
+SourceRefSet SourceRefLatticeValue::resolvePath(ArrayRef<SourceRefIndex> path) const {
+  if (path.empty()) {
+    return foldToScalar();
+  }
+  if (isArray()) {
+    auto indices = path.take_front(getNumArrayDims()).take_while([](const SourceRefIndex &idx) {
+      return idx.isIndex() || idx.isIndexRange();
+    });
+    if (!indices.empty()) {
+      auto selected = extract(indices.vec());
+      ensure(succeeded(selected), "could not resolve translated SourceRef array element");
+      return selected->first.resolvePath(path.drop_front(indices.size()));
+    }
+  }
+
+  SourceRefSet resolved;
+  for (const SourceRef &ref : foldToScalar()) {
+    resolved.insert(ref.withSuffix(path));
+  }
+  return resolved;
+}
+
+SourceRefSet translateRef(const SourceRef &ref, const SourceRefRemappings &translations) {
+  SourceRefSet resolved;
+  for (const auto &[prefix, replacement] : translations) {
+    if (auto suffix = ref.getSuffix(prefix); succeeded(suffix)) {
+      resolved.join(replacement.resolvePath(*suffix));
+    }
+  }
+  return resolved;
+}
+
 mlir::ChangeResult SourceRefLatticeValue::translateScalar(const TranslationMap &translation) {
   auto res = mlir::ChangeResult::NoChange;
   // copy the current value
@@ -253,13 +287,8 @@ mlir::ChangeResult SourceRefLatticeValue::translateScalar(const TranslationMap &
   // by the translation value.
   for (const SourceRef &currRef : currVal) {
     for (const auto &[prefix, replacementVal] : translation) {
-      if (currRef.isValidPrefix(prefix)) {
-        for (const SourceRef &replacementPrefix : replacementVal.foldToScalar()) {
-          auto translatedRefRes = currRef.translate(prefix, replacementPrefix);
-          if (succeeded(translatedRefRes)) {
-            res |= insert(*translatedRefRes);
-          }
-        }
+      if (auto suffix = currRef.getSuffix(prefix); succeeded(suffix)) {
+        res |= updateScalar(replacementVal.resolvePath(*suffix));
       }
     }
   }
@@ -272,15 +301,9 @@ mlir::ChangeResult SourceRefLatticeValue::replacePrefixesScalar(const Translatio
   for (const SourceRef &currentRef : current) {
     bool matched = false;
     for (const auto &[prefix, replacementVal] : translation) {
-      if (!currentRef.isValidPrefix(prefix)) {
-        continue;
-      }
-      matched = true;
-      for (const SourceRef &replacementPrefix : replacementVal.foldToScalar()) {
-        auto translated = currentRef.translate(prefix, replacementPrefix);
-        if (succeeded(translated)) {
-          replaced.insert(*translated);
-        }
+      if (auto suffix = currentRef.getSuffix(prefix); succeeded(suffix)) {
+        matched = true;
+        replaced.join(replacementVal.resolvePath(*suffix));
       }
     }
     if (!matched) {
@@ -384,6 +407,33 @@ ChangeResult SourceRefLattice::join(const AbstractSparseLattice &rhs) {
   }
   if (value.isScalar() && value.getScalarValue().empty()) {
     return value.setValue(rhsValue);
+  }
+  if (value.isArray() != rhsValue.isArray()) {
+    const auto &elements = value.isArray() ? value : rhsValue;
+    const auto &refs = (value.isScalar() ? value : rhsValue).getScalarValue();
+    auto arrayType = llvm::dyn_cast<ArrayType>(getAnchor().getType());
+    if (arrayType && arrayType.getShape() == ArrayRef<int64_t>(elements.getArrayShape())) {
+      // A join can select either explicit initializers or an allocation. Keep each initializer
+      // paired with the same element of every incoming array. Other dependencies apply to
+      // every element because their position is unknown.
+      LatticeValue merged(elements);
+      auto strides = mlir::computeStrides(elements.getArrayShape());
+      for (auto [index, element] : llvm::enumerate(merged.getArrayValue())) {
+        auto coordinates = mlir::delinearize(checkedCast<int64_t>(index), strides);
+        for (const SourceRef &ref : refs) {
+          SourceRef selected = ref;
+          if (ref.isRooted() && ref.getType() == arrayType) {
+            for (int64_t coordinate : coordinates) {
+              auto child = selected.createChild(SourceRefIndex(coordinate));
+              ensure(succeeded(child), "could not select array element during SourceRef join");
+              selected = *child;
+            }
+          }
+          (void)element->insert(selected);
+        }
+      }
+      return value.setValue(merged);
+    }
   }
   return value.update(rhsValue);
 }
