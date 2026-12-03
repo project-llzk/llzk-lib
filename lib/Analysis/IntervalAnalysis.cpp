@@ -24,14 +24,17 @@
 #include <mlir/Analysis/SliceWalk.h>
 #include <mlir/Dialect/ControlFlow/IR/ControlFlowOps.h>
 #include <mlir/Dialect/SCF/IR/SCF.h>
+#include <mlir/Dialect/Utils/StaticValueUtils.h>
 #include <mlir/IR/OperationSupport.h>
 #include <mlir/Interfaces/LoopLikeInterface.h>
 #include <mlir/Interfaces/SideEffectInterfaces.h>
 
 #include <llvm/ADT/EquivalenceClasses.h>
+#include <llvm/ADT/PointerUnion.h>
 #include <llvm/ADT/TypeSwitch.h>
 #include <llvm/Support/SaveAndRestore.h>
 
+#include <cstdint>
 #include <functional>
 #include <limits>
 #include <map>
@@ -175,10 +178,212 @@ bool haveDisjointStorage(Value lhs, Value rhs, const DominanceInfo &dominance) {
   return predatesAllocation(lhs, rhs) || predatesAllocation(rhs, lhs);
 }
 
+/// Check direct effects only; callers inspect nested operations separately.
+bool hasReadOnlyDirectEffects(Operation *op) {
+  // These checks may terminate execution, but their direct effects cannot change read values.
+  if (llvm::isa<
+          boolean::AssertOp, EmitEqualityOp, EmitContainmentOp, IntToFeltOp, FeltToIndexOp,
+          verif::ConditionOpInterface, verif::AssumeDetOp>(op)) {
+    return true;
+  }
+  if (auto effectInterface = llvm::dyn_cast<MemoryEffectOpInterface>(op)) {
+    SmallVector<MemoryEffects::EffectInstance> effects;
+    effectInterface.getEffects(effects);
+    return llvm::all_of(effects, [](const auto &effect) {
+      return llvm::isa<MemoryEffects::Read>(effect.getEffect());
+    });
+  }
+  return op->hasTrait<OpTrait::HasRecursiveMemoryEffects>();
+}
+
+/// Group array writes across indices, and named field writes by member or POD record.
+Attribute getDirectStorageGroup(Operation *op) {
+  if (auto access = llvm::dyn_cast<MemberRefOpInterface>(op)) {
+    return access.getMemberNameAttr();
+  }
+  if (auto access = llvm::dyn_cast<pod::PodAccessOpInterface>(op)) {
+    return access.getRecordNameAttr();
+  }
+  if (llvm::isa<ArrayAccessOpInterface>(op)) {
+    return UnitAttr::get(op->getContext());
+  }
+  return {};
+}
+
+/// Collect the distinct SSA values a chain of aggregate selects can forward.
+SmallVector<Value>
+collectSelectedAggregateValues(Value value, llvm::function_ref<IntegerAttr(Value)> foldSelector) {
+  if (!value.getDefiningOp<arith::SelectOp>()) {
+    return {value};
+  }
+  SmallVector<Value> values;
+  walkSlice(value, [&](Value candidate) {
+    if (auto select = candidate.getDefiningOp<arith::SelectOp>()) {
+      if (auto condition = foldSelector(select.getCondition())) {
+        return WalkContinuation::advanceTo(
+            condition.getValue().isZero() ? select.getFalseValue() : select.getTrueValue()
+        );
+      }
+      return WalkContinuation::advanceTo({select.getTrueValue(), select.getFalseValue()});
+    }
+    values.push_back(candidate);
+    return WalkContinuation::skip();
+  });
+  return values;
+}
+
+/// Return the base and field of a storage read that stay fixed as the worklist grows.
+std::optional<std::pair<Value, Attribute>> getStableReadGroup(Operation *read, FuncDefOp fn) {
+  Attribute group = getDirectStorageGroup(read);
+  auto member = llvm::dyn_cast<MemberReadOp>(read);
+  if (!group || (member && member.getTableOffsetAttr())) {
+    return std::nullopt;
+  }
+  Value base = read->getOperand(0);
+  if (llvm::isa<pod::ReadPodOp>(read) && base.getDefiningOp<arith::SelectOp>()) {
+    // The group is cached for the whole analysis. Fold only IR constants here.
+    auto pods = collectSelectedAggregateValues(base, [](Value condition) {
+      IntegerAttr literal;
+      (void)matchPattern(condition, m_Constant(&literal));
+      return literal;
+    });
+    if (pods.size() != 1) {
+      return std::nullopt;
+    }
+    base = pods.front();
+  }
+  auto arg = llvm::dyn_cast<BlockArgument>(base);
+  if (!isFreshStorage(base) && (!arg || arg.getOwner() != &fn.getBody().front())) {
+    return std::nullopt;
+  }
+  if (auto array = llvm::dyn_cast<ArrayAccessOpInterface>(read)) {
+    for (auto [dimension, index] : llvm::enumerate(array.getIndices())) {
+      if (array.getArrRefType().getDimSize(dimension) != 1 &&
+          !index.getDefiningOp<arith::ConstantIndexOp>()) {
+        return std::nullopt;
+      }
+    }
+  }
+  return std::make_pair(base, group);
+}
+
+/// A pure expression of values defined outside the loop is the same on every iteration.
+bool dependsOnlyOnLoopInvariants(LoopLikeOpInterface loop, Value root) {
+  auto dependencies = walkSlice(root, [&](Value value) {
+    if (loop.isDefinedOutsideOfLoop(value)) {
+      return WalkContinuation::skip();
+    }
+    Operation *producer = value.getDefiningOp();
+    if (!producer || producer->getNumRegions() || !isMemoryEffectFree(producer)) {
+      return WalkContinuation::interrupt();
+    }
+    return WalkContinuation::advanceTo(producer->getOperands());
+  });
+  return !dependencies.wasInterrupted();
+}
+
+/// The first while test sees the initial operand of a directly forwarded block argument.
+Value getInitialWhileCondition(scf::WhileOp loop) {
+  Value condition = loop.getConditionOp().getCondition();
+  if (auto arg = dyn_cast<BlockArgument>(condition);
+      arg && arg.getOwner() == loop.getBeforeBody()) {
+    return loop.getInits()[arg.getArgNumber()];
+  }
+  return condition;
+}
+
+/// Counted loops enter when every lower bound is below its upper bound, regardless of step.
+bool alwaysEntersLoopRegion(LoopLikeOpInterface loop, Region *region) {
+  if (auto whileOp = dyn_cast<scf::WhileOp>(loop.getOperation())) {
+    if (region == &whileOp.getBefore()) {
+      return true;
+    }
+    llvm::APInt constant;
+    return matchPattern(getInitialWhileCondition(whileOp), m_ConstantInt(&constant)) &&
+           constant.getBoolValue();
+  }
+  if (!isa<scf::ForOp, scf::ParallelOp, scf::ForallOp>(loop.getOperation())) {
+    return false;
+  }
+  auto forOp = dyn_cast<scf::ForOp>(loop.getOperation());
+  if (forOp) {
+    // This also recognizes an upper bound offset from the lower bound without wrapping.
+    if (auto trips = forOp.getStaticTripCount()) {
+      return !trips->isZero();
+    }
+  }
+  bool unsignedCmp = forOp && forOp.getUnsignedCmp();
+  auto lower = *loop.getLoopLowerBounds();
+  auto upper = *loop.getLoopUpperBounds();
+  return llvm::all_of(llvm::zip_equal(lower, upper), [&](auto bounds) {
+    auto lo = getConstantAPIntValue(std::get<0>(bounds));
+    auto hi = getConstantAPIntValue(std::get<1>(bounds));
+    return lo && hi && (unsignedCmp ? lo->first.ult(hi->first) : lo->first.slt(hi->first));
+  });
+}
+
+/// Collect the optional regions that must execute to reach this operation. Other control flow
+/// can make the full path unknown, but the collected regions still scope interval bounds.
+bool getConstraintPath(Operation *op, FuncDefOp fn, SmallVectorImpl<Region *> &arms) {
+  bool known = llvm::hasSingleElement(fn.getBody());
+  for (Region *region = op->getParentRegion(); region->getParentOp() != fn;
+       region = region->getParentRegion()) {
+    auto *parent = region->getParentOp();
+    if (auto execute = llvm::dyn_cast<scf::ExecuteRegionOp>(parent);
+        execute && llvm::hasSingleElement(execute.getRegion())) {
+      continue;
+    }
+    if (auto indexSwitch = llvm::dyn_cast<scf::IndexSwitchOp>(parent)) {
+      auto cases = indexSwitch.getCases();
+      if (cases.empty()) {
+        continue;
+      }
+      if (auto literal = indexSwitch.getArg().getDefiningOp<arith::ConstantIndexOp>()) {
+        const auto *it = llvm::find(cases, literal.value());
+        Region *taken = it == cases.end() ? &indexSwitch.getDefaultRegion()
+                                          : &indexSwitch.getCaseRegions()[it - cases.begin()];
+        if (region == taken) {
+          continue;
+        }
+      }
+      arms.push_back(region);
+      continue;
+    }
+    if (auto loop = dyn_cast<LoopLikeOpInterface>(parent)) {
+      if (!alwaysEntersLoopRegion(loop, region)) {
+        arms.push_back(region);
+      }
+      continue;
+    }
+    auto branch = llvm::dyn_cast<scf::IfOp>(parent);
+    if (!branch) {
+      known = false;
+      continue;
+    }
+    llvm::APInt constant;
+    if (!matchPattern(branch.getCondition(), m_ConstantInt(&constant)) ||
+        constant.getBoolValue() != (region == &branch.getThenRegion())) {
+      arms.push_back(region);
+    }
+  }
+  return known;
+}
+
+/// Bounds established only in one optional arm cannot restrict a read outside that arm.
+Region *getReadScope(Value read) {
+  Operation *op = read.getDefiningOp();
+  SmallVector<Region *, 2> arms;
+  getConstraintPath(op, op->getParentOfType<FuncDefOp>(), arms);
+  return arms.empty() ? nullptr : arms.front();
+}
+
 /// Check whether an operation leaves the direct storage of an array/member read unchanged.
 /// Aggregate writes copy values: replacing an array/POD element does not mutate a component
 /// handle stored there, and replacing a component member does not mutate an earlier array copy.
 bool preservesReadStorage(Operation *op, Operation *read, const DominanceInfo &dominance) {
+  if (llvm::isa<MemberReadOp, pod::ReadPodOp>(op)) {
+    return true;
+  }
   if (auto arrayAccess = llvm::dyn_cast<ArrayAccessOpInterface>(op)) {
     if (arrayAccess.isRead()) {
       return true;
@@ -214,23 +419,8 @@ bool preservesReadStorage(Operation *op, Operation *read, const DominanceInfo &d
   if (llvm::isa<CreateArrayOp, CreateStructOp, pod::NewPodOp>(op)) {
     return true;
   }
-  // These checks may terminate execution, but their direct effects cannot change read values.
-  // Keep inspecting regions below, even when the operation itself only performs a check.
-  if (!llvm::isa<
-          boolean::AssertOp, EmitEqualityOp, EmitContainmentOp, IntToFeltOp, FeltToIndexOp,
-          verif::ConditionOpInterface, verif::AssumeDetOp>(op)) {
-    const bool recursive = op->hasTrait<OpTrait::HasRecursiveMemoryEffects>();
-    if (auto effectInterface = llvm::dyn_cast<MemoryEffectOpInterface>(op)) {
-      SmallVector<MemoryEffects::EffectInstance> effects;
-      effectInterface.getEffects(effects);
-      if (llvm::any_of(effects, [](const auto &effect) {
-        return !llvm::isa<MemoryEffects::Read>(effect.getEffect());
-      })) {
-        return false;
-      }
-    } else if (!recursive) {
-      return false;
-    }
+  if (!hasReadOnlyDirectEffects(op)) {
+    return false;
   }
   // Direct effects can be empty even when an operation's regions contain writes.
   for (Region &region : op->getRegions()) {
@@ -265,7 +455,122 @@ bool hasCopyPreservingSameBlockPath(Operation *first, Operation *second) {
   return true;
 }
 
+bool isComparableRead(Operation *op) {
+  return llvm::isa_and_present<ReadArrayOp, ExtractArrayOp, MemberReadOp, pod::ReadPodOp>(op);
+}
+
+// Constant indices compare by value. Two dynamic indices of a singleton dimension can
+// only observe element zero. Keep constants distinct here because the disjoint-write
+// proof uses literal index values.
+using ReadIndex = llvm::PointerUnion<Value, Attribute>;
+ReadIndex getReadIndex(Value index, bool singleton) {
+  llvm::APInt constant;
+  if (matchPattern(index, m_ConstantInt(&constant))) {
+    return Attribute(IntegerAttr::get(index.getType(), constant));
+  }
+  return singleton ? ReadIndex() : ReadIndex(index);
+}
+
+bool sameAccess(Operation *lhs, Operation *rhs) {
+  if (!OperationEquivalence::isEquivalentTo(
+          lhs, rhs, OperationEquivalence::ignoreValueEquivalence, nullptr,
+          OperationEquivalence::IgnoreLocations
+      )) {
+    return false;
+  }
+  if (auto access = llvm::dyn_cast<ArrayAccessOpInterface>(lhs)) {
+    auto shape = access.getArrRef().getType().getShape();
+    auto other = llvm::cast<ArrayAccessOpInterface>(rhs);
+    for (auto [dim, indices] :
+         llvm::enumerate(llvm::zip(access.getIndices(), other.getIndices()))) {
+      if (getReadIndex(std::get<0>(indices), shape[dim] == 1) !=
+          getReadIndex(std::get<1>(indices), shape[dim] == 1)) {
+        return false;
+      }
+    }
+    return true;
+  }
+  // Affine table offsets on member reads can use additional SSA operands.
+  return lhs->getOperands().drop_front() == rhs->getOperands().drop_front();
+}
+
 } // namespace
+
+const IntervalDataFlowAnalysis::PotentialStorageWrites &
+IntervalDataFlowAnalysis::getPotentialStorageWrites(FuncDefOp fn) {
+  auto [it, inserted] = potentialStorageWrites.try_emplace(fn);
+  auto &writes = it->second;
+  if (!inserted) {
+    return writes;
+  }
+  SmallVector<Value> pending;
+  fn.getBody().walk([&](Operation *op) {
+    if (Attribute group = getDirectStorageGroup(op)) {
+      if (!isReadOp(op)) {
+        Value target = op->getOperand(0);
+        writes.groups.insert({isFreshStorage(target) ? target : Value(), group});
+      }
+    } else if (
+        !isa<CreateArrayOp, CreateStructOp, pod::NewPodOp>(op) && !hasReadOnlyDirectEffects(op)
+    ) {
+      writes.requiresPathProof = true;
+      return WalkResult::interrupt();
+    }
+    if (isa<boolean::AssertOp, EmitEqualityOp, EmitContainmentOp, InvFeltOp, DivFeltOp>(op)) {
+      SmallVector<Region *, 2> arms;
+      bool known = getConstraintPath(op, fn, arms);
+      if (!known || (!arms.empty() && !isa<boolean::AssertOp>(op))) {
+        llvm::append_range(pending, op->getOperands());
+      }
+    }
+    return WalkResult::advance();
+  });
+
+  // Optional constraints without a representable guard must retain path-based read identities.
+  llvm::DenseSet<Value> seen;
+  SmallVector<std::pair<Value, Attribute>> unguardedGroups;
+  while (!pending.empty() && !writes.requiresPathProof) {
+    Value value = pending.pop_back_val();
+    if (!seen.insert(value).second) {
+      continue;
+    }
+    Operation *def = value.getDefiningOp();
+    if (!def) {
+      writes.requiresPathProof =
+          llvm::cast<BlockArgument>(value).getOwner() != &fn.getBody().front();
+      continue;
+    }
+    if (isReadOp(def) && getDirectStorageGroup(def)) {
+      auto group = getStableReadGroup(def, fn);
+      if (!group || writes.groups.contains({{}, group->second}) || writes.groups.contains(*group)) {
+        // The expression may have arrived through a store or a copied aggregate.
+        writes.requiresPathProof = true;
+        break;
+      }
+      unguardedGroups.push_back(*group);
+    }
+    if (def->getNumRegions() != 0) {
+      writes.requiresPathProof = true;
+      break;
+    }
+    llvm::append_range(pending, def->getOperands());
+  }
+  writes.groups.insert(unguardedGroups.begin(), unguardedGroups.end());
+  return writes;
+}
+
+bool IntervalDataFlowAnalysis::isUnwrittenRead(
+    Operation *read, const SourceRef &ref, FuncDefOp fn
+) {
+  auto group = getStableReadGroup(read, fn);
+  auto root = ref.getRoot();
+  if (!group || failed(root) || *root != group->first) {
+    return false;
+  }
+  const auto &writes = getPotentialStorageWrites(fn);
+  return !writes.requiresPathProof && !writes.groups.contains({{}, group->second}) &&
+         !writes.groups.contains(*group);
+}
 
 bool IntervalDataFlowAnalysis::loopPreservesReadStorage(Operation *loop, Operation *read) {
   auto [it, inserted] = loopReadPreservation.try_emplace(std::make_pair(loop, read));
@@ -276,17 +581,32 @@ bool IntervalDataFlowAnalysis::loopPreservesReadStorage(Operation *loop, Operati
 }
 
 bool IntervalDataFlowAnalysis::hasReadPreservingPath(Operation *first, Operation *second) {
-  Operation *enclosing = first->getBlock()->findAncestorOpInBlock(*second);
-  // Preceding the enclosing operation establishes dominance of the nested read.
-  if (!enclosing || first == enclosing || !first->isBeforeInBlock(enclosing)) {
-    return false;
-  }
   // Equivalent operands can be separate value copies; protect both read sources.
   auto preservesReads = [&](Operation *op) {
     return preservesReadStorage(op, first, dominance) &&
            preservesReadStorage(op, second, dominance);
   };
-  for (Operation *between = first->getNextNode(); between != enclosing;
+  Operation *start = first;
+  Operation *enclosing = start->getBlock()->findAncestorOpInBlock(*second);
+  while (!enclosing) {
+    // A single-block execute region must complete before the later read. Check the
+    // remaining operations in each region we exit for writes to either read's storage.
+    auto execute = llvm::dyn_cast<scf::ExecuteRegionOp>(start->getParentOp());
+    if (!execute || !llvm::hasSingleElement(execute.getRegion())) {
+      return false;
+    }
+    for (Operation *after = start->getNextNode(); after; after = after->getNextNode()) {
+      if (!preservesReads(after)) {
+        return false;
+      }
+    }
+    start = execute;
+    enclosing = start->getBlock()->findAncestorOpInBlock(*second);
+  }
+  if (start == enclosing || !start->isBeforeInBlock(enclosing)) {
+    return false;
+  }
+  for (Operation *between = start->getNextNode(); between != enclosing;
        between = between->getNextNode()) {
     if (!preservesReads(between)) {
       return false;
@@ -318,15 +638,125 @@ bool IntervalDataFlowAnalysis::hasReadPreservingPath(Operation *first, Operation
   return true;
 }
 
+IntervalDataFlowAnalysis::ReadRun IntervalDataFlowAnalysis::getReadRun(Value value) {
+  if (auto it = readRuns.find(value); it != readRuns.end()) {
+    return it->second;
+  }
+  Operation *read = value.getDefiningOp();
+  if (!isComparableRead(read)) {
+    return {value, value, hash_value(value)};
+  }
+
+  // Build this block in program order even if the worklist first visits a later read.
+  // Only check the path from the preceding identical access, never from every earlier read.
+  llvm::DenseMap<size_t, SmallVector<Value, 1>> previous;
+  SmallVector<Operation *> writes;
+  llvm::DenseMap<Value, size_t> writesBefore;
+  auto getBase = [&](Value result) -> std::pair<Value, size_t> {
+    Value base = result.getDefiningOp()->getOperand(0);
+    auto prior = readRuns.find(base);
+    if (prior != readRuns.end() && base.getParentBlock() == read->getBlock()) {
+      // Multiple copies can be used interchangeably within a write-free region. Including
+      // the region in the key prevents extending this proof past a mutation of either copy.
+      size_t end = writesBefore.at(result);
+      if (writesBefore.at(prior->second.start) == end) {
+        return {prior->second.start, end + 1};
+      }
+    }
+    return {base, 0};
+  };
+  for (Operation &op : *read->getBlock()) {
+    if (!isComparableRead(&op)) {
+      if (!llvm::isa<pod::NewPodOp, CreateArrayOp, CreateStructOp>(&op) &&
+          !hasNoStorageWrites(&op)) {
+        writes.push_back(&op);
+      }
+      continue;
+    }
+    Value result = op.getResult(0), sourceValue = op.getOperand(0);
+    writesBefore.try_emplace(result, writes.size());
+    auto base = getBase(result);
+    size_t shape = OperationEquivalence::computeHash(
+        &op, OperationEquivalence::ignoreHashValue, OperationEquivalence::ignoreHashValue,
+        OperationEquivalence::IgnoreLocations
+    );
+    // Recursively include the source access and its indices, even for a nested field
+    // whose own operation has no index. Non-read roots can only match by SSA identity.
+    size_t source = isComparableRead(sourceValue.getDefiningOp())
+                        ? getReadRun(sourceValue).candidateHash
+                        : static_cast<size_t>(hash_value(sourceValue));
+    size_t candidates = llvm::hash_combine(shape, source);
+    size_t exact = llvm::hash_combine(shape, base.first, base.second);
+    if (auto access = llvm::dyn_cast<ArrayAccessOpInterface>(&op)) {
+      auto dims = access.getArrRef().getType().getShape();
+      for (auto [dim, index] : llvm::enumerate(access.getIndices())) {
+        bool singleton = dims[dim] == 1;
+        auto *key = getReadIndex(index, singleton).getOpaqueValue();
+        exact = llvm::hash_combine(exact, key);
+        if (!singleton) {
+          candidates = llvm::hash_combine(candidates, key);
+        }
+      }
+    } else {
+      for (Value operand : op.getOperands().drop_front()) {
+        exact = llvm::hash_combine(exact, operand);
+        candidates = llvm::hash_combine(candidates, operand);
+      }
+    }
+    ReadRun run {result, result, candidates};
+    auto &bucket = previous[exact];
+    auto *found = llvm::find_if(bucket, [&](Value last) {
+      return getBase(last) == base && sameAccess(last.getDefiningOp(), &op);
+    });
+    if (found == bucket.end()) {
+      bucket.push_back(result);
+    } else {
+      const ReadRun &prior = readRuns.at(*found);
+      run.family = prior.family;
+      if (llvm::all_of(
+              llvm::ArrayRef(writes).drop_front(writesBefore.at(*found)), [&](Operation *write) {
+        return preservesReadStorage(write, found->getDefiningOp(), dominance) &&
+               preservesReadStorage(write, &op, dominance);
+      }
+          )) {
+        run.start = prior.start;
+      }
+      *found = result;
+    }
+    readRuns.try_emplace(result, run);
+  }
+  return readRuns.at(value);
+}
+
 bool IntervalDataFlowAnalysis::haveSameReadValue(Value lhs, Value rhs) {
   if (lhs == rhs) {
     return true;
   }
   Operation *left = lhs.getDefiningOp(), *right = rhs.getDefiningOp();
-  if (!llvm::isa_and_present<ReadArrayOp, ExtractArrayOp, MemberReadOp, pod::ReadPodOp>(left) ||
-      !llvm::isa_and_present<ReadArrayOp, ExtractArrayOp, MemberReadOp, pod::ReadPodOp>(right)) {
+  if (!isComparableRead(left) || !isComparableRead(right)) {
     return false;
   }
+  ReadRun a = getReadRun(lhs), b = getReadRun(rhs);
+  if (a.family == b.family) {
+    return a.start == b.start;
+  }
+  if (a.candidateHash != b.candidateHash) {
+    return false;
+  }
+  if (std::less<const void *> {}(rhs.getAsOpaquePointer(), lhs.getAsOpaquePointer())) {
+    std::swap(lhs, rhs);
+  }
+  auto key = std::make_pair(lhs, rhs);
+  if (auto it = readComparisons.find(key); it != readComparisons.end()) {
+    return it->second;
+  }
+  // The IR and its dominance information remain fixed across dataflow refinements.
+  bool equal = proveSameReadValue(left, right);
+  readComparisons.try_emplace(key, equal);
+  return equal;
+}
+
+bool IntervalDataFlowAnalysis::proveSameReadValue(Operation *left, Operation *right) {
   bool equivalentArrayIndices = false;
   if (auto leftAccess = llvm::dyn_cast<ArrayAccessOpInterface>(left)) {
     auto rightAccess = llvm::dyn_cast<ArrayAccessOpInterface>(right);
@@ -354,14 +784,15 @@ bool IntervalDataFlowAnalysis::haveSameReadValue(Value lhs, Value rhs) {
     if (a == b || (equivalentArrayIndices && a.getType().isIndex() && b.getType().isIndex())) {
       return success();
     }
-    if (!llvm::isa<ArrayType, StructType>(a.getType()) || !haveSameReadValue(a, b)) {
+    if (!llvm::isa<ArrayType, StructType, pod::PodType>(a.getType()) || !haveSameReadValue(a, b)) {
       return failure();
     }
-    // Equal array copies can diverge before either scalar read. Protect each copy from
+    // Equal array or POD copies can diverge before either scalar read. Protect each copy from
     // its creation through its use, in addition to the interval between the scalar reads.
     return success(
-        !llvm::isa<ArrayType>(a.getType()) || (hasReadPreservingPath(a.getDefiningOp(), left) &&
-                                               hasReadPreservingPath(b.getDefiningOp(), right))
+        !llvm::isa<ArrayType, pod::PodType>(a.getType()) ||
+        (hasReadPreservingPath(a.getDefiningOp(), left) &&
+         hasReadPreservingPath(b.getDefiningOp(), right))
     );
   };
   if (!OperationEquivalence::isEquivalentTo(
@@ -441,23 +872,9 @@ IntegerAttr IntervalDataFlowAnalysis::getFoldedSelector(Value value) {
 }
 
 SmallVector<Value> IntervalDataFlowAnalysis::getSelectedAggregateValues(Value value) {
-  if (!value.getDefiningOp<arith::SelectOp>()) {
-    return {value};
-  }
-  SmallVector<Value> values;
-  walkSlice(value, [&](Value candidate) {
-    if (auto select = candidate.getDefiningOp<arith::SelectOp>()) {
-      if (auto condition = getFoldedSelector(select.getCondition())) {
-        return WalkContinuation::advanceTo(
-            condition.getValue().isZero() ? select.getFalseValue() : select.getTrueValue()
-        );
-      }
-      return WalkContinuation::advanceTo({select.getTrueValue(), select.getFalseValue()});
-    }
-    values.push_back(candidate);
-    return WalkContinuation::skip();
+  return collectSelectedAggregateValues(value, [this](Value cond) {
+    return getFoldedSelector(cond);
   });
-  return values;
 }
 
 bool IntervalDataFlowAnalysis::canTakeSuccessor(Operation *terminator, unsigned index) {
@@ -1022,6 +1439,10 @@ ChangeResult IntervalAnalysisLattice::setValue(const LatticeValue &newVal) {
   if (val == newVal) {
     return ChangeResult::NoChange;
   }
+  if (readRefinements && readRefinements->readers.contains(this)) {
+    readRefinements->interval.reset();
+    readRefinements->expression = nullptr;
+  }
   val = newVal;
   return ChangeResult::Change;
 }
@@ -1032,11 +1453,32 @@ ChangeResult IntervalAnalysisLattice::setValue(const ExpressionValue &e) {
 }
 
 ChangeResult IntervalAnalysisLattice::addSolverConstraint(const ExpressionValue &e) {
-  if (!constraints.contains(e)) {
-    constraints.insert(e);
-    return ChangeResult::Change;
+  if (guardedAssertions) {
+    guardedAssertions->independent.insert(e);
   }
-  return ChangeResult::NoChange;
+  return constraints.insert(e) ? ChangeResult::Change : ChangeResult::NoChange;
+}
+
+void IntervalAnalysisLattice::setGuardedAssertion(
+    Operation *site, const ExpressionValue &condition
+) {
+  if (!guardedAssertions) {
+    guardedAssertions = std::make_unique<GuardedAssertions>();
+    guardedAssertions->independent.insert(constraints.begin(), constraints.end());
+  }
+  auto &[bySite, independent] = *guardedAssertions;
+  auto [it, inserted] = bySite.try_emplace(site, condition);
+  if (!inserted) {
+    if (it->second == condition) {
+      return;
+    }
+    ExpressionValue old = std::exchange(it->second, condition);
+    if (!independent.contains(old) &&
+        llvm::none_of(bySite, [&](const auto &entry) { return entry.second == old; })) {
+      constraints.remove(old);
+    }
+  }
+  constraints.insert(condition);
 }
 
 /* IntervalDataFlowAnalysis */
@@ -1343,6 +1785,13 @@ std::optional<ExpressionValue> IntervalDataFlowAnalysis::getStoredRefValue(
     const SourceRef &ref, llvm::SMTExprRef selectionSymbol, Operation *readSite,
     bool *mayBeUnwritten
 ) {
+  Value readPod;
+  if (auto read = llvm::dyn_cast_if_present<pod::ReadPodOp>(readSite);
+      read && !hasRangedSelection(ref)) {
+    // A select forwards a particular POD copy only when every live operand names it.
+    auto pods = getSelectedAggregateValues(read.getPodRef());
+    readPod = pods.size() == 1 ? pods.front() : read.getPodRef();
+  }
   auto getStoredValue = [&](const SourceRef &writtenRef,
                             const ExpressionValue &writtenVal) -> std::optional<ExpressionValue> {
     const auto &contributions = writeContributions.at(writtenRef);
@@ -1363,6 +1812,15 @@ std::optional<ExpressionValue> IntervalDataFlowAnalysis::getStoredRefValue(
         llvm::none_of(contributions, [&](const auto &entry) {
       if (entry.second.mayBeSkipped) {
         return false;
+      }
+      // A store into one POD copy cannot initialize a scalar field on another copy
+      // of the same concrete selection, even if they share a backing SourceRef.
+      if (readPod) {
+        auto write = llvm::dyn_cast_if_present<pod::WritePodOp>(entry.first);
+        if (write && write.getPodRef() != readPod && write.getPodRef().getDefiningOp() &&
+            isReadOp(write.getPodRef().getDefiningOp())) {
+          return false;
+        }
       }
       // A later write cannot initialize an earlier read. A single-block execute region
       // runs every contained operation before returning, so we can lift through it.
@@ -1873,6 +2331,18 @@ void IntervalDataFlowAnalysis::updateRefWrite(
   }
 }
 
+void IntervalDataFlowAnalysis::equateReadSymbols(llvm::SMTExprRef lhs, llvm::SMTExprRef rhs) {
+  if (!lhs || !rhs || lhs == rhs) {
+    return;
+  }
+  if (std::less<llvm::SMTExprRef> {}(rhs, lhs)) {
+    std::swap(lhs, rhs);
+  }
+  if (assertedReadAliases.insert({lhs, rhs}).second) {
+    smtSolver->addConstraint(smtSolver->mkEqual(lhs, rhs));
+  }
+}
+
 void IntervalDataFlowAnalysis::updateComputedValue(Lattice *lattice, ExpressionValue value) {
   auto [it, inserted] = computedIntervals.try_emplace(lattice, value.getInterval());
   bool expands = !inserted && value.getInterval().intersect(it->second) != value.getInterval();
@@ -1897,11 +2367,17 @@ void IntervalDataFlowAnalysis::restoreRefinements(Lattice *expanded) {
   }
   SmallVector<Lattice *> pending {expanded};
   llvm::DenseSet<Lattice *> visited;
+  llvm::DenseSet<Lattice::ReadRefinements *> visitedRuns;
   llvm::DenseSet<Operation *> users;
   while (!pending.empty()) {
     Lattice *lattice = pending.pop_back_val();
     if (!visited.insert(lattice).second) {
       continue;
+    }
+    // A restriction on any read in a run can have narrowed all of its peers.
+    auto *group = lattice->readRefinements.get();
+    if (group && group->readers.contains(lattice) && visitedRuns.insert(group).second) {
+      llvm::append_range(pending, group->readers);
     }
     auto base = refinementBases.find(lattice);
     Operation *producer = lattice->getAnchor().getDefiningOp();
@@ -1986,17 +2462,7 @@ IntervalDataFlowAnalysis::getLoopCarriedValue(BlockArgument arg, Operation *user
   if (backedge == arg || backedge == init->get()) {
     return entry;
   }
-  auto dependencies = walkSlice(backedge, [&](Value value) {
-    if (loop.isDefinedOutsideOfLoop(value)) {
-      return WalkContinuation::skip();
-    }
-    Operation *producer = value.getDefiningOp();
-    if (!producer || producer->getNumRegions() || !isMemoryEffectFree(producer)) {
-      return WalkContinuation::interrupt();
-    }
-    return WalkContinuation::advanceTo(producer->getOperands());
-  });
-  if (dependencies.wasInterrupted()) {
+  if (!dependsOnlyOnLoopInvariants(loop, backedge)) {
     return createUnknownValue(arg);
   }
   auto next = incoming(backedge);
@@ -2172,6 +2638,124 @@ void IntervalDataFlowAnalysis::recordConditionalAggregateYields(Operation *yield
   }
 }
 
+llvm::SMTExprRef IntervalDataFlowAnalysis::getGuardOperand(Value value, Operation *assertion) {
+  const auto *expr = getLatticeElementFor(getProgramPointAfter(assertion), value)
+                         ->getValue()
+                         .getScalarValue()
+                         .getExpr();
+  return expr ? expr : getOrCreateSymbol(value);
+}
+
+llvm::SMTExprRef IntervalDataFlowAnalysis::getIntegerGuardOperand(
+    Value value, Operation *assertion, unsigned width
+) {
+  auto constant = [&](const llvm::APInt &bits) {
+    return smtSolver->mkBitvector(llvm::APSInt(bits.sextOrTrunc(width)), width);
+  };
+  llvm::APInt literal;
+  if (matchPattern(value, m_ConstantInt(&literal))) {
+    return constant(literal);
+  }
+  const auto *expr = getGuardOperand(value, assertion);
+  if (isBooleanType(value.getType())) {
+    return smtSolver->mkIte(
+        expr, smtSolver->mkBitvector(llvm::APSInt::get(1), width),
+        smtSolver->mkBitvector(llvm::APSInt::get(0), width)
+    );
+  }
+  unsigned bits = smtSolver->getSort(expr)->getBitvectorSortSize();
+  if (bits >= width) {
+    return bits == width ? expr : smtSolver->mkBVExtract(width - 1, 0, expr);
+  }
+  // A select between literals still carries their full index values on a small field.
+  if (auto select = value.getDefiningOp<arith::SelectOp>()) {
+    llvm::APInt onTrue, onFalse;
+    if (matchPattern(select.getTrueValue(), m_ConstantInt(&onTrue)) &&
+        matchPattern(select.getFalseValue(), m_ConstantInt(&onFalse))) {
+      return smtSolver->mkIte(
+          getGuardOperand(select.getCondition(), assertion), constant(onTrue), constant(onFalse)
+      );
+    }
+  }
+  // A small field represents only the low bits of an index. Its unknown high bits must
+  // stay consistent across cases, including other switches on this same SSA value.
+  auto [it, inserted] = guardHighBits.try_emplace({value, width});
+  if (inserted) {
+    std::string name = symbolNamespace + "guard.high." + std::to_string(guardHighBits.size());
+    it->second = smtSolver->mkSymbol(name.c_str(), smtSolver->getBitvectorSort(width - bits));
+  }
+  return smtSolver->mkBVConcat(it->second, expr);
+}
+
+llvm::SMTExprRef
+IntervalDataFlowAnalysis::getLoopAssertionGuard(Region *region, Operation *assertion) {
+  auto loop = llvm::cast<LoopLikeOpInterface>(region->getParentOp());
+  if (auto whileOp = dyn_cast<scf::WhileOp>(loop.getOperation())) {
+    Value initial = getInitialWhileCondition(whileOp);
+    if (dependsOnlyOnLoopInvariants(loop, initial)) {
+      return getGuardOperand(initial, assertion);
+    }
+  } else if (isa<scf::ForOp, scf::ParallelOp, scf::ForallOp>(loop.getOperation())) {
+    auto forOp = dyn_cast<scf::ForOp>(loop.getOperation());
+    unsigned width = forOp && !forOp.getLowerBound().getType().isIndex()
+                         ? forOp.getLowerBound().getType().getIntOrFloatBitWidth()
+                         : IndexType::kInternalStorageBitWidth;
+    auto asOperand = [&](OpFoldResult bound) {
+      if (auto attr = dyn_cast<Attribute>(bound)) {
+        return smtSolver->mkBitvector(
+            llvm::APSInt(llvm::cast<IntegerAttr>(attr).getValue()), width
+        );
+      }
+      return getIntegerGuardOperand(llvm::cast<Value>(bound), assertion, width);
+    };
+    auto lower = *loop.getLoopLowerBounds();
+    auto upper = *loop.getLoopUpperBounds();
+    const auto *enters = smtSolver->mkBoolean(true);
+    for (auto [lo, hi] : llvm::zip_equal(lower, upper)) {
+      const auto *lhs = asOperand(lo), *rhs = asOperand(hi);
+      const auto *nonempty = forOp && forOp.getUnsignedCmp() ? smtSolver->mkBVUlt(lhs, rhs)
+                                                             : smtSolver->mkBVSlt(lhs, rhs);
+      enters = smtSolver->mkAnd(enters, nonempty);
+    }
+    return enters;
+  }
+  // The first evaluation of a changing while condition can differ from a later one.
+  return getUnknownEntryGuard(&region->front());
+}
+
+llvm::SMTExprRef IntervalDataFlowAnalysis::getUnknownEntryGuard(Block *block) {
+  auto [it, inserted] = unknownEntries.try_emplace(block);
+  if (inserted) {
+    auto name = symbolNamespace + "entry." + std::to_string(unknownEntries.size());
+    it->second = smtSolver->mkSymbol(name.c_str(), smtSolver->getBoolSort());
+  }
+  return it->second;
+}
+
+llvm::SMTExprRef IntervalDataFlowAnalysis::getAssertionGuard(Region *arm, Operation *assertion) {
+  if (auto branch = llvm::dyn_cast<scf::IfOp>(arm->getParentOp())) {
+    const auto *guard = getGuardOperand(branch.getCondition(), assertion);
+    return arm == &branch.getThenRegion() ? guard : smtSolver->mkNot(guard);
+  }
+  if (isa<LoopLikeOpInterface>(arm->getParentOp())) {
+    return getLoopAssertionGuard(arm, assertion);
+  }
+  auto indexSwitch = llvm::cast<scf::IndexSwitchOp>(arm->getParentOp());
+  constexpr unsigned width = IndexType::kInternalStorageBitWidth;
+  const auto *selector = getIntegerGuardOperand(indexSwitch.getArg(), assertion, width);
+  auto matches = [&](int64_t label) {
+    return smtSolver->mkEqual(selector, smtSolver->mkBitvector(llvm::APSInt::get(label), width));
+  };
+  if (arm != &indexSwitch.getDefaultRegion()) {
+    return matches(indexSwitch.getCases()[arm->getRegionNumber() - 1]);
+  }
+  const auto *isDefault = smtSolver->mkBoolean(true);
+  for (int64_t label : indexSwitch.getCases()) {
+    isDefault = smtSolver->mkAnd(isDefault, smtSolver->mkNot(matches(label)));
+  }
+  return isDefault;
+}
+
 mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
     Operation *op, ArrayRef<const Lattice *> operands, ArrayRef<Lattice *> results
 ) {
@@ -2231,7 +2815,16 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
       return LatticeValue(anyVal);
     }
 
-    return LatticeValue(getRefValue(refSet.getSingleValue(), value));
+    const SourceRef &ref = refSet.getSingleValue();
+    auto stored = getRefValue(ref, value);
+    if (isReadOp(value.getDefiningOp()) && !ref.getPath().empty() && !hasRangedSelection(ref) &&
+        stored.getExpr() == getOrCreateSymbol(ref) &&
+        !isUnwrittenRead(value.getDefiningOp(), ref, fn)) {
+      // Storage summaries are flow-insensitive. Their unknown/merged location symbol
+      // must not equate reads separated by a write, including after worklist revisits.
+      stored = stored.withExpression(getOrCreateConcreteReadSymbol(value, ref));
+    }
+    return LatticeValue(stored);
   };
   for (unsigned opNum = 0; opNum < op->getNumOperands(); ++opNum) {
     Value val = op->getOperand(opNum);
@@ -2372,14 +2965,31 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
     applyInterval(emitEq, lhsVal, constrainInterval);
     applyInterval(emitEq, rhsVal, constrainInterval);
   } else if (auto assertOp = llvm::dyn_cast<AssertOp>(op)) {
-    // assert enforces that the operand is true. So we apply an interval of [1, 1]
-    // to the operand.
     Value cond = assertOp.getCondition();
+    SmallVector<Region *, 2> arms;
+    bool known = getConstraintPath(op, fn, arms);
+    llvm::SaveAndRestore scope(assertionScope, arms.empty() ? nullptr : arms.front());
     applyInterval(assertOp, cond, Interval::True(field.get()));
-    // Also add the solver constraint that the expression must be true.
     auto assertExpr = operandVals[0].getScalarValue();
-    // No need to propagate the constraint
-    (void)getLatticeElement(cond)->addSolverConstraint(assertExpr);
+    if (!arms.empty()) {
+      const auto *expr = assertExpr.getExpr();
+      if (!known) {
+        // An enclosing CFG may bypass this block even when every known arm is taken.
+        expr = smtSolver->mkOr(smtSolver->mkNot(getUnknownEntryGuard(op->getBlock())), expr);
+      }
+      for (Region *arm : arms) {
+        expr = smtSolver->mkOr(smtSolver->mkNot(getAssertionGuard(arm, op)), expr);
+      }
+      // A skipped arm satisfies the implication even when the condition itself is false.
+      getLatticeElement(cond)->setGuardedAssertion(
+          op, ExpressionValue(
+                  expr, Interval::Boolean(field.get()),
+                  getDefaultUnreducedIntervalForType(cond.getType())
+              )
+      );
+    } else {
+      (void)getLatticeElement(cond)->addSolverConstraint(assertExpr);
+    }
   } else if (auto writePod = llvm::dyn_cast<pod::WritePodOp>(op)) {
     Value pod = writePod.getPodRef();
     SourceRefLatticeValue podRefs = getSourceRefState(pod);
@@ -2743,19 +3353,27 @@ llvm::SMTExprRef IntervalDataFlowAnalysis::getOrCreateSymbol(Value val) {
 
 llvm::SMTExprRef
 IntervalDataFlowAnalysis::getOrCreateConcreteReadSymbol(Value value, const SourceRef &ref) {
-  auto [cached, inserted] = concreteReadRepresentativeCache.try_emplace({ref, value}, value);
-  if (!inserted) {
-    return getOrCreateSymbol(cached->second);
+  ReadRun run = getReadRun(value);
+  auto &families = concreteReadSymbols[{ref, run.candidateHash}];
+  auto &symbols = families[run.family];
+  if (auto it = symbols.find(run.start); it != symbols.end()) {
+    return getOrCreateSymbol(it->second);
   }
-  auto &representatives = concreteReadRepresentatives[ref];
-  for (Value representative : representatives) {
-    if (haveSameReadValue(value, representative)) {
-      cached->second = representative;
-      return getOrCreateSymbol(representative);
+  Value representative = value;
+  for (const auto &[family, other] : families) {
+    if (family == run.family) {
+      continue;
+    }
+    auto match = llvm::find_if(other, [&](const auto &entry) {
+      return haveSameReadValue(value, entry.second);
+    });
+    if (match != other.end()) {
+      representative = match->second;
+      break;
     }
   }
-  representatives.push_back(value);
-  return getOrCreateSymbol(value);
+  symbols.try_emplace(run.start, representative);
+  return getOrCreateSymbol(representative);
 }
 
 llvm::SMTExprRef IntervalDataFlowAnalysis::getOrCreateInverseSymbol(Operation *op) {
@@ -2874,14 +3492,19 @@ void IntervalDataFlowAnalysis::applyInterval(Operation *valUser, Value val, Inte
   ExpressionValue oldLatticeVal = valLattice->getValue().getScalarValue();
   // Intersect with the current value to accumulate restrictions across constraints.
   Interval intersection = oldLatticeVal.getInterval().intersect(newInterval);
-  ExpressionValue newLatticeVal = refineReducedInterval(oldLatticeVal, intersection);
-  ChangeResult changed = setRefinedValue(valUser, valLattice, newLatticeVal);
+  // Still visit an outer operand to discover equal read symbols, but its bounds must
+  // hold even when the assertion's arm is skipped.
+  bool inScope = !assertionScope || assertionScope->isAncestor(val.getParentRegion());
+  ExpressionValue newLatticeVal =
+      inScope ? refineReducedInterval(oldLatticeVal, intersection) : oldLatticeVal;
+  ChangeResult changed =
+      inScope ? setRefinedValue(valUser, valLattice, newLatticeVal) : ChangeResult::NoChange;
 
   if (auto blockArg = llvm::dyn_cast<BlockArgument>(val)) {
     auto fnOp = dyn_cast<FuncDefOp>(blockArg.getOwner()->getParentOp());
 
     // Apply the interval from the constrain function inputs to the compute function inputs
-    if (propagateInputConstraints && fnOp && fnOp.isStructConstrain() &&
+    if (inScope && propagateInputConstraints && fnOp && fnOp.isStructConstrain() &&
         blockArg.getArgNumber() > 0 && !newInterval.isEntire()) {
       auto structOp = fnOp->getParentOfType<StructDefOp>();
       FuncDefOp computeFn = structOp.getComputeFuncOp();
@@ -3133,93 +3756,102 @@ void IntervalDataFlowAnalysis::applyInterval(Operation *valUser, Value val, Inte
     }
   };
 
-  auto propagateRangedRead = [&](const SourceRef &ref) {
-    auto &readers = rangedReadResults[ref];
-    readers.insert(valLattice);
-    SmallVector<Lattice *> aliases;
+  auto propagateRead = [&](const SourceRef &ref) {
+    if (!hasRangedSelection(ref)) {
+      readResults[ref].insert(valLattice);
+    }
+    ReadRun run = getReadRun(val);
+    auto &families = refinementReaders[{ref, run.candidateHash}];
+    families[run.family].insert(valLattice);
+    auto &leader = getLatticeElement(run.start)->readRefinements;
+    if (!leader) {
+      leader = std::make_shared<Lattice::ReadRefinements>();
+    }
+    valLattice->readRefinements = leader;
+    auto &group = *leader;
+    group.readers.insert(valLattice);
+
     Interval shared = newLatticeVal.getInterval();
-    for (Lattice *reader : readers) {
-      if (haveSameReadValue(val, reader->getAnchor())) {
-        aliases.push_back(reader);
+    SmallVector<std::pair<Lattice *, bool>> otherAliases;
+    Region *scope = families.size() > 1 ? getReadScope(val) : nullptr;
+    for (const auto &[family, candidates] : families) {
+      if (family == run.family) {
+        continue;
+      }
+      for (Lattice *reader : candidates) {
+        if (haveSameReadValue(val, reader->getAnchor())) {
+          // Bounds flow into nested arms. The equality of the reads holds in either direction.
+          Region *otherScope = getReadScope(reader->getAnchor());
+          if (!otherScope || otherScope->isAncestor(val.getParentRegion())) {
+            shared = shared.intersect(reader->getValue().getScalarValue().getInterval());
+          }
+          otherAliases.emplace_back(
+              reader, !scope || scope->isAncestor(reader->getAnchor().getParentRegion())
+          );
+        }
+      }
+    }
+
+    auto refine = [&](Lattice *reader) {
+      const ExpressionValue &prior = reader->getValue().getScalarValue();
+      ExpressionValue refined = refineReducedInterval(prior, prior.getInterval().intersect(shared));
+      propagateIfChanged(reader, setRefinedValue(valUser, reader, refined));
+    };
+    if (group.interval) {
+      shared = shared.intersect(*group.interval);
+    } else {
+      for (Lattice *reader : group.readers) {
         shared = shared.intersect(reader->getValue().getScalarValue().getInterval());
       }
     }
-    for (Lattice *reader : aliases) {
-      // Keep per-read symbols, but equate proven aliases for relational solver constraints.
-      if (reader != valLattice) {
-        llvm::SMTExprRef lhs = newLatticeVal.getExpr();
-        llvm::SMTExprRef rhs = reader->getValue().getScalarValue().getExpr();
-        // Incomplete read analysis can leave expressions uninitialized. Keep the pair uncached
-        // so a later visit can assert the equality once both expressions are available.
-        if (lhs && rhs) {
-          // Canonicalize the pair so visits from either read share one assertion.
-          if (std::less<llvm::SMTExprRef> {}(rhs, lhs)) {
-            std::swap(lhs, rhs);
-          }
-          if (assertedReadAliases.insert({lhs, rhs}).second) {
-            smtSolver->addConstraint(smtSolver->mkEqual(lhs, rhs));
-          }
+    llvm::SMTExprRef commonExpr = group.expression;
+    if (!commonExpr) {
+      commonExpr = newLatticeVal.getExpr();
+    }
+    if (group.interval && shared == *group.interval) {
+      equateReadSymbols(commonExpr, newLatticeVal.getExpr());
+      refine(valLattice);
+    } else {
+      for (Lattice *reader : group.readers) {
+        llvm::SMTExprRef expr = reader->getValue().getScalarValue().getExpr();
+        if (!commonExpr) {
+          commonExpr = expr;
         }
+        equateReadSymbols(commonExpr, expr);
+        refine(reader);
       }
-      ExpressionValue refined = refineReducedInterval(reader->getValue().getScalarValue(), shared);
-      propagateIfChanged(reader, setRefinedValue(valUser, reader, refined));
+    }
+    group.interval = shared;
+    group.expression = commonExpr;
+
+    for (auto [reader, canRefine] : otherAliases) {
+      equateReadSymbols(newLatticeVal.getExpr(), reader->getValue().getScalarValue().getExpr());
+      if (canRefine) {
+        refine(reader);
+      }
     }
   };
 
   auto readmCase = [&](MemberReadOp) {
     SourceRefLatticeValue sourceRefVal = getSourceRefState(val);
 
-    if (sourceRefVal.isSingleValue() && hasRangedSelection(sourceRefVal.getSingleValue())) {
-      propagateRangedRead(sourceRefVal.getSingleValue());
-    }
-    if (sourceRefVal.isSingleValue() && !hasRangedSelection(sourceRefVal.getSingleValue())) {
-      const SourceRef &ref = sourceRefVal.getSingleValue();
-      readResults[ref].insert(valLattice);
-
-      // Also propagate to all other member read results for this member
-      for (Lattice *l : readResults[ref]) {
-        if (l != valLattice) {
-          propagateIfChanged(l, setRefinedValue(valUser, l, newLatticeVal));
-        }
-      }
+    if (sourceRefVal.isSingleValue()) {
+      propagateRead(sourceRefVal.getSingleValue());
     }
   };
 
-  auto readArrCase = [&](ReadArrayOp) {
-    auto arrayRef = getArrayAccessRef(valUser, llvm::cast<ReadArrayOp>(definingOp));
-    if (succeeded(arrayRef) && hasRangedSelection(*arrayRef)) {
-      propagateRangedRead(*arrayRef);
-    }
-    // A constraint on one selection cannot refine other reads of the same possible range.
-    if (succeeded(arrayRef) && !hasRangedSelection(*arrayRef)) {
-      readResults[*arrayRef].insert(valLattice);
-
-      for (Lattice *l : readResults[*arrayRef]) {
-        if (l != valLattice) {
-          propagateIfChanged(l, setRefinedValue(valUser, l, newLatticeVal));
-        }
-      }
+  auto readArrCase = [&](ReadArrayOp read) {
+    auto arrayRef = getArrayAccessRef(valUser, read);
+    if (succeeded(arrayRef)) {
+      propagateRead(*arrayRef);
     }
 
     SourceRefLatticeValue sourceRefVal = getSourceRefState(val);
 
-    if (sourceRefVal.isSingleValue()) {
-      const SourceRef &ref = sourceRefVal.getSingleValue();
-      // Equal source locations can feed independent extracted rows. Share constraints
-      // only across scalar reads proven to observe the same contents.
-      auto array = llvm::cast<ReadArrayOp>(definingOp).getArrRef();
-      if (hasRangedSelection(ref) || array.getDefiningOp<ExtractArrayOp>()) {
-        propagateRangedRead(ref);
-        return;
-      }
-      readResults[ref].insert(valLattice);
-
-      // Also propagate to all other member read results for this member
-      for (Lattice *l : readResults[ref]) {
-        if (l != valLattice) {
-          propagateIfChanged(l, setRefinedValue(valUser, l, newLatticeVal));
-        }
-      }
+    // Equivalent aggregate copies have different SSA roots but the same resolved selection.
+    if (sourceRefVal.isSingleValue() &&
+        (failed(arrayRef) || sourceRefVal.getSingleValue() != *arrayRef)) {
+      propagateRead(sourceRefVal.getSingleValue());
     }
   };
 
@@ -3432,11 +4064,15 @@ LogicalResult StructIntervals::computeIntervals(
     // points with different precision, so picking an arbitrary lattice from the DenseSet is
     // nondeterministic. Joining preserves the overapproximation regardless of iteration order.
     for (const auto &[ref, lattices] : ctx.intervalDFA->getReadResults()) {
-      if (!lattices.empty() && searchSet.erase(ref)) {
+      if (searchSet.contains(ref)) {
         Interval joinedInterval = Interval::Empty(ctx.getField());
         std::optional<UnreducedInterval> joinedUnreduced = std::nullopt;
         bool sawFirst = false;
         for (const IntervalAnalysisLattice *lattice : lattices) {
+          // A case-local bound cannot describe the member on paths that skip the read.
+          if (getReadScope(lattice->getAnchor())) {
+            continue;
+          }
           const ExpressionValue &expr = lattice->getValue().getScalarValue();
           joinedInterval = joinedInterval.join(expr.getInterval());
           if (!sawFirst) {
@@ -3447,6 +4083,10 @@ LogicalResult StructIntervals::computeIntervals(
                 mergeUnreducedIntervals(joinedUnreduced, expr.getOptionalUnreducedInterval());
           }
         }
+        if (!sawFirst) {
+          continue;
+        }
+        searchSet.erase(ref);
         memberRanges[ref] = joinedInterval;
         if (joinedUnreduced.has_value()) {
           setUnreducedRange(ref, *joinedUnreduced);

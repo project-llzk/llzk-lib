@@ -14,6 +14,8 @@
 #include "llzk/Dialect/Bool/IR/Ops.h"
 #include "llzk/Dialect/Function/IR/Ops.h"
 
+#include <mlir/Dialect/ControlFlow/IR/ControlFlowOps.h>
+#include <mlir/Dialect/SCF/IR/SCF.h>
 #include <mlir/Parser/Parser.h>
 
 #include <llvm/ADT/ArrayRef.h>
@@ -30,11 +32,33 @@ namespace {
 /// Check interval restrictions and SMT equalities for reads along structured control flow.
 class IntervalReadAliasTests : public LLZKTest {
 protected:
+  /// Return the conditions that select the enclosing if arms at this query point.
+  SmallVector<llvm::SMTExprRef> getIfGuards(
+      Operation *site, DataFlowSolver &solver, IntervalDataFlowAnalysis &analysis,
+      const llvm::SMTSolverRef &smt
+  ) {
+    SmallVector<llvm::SMTExprRef> guards;
+    for (Region *arm = site->getParentRegion(); arm; arm = arm->getParentRegion()) {
+      if (auto branch = llvm::dyn_cast<scf::IfOp>(arm->getParentOp())) {
+        Value condition = branch.getCondition();
+        const auto *state = solver.lookupState<IntervalAnalysisLattice>(condition);
+        const auto *guard = state ? state->getValue().getScalarValue().getExpr() : nullptr;
+        if (!guard) {
+          guard = analysis.getOrCreateSymbol(condition);
+        }
+        guards.push_back(arm == &branch.getThenRegion() ? guard : smt->mkNot(guard));
+      }
+    }
+    return guards;
+  }
+
   /// Instantiate a nested read scenario and query its asserted comparison constraints.
   void checkAliases(
       StringRef body, bool memberReads, bool sameIndex, bool constants, bool shouldAlias,
-      StringRef setup = {}
+      StringRef setup = {}, StringRef leftIndex = "%i", std::optional<bool> loopEnteredWhen = {},
+      ArrayRef<std::pair<int64_t, bool>> switchPaths = {}, StringRef fieldName = "babybear"
   ) {
+    SCOPED_TRACE(body.str());
     SCOPED_TRACE(memberReads ? "component members" : "array elements");
     SCOPED_TRACE(sameIndex ? "same index" : "independent indices");
     SCOPED_TRACE(constants ? "conflicting constants" : "inequality");
@@ -78,11 +102,11 @@ module attributes {llzk.lang} {
     replace("// SETUP", setup);
     replace(
         "// LEFT_READ", memberReads ? R"mlir(
-    %leftCell = array.read %cells[%i] : !array.type<2 x !struct.type<@Cell>>, !struct.type<@Cell>
+    %leftCell = array.read %cells[LEFT_INDEX] : !array.type<2 x !struct.type<@Cell>>, !struct.type<@Cell>
     %left = struct.readm %leftCell[@value] : !struct.type<@Cell>, !felt.type
 )mlir"
                                     : R"mlir(
-    %left = array.read %array[%i] : !array.type<2 x !felt.type>, !felt.type
+    %left = array.read %array[LEFT_INDEX] : !array.type<2 x !felt.type>, !felt.type
 )mlir"
     );
     replace(
@@ -96,7 +120,8 @@ module attributes {llzk.lang} {
     // RIGHT_CONSTRAINT
 )mlir"
     );
-    replace("RIGHT_INDEX", sameIndex ? "%i" : "%j");
+    replace("LEFT_INDEX", leftIndex);
+    replace("RIGHT_INDEX", sameIndex ? leftIndex : "%j");
     replace(
         "// LEFT_CONSTRAINT", constants ? R"mlir(
     %leftCheck = bool.cmp eq(%left, %seven)
@@ -127,17 +152,32 @@ module attributes {llzk.lang} {
 )mlir");
     auto mod = parseSourceString<ModuleOp>(source, ParserConfig(&ctx));
     ASSERT_TRUE(mod);
-    const Field &field = Field::getField("babybear");
+    const Field &field = Field::getField(fieldName);
     auto smt = llvm::CreateZ3Solver();
     DataFlowSolver solver(DataFlowConfig().setInterprocedural(false));
     llzk::dataflow::loadRequiredAnalyses(solver);
     solver.load<SourceRefAnalysis>();
-    solver.load<IntervalDataFlowAnalysis>(smt, field, false, false);
+    auto *analysis = solver.load<IntervalDataFlowAnalysis>(smt, field, false, false);
     ASSERT_TRUE(succeeded(solver.initializeAndRun(*mod)));
     auto fn = mod->lookupSymbol<function::FuncDefOp>("test");
     SmallVector<boolean::CmpOp> comparisons;
     fn.walk([&](boolean::CmpOp comparison) { comparisons.push_back(comparison); });
     ASSERT_EQ(comparisons.size(), constants ? 2U : 1U);
+    // Establish the path to the second read. The dynamic loop cases use %condition
+    // to select bounds or initialize a loop-carried flag.
+    auto second = comparisons.back();
+    auto guards = getIfGuards(second, solver, *analysis, smt);
+    llvm::SMTExprRef loopGuard = nullptr;
+    if (loopEnteredWhen) {
+      const auto *flag = analysis->getOrCreateSymbol(fn.getArgument(4));
+      loopGuard = *loopEnteredWhen ? flag : smt->mkNot(flag);
+      guards.push_back(loopGuard);
+    } else if (
+        auto loop = second->getParentOfType<scf::WhileOp>();
+        loop && loop.getAfter().isAncestor(second->getParentRegion())
+    ) {
+      guards.push_back(analysis->getOrCreateSymbol(loop.getConditionOp().getCondition()));
+    }
     for (auto comparison : comparisons) {
       const auto *lattice = solver.lookupState<IntervalAnalysisLattice>(comparison.getResult());
       ASSERT_NE(lattice, nullptr);
@@ -148,10 +188,39 @@ module attributes {llzk.lang} {
       if (constants && shouldAlias) {
         const auto *read = solver.lookupState<IntervalAnalysisLattice>(comparison.getLhs());
         ASSERT_NE(read, nullptr);
-        EXPECT_EQ(read->getValue().getScalarValue().getInterval(), Interval::Empty(field));
+        bool beforeOptionalRead =
+            comparison == comparisons.front() && (!guards.empty() || !switchPaths.empty());
+        EXPECT_EQ(
+            read->getValue().getScalarValue().getInterval(),
+            beforeOptionalRead ? Interval::Degenerate(field, field.felt(7)) : Interval::Empty(field)
+        );
       }
     }
-    EXPECT_EQ(smt->check(), std::optional<bool>(!shouldAlias));
+    if (loopGuard) {
+      smt->push();
+      smt->addConstraint(smt->mkNot(loopGuard));
+      EXPECT_EQ(smt->check(), std::optional<bool>(true));
+      smt->pop();
+    }
+    for (const auto *guard : guards) {
+      smt->addConstraint(guard);
+    }
+    if (switchPaths.empty()) {
+      EXPECT_EQ(smt->check(), std::optional<bool>(!shouldAlias));
+      return;
+    }
+    auto indexSwitch = comparisons.back()->getParentOfType<scf::IndexSwitchOp>();
+    ASSERT_TRUE(indexSwitch);
+    const auto *selector = analysis->getOrCreateSymbol(indexSwitch.getArg());
+    for (auto [value, mustExecute] : switchPaths) {
+      SCOPED_TRACE(value);
+      smt->push();
+      smt->addConstraint(
+          smt->mkEqual(selector, smt->mkBitvector(llvm::APSInt::get(value), field.bitWidth()))
+      );
+      EXPECT_EQ(smt->check(), std::optional<bool>(!mustExecute || !shouldAlias));
+      smt->pop();
+    }
   }
 
   /// Query each asserted read inequality independently against the same analysis result.
@@ -162,7 +231,8 @@ module attributes {llzk.lang} {
     DataFlowSolver solver(DataFlowConfig().setInterprocedural(false));
     llzk::dataflow::loadRequiredAnalyses(solver);
     solver.load<SourceRefAnalysis>();
-    solver.load<IntervalDataFlowAnalysis>(smt, Field::getField("babybear"), false, false);
+    auto *analysis =
+        solver.load<IntervalDataFlowAnalysis>(smt, Field::getField("babybear"), false, false);
     ASSERT_TRUE(succeeded(solver.initializeAndRun(*mod)));
     SmallVector<boolean::CmpOp> comparisons;
     mod->walk([&](boolean::CmpOp comparison) { comparisons.push_back(comparison); });
@@ -173,6 +243,9 @@ module attributes {llzk.lang} {
       ASSERT_NE(lattice, nullptr);
       ASSERT_FALSE(lattice->getConstraints().empty());
       smt->push();
+      for (const auto *guard : getIfGuards(comparison, solver, *analysis, smt)) {
+        smt->addConstraint(guard);
+      }
       for (const ExpressionValue &constraint : lattice->getConstraints()) {
         smt->addConstraint(constraint.getExpr());
       }
@@ -181,6 +254,35 @@ module attributes {llzk.lang} {
     }
   }
 };
+
+TEST_F(IntervalReadAliasTests, UnwrittenPodFieldsThroughSelect) {
+  checkInequalities(
+      R"mlir(
+!P = !pod.type<[@value: !felt.type]>
+module attributes {llzk.lang} {
+  function.def @test(%p: !P, %q: !P, %cond: i1) {
+    %direct = pod.read %p[@value] : !P, !felt.type
+    %same = arith.select %cond, %p, %p : !P
+    %false = arith.constant false
+    %literal = arith.select %false, %q, %p : !P
+    %nested = arith.select %cond, %same, %literal : !P
+    %either = arith.select %cond, %p, %q : !P
+    %forwarded = pod.read %same[@value] : !P, !felt.type
+    %nestedField = pod.read %nested[@value] : !P, !felt.type
+    %maybe = pod.read %either[@value] : !P, !felt.type
+    %different = bool.cmp ne(%direct, %forwarded)
+    bool.assert %different
+    %nestedDiff = bool.cmp ne(%direct, %nestedField)
+    bool.assert %nestedDiff
+    %mayDiffer = bool.cmp ne(%direct, %maybe)
+    bool.assert %mayDiffer
+    function.return
+  }
+}
+)mlir",
+      {true, true, false}
+  );
+}
 
 // An outer read remains equal along a write-free path, including every loop iteration.
 TEST_F(IntervalReadAliasTests, NestedReadAliasesShareConstraints) {
@@ -212,14 +314,6 @@ TEST_F(IntervalReadAliasTests, NestedReadAliasesShareConstraints) {
       {"parallel", "scf.parallel (%iv) = (%zero) to (%two) step (%one) { // READ\n scf.reduce }"},
       {"forall", "scf.forall (%iv) in (%two) { // READ\n scf.forall.in_parallel { } }"},
       {"execute region", "scf.execute_region { // READ\n scf.yield }"},
-      {"index switch", R"mlir(
-        scf.index_switch %i
-        case 0 {
-          // READ
-          scf.yield
-        }
-        default { scf.yield }
-      )mlir"},
       {"intervening read-only region", R"mlir(
         scf.if %condition {
           %unused = array.read %array[%j] : !array.type<2 x !felt.type>, !felt.type
@@ -236,6 +330,321 @@ TEST_F(IntervalReadAliasTests, NestedReadAliasesShareConstraints) {
       }
     }
   }
+}
+
+// Labels that agree in their low 31 bits select different cases. The default executes
+// only when the selector misses both labels.
+TEST_F(IntervalReadAliasTests, SwitchReadConstraintsFollowSelectedArm) {
+  constexpr StringLiteral largeCase = R"mlir(
+    scf.index_switch %j
+    case 0 { scf.yield }
+    case 2147483648 {
+      // READ
+      scf.yield
+    }
+    default { scf.yield }
+  )mlir";
+  for (bool memberReads : {false, true}) {
+    for (bool constants : {false, true}) {
+      checkAliases(
+          largeCase, memberReads, true, constants, true, {}, "%i", {},
+          {{0, false}, {2147483648, true}, {1, false}}, "bn128"
+      );
+      checkAliases(
+          R"mlir(
+        scf.index_switch %j
+        case 0 { scf.yield }
+        case 2147483648 { scf.yield }
+        default {
+          // READ
+          scf.yield
+        }
+      )mlir",
+          memberReads, true, constants, true, {}, "%i", {},
+          {{0, false}, {2147483648, false}, {1, true}}, "bn128"
+      );
+    }
+  }
+  // On babybear the SMT query constrains only the low 31 bits. Zero still admits both labels.
+  checkAliases(largeCase, true, true, true, true, {}, "%i", {}, {{0, false}});
+}
+
+// Conflicting read assertions are compatible when a loop can take zero trips.
+TEST_F(IntervalReadAliasTests, OptionalLoopAssertionsRespectEntry) {
+  StringRef bounds = R"mlir(
+    %zero8 = arith.constant 0 : i8
+    %one8 = arith.constant 1 : i8
+    %minusOne8 = arith.constant -1 : i8
+  )mlir";
+  checkAliases(
+      R"mlir(
+        %upper = arith.select %condition, %minusOne8, %one8 : i8
+        scf.for %iv = %zero8 to %upper step %one8 : i8 { // READ
+        }
+      )mlir",
+      false, true, true, true, bounds, "%zero", /*loopEnteredWhen=*/false
+  );
+  checkAliases(
+      R"mlir(
+        %upper = arith.select %condition, %minusOne8, %zero8 : i8
+        scf.for unsigned %iv = %zero8 to %upper step %one8 : i8 { // READ
+        }
+      )mlir",
+      false, true, true, true, bounds, "%zero", /*loopEnteredWhen=*/true
+  );
+  checkAliases(
+      R"mlir(
+        %false = arith.constant false
+        %result = scf.while (%running = %condition) : (i1) -> i1 {
+          scf.condition(%running) %running : i1
+        } do {
+        ^bb0(%previous: i1):
+          // READ
+          scf.yield %false : i1
+        }
+      )mlir",
+      false, true, true, true, {}, "%zero", /*loopEnteredWhen=*/true
+  );
+  StringRef dynamicExtent = "%extent = arith.select %condition, %two, %zero : index";
+  checkAliases(
+      R"mlir(
+        scf.parallel (%i0, %i1) = (%zero, %zero) to (%two, %extent) step (%one, %one) {
+          // READ
+          scf.reduce
+        }
+      )mlir",
+      false, true, true, true, dynamicExtent, "%zero", /*loopEnteredWhen=*/true
+  );
+  checkAliases(
+      R"mlir(
+        scf.forall (%i0, %i1) in (2, %extent) {
+          // READ
+          scf.forall.in_parallel {}
+        }
+      )mlir",
+      false, true, true, true, dynamicExtent, "%zero", /*loopEnteredWhen=*/true
+  );
+  // The before region is always entered, even when the after region is skipped.
+  checkAliases(
+      R"mlir(
+        %false = arith.constant false
+        scf.while : () -> () {
+          // READ
+          scf.condition(%false)
+        } do { scf.yield }
+      )mlir",
+      false, true, true, true
+  );
+}
+
+TEST_F(IntervalReadAliasTests, BypassedLoopInMultiBlockExecuteRegion) {
+  ctx.getOrLoadDialect<cf::ControlFlowDialect>();
+  auto mod = parseSourceString<ModuleOp>(
+      R"mlir(
+module attributes {llzk.lang} {
+  function.def @test(%bypass: i1, %enter: i1) {
+    %false = arith.constant false
+    scf.execute_region {
+      cf.cond_br %bypass, ^exit, ^loop
+    ^loop:
+      scf.while : () -> () {
+        scf.condition(%enter)
+      } do {
+        bool.assert %false
+        scf.yield
+      }
+      cf.br ^exit
+    ^exit:
+      scf.yield
+    }
+    function.return
+  }
+}
+)mlir",
+      ParserConfig(&ctx)
+  );
+  ASSERT_TRUE(mod);
+  auto smt = llvm::CreateZ3Solver();
+  DataFlowSolver solver(DataFlowConfig().setInterprocedural(false));
+  llzk::dataflow::loadRequiredAnalyses(solver);
+  solver.load<SourceRefAnalysis>();
+  auto *analysis =
+      solver.load<IntervalDataFlowAnalysis>(smt, Field::getField("babybear"), false, false);
+  ASSERT_TRUE(succeeded(solver.initializeAndRun(*mod)));
+  auto fn = mod->lookupSymbol<function::FuncDefOp>("test");
+  Value condition;
+  fn.walk([&](boolean::AssertOp assertion) { condition = assertion.getCondition(); });
+  ASSERT_TRUE(condition);
+  const auto *state = solver.lookupState<IntervalAnalysisLattice>(condition);
+  ASSERT_TRUE(state && !state->getConstraints().empty());
+  for (const auto &constraint : state->getConstraints()) {
+    smt->addConstraint(constraint.getExpr());
+  }
+  const auto *bypass = analysis->getOrCreateSymbol(fn.getArgument(0));
+  const auto *enter = analysis->getOrCreateSymbol(fn.getArgument(1));
+  // Both bypassing the whole loop and reaching it with a false test are feasible.
+  for (bool bypassLoop : {false, true}) {
+    smt->push();
+    smt->addConstraint(bypassLoop ? bypass : smt->mkNot(bypass));
+    smt->addConstraint(bypassLoop ? enter : smt->mkNot(enter));
+    EXPECT_EQ(smt->check(), std::optional<bool>(true));
+    smt->pop();
+  }
+}
+
+// Exact reads can share constraints across a guaranteed region exit if their storage survives.
+TEST_F(IntervalReadAliasTests, ConcreteReadsAcrossExecuteRegionExits) {
+  auto checkExit = [&](StringRef prefix, StringRef suffix, bool shouldAlias) {
+    SCOPED_TRACE(prefix.str() + "\n" + suffix.str());
+    checkAliases(suffix, false, true, true, shouldAlias, prefix, "%zero");
+  };
+  checkExit("scf.execute_region {", "scf.yield }\n // READ", true);
+  checkExit("scf.execute_region {", "// WRITE\n scf.yield }\n // READ", false);
+  checkExit("scf.execute_region {", "scf.yield }\n // WRITE\n // READ", false);
+  checkExit(
+      "scf.execute_region { scf.execute_region {", "scf.yield }\n scf.yield }\n // READ", true
+  );
+  checkExit(
+      "scf.execute_region { scf.execute_region {", "scf.yield }\n // WRITE\n scf.yield }\n // READ",
+      false
+  );
+  checkExit("scf.if %condition { scf.execute_region {", "scf.yield } }\n // READ", false);
+}
+
+// A dynamic read can keep its identity across an execute-region exit without applying
+// a later conditional assertion on paths that skip it.
+TEST_F(IntervalReadAliasTests, ConditionalRangedReadAfterExecuteRegion) {
+  auto mod = parseSourceString<ModuleOp>(
+      R"mlir(
+!A = !array.type<2 x !felt.type>
+module attributes {llzk.lang} {
+  function.def @test(%array: !A, %i: index, %enabled: i1, %blocked: i1) attributes {function.allow_non_native_field_ops} {
+    scf.execute_region {
+      %a = array.read %array[%i] : !A, !felt.type
+      %seven = felt.const 7
+      %first = bool.cmp eq(%a, %seven)
+      bool.assert %first
+      scf.yield
+    }
+    %allowed = bool.not %blocked
+    scf.if %enabled {
+      scf.if %allowed {
+        %b = array.read %array[%i] : !A, !felt.type
+        %nine = felt.const 9
+        %second = bool.cmp eq(%b, %nine)
+        bool.assert %second
+      }
+    }
+    function.return
+  }
+}
+)mlir",
+      ParserConfig(&ctx)
+  );
+  ASSERT_TRUE(mod);
+  auto smt = llvm::CreateZ3Solver();
+  const Field &field = Field::getField("babybear");
+  DataFlowSolver solver(DataFlowConfig().setInterprocedural(false));
+  llzk::dataflow::loadRequiredAnalyses(solver);
+  solver.load<SourceRefAnalysis>();
+  auto *analysis = solver.load<IntervalDataFlowAnalysis>(smt, field, false, false);
+  ASSERT_TRUE(succeeded(solver.initializeAndRun(*mod)));
+  auto fn = mod->lookupSymbol<function::FuncDefOp>("test");
+  SmallVector<boolean::AssertOp> assertions;
+  fn.walk([&](boolean::AssertOp assertion) { assertions.push_back(assertion); });
+  ASSERT_EQ(assertions.size(), 2U);
+  for (unsigned visit = 0; visit < 2; ++visit) {
+    smt->push();
+    for (auto assertion : assertions) {
+      const auto *lattice = solver.lookupState<IntervalAnalysisLattice>(assertion.getCondition());
+      ASSERT_TRUE(lattice && !lattice->getConstraints().empty());
+      for (const auto &constraint : lattice->getConstraints()) {
+        if (assertion == assertions.back()) {
+          EXPECT_TRUE(constraint.getInterval().intersect(Interval::True(field)).isNotEmpty());
+        }
+        smt->addConstraint(constraint.getExpr());
+      }
+    }
+    Value first = assertions.front().getCondition().getDefiningOp<boolean::CmpOp>().getLhs();
+    const auto *read = solver.lookupState<IntervalAnalysisLattice>(first);
+    ASSERT_NE(read, nullptr);
+    EXPECT_EQ(
+        read->getValue().getScalarValue().getInterval(), Interval::Degenerate(field, field.felt(7))
+    );
+    const auto *enable = analysis->getOrCreateSymbol(fn.getArgument(2));
+    const auto *block = analysis->getOrCreateSymbol(fn.getArgument(3));
+    for (bool enabled : {false, true}) {
+      for (bool blocked : {false, true}) {
+        smt->push();
+        smt->addConstraint(enabled ? enable : smt->mkNot(enable));
+        smt->addConstraint(blocked ? block : smt->mkNot(block));
+        EXPECT_EQ(smt->check(), std::optional<bool>(!enabled || blocked));
+        smt->pop();
+      }
+    }
+    smt->pop();
+    if (visit == 0) {
+      for (auto assertion : llvm::reverse(assertions)) {
+        solver.enqueue({solver.getProgramPointAfter(assertion), analysis});
+      }
+      ASSERT_TRUE(succeeded(solver.initializeAndRun(*mod, [](DataFlowAnalysis &) {
+        return false;
+      })));
+    }
+  }
+}
+
+// A guard can change from an unknown symbol to an existing guard on another assertion.
+// Revisiting either site preserves the other assertion and independently added formulas.
+TEST_F(IntervalReadAliasTests, GuardedAssertionsReplaceOnlyTheirOwnFormula) {
+  auto mod = parseSourceString<ModuleOp>(
+      R"mlir(
+module attributes {llzk.lang} {
+  function.def @test(%left: i1, %right: i1, %check: i1) {
+    scf.if %left { bool.assert %check }
+    scf.if %right { bool.assert %check }
+    function.return
+  }
+}
+)mlir",
+      ParserConfig(&ctx)
+  );
+  ASSERT_TRUE(mod);
+  auto smt = llvm::CreateZ3Solver();
+  DataFlowSolver solver(DataFlowConfig().setInterprocedural(false));
+  llzk::dataflow::loadRequiredAnalyses(solver);
+  solver.load<SourceRefAnalysis>();
+  auto *analysis =
+      solver.load<IntervalDataFlowAnalysis>(smt, Field::getField("babybear"), false, false);
+  ASSERT_TRUE(succeeded(solver.initializeAndRun(*mod)));
+  auto fn = mod->lookupSymbol<function::FuncDefOp>("test");
+  auto *check = solver.getOrCreateState<IntervalAnalysisLattice>(fn.getArgument(2));
+  auto *right = solver.getOrCreateState<IntervalAnalysisLattice>(fn.getArgument(1));
+  const auto &constraints = check->getConstraints();
+  ASSERT_EQ(constraints.size(), 2U);
+  auto second = *llvm::to_vector(fn.getOps<scf::IfOp>())
+                     .back()
+                     .thenBlock()
+                     ->getOps<boolean::AssertOp>()
+                     .begin();
+  auto revisit = [&](Value guard) {
+    (void)right->setValue(
+        right->getValue().getScalarValue().withExpression(analysis->getOrCreateSymbol(guard))
+    );
+    solver.enqueue({solver.getProgramPointAfter(second), analysis});
+    return solver.initializeAndRun(*mod, [](DataFlowAnalysis &) { return false; });
+  };
+  ASSERT_TRUE(succeeded(revisit(fn.getArgument(0))));
+  ASSERT_EQ(constraints.size(), 1U);
+  auto shared = constraints.front();
+  ASSERT_TRUE(succeeded(revisit(fn.getArgument(1))));
+  ASSERT_EQ(constraints.size(), 2U);
+  EXPECT_TRUE(constraints.contains(shared));
+  auto other = constraints[constraints.front() == shared ? 1 : 0];
+  EXPECT_EQ(check->addSolverConstraint(other), ChangeResult::NoChange);
+  ASSERT_TRUE(succeeded(revisit(fn.getArgument(0))));
+  EXPECT_EQ(constraints.size(), 2U);
+  EXPECT_TRUE(constraints.contains(other));
 }
 
 // Possible writes anywhere on a crossed loop's backedge invalidate the equality proof.

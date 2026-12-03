@@ -40,6 +40,7 @@
 #include <llvm/Support/SMTAPI.h>
 
 #include <array>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <unordered_set>
@@ -296,6 +297,25 @@ public:
   mlir::ChangeResult setInterval(llvm::SMTExprRef expr, const Interval &i);
 
 private:
+  friend class IntervalDataFlowAnalysis;
+  /// Readers of the same value share bounds and one solver equality representative.
+  /// Any change to a member invalidates both until the next refinement.
+  struct ReadRefinements {
+    llvm::DenseSet<IntervalAnalysisLattice *> readers;
+    std::optional<Interval> interval;
+    llvm::SMTExprRef expression = nullptr;
+  };
+  std::shared_ptr<ReadRefinements> readRefinements;
+
+  /// The active formulas for guarded assertions can change as branch conditions resolve.
+  /// Keep independent constraints even when an assertion contributed the same formula.
+  struct GuardedAssertions {
+    llvm::SmallDenseMap<mlir::Operation *, ExpressionValue, 1> bySite;
+    llvm::DenseSet<ExpressionValue> independent;
+  };
+  std::unique_ptr<GuardedAssertions> guardedAssertions;
+  void setGuardedAssertion(mlir::Operation *site, const ExpressionValue &condition);
+
   LatticeValue val;
   ConstraintSet constraints;
 };
@@ -371,12 +391,30 @@ private:
   /// Cached SMT symbols keyed by SSA value identity, independent of printed value names.
   mlir::DenseMap<mlir::Value, llvm::SMTExprRef> valueSymbols;
 
-  /// Representatives of concrete reads connected by storage-preserving paths.
-  /// A location may have several independent values across intervening writes.
-  mlir::DenseMap<SourceRef, llvm::SmallVector<mlir::Value, 1>> concreteReadRepresentatives;
+  /// Stable reachability symbols for blocks whose full entry condition is unknown.
+  mlir::DenseMap<mlir::Block *, llvm::SMTExprRef> unknownEntries;
+  llvm::SMTExprRef getUnknownEntryGuard(mlir::Block *block);
 
-  /// Remember the representative selected for each read at each concrete location.
-  mlir::DenseMap<std::pair<SourceRef, mlir::Value>, mlir::Value> concreteReadRepresentativeCache;
+  /// Build the first-entry condition for an optional loop region.
+  llvm::SMTExprRef getLoopAssertionGuard(mlir::Region *region, mlir::Operation *assertion);
+
+  /// Within one block, identical accesses form runs separated by writes to their storage.
+  /// The candidate hash also admits equivalent reads through different aggregate copies.
+  struct ReadRun {
+    mlir::Value family;
+    mlir::Value start;
+    size_t candidateHash;
+  };
+  llvm::DenseMap<mlir::Value, ReadRun> readRuns;
+  ReadRun getReadRun(mlir::Value value);
+  llvm::DenseMap<std::pair<mlir::Value, mlir::Value>, bool> readComparisons;
+  bool proveSameReadValue(mlir::Operation *left, mlir::Operation *right);
+
+  /// Per location and candidate hash, look up the symbol for an identical access by its run.
+  /// Only other access families need the recursive equality proof.
+  using ReadBucket = std::pair<SourceRef, size_t>;
+  using ReadSymbols = llvm::DenseMap<mlir::Value, mlir::Value>;
+  llvm::DenseMap<ReadBucket, llvm::DenseMap<mlir::Value, ReadSymbols>> concreteReadSymbols;
 
   /// Cached inverse symbols keyed by operation identity, separate from value and ref symbols.
   mlir::DenseMap<mlir::Operation *, llvm::SMTExprRef> inverseSymbols;
@@ -410,14 +448,43 @@ private:
   /// Reuse lazy dominance information across read-alias queries; analysis does not mutate IR.
   mlir::DominanceInfo dominance;
 
+  /// Potential writes to a direct member, POD record, or array in one function's IR.
+  /// A null base covers writes through handles that may alias other allocations.
+  struct PotentialStorageWrites {
+    llvm::DenseSet<std::pair<mlir::Value, mlir::Attribute>> groups;
+    bool requiresPathProof = false;
+  };
+  llvm::DenseMap<mlir::Operation *, PotentialStorageWrites> potentialStorageWrites;
+
+  /// Index writes and conditional constraints before sharing concrete read symbols.
+  const PotentialStorageWrites &getPotentialStorageWrites(function::FuncDefOp fn);
+
+  /// Prove a direct concrete location immutable before relying on its shared symbol.
+  bool isUnwrittenRead(mlir::Operation *read, const SourceRef &ref, function::FuncDefOp fn);
+
+  /// The innermost optional region of the assertion currently refining interval bounds.
+  mlir::Region *assertionScope = nullptr;
+  /// Execution predicate for an arm collected by getConstraintPath.
+  llvm::SMTExprRef getAssertionGuard(mlir::Region *arm, mlir::Operation *assertion);
+  /// Read a guard operand and revisit the assertion when its expression changes.
+  llvm::SMTExprRef getGuardOperand(mlir::Value value, mlir::Operation *assertion);
+  /// Recover a control-flow integer at the operation's comparison width.
+  llvm::SMTExprRef
+  getIntegerGuardOperand(mlir::Value value, mlir::Operation *assertion, unsigned width);
+  /// Preserve index bits above the field expression's width when evaluating control flow.
+  llvm::DenseMap<std::pair<mlir::Value, unsigned>, llvm::SMTExprRef> guardHighBits;
+
   /// Whole-loop storage checks depend only on the unchanged IR and the specific read.
   llvm::DenseMap<std::pair<mlir::Operation *, mlir::Operation *>, bool> loopReadPreservation;
 
   /// Track SourceRef-indexed reads so writes to rooted storage can update existing readers.
   llvm::DenseMap<SourceRef, llvm::DenseSet<Lattice *>> readResults;
 
-  /// Candidate dynamic reads; restrictions are shared only for proven equal SSA accesses.
-  llvm::DenseMap<SourceRef, llvm::DenseSet<Lattice *>> rangedReadResults;
+  /// Readers from different access families can still alias through equivalent operands or SCF.
+  using ReadFamilies = llvm::DenseMap<mlir::Value, llvm::DenseSet<Lattice *>>;
+  llvm::DenseMap<ReadBucket, ReadFamilies> refinementReaders;
+
+  void equateReadSymbols(llvm::SMTExprRef lhs, llvm::SMTExprRef rhs);
 
   /// Unordered pairs of stable read symbols whose equality is already asserted (to avoid
   /// adding redundant assertions to the solver).

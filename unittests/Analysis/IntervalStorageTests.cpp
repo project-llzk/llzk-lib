@@ -317,6 +317,383 @@ module attributes {llzk.lang} {
   EXPECT_EQ(smt->check(), std::optional<bool>(false));
 }
 
+// Sibling branches observe the same unwritten member of an argument or a local allocation.
+TEST_F(IntervalStorageTests, UnwrittenMemberReadsInSiblingBranchesShareStorageSymbol) {
+  for (bool barrier : {false, true}) {
+    SCOPED_TRACE(barrier);
+    auto mod = parseModule(R"mlir(
+module attributes {llzk.lang} {
+  function.def @opaque(%cell: !struct.type<@Cell>) { function.return }
+  struct.def @Cell {
+    struct.member @x : !felt.type
+    struct.member @other : !felt.type
+    function.def @compute(%cond: i1, %input: !felt.type) -> !struct.type<@Cell> {
+      %self = struct.new : !struct.type<@Cell>
+      %v = scf.if %cond -> (!felt.type) {
+        struct.writem %self[@other] = %input : !struct.type<@Cell>, !felt.type
+        %x = struct.readm %self[@x] : !struct.type<@Cell>, !felt.type
+        scf.yield %x : !felt.type
+      } else {
+        %x = struct.readm %self[@x] : !struct.type<@Cell>, !felt.type
+        scf.yield %x : !felt.type
+      }
+      function.return %self : !struct.type<@Cell>
+    }
+    function.def @constrain(%self: !struct.type<@Cell>, %cond: i1, %input: !felt.type) {
+      %v = scf.if %cond -> (!felt.type) {
+        function.call @opaque(%self) : (!struct.type<@Cell>) -> ()
+        %x = struct.readm %self[@x] : !struct.type<@Cell>, !felt.type
+        scf.yield %x : !felt.type
+      } else {
+        %x = struct.readm %self[@x] : !struct.type<@Cell>, !felt.type
+        scf.yield %x : !felt.type
+      }
+      function.return
+    }
+  }
+}
+)mlir");
+    ASSERT_TRUE(mod);
+    if (barrier) {
+      mod->walk([](component::MemberWriteOp write) { write.setMemberName("x"); });
+    } else {
+      mod->walk([](function::CallOp call) { call.erase(); });
+    }
+    auto smt = llvm::CreateZ3Solver();
+    DataFlowSolver solver(DataFlowConfig().setInterprocedural(false));
+    llzk::dataflow::loadRequiredAnalyses(solver);
+    solver.load<SourceRefAnalysis>();
+    auto *analysis = solver.load<IntervalDataFlowAnalysis>(smt, field, false, false);
+    ASSERT_TRUE(succeeded(solver.initializeAndRun(*mod)));
+    mod->walk([&](scf::IfOp branch) {
+      SmallVector<llvm::SMTExprRef> expressions;
+      for (Region &arm : branch->getRegions()) {
+        auto read = *arm.front().getOps<component::MemberReadOp>().begin();
+        const auto *lattice = solver.lookupState<IntervalAnalysisLattice>(read.getResult());
+        ASSERT_NE(lattice, nullptr);
+        const auto *expr = lattice->getValue().getScalarValue().getExpr();
+        ASSERT_NE(expr, nullptr);
+        if (!barrier) {
+          const auto *refs = solver.lookupState<SourceRefLattice>(read.getResult());
+          ASSERT_TRUE(refs && refs->getValue().isSingleValue());
+          EXPECT_EQ(expr, analysis->getOrCreateSymbol(refs->getValue().getSingleValue()));
+        }
+        expressions.push_back(expr);
+      }
+      smt->push();
+      smt->addConstraint(smt->mkNot(smt->mkEqual(expressions.front(), expressions.back())));
+      EXPECT_EQ(smt->check(), std::optional<bool>(barrier));
+      smt->pop();
+    });
+  }
+}
+
+// Exclusive assertions constrain one shared member only on their own arm. An optional
+// inverse writes an unguarded solver formula, so its operand still needs separate symbols.
+TEST_F(IntervalStorageTests, ConditionalMemberConstraintsRespectWhichArmExecutes) {
+  auto mod = parseModule(R"mlir(
+module attributes {llzk.lang} {
+  struct.def @Cell {
+    struct.member @x : !felt.type
+    struct.member @y : !felt.type
+    function.def @compute(%cond: i1) -> !struct.type<@Cell> {
+      %self = struct.new : !struct.type<@Cell>
+      function.return %self : !struct.type<@Cell>
+    }
+    function.def @constrain(%self: !struct.type<@Cell>, %cond: i1) attributes {function.allow_non_native_field_ops} {
+      scf.if %cond {
+        %x = struct.readm %self[@x] : !struct.type<@Cell>, !felt.type
+        %seven = felt.const 7
+        %check = bool.cmp eq(%x, %seven)
+        bool.assert %check
+        %y = struct.readm %self[@y] : !struct.type<@Cell>, !felt.type
+        %inv = felt.inv %y
+      } else {
+        %x = struct.readm %self[@x] : !struct.type<@Cell>, !felt.type
+        %nine = felt.const 9
+        %check = bool.cmp eq(%x, %nine)
+        bool.assert %check
+        %y = struct.readm %self[@y] : !struct.type<@Cell>, !felt.type
+      }
+      function.return
+    }
+  }
+}
+)mlir");
+  ASSERT_TRUE(mod);
+  auto smt = llvm::CreateZ3Solver();
+  DataFlowSolver solver(DataFlowConfig().setInterprocedural(false));
+  llzk::dataflow::loadRequiredAnalyses(solver);
+  solver.load<SourceRefAnalysis>();
+  auto *analysis = solver.load<IntervalDataFlowAnalysis>(smt, field, false, false);
+  ASSERT_TRUE(succeeded(solver.initializeAndRun(*mod)));
+  auto fn = mod->lookupSymbol<component::StructDefOp>("Cell").getConstrainFuncOp();
+  SmallVector<llvm::SMTExprRef> x, y;
+  fn.walk([&](component::MemberReadOp read) {
+    const auto *lattice = solver.lookupState<IntervalAnalysisLattice>(read.getResult());
+    ASSERT_TRUE(lattice && lattice->getValue().getScalarValue().getExpr());
+    (read.getMemberName() == "x" ? x : y).push_back(lattice->getValue().getScalarValue().getExpr());
+  });
+  ASSERT_EQ(x.size(), 2U);
+  ASSERT_EQ(y.size(), 2U);
+  EXPECT_EQ(x.front(), x.back());
+  EXPECT_NE(y.front(), y.back());
+  fn.walk([&](boolean::CmpOp comparison) {
+    const auto *lattice = solver.lookupState<IntervalAnalysisLattice>(comparison.getResult());
+    ASSERT_TRUE(lattice && !lattice->getConstraints().empty());
+    for (const auto &constraint : lattice->getConstraints()) {
+      smt->addConstraint(constraint.getExpr());
+    }
+  });
+  const auto *cond = analysis->getOrCreateSymbol(fn.getArgument(1));
+  auto equals = [&](llvm::SMTExprRef expr, int value) {
+    return smt->mkEqual(expr, smt->mkBitvector(llvm::APSInt::get(value), field.bitWidth()));
+  };
+  for (bool thenArm : {false, true}) {
+    smt->push();
+    smt->addConstraint(thenArm ? cond : smt->mkNot(cond));
+    // The other arm's inverse does not prevent y from being zero on the else arm.
+    smt->addConstraint(equals(y.back(), 0));
+    EXPECT_EQ(smt->check(), std::optional<bool>(true));
+    smt->addConstraint(equals(x.front(), thenArm ? 9 : 7));
+    EXPECT_EQ(smt->check(), std::optional<bool>(false));
+    smt->pop();
+  }
+}
+
+// A concrete location retains its value only along paths without an overlapping write.
+TEST_F(IntervalStorageTests, ConcreteReadSymbolsRespectWriteBarriers) {
+  for (unsigned write : {0U, 1U, 2U, 3U}) {
+    SCOPED_TRACE(write); // No write, disjoint element, ranged write, conditional ranged write.
+    auto mod = parseModule(R"mlir(
+module attributes {llzk.lang} {
+  function.def @test(%array: !array.type<2 x !felt.type>, %i: index, %input: !felt.type, %condition: i1) -> (!felt.type, !felt.type, !felt.type) {
+    %zero = arith.constant 0 : index
+    %one = arith.constant 1 : index
+    %before = array.read %array[%zero] : !array.type<2 x !felt.type>, !felt.type
+    scf.if %condition {
+      array.write %array[%i] = %input : !array.type<2 x !felt.type>, !felt.type
+    }
+    %otherZero = arith.constant 0 : index
+    %after = array.read %array[%otherZero] : !array.type<2 x !felt.type>, !felt.type
+    %again = array.read %array[%zero] : !array.type<2 x !felt.type>, !felt.type
+    function.return %before, %after, %again : !felt.type, !felt.type, !felt.type
+  }
+}
+)mlir");
+    ASSERT_TRUE(mod);
+    auto fn = *mod->getOps<function::FuncDefOp>().begin();
+    auto conditional = *fn.getOps<scf::IfOp>().begin();
+    auto store = *conditional.thenBlock()->getOps<array::WriteArrayOp>().begin();
+    if (write < 3) {
+      if (write != 0) {
+        store->moveBefore(conditional);
+        if (write == 1) {
+          auto indices = llvm::to_vector(fn.getOps<arith::ConstantIndexOp>());
+          store->setOperand(1, indices[1].getResult());
+        }
+      }
+      conditional.erase();
+    }
+    auto smt = llvm::CreateZ3Solver();
+    DataFlowSolver solver(DataFlowConfig().setInterprocedural(false));
+    llzk::dataflow::loadRequiredAnalyses(solver);
+    solver.load<SourceRefAnalysis>();
+    solver.load<IntervalDataFlowAnalysis>(smt, field, false, true);
+    ASSERT_TRUE(succeeded(solver.initializeAndRun(*mod)));
+    SmallVector<llvm::SMTExprRef> expressions;
+    for (Value value : fn.getBody().front().getTerminator()->getOperands()) {
+      const auto *lattice = solver.lookupState<IntervalAnalysisLattice>(value);
+      ASSERT_NE(lattice, nullptr);
+      const auto &stored = lattice->getValue().getScalarValue();
+      EXPECT_EQ(stored.getInterval(), Interval::Entire(field));
+      EXPECT_EQ(stored.getOptionalUnreducedInterval(), Interval::Entire(field).firstUnreduced());
+      ASSERT_NE(stored.getExpr(), nullptr);
+      expressions.push_back(stored.getExpr());
+    }
+    EXPECT_EQ(*expressions[0] == *expressions[1], write < 2);
+    EXPECT_TRUE(*expressions[1] == *expressions[2]);
+    smt->addConstraint(smt->mkNot(smt->mkEqual(expressions[0], expressions[1])));
+    EXPECT_EQ(smt->check(), std::optional<bool>(write >= 2));
+  }
+}
+
+// POD fields also need separate identities across a conditional overwrite of that field.
+TEST_F(IntervalStorageTests, ConcretePodReadSymbolsRespectWriteBarriers) {
+  for (bool sameField : {false, true}) {
+    SCOPED_TRACE(sameField ? "same field" : "disjoint field");
+    auto mod = parseModule(R"mlir(
+!P = !pod.type<[@value: !felt.type, @other: !felt.type]>
+module attributes {llzk.lang} {
+  function.def @test(%pod: !P, %input: !felt.type, %condition: i1) -> (!felt.type, !felt.type) {
+    %before = pod.read %pod[@value] : !P, !felt.type
+    scf.if %condition {
+      pod.write %pod[@value] = %input : !P, !felt.type
+    }
+    %after = pod.read %pod[@value] : !P, !felt.type
+    function.return %before, %after : !felt.type, !felt.type
+  }
+}
+)mlir");
+    ASSERT_TRUE(mod);
+    auto fn = *mod->getOps<function::FuncDefOp>().begin();
+    if (!sameField) {
+      fn.walk([&](pod::WritePodOp write) { write.setRecordName("other"); });
+    }
+    auto smt = llvm::CreateZ3Solver();
+    DataFlowSolver solver(DataFlowConfig().setInterprocedural(false));
+    llzk::dataflow::loadRequiredAnalyses(solver);
+    solver.load<SourceRefAnalysis>();
+    solver.load<IntervalDataFlowAnalysis>(smt, field, false, true);
+    ASSERT_TRUE(succeeded(solver.initializeAndRun(*mod)));
+    SmallVector<llvm::SMTExprRef> expressions;
+    for (Value value : fn.getBody().front().getTerminator()->getOperands()) {
+      const auto *lattice = solver.lookupState<IntervalAnalysisLattice>(value);
+      ASSERT_NE(lattice, nullptr);
+      const auto &stored = lattice->getValue().getScalarValue();
+      EXPECT_EQ(stored.getInterval(), Interval::Entire(field));
+      EXPECT_EQ(stored.getOptionalUnreducedInterval(), Interval::Entire(field).firstUnreduced());
+      ASSERT_NE(stored.getExpr(), nullptr);
+      expressions.push_back(stored.getExpr());
+    }
+    EXPECT_EQ(*expressions[0] == *expressions[1], !sameField);
+    smt->addConstraint(smt->mkNot(smt->mkEqual(expressions[0], expressions[1])));
+    EXPECT_EQ(smt->check(), std::optional<bool>(sameField));
+  }
+}
+
+// An overwrite of a nested POD snapshot leaves a sibling free to satisfy a different constraint.
+TEST_F(IntervalStorageTests, NestedPodCopiesKeepFieldConstraintsIndependentAfterWrite) {
+  checkReadConstraints(
+      R"mlir(
+!P = !pod.type<[@value: !felt.type]>
+!Outer = !pod.type<[@child: !P]>
+module attributes {llzk.lang} {
+  function.def @test(%outer: !Outer) -> (!felt.type, !felt.type) {
+    %seven = felt.const 7
+    %nine = felt.const 9
+    %p = pod.read %outer[@child] : !Outer, !P
+    %q = pod.read %outer[@child] : !Outer, !P
+    pod.write %p[@value] = %seven : !P, !felt.type
+    %left = pod.read %p[@value] : !P, !felt.type
+    %right = pod.read %q[@value] : !P, !felt.type
+    // CONSTRAINTS
+    function.return %left, %right : !felt.type, !felt.type
+  }
+}
+)mlir",
+      /*constants=*/true, /*shouldAlias=*/false
+  );
+}
+
+// A POD read returns a mutable copy. An overwrite can distinguish its field from a sibling copy.
+TEST_F(IntervalStorageTests, EquivalentPodCopiesRespectFieldWrites) {
+  for (StringRef write : {"none", "other", "value", "conditional"}) {
+    SCOPED_TRACE(write.str());
+    auto mod = parseModule(R"mlir(
+!P = !pod.type<[@value: !felt.type, @other: !felt.type]>
+module attributes {llzk.lang} {
+  function.def @test(%pods: !array.type<2 x !P>, %cond: i1) -> (!felt.type, !felt.type) {
+    %index = arith.constant 0 : index
+    %seven = felt.const 7
+    %p = array.read %pods[%index] : !array.type<2 x !P>, !P
+    %q = array.read %pods[%index] : !array.type<2 x !P>, !P
+    scf.if %cond {
+      pod.write %p[@value] = %seven : !P, !felt.type
+    }
+    %left = pod.read %p[@value] : !P, !felt.type
+    %right = pod.read %q[@value] : !P, !felt.type
+    function.return %left, %right : !felt.type, !felt.type
+  }
+}
+)mlir");
+    ASSERT_TRUE(mod);
+    auto fn = *mod->getOps<function::FuncDefOp>().begin();
+    auto branch = *fn.getOps<scf::IfOp>().begin();
+    auto store = *branch.thenBlock()->getOps<pod::WritePodOp>().begin();
+    if (write != "conditional") {
+      if (write != "none") {
+        store->moveBefore(branch);
+        store.setRecordName(write);
+      }
+      branch.erase();
+    }
+    auto smt = llvm::CreateZ3Solver();
+    DataFlowSolver solver(DataFlowConfig().setInterprocedural(false));
+    llzk::dataflow::loadRequiredAnalyses(solver);
+    solver.load<SourceRefAnalysis>();
+    solver.load<IntervalDataFlowAnalysis>(smt, field, false, false);
+    ASSERT_TRUE(succeeded(solver.initializeAndRun(*mod)));
+    auto returned = fn.getBody().front().getTerminator()->getOperands();
+    const auto *left = solver.lookupState<IntervalAnalysisLattice>(returned[0]);
+    const auto *right = solver.lookupState<IntervalAnalysisLattice>(returned[1]);
+    ASSERT_NE(left, nullptr);
+    ASSERT_NE(right, nullptr);
+    const auto &written = left->getValue().getScalarValue();
+    const auto &sibling = right->getValue().getScalarValue();
+    EXPECT_EQ(
+        written.getInterval(),
+        write == "value" ? Interval::Degenerate(field, field.felt(7)) : Interval::Entire(field)
+    );
+    EXPECT_EQ(sibling.getInterval(), Interval::Entire(field));
+    smt->addConstraint(smt->mkNot(smt->mkEqual(written.getExpr(), sibling.getExpr())));
+    EXPECT_EQ(smt->check(), std::optional<bool>(write == "value" || write == "conditional"));
+  }
+}
+
+// Refining one concrete read must not constrain a different value read after a write.
+TEST_F(IntervalStorageTests, ConcreteReadConstraintsRespectWriteBarriers) {
+  for (bool overlappingWrite : {false, true}) {
+    SCOPED_TRACE(overlappingWrite ? "overlapping write" : "disjoint write");
+    std::string source = R"mlir(
+module attributes {llzk.lang} {
+  function.def @test(%array: !array.type<2 x !felt.type>, %i: index, %input: !felt.type) -> (!felt.type, !felt.type) {
+    %zero = arith.constant 0 : index
+    %one = arith.constant 1 : index
+    %seven = felt.const 7
+    %nine = felt.const 9
+    %before = array.read %array[%zero] : !array.type<2 x !felt.type>, !felt.type
+    array.write %array[WRITE_INDEX] = %input : !array.type<2 x !felt.type>, !felt.type
+    %after = array.read %array[%zero] : !array.type<2 x !felt.type>, !felt.type
+    %left = bool.cmp eq(%before, %seven)
+    bool.assert %left
+    %right = bool.cmp eq(%after, %nine)
+    bool.assert %right
+    function.return %before, %after : !felt.type, !felt.type
+  }
+}
+)mlir";
+    source.replace(
+        source.find("WRITE_INDEX"), StringRef("WRITE_INDEX").size(),
+        overlappingWrite ? "%i" : "%one"
+    );
+    auto mod = parseModule(source);
+    ASSERT_TRUE(mod);
+    auto smt = llvm::CreateZ3Solver();
+    DataFlowSolver solver(DataFlowConfig().setInterprocedural(false));
+    llzk::dataflow::loadRequiredAnalyses(solver);
+    solver.load<SourceRefAnalysis>();
+    solver.load<IntervalDataFlowAnalysis>(smt, field, false, false);
+    ASSERT_TRUE(succeeded(solver.initializeAndRun(*mod)));
+    auto fn = *mod->getOps<function::FuncDefOp>().begin();
+    for (auto [i, value] : llvm::enumerate(fn.getBody().front().getTerminator()->getOperands())) {
+      const auto *lattice = solver.lookupState<IntervalAnalysisLattice>(value);
+      ASSERT_NE(lattice, nullptr);
+      auto expected = overlappingWrite ? Interval::Degenerate(field, field.felt(i == 0 ? 7 : 9))
+                                       : Interval::Empty(field);
+      EXPECT_EQ(lattice->getValue().getScalarValue().getInterval(), expected);
+    }
+    for (auto comparison : fn.getOps<boolean::CmpOp>()) {
+      const auto *lattice = solver.lookupState<IntervalAnalysisLattice>(comparison.getResult());
+      ASSERT_NE(lattice, nullptr);
+      for (const ExpressionValue &constraint : lattice->getConstraints()) {
+        smt->addConstraint(constraint.getExpr());
+      }
+    }
+    EXPECT_EQ(smt->check(), std::optional<bool>(overlappingWrite));
+  }
+}
+
 // A ranged write does not make independent selections equal to its stored expression.
 TEST_F(IntervalStorageTests, RangedReadsKeepIndependentSymbols) {
   for (bool storedRange : {false, true}) {
@@ -514,6 +891,59 @@ module attributes {llzk.lang} {
       EXPECT_EQ(smt->check(), std::optional<bool>(selection == 1 || selection == 2));
     }
   }
+}
+
+// Repeated nested reads need only a spanning tree of solver equalities. A different
+// table-offset operand selects an independent member even when the operation's attributes match.
+TEST_F(IntervalStorageTests, UnrolledMemberReadsUseLinearSolverEqualities) {
+  std::string source = R"mlir(
+!C = !struct.type<@Cell>
+!A = !array.type<2 x !C>
+module attributes {llzk.lang} {
+  struct.def @Cell {
+    struct.member @value : !felt.type {column, llzk.pub}
+    function.def @compute() -> !C {
+      %self = struct.new : !C
+      function.return %self : !C
+    }
+    function.def @constrain(%self: !C) {
+      function.return
+    }
+  }
+  function.def @test(%cells: !A, %i: index, %j: index) {
+)mlir";
+  llvm::raw_string_ostream os(source);
+  constexpr unsigned repeats = 8;
+  for (unsigned i = 0; i <= repeats; ++i) {
+    os << "    %cell" << i << " = array.read %cells[%i] : !A, !C\n"
+       << "    %v" << i << " = struct.readm %cell" << i << "[@value] {()[%"
+       << (i == repeats ? "j" : "i") << "]} : !C, !felt.type "
+       << "{tableOffset = affine_map<()[s0] -> (s0 - 1)>}\n"
+       << "    %test" << i << " = bool.cmp eq(%v" << i << ", %v" << i << ")\n"
+       << "    bool.assert %test" << i << "\n";
+  }
+  os << "    function.return\n  }\n}\n";
+  auto mod = parseModule(source);
+  ASSERT_TRUE(mod);
+  auto fn = *mod->getOps<function::FuncDefOp>().begin();
+  auto members = llvm::to_vector(fn.getOps<component::MemberReadOp>());
+  auto smt = llvm::CreateZ3Solver();
+  DataFlowSolver solver(DataFlowConfig().setInterprocedural(false));
+  llzk::dataflow::loadRequiredAnalyses(solver);
+  solver.load<SourceRefAnalysis>();
+  solver.load<IntervalDataFlowAnalysis>(smt, field, false, false);
+  ASSERT_TRUE(succeeded(solver.initializeAndRun(*mod)));
+  EXPECT_EQ(StringRef(buildStringViaPrint(*smt)).count("(assert "), repeats - 1);
+  auto expr = [&](unsigned i) {
+    return solver.lookupState<IntervalAnalysisLattice>(members[i].getResult())
+        ->getValue()
+        .getScalarValue()
+        .getExpr();
+  };
+  smt->addConstraint(smt->mkNot(smt->mkEqual(expr(0), expr(repeats))));
+  EXPECT_EQ(smt->check(), std::optional<bool>(true));
+  smt->addConstraint(smt->mkNot(smt->mkEqual(expr(0), expr(repeats - 1))));
+  EXPECT_EQ(smt->check(), std::optional<bool>(false));
 }
 
 // Missing read expressions defer only the SMT equality, which a later visit can still assert.
