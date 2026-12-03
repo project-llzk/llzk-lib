@@ -735,8 +735,7 @@ module attributes {llzk.lang} {
       auto *analysis = solver.load<IntervalDataFlowAnalysis>(
           smt, field, false, /*shouldTrackUnreducedIntervals=*/true
       );
-      auto visit =
-          test::makeIntervalTestVisit(solver, *analysis, test::UseDefSubscriptions::Disabled);
+      auto visit = test::makeIntervalTestVisit(solver, *analysis);
       auto fn = *mod->getOps<function::FuncDefOp>().begin();
       auto returned = fn.getBody().front().getTerminator()->getOperands();
       auto checkReads = [&](int64_t upper) {
@@ -821,8 +820,7 @@ module attributes {llzk.lang} {
       auto *analysis = solver.load<IntervalDataFlowAnalysis>(
           smt, field, false, /*shouldTrackUnreducedIntervals=*/true
       );
-      auto visit =
-          test::makeIntervalTestVisit(solver, *analysis, test::UseDefSubscriptions::Disabled);
+      auto visit = test::makeIntervalTestVisit(solver, *analysis);
       auto fn = *mod->getOps<function::FuncDefOp>().begin();
       auto conditional = *fn.getOps<scf::IfOp>().begin();
       auto arrays = llvm::to_vector(fn.getOps<array::CreateArrayOp>());
@@ -1072,8 +1070,7 @@ module attributes {llzk.lang} {
       auto *analysis = solver.load<CountingIntervalAnalysis>(
           smt, field, false, /*shouldTrackUnreducedIntervals=*/false
       );
-      auto visit =
-          test::makeIntervalTestVisit(solver, *analysis, test::UseDefSubscriptions::Disabled);
+      auto visit = test::makeIntervalTestVisit(solver, *analysis);
       SmallVector<Operation *> yields;
       for (Region &region : conditional->getRegions()) {
         yields.push_back(region.front().getTerminator());
@@ -1172,8 +1169,7 @@ module attributes {llzk.lang} {
       auto *analysis = solver.load<CountingIntervalAnalysis>(
           smt, field, false, /*shouldTrackUnreducedIntervals=*/true
       );
-      auto visit =
-          test::makeIntervalTestVisit(solver, *analysis, test::UseDefSubscriptions::Disabled);
+      auto visit = test::makeIntervalTestVisit(solver, *analysis);
       SourceRefIndex selected(StringAttr::get(&ctx, "selected"));
       SourceRefIndex payload(StringAttr::get(&ctx, "payload"));
       SourceRefIndex value(StringAttr::get(&ctx, "value"));
@@ -1253,7 +1249,7 @@ module attributes {llzk.lang} {
 
   // Settle liveness and storage identities first, then explicitly exercise the legal
   // worklist order where both yields precede the writes that materialize their sources.
-  auto visit = test::makeIntervalTestVisit(solver, *analysis, test::UseDefSubscriptions::Disabled);
+  auto visit = test::makeIntervalTestVisit(solver, *analysis);
   auto fn = *mod->getOps<function::FuncDefOp>().begin();
   auto conditional = *fn.getOps<scf::IfOp>().begin();
   auto resultField = SourceRef(conditional->getResult(0))
@@ -1311,7 +1307,7 @@ module attributes {llzk.lang} {
   auto *analysis = solver.load<IntervalDataFlowAnalysis>(
       smt, field, false, /*shouldTrackUnreducedIntervals=*/true
   );
-  auto visit = test::makeIntervalTestVisit(solver, *analysis, test::UseDefSubscriptions::Disabled);
+  auto visit = test::makeIntervalTestVisit(solver, *analysis);
 
   auto fn = *mod->getOps<function::FuncDefOp>().begin();
   auto conditional = *fn.getOps<scf::IfOp>().begin();

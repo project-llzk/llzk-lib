@@ -31,23 +31,15 @@ initializeIntervalTestReferences(mlir::DataFlowSolver &solver, mlir::ModuleOp mo
   return solver.initializeAndRun(module);
 }
 
-/// Tests of storage invalidation disable use-def notifications during their manual visits.
-enum class UseDefSubscriptions : std::uint8_t { Disabled, Enabled };
-
 /// Build the operand and result lattices for one call to the analysis transfer function.
-inline auto makeIntervalTestVisit(
-    mlir::DataFlowSolver &solver, IntervalDataFlowAnalysis &analysis,
-    UseDefSubscriptions subscriptions
-) {
-  return [&solver, &analysis, subscriptions](mlir::Operation *op) {
+/// Skip use-def subscriptions so manual visits can test storage invalidation in isolation.
+inline auto
+makeIntervalTestVisit(mlir::DataFlowSolver &solver, IntervalDataFlowAnalysis &analysis) {
+  return [&solver, &analysis](mlir::Operation *op) {
     llvm::SmallVector<const IntervalAnalysisLattice *> operands;
     llvm::SmallVector<IntervalAnalysisLattice *> results;
     for (mlir::Value value : op->getOperands()) {
-      auto *lattice = solver.getOrCreateState<IntervalAnalysisLattice>(value);
-      if (subscriptions == UseDefSubscriptions::Enabled) {
-        lattice->useDefSubscribe(&analysis);
-      }
-      operands.push_back(lattice);
+      operands.push_back(solver.getOrCreateState<IntervalAnalysisLattice>(value));
     }
     for (mlir::Value value : op->getResults()) {
       results.push_back(solver.getOrCreateState<IntervalAnalysisLattice>(value));
