@@ -739,12 +739,16 @@ SourceRefSet ConstraintDependencyGraph::getConstrainingValues(const SourceRef &r
           res.insert(constIt->second.begin(), constIt->second.end());
         }
         for (const auto &[target, elementwise] : targets) {
-          SourceRef narrowed = elementwise ? target.narrowRanges(*currRef) : target;
-          if (!visited.contains(narrowed)) {
-            worklist.push_back(narrowed);
+          auto narrowed = elementwise ? target.intersectElementwiseIndices(source, *currRef)
+                                      : std::optional(target);
+          if (!narrowed) {
+            continue;
           }
-          if (!narrowed.overlaps(ref)) {
-            res.insert(narrowed);
+          if (!visited.contains(*narrowed)) {
+            worklist.push_back(*narrowed);
+          }
+          if (!narrowed->overlaps(ref)) {
+            res.insert(*narrowed);
           }
           auto constIt = constantSets.find(target);
           if (constIt != constantSets.end()) {

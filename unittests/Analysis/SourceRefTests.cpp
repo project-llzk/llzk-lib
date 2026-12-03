@@ -104,6 +104,10 @@ TEST_F(SourceRefTests, DynamicDimensionOverlap) {
   SourceRefIndex tail(llvm::DynamicAPInt(5), llvm::DynamicAPInt(ShapedType::kDynamic));
   EXPECT_FALSE(tail.overlaps(finite));
   EXPECT_FALSE(finite.overlaps(tail));
+  EXPECT_EQ(tail.intersect(dynamic), tail);
+  EXPECT_EQ(dynamic.intersect(finite), finite);
+  EXPECT_EQ(finite.intersect(dynamic), finite);
+  EXPECT_FALSE(tail.intersect(finite));
   EXPECT_TRUE(tail.overlaps(dynamic));
 }
 
@@ -706,7 +710,7 @@ module attributes {llzk.lang} {
   struct.def @LoopRanges {
     struct.member @out : !array.type<3 x !felt.type> {llzk.pub, signal}
 
-    function.def @compute(%in: !array.type<3 x !felt.type>)
+    function.def @compute(%in: !array.type<2 x !felt.type>)
         -> !struct.type<@LoopRanges> {
       %self = struct.new : !struct.type<@LoopRanges>
       %storage = array.new : !array.type<3 x !felt.type>
@@ -717,16 +721,20 @@ module attributes {llzk.lang} {
 
     function.def @constrain(
         %self: !struct.type<@LoopRanges>,
-        %in: !array.type<3 x !felt.type>) {
+        %in: !array.type<2 x !felt.type>) {
       %out = struct.readm %self[@out]
           : !struct.type<@LoopRanges>, !array.type<3 x !felt.type>
       %c0 = arith.constant 0 : index
       %c2 = arith.constant 2 : index
       %c1 = arith.constant 1 : index
-      scf.for %i = %c0 to %c2 step %c1 {
-        %lhs = array.read %out[%i] : !array.type<3 x !felt.type>, !felt.type
-        %rhs = array.read %in[%i] : !array.type<3 x !felt.type>, !felt.type
-        constrain.eq %lhs, %rhs : !felt.type
+      %c3 = arith.constant 3 : index
+      scf.for %i = %c0 to %c3 step %c1 {
+        %valid = arith.cmpi ult, %i, %c2 : index
+        scf.if %valid {
+          %lhs = array.read %out[%i] : !array.type<3 x !felt.type>, !felt.type
+          %rhs = array.read %in[%i] : !array.type<2 x !felt.type>, !felt.type
+          constrain.eq %lhs, %rhs : !felt.type
+        }
       }
       function.return
     }
@@ -755,6 +763,23 @@ module attributes {llzk.lang} {
     EXPECT_TRUE(dependencies.contains(input));
     EXPECT_EQ(dependencies.size(), 1U);
   }
+
+  auto range = [](int64_t low, int64_t high) {
+    return SourceRefIndex(DynamicAPInt(low), DynamicAPInt(high));
+  };
+  auto outputSlice = [&](int64_t low, int64_t high) {
+    return SourceRef(constrainFn.getArgument(0), {SourceRefIndex(outMember), range(low, high)});
+  };
+  auto inputSlice = [&](int64_t low, int64_t high) {
+    return SourceRef(constrainFn.getArgument(1), {range(low, high)});
+  };
+  // The loop bounds give out[0:3] and in[0:2]. Each direction must respect both endpoints.
+  EXPECT_EQ(graph.getConstrainingValues(outputSlice(0, 1)), SourceRefSet({inputSlice(0, 1)}));
+  EXPECT_EQ(graph.getConstrainingValues(outputSlice(1, 3)), SourceRefSet({inputSlice(1, 2)}));
+  EXPECT_TRUE(graph.getConstrainingValues(outputSlice(2, 3)).empty());
+  auto fromWholeInput = graph.getConstrainingValues(SourceRef(constrainFn.getArgument(1)));
+  EXPECT_TRUE(fromWholeInput.contains(outputSlice(0, 2)));
+  EXPECT_FALSE(fromWholeInput.contains(outputSlice(0, 3)));
 
   SourceRef omitted(
       constrainFn.getArgument(0), {SourceRefIndex(outMember), SourceRefIndex(DynamicAPInt(2))}
