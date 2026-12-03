@@ -326,12 +326,17 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('LLZKTransforma
 <div class="line"><a id="l00194" name="l00194"></a><span class="lineno">  194</span>    Condition regions containing non-pure operations also execute after</div>
 <div class="line"><a id="l00195" name="l00195"></a><span class="lineno">  195</span>    the scf.for loop using the final loop-carried values.</div>
 <div class="line"><a id="l00196" name="l00196"></a><span class="lineno">  196</span> </div>
-<div class="line"><a id="l00197" name="l00197"></a><span class="lineno">  197</span>    This pass may introduce some spurious felt/index casts which should be</div>
-<div class="line"><a id="l00198" name="l00198"></a><span class="lineno">  198</span>    cleaned up by --canonicalize.</div>
-<div class="line"><a id="l00199" name="l00199"></a><span class="lineno">  199</span>  }];</div>
-<div class="line"><a id="l00200" name="l00200"></a><span class="lineno">  200</span>}</div>
+<div class="line"><a id="l00197" name="l00197"></a><span class="lineno">  197</span>    Internal bound and step dependencies are cloned in dependency order when</div>
+<div class="line"><a id="l00198" name="l00198"></a><span class="lineno">  198</span>    they are pure, regionless, and independent of loop-carried values. External</div>
+<div class="line"><a id="l00199" name="l00199"></a><span class="lineno">  199</span>    dependencies must dominate the loop. Unsupported dependencies leave the</div>
+<div class="line"><a id="l00200" name="l00200"></a><span class="lineno">  200</span>    while loop unchanged with a warning.</div>
 <div class="line"><a id="l00201" name="l00201"></a><span class="lineno">  201</span> </div>
-<div class="line"><a id="l00202" name="l00202"></a><span class="lineno">  202</span>#endif // LLZK_TRANSFORMATION_PASSES_TD</div>
+<div class="line"><a id="l00202" name="l00202"></a><span class="lineno">  202</span>    This pass may introduce some spurious felt/index casts which should be</div>
+<div class="line"><a id="l00203" name="l00203"></a><span class="lineno">  203</span>    cleaned up by --canonicalize.</div>
+<div class="line"><a id="l00204" name="l00204"></a><span class="lineno">  204</span>  }];</div>
+<div class="line"><a id="l00205" name="l00205"></a><span class="lineno">  205</span>}</div>
+<div class="line"><a id="l00206" name="l00206"></a><span class="lineno">  206</span> </div>
+<div class="line"><a id="l00207" name="l00207"></a><span class="lineno">  207</span>#endif // LLZK_TRANSFORMATION_PASSES_TD</div>
 </div><!-- fragment --></div><!-- contents -->
 </div><!-- doc-content -->
 </div><!-- container -->
