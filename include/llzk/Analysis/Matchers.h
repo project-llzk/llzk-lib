@@ -29,7 +29,7 @@ struct WhileGuard {
 };
 
 /// Identifies the part of a while-loop guard that did not match.
-enum class WhileGuardFailure { Comparison, InductionArgument };
+enum class WhileGuardFailure : std::uint8_t { Comparison, InductionArgument };
 
 /// Match `bool.cmp lt(%i, %upper)` when `scf.condition` forwards the before argument
 /// `%i` to the same position in the body. Other arguments and the backedge are unrestricted.
