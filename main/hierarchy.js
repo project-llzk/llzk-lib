@@ -35,6 +35,7 @@ var hierarchy =
       ] ],
       [ "llzk::felt::AddFeltOpGenericAdaptor< RangeT >", "classllzk_1_1felt_1_1AddFeltOpGenericAdaptor.html", null ]
     ] ],
+    [ "llzk::IntervalDataFlowAnalysis::AggregateCopyLeaves", "structllzk_1_1IntervalDataFlowAnalysis_1_1AggregateCopyLeaves.html", null ],
     [ "llzk::boolean::detail::AndBoolOpGenericAdaptorBase", "classllzk_1_1boolean_1_1detail_1_1AndBoolOpGenericAdaptorBase.html", [
       [ "llzk::boolean::AndBoolOpGenericAdaptor<::llvm::ArrayRef<::mlir::Attribute > >", "classllzk_1_1boolean_1_1AndBoolOpGenericAdaptor.html", null ],
       [ "llzk::boolean::AndBoolOpGenericAdaptor<::mlir::ValueRange >", "classllzk_1_1boolean_1_1AndBoolOpGenericAdaptor.html", [

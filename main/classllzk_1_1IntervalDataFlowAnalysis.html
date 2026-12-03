@@ -128,7 +128,9 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('classllzk_1_1I
 
 <div class="header">
   <div class="summary">
+<a href="#nested-classes">Classes</a> &#124;
 <a href="#pub-methods">Public Member Functions</a> &#124;
+<a href="#pro-methods">Protected Member Functions</a> &#124;
 <a href="classllzk_1_1IntervalDataFlowAnalysis-members.html">List of all members</a>  </div>
   <div class="headertitle"><div class="title">llzk::IntervalDataFlowAnalysis Class Reference</div></div>
 </div><!--header-->
@@ -146,6 +148,11 @@ Collaboration diagram for llzk::IntervalDataFlowAnalysis:</div>
 <div class="center"><iframe scrolling="no" loading="lazy" frameborder="0" src="classllzk_1_1IntervalDataFlowAnalysis__coll__graph.svg" width="270" height="334"><p><b>This browser is not able to show SVG: try Firefox, Chrome, Safari, or Opera instead.</b></p></iframe></div>
 <center><span class="legend">[<a target="top" href="graph_legend.html">legend</a>]</span></center></div>
 <table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 id="header-nested-classes" class="groupheader"><a id="nested-classes" name="nested-classes"></a>
+Classes</h2></td></tr>
+<tr class="memitem:AggregateCopyLeaves" id="r_AggregateCopyLeaves"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="structllzk_1_1IntervalDataFlowAnalysis_1_1AggregateCopyLeaves.html">AggregateCopyLeaves</a></td></tr>
+<tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">Stored paths selected for a copy and their retained ranged writes.  <a href="structllzk_1_1IntervalDataFlowAnalysis_1_1AggregateCopyLeaves.html#details">More...</a><br /></td></tr>
+</table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-pub-methods" class="groupheader"><a id="pub-methods" name="pub-methods"></a>
 Public Member Functions</h2></td></tr>
 <tr class="memitem:ad73a848171f25833c71e0f5559d08d10" id="r_ad73a848171f25833c71e0f5559d08d10"><td class="memItemLeft">&#160;</td><td class="memItemRight"><a class="el" href="#ad73a848171f25833c71e0f5559d08d10">IntervalDataFlowAnalysis</a> (mlir::DataFlowSolver &amp;dataflowSolver, llvm::SMTSolverRef smt, const <a class="el" href="classllzk_1_1Field.html">Field</a> &amp;f, bool propInputConstraints, bool shouldTrackUnreducedIntervals)</td></tr>
@@ -157,6 +164,8 @@ Public Member Functions</h2></td></tr>
 <tr class="memdesc:a35966406c8eb75207f48b0f083025b8b"><td class="mdescLeft">&#160;</td><td class="mdescRight">Return the cached symbol for a value, allocating an internal identity on first use.  <br /></td></tr>
 <tr class="memitem:ad4cd6edf9c7ea6137de8ae33c8c0fd9b" id="r_ad4cd6edf9c7ea6137de8ae33c8c0fd9b"><td class="memItemLeft">const llvm::DenseMap&lt; <a class="el" href="classllzk_1_1SourceRef.html">SourceRef</a>, llvm::DenseSet&lt; Lattice * &gt; &gt; &amp;&#160;</td><td class="memItemRight"><a class="el" href="#ad4cd6edf9c7ea6137de8ae33c8c0fd9b">getReadResults</a> () const</td></tr>
 <tr class="memitem:ad19f4b98cd9964b5da8eaf23e4489557" id="r_ad19f4b98cd9964b5da8eaf23e4489557"><td class="memItemLeft">const llvm::DenseMap&lt; <a class="el" href="classllzk_1_1SourceRef.html">SourceRef</a>, <a class="el" href="classllzk_1_1ExpressionValue.html">ExpressionValue</a> &gt; &amp;&#160;</td><td class="memItemRight"><a class="el" href="#ad19f4b98cd9964b5da8eaf23e4489557">getWriteResults</a> () const</td></tr>
+<tr class="memitem:ac25ae5a93109040799e1af2fd99e3240" id="r_ac25ae5a93109040799e1af2fd99e3240"><td class="memItemLeft">std::optional&lt; <a class="el" href="classllzk_1_1Interval.html">Interval</a> &gt;&#160;</td><td class="memItemRight"><a class="el" href="#ac25ae5a93109040799e1af2fd99e3240">getImplicitArrayDefault</a> (const <a class="el" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;ref) const</td></tr>
+<tr class="memdesc:ac25ae5a93109040799e1af2fd99e3240"><td class="mdescLeft">&#160;</td><td class="mdescRight">Return the implicit interval of an unwritten cell in a yielded array or its copies.  <br /></td></tr>
 <tr class="inherit_header pub_methods_classllzk_1_1dataflow_1_1SparseForwardDataFlowAnalysis"><td colspan="2">Public Member Functions inherited from <a class="el" href="classllzk_1_1dataflow_1_1SparseForwardDataFlowAnalysis.html">llzk::dataflow::SparseForwardDataFlowAnalysis&lt; IntervalAnalysisLattice &gt;</a></td></tr>
 <tr class="memitem:a411e4d070b61c4d916602d94683bc41f pub_methods_classllzk_1_1dataflow_1_1SparseForwardDataFlowAnalysis" id="r_a411e4d070b61c4d916602d94683bc41f"><td class="memItemLeft">&#160;</td><td class="memItemRight"><a class="el" href="classllzk_1_1dataflow_1_1SparseForwardDataFlowAnalysis.html#a411e4d070b61c4d916602d94683bc41f">SparseForwardDataFlowAnalysis</a> (mlir::DataFlowSolver &amp;s)</td></tr>
 <tr class="memitem:a39b1ae356210c9e60cc2fc8c496cf9c5 pub_methods_classllzk_1_1dataflow_1_1SparseForwardDataFlowAnalysis" id="r_a39b1ae356210c9e60cc2fc8c496cf9c5"><td class="memItemLeft">virtual void&#160;</td><td class="memItemRight"><a class="el" href="classllzk_1_1dataflow_1_1SparseForwardDataFlowAnalysis.html#a39b1ae356210c9e60cc2fc8c496cf9c5">visitExternalCall</a> (mlir::CallOpInterface, mlir::ArrayRef&lt; const <a class="el" href="classllzk_1_1IntervalAnalysisLattice.html">IntervalAnalysisLattice</a> * &gt;, mlir::ArrayRef&lt; <a class="el" href="classllzk_1_1IntervalAnalysisLattice.html">IntervalAnalysisLattice</a> * &gt; resultLattices)</td></tr>
@@ -169,8 +178,12 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:a13a11cc10f595ea5da79dabfc2291992 pub_methods_classllzk_1_1dataflow_1_1AbstractSparseForwardDataFlowAnalysis" id="r_a13a11cc10f595ea5da79dabfc2291992"><td class="memItemLeft">mlir::LogicalResult&#160;</td><td class="memItemRight"><a class="el" href="classllzk_1_1dataflow_1_1AbstractSparseForwardDataFlowAnalysis.html#a13a11cc10f595ea5da79dabfc2291992">visit</a> (mlir::ProgramPoint *point) override</td></tr>
 <tr class="memdesc:a13a11cc10f595ea5da79dabfc2291992 pub_methods_classllzk_1_1dataflow_1_1AbstractSparseForwardDataFlowAnalysis"><td class="mdescLeft">&#160;</td><td class="mdescRight">Delegate block starts and result-producing operations to upstream MLIR.  <br /></td></tr>
 </table><table class="memberdecls">
-<tr class="heading"><td colspan="2"><h2 id="header-inherited" class="groupheader"><a id="inherited" name="inherited"></a>
-Additional Inherited Members</h2></td></tr>
+<tr class="heading"><td colspan="2"><h2 id="header-pro-methods" class="groupheader"><a id="pro-methods" name="pro-methods"></a>
+Protected Member Functions</h2></td></tr>
+<tr class="memitem:a75109fc9c72e682b88c2504c4724d4eb" id="r_a75109fc9c72e682b88c2504c4724d4eb"><td class="memItemLeft">virtual <a class="el" href="structllzk_1_1IntervalDataFlowAnalysis_1_1AggregateCopyLeaves.html">AggregateCopyLeaves</a>&#160;</td><td class="memItemRight"><a class="el" href="#a75109fc9c72e682b88c2504c4724d4eb">collectAggregateCopyLeaves</a> (const <a class="el" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;source, const <a class="el" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;destination, mlir::Operation *consumer)</td></tr>
+<tr class="memdesc:a75109fc9c72e682b88c2504c4724d4eb"><td class="mdescLeft">&#160;</td><td class="mdescRight">Discover selected source paths and subscribe their consumer to changes.  <br /></td></tr>
+<tr class="memitem:afd696f85019f6d96dd8e1226a2866ed8" id="r_afd696f85019f6d96dd8e1226a2866ed8"><td class="memItemLeft">virtual llvm::ArrayRef&lt; <a class="el" href="classllzk_1_1SourceRef.html">SourceRef</a> &gt;&#160;</td><td class="memItemRight"><a class="el" href="#afd696f85019f6d96dd8e1226a2866ed8">getWritesForRoot</a> (const <a class="el" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;prefix) const</td></tr>
+<tr class="memdesc:afd696f85019f6d96dd8e1226a2866ed8"><td class="mdescLeft">&#160;</td><td class="mdescRight">Return all written paths sharing the prefix's SSA root, including ranged writes.  <br /></td></tr>
 <tr class="inherit_header pro_methods_classllzk_1_1dataflow_1_1SparseForwardDataFlowAnalysis"><td colspan="2">Protected Member Functions inherited from <a class="el" href="classllzk_1_1dataflow_1_1SparseForwardDataFlowAnalysis.html">llzk::dataflow::SparseForwardDataFlowAnalysis&lt; IntervalAnalysisLattice &gt;</a></td></tr>
 <tr class="memitem:af59080f6e5966636b9ba674c49b7879c pro_methods_classllzk_1_1dataflow_1_1SparseForwardDataFlowAnalysis" id="r_af59080f6e5966636b9ba674c49b7879c"><td class="memItemLeft"><a class="el" href="classllzk_1_1IntervalAnalysisLattice.html">IntervalAnalysisLattice</a> *&#160;</td><td class="memItemRight"><a class="el" href="classllzk_1_1dataflow_1_1SparseForwardDataFlowAnalysis.html#af59080f6e5966636b9ba674c49b7879c">getLatticeElement</a> (mlir::Value value) override</td></tr>
 <tr class="memdesc:af59080f6e5966636b9ba674c49b7879c pro_methods_classllzk_1_1dataflow_1_1SparseForwardDataFlowAnalysis"><td class="mdescLeft">&#160;</td><td class="mdescRight">Get the lattice element for a value.  <br /></td></tr>
@@ -179,13 +192,16 @@ Additional Inherited Members</h2></td></tr>
 <tr class="memitem:a657e7b8938fce0538997d22bdd1cb3e4 pro_methods_classllzk_1_1dataflow_1_1SparseForwardDataFlowAnalysis" id="r_a657e7b8938fce0538997d22bdd1cb3e4"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="classllzk_1_1dataflow_1_1SparseForwardDataFlowAnalysis.html#a657e7b8938fce0538997d22bdd1cb3e4">setAllToEntryStates</a> (mlir::ArrayRef&lt; <a class="el" href="classllzk_1_1IntervalAnalysisLattice.html">IntervalAnalysisLattice</a> * &gt; lattices)</td></tr>
 <tr class="inherit_header pro_methods_classllzk_1_1dataflow_1_1AbstractSparseForwardDataFlowAnalysis"><td colspan="2">Protected Member Functions inherited from <a class="el" href="classllzk_1_1dataflow_1_1AbstractSparseForwardDataFlowAnalysis.html">llzk::dataflow::AbstractSparseForwardDataFlowAnalysis</a></td></tr>
 <tr class="memitem:aa526d5db5fcc5fefab34f28d8f7ea16c pro_methods_classllzk_1_1dataflow_1_1AbstractSparseForwardDataFlowAnalysis" id="r_aa526d5db5fcc5fefab34f28d8f7ea16c"><td class="memItemLeft">&#160;</td><td class="memItemRight"><a class="el" href="classllzk_1_1dataflow_1_1AbstractSparseForwardDataFlowAnalysis.html#aa526d5db5fcc5fefab34f28d8f7ea16c">AbstractSparseForwardDataFlowAnalysis</a> (mlir::DataFlowSolver &amp;s)</td></tr>
+</table><table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 id="header-inherited" class="groupheader"><a id="inherited" name="inherited"></a>
+Additional Inherited Members</h2></td></tr>
 <tr class="inherit_header pro_attribs_classllzk_1_1dataflow_1_1AbstractSparseForwardDataFlowAnalysis"><td colspan="2">Protected Attributes inherited from <a class="el" href="classllzk_1_1dataflow_1_1AbstractSparseForwardDataFlowAnalysis.html">llzk::dataflow::AbstractSparseForwardDataFlowAnalysis</a></td></tr>
 <tr class="memitem:ab1ba30f767929f8f561e3ad1436206ce pro_attribs_classllzk_1_1dataflow_1_1AbstractSparseForwardDataFlowAnalysis" id="r_ab1ba30f767929f8f561e3ad1436206ce"><td class="memItemLeft">mlir::SymbolTableCollection&#160;</td><td class="memItemRight"><a class="el" href="classllzk_1_1dataflow_1_1AbstractSparseForwardDataFlowAnalysis.html#ab1ba30f767929f8f561e3ad1436206ce">tables</a></td></tr>
 <tr class="memdesc:ab1ba30f767929f8f561e3ad1436206ce pro_attribs_classllzk_1_1dataflow_1_1AbstractSparseForwardDataFlowAnalysis"><td class="mdescLeft">&#160;</td><td class="mdescRight">LLZK: Kept as a compatibility cache for analyses that derived from the old ported class and used this protected member.  <br /></td></tr>
 </table>
 <a name="details" id="details"></a><h2 id="header-details" class="groupheader">Detailed Description</h2>
 <div class="textblock">
-<p class="definition">Definition at line <a class="el" href="IntervalAnalysis_8h_source.html#l00304">304</a> of file <a class="el" href="IntervalAnalysis_8h_source.html">IntervalAnalysis.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="IntervalAnalysis_8h_source.html#l00305">305</a> of file <a class="el" href="IntervalAnalysis_8h_source.html">IntervalAnalysis.h</a>.</p>
 </div><a name="doc-constructors" id="doc-constructors"></a><h2 id="header-doc-constructors" class="groupheader">Constructor &amp; Destructor Documentation</h2>
 <a id="ad73a848171f25833c71e0f5559d08d10" name="ad73a848171f25833c71e0f5559d08d10"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#ad73a848171f25833c71e0f5559d08d10">&#9670;&#160;</a></span>IntervalDataFlowAnalysis()</h2>
@@ -229,11 +245,71 @@ Additional Inherited Members</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="IntervalAnalysis_8cpp_source.html#l00962">962</a> of file <a class="el" href="IntervalAnalysis_8cpp_source.html">IntervalAnalysis.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="IntervalAnalysis_8cpp_source.html#l01044">1044</a> of file <a class="el" href="IntervalAnalysis_8cpp_source.html">IntervalAnalysis.cpp</a>.</p>
 
 </div>
 </div>
 <a name="doc-func-members" id="doc-func-members"></a><h2 id="header-doc-func-members" class="groupheader">Member Function Documentation</h2>
+<a id="a75109fc9c72e682b88c2504c4724d4eb" name="a75109fc9c72e682b88c2504c4724d4eb"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a75109fc9c72e682b88c2504c4724d4eb">&#9670;&#160;</a></span>collectAggregateCopyLeaves()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="structllzk_1_1IntervalDataFlowAnalysis_1_1AggregateCopyLeaves.html">IntervalDataFlowAnalysis::AggregateCopyLeaves</a> llzk::IntervalDataFlowAnalysis::collectAggregateCopyLeaves </td>
+          <td>(</td>
+          <td class="paramtype">const <a class="el" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>source</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const <a class="el" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>destination</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">mlir::Operation *</td>          <td class="paramname"><span class="paramname"><em>consumer</em></span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel protected">protected</span><span class="mlabel virtual">virtual</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>Discover selected source paths and subscribe their consumer to changes. </p>
+<p>For copies that retain a range, collect its actual writes separately from the unwritten default. </p>
+
+<p class="definition">Definition at line <a class="el" href="IntervalAnalysis_8cpp_source.html#l01557">1557</a> of file <a class="el" href="IntervalAnalysis_8cpp_source.html">IntervalAnalysis.cpp</a>.</p>
+
+</div>
+</div>
+<a id="ac25ae5a93109040799e1af2fd99e3240" name="ac25ae5a93109040799e1af2fd99e3240"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ac25ae5a93109040799e1af2fd99e3240">&#9670;&#160;</a></span>getImplicitArrayDefault()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">std::optional&lt; <a class="el" href="classllzk_1_1Interval.html">Interval</a> &gt; llzk::IntervalDataFlowAnalysis::getImplicitArrayDefault </td>
+          <td>(</td>
+          <td class="paramtype">const <a class="el" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>ref</em></span></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Return the implicit interval of an unwritten cell in a yielded array or its copies. </p>
+
+<p class="definition">Definition at line <a class="el" href="IntervalAnalysis_8cpp_source.html#l01517">1517</a> of file <a class="el" href="IntervalAnalysis_8cpp_source.html">IntervalAnalysis.cpp</a>.</p>
+
+</div>
+</div>
 <a id="a9e5a9a4132b7d26aa8015bb0c8887220" name="a9e5a9a4132b7d26aa8015bb0c8887220"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a9e5a9a4132b7d26aa8015bb0c8887220">&#9670;&#160;</a></span>getOrCreateSymbol() <span class="overload">[1/2]</span></h2>
 
@@ -252,7 +328,7 @@ Additional Inherited Members</h2></td></tr>
 <p>Return the cached symbol for a source reference, allocating an internal identity on first use. </p>
 <p>Printed reference names do not determine SMT symbol identity. </p>
 
-<p class="definition">Definition at line <a class="el" href="IntervalAnalysis_8cpp_source.html#l02266">2266</a> of file <a class="el" href="IntervalAnalysis_8cpp_source.html">IntervalAnalysis.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="IntervalAnalysis_8cpp_source.html#l02715">2715</a> of file <a class="el" href="IntervalAnalysis_8cpp_source.html">IntervalAnalysis.cpp</a>.</p>
 
 </div>
 </div>
@@ -299,7 +375,7 @@ Additional Inherited Members</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="IntervalAnalysis_8h_source.html#l00332">332</a> of file <a class="el" href="IntervalAnalysis_8h_source.html">IntervalAnalysis.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="IntervalAnalysis_8h_source.html#l00333">333</a> of file <a class="el" href="IntervalAnalysis_8h_source.html">IntervalAnalysis.h</a>.</p>
 
 </div>
 </div>
@@ -326,7 +402,36 @@ Additional Inherited Members</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="IntervalAnalysis_8h_source.html#l00336">336</a> of file <a class="el" href="IntervalAnalysis_8h_source.html">IntervalAnalysis.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="IntervalAnalysis_8h_source.html#l00337">337</a> of file <a class="el" href="IntervalAnalysis_8h_source.html">IntervalAnalysis.h</a>.</p>
+
+</div>
+</div>
+<a id="afd696f85019f6d96dd8e1226a2866ed8" name="afd696f85019f6d96dd8e1226a2866ed8"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#afd696f85019f6d96dd8e1226a2866ed8">&#9670;&#160;</a></span>getWritesForRoot()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">ArrayRef&lt; <a class="el" href="classllzk_1_1SourceRef.html">SourceRef</a> &gt; llzk::IntervalDataFlowAnalysis::getWritesForRoot </td>
+          <td>(</td>
+          <td class="paramtype">const <a class="el" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>prefix</em></span></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel protected">protected</span><span class="mlabel virtual">virtual</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>Return all written paths sharing the prefix's SSA root, including ranged writes. </p>
+
+<p class="definition">Definition at line <a class="el" href="IntervalAnalysis_8cpp_source.html#l01548">1548</a> of file <a class="el" href="IntervalAnalysis_8cpp_source.html">IntervalAnalysis.cpp</a>.</p>
 
 </div>
 </div>
@@ -367,7 +472,7 @@ Additional Inherited Members</h2></td></tr>
 
 <p>Implements <a class="el" href="classllzk_1_1dataflow_1_1SparseForwardDataFlowAnalysis.html#ac073da339fa3258e4e13a0efc229e331">llzk::dataflow::SparseForwardDataFlowAnalysis&lt; IntervalAnalysisLattice &gt;</a>.</p>
 
-<p class="definition">Definition at line <a class="el" href="IntervalAnalysis_8cpp_source.html#l01759">1759</a> of file <a class="el" href="IntervalAnalysis_8cpp_source.html">IntervalAnalysis.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="IntervalAnalysis_8cpp_source.html#l02175">2175</a> of file <a class="el" href="IntervalAnalysis_8cpp_source.html">IntervalAnalysis.cpp</a>.</p>
 
 </div>
 </div>

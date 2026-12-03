@@ -1,5 +1,11 @@
 var NAVTREEINDEX77 =
 {
+"structllvm_1_1GraphTraits_3_01const_01llzk_1_1SymbolDefTree_01_5_01_4.html#ac2c24dfeba3e086a5c0bf179766f3ac0":[11,0,2,18,0],
+"structllvm_1_1GraphTraits_3_01const_01llzk_1_1SymbolDefTree_01_5_01_4.html#ac2c24dfeba3e086a5c0bf179766f3ac0":[13,0,0,18,0],
+"structllvm_1_1GraphTraits_3_01const_01llzk_1_1SymbolDefTree_01_5_01_4.html#af48d11d5b37f93fd9114d256cc5f1ce5":[11,0,2,18,1],
+"structllvm_1_1GraphTraits_3_01const_01llzk_1_1SymbolDefTree_01_5_01_4.html#af48d11d5b37f93fd9114d256cc5f1ce5":[13,0,0,18,1],
+"structllvm_1_1GraphTraits_3_01const_01llzk_1_1SymbolUseGraphNode_01_5_01_4.html":[11,0,2,21],
+"structllvm_1_1GraphTraits_3_01const_01llzk_1_1SymbolUseGraphNode_01_5_01_4.html":[13,0,0,21],
 "structllvm_1_1GraphTraits_3_01const_01llzk_1_1SymbolUseGraphNode_01_5_01_4.html#a95c1538cb92b77118049539822c46441":[11,0,2,21,1],
 "structllvm_1_1GraphTraits_3_01const_01llzk_1_1SymbolUseGraphNode_01_5_01_4.html#a95c1538cb92b77118049539822c46441":[13,0,0,21,1],
 "structllvm_1_1GraphTraits_3_01const_01llzk_1_1SymbolUseGraphNode_01_5_01_4.html#abb4f3c7b78155935beb249d1010b42e5":[11,0,2,21,0],
@@ -158,6 +164,12 @@ var NAVTREEINDEX77 =
 "structllzk_1_1IntervalAnalysisPrinterPassOptions.html#a95ef28057e2af966ae529fca33de8e06":[13,0,1,56,1],
 "structllzk_1_1IntervalAnalysisPrinterPassOptions.html#af126cc6bab9b204081b78a4910e9ae62":[11,0,3,60,2],
 "structllzk_1_1IntervalAnalysisPrinterPassOptions.html#af126cc6bab9b204081b78a4910e9ae62":[13,0,1,56,2],
+"structllzk_1_1IntervalDataFlowAnalysis_1_1AggregateCopyLeaves.html":[11,0,3,61,0],
+"structllzk_1_1IntervalDataFlowAnalysis_1_1AggregateCopyLeaves.html":[13,0,1,57,0],
+"structllzk_1_1IntervalDataFlowAnalysis_1_1AggregateCopyLeaves.html#a2dbbb77bc4610f71f1bb7f908637f712":[11,0,3,61,0,0],
+"structllzk_1_1IntervalDataFlowAnalysis_1_1AggregateCopyLeaves.html#a2dbbb77bc4610f71f1bb7f908637f712":[13,0,1,57,0,0],
+"structllzk_1_1IntervalDataFlowAnalysis_1_1AggregateCopyLeaves.html#a778313b3ad2e70e0f977891a260fc71e":[11,0,3,61,0,1],
+"structllzk_1_1IntervalDataFlowAnalysis_1_1AggregateCopyLeaves.html#a778313b3ad2e70e0f977891a260fc71e":[13,0,1,57,0,1],
 "structllzk_1_1Interval_1_1Hash.html":[11,0,3,56,0],
 "structllzk_1_1Interval_1_1Hash.html":[13,0,1,52,0],
 "structllzk_1_1Interval_1_1Hash.html#aa68c2573171e1e070e99202b827ff112":[11,0,3,56,0,0],
@@ -237,17 +249,5 @@ var NAVTREEINDEX77 =
 "structllzk_1_1OpHash.html":[11,0,3,86],
 "structllzk_1_1OpHash.html":[13,0,1,82],
 "structllzk_1_1OpHash.html#a01ca312aa5c052a56c1959013ec5d6ab":[11,0,3,86,0],
-"structllzk_1_1OpHash.html#a01ca312aa5c052a56c1959013ec5d6ab":[13,0,1,82,0],
-"structllzk_1_1OpLocationLess.html":[11,0,3,87],
-"structllzk_1_1OpLocationLess.html":[13,0,1,83],
-"structllzk_1_1OpLocationLess.html#a9c3976c0cf9f671883d1693bff3931bc":[11,0,3,87,0],
-"structllzk_1_1OpLocationLess.html#a9c3976c0cf9f671883d1693bff3931bc":[13,0,1,83,0],
-"structllzk_1_1PolyLoweringPassOptions.html":[11,0,3,88],
-"structllzk_1_1PolyLoweringPassOptions.html":[13,0,1,84],
-"structllzk_1_1PolyLoweringPassOptions.html#a0b002c0432a5745e17680024f90ee742":[11,0,3,88,0],
-"structllzk_1_1PolyLoweringPassOptions.html#a0b002c0432a5745e17680024f90ee742":[13,0,1,84,0],
-"structllzk_1_1PolyLoweringPassOptions.html#a8ed7856c84369defac1a2aba9c2bd85f":[11,0,3,88,2],
-"structllzk_1_1PolyLoweringPassOptions.html#a8ed7856c84369defac1a2aba9c2bd85f":[13,0,1,84,2],
-"structllzk_1_1PolyLoweringPassOptions.html#a954ac695d8465490a1b132150f7b0a40":[11,0,3,88,1],
-"structllzk_1_1PolyLoweringPassOptions.html#a954ac695d8465490a1b132150f7b0a40":[13,0,1,84,1]
+"structllzk_1_1OpHash.html#a01ca312aa5c052a56c1959013ec5d6ab":[13,0,1,82,0]
 };

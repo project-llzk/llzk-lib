@@ -1,5 +1,11 @@
 var NAVTREEINDEX68 =
 {
+"dialects.html#feltinv-llzkfeltinvfeltop":[7,4,0,7],
+"dialects.html#feltmul-llzkfeltmulfeltop":[7,4,0,8],
+"dialects.html#feltneg-llzkfeltnegfeltop":[7,4,0,9],
+"dialects.html#feltpow-llzkfeltpowfeltop":[7,4,0,10],
+"dialects.html#feltshl-llzkfeltshlfeltop":[7,4,0,11],
+"dialects.html#feltshr-llzkfeltshrfeltop":[7,4,0,12],
 "dialects.html#feltsintdiv-llzkfeltsignedintdivfeltop":[7,4,0,13],
 "dialects.html#feltsmod-llzkfeltsignedmodfeltop":[7,4,0,14],
 "dialects.html#feltsub-llzkfeltsubfeltop":[7,4,0,15],
@@ -243,11 +249,5 @@ var NAVTREEINDEX68 =
 "dir_6c0d0ddf22739aa3410ca194a6ed8d73.html":[14,0,0,0,0],
 "dir_6d0e8552082512a7ce8129968f5cc3cd.html":[14,0,0,0,0,2,15,1],
 "dir_6dcc4aae895c82dffa48c6ddd2fcba81.html":[14,0,4,3],
-"dir_6f71c2849d0f77761fb7d12a12b76fdc.html":[14,0,2,0,2,9,0],
-"dir_7038c2c34c8eaa0b159f42a895f771f2.html":[14,0,0,0,0,2,8,0],
-"dir_7093d9bec9e6df023c20339d9b6c0d59.html":[14,0,2,0,5],
-"dir_71c7724dafa9a7d3a16fc9c6f047b610.html":[14,0,0,0,0,2,13],
-"dir_72599baae9f92b963caa6e32100d0eb6.html":[14,0,0,0,0,2,1,1],
-"dir_7c91c4a680812d9798c7f5382ee8858f.html":[14,0,2,0,2,13],
-"dir_7cd65e7901416fd0d2f87c71ddc27dff.html":[14,0,3,3,14]
+"dir_6f71c2849d0f77761fb7d12a12b76fdc.html":[14,0,2,0,2,9,0]
 };
