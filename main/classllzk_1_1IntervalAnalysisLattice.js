@@ -15,5 +15,6 @@ var classllzk_1_1IntervalAnalysisLattice =
     [ "setInterval", "classllzk_1_1IntervalAnalysisLattice.html#ad499915c39a883817989bf0d95c483cf", null ],
     [ "setValue", "classllzk_1_1IntervalAnalysisLattice.html#ae287ca9820f165f450d91b58cf7750ea", null ],
     [ "setValue", "classllzk_1_1IntervalAnalysisLattice.html#a1d6d06522183e2893bffce92473db6e3", null ],
+    [ "IntervalDataFlowAnalysis", "classllzk_1_1IntervalAnalysisLattice.html#a7e44338ff123d04047efbc3b0f116aa7", null ],
     [ "operator<<", "classllzk_1_1IntervalAnalysisLattice.html#a02ba22628158ffe0ad39120c947f6fba", null ]
 ];
