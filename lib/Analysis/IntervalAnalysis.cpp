@@ -209,27 +209,61 @@ Attribute getDirectStorageGroup(Operation *op) {
   return {};
 }
 
-/// Direct storage reads whose base and selector stay fixed as the worklist grows.
-Attribute getStableReadGroup(Operation *read, FuncDefOp fn) {
+/// Collect the distinct SSA values a chain of aggregate selects can forward.
+SmallVector<Value>
+collectSelectedAggregateValues(Value value, llvm::function_ref<IntegerAttr(Value)> foldSelector) {
+  if (!value.getDefiningOp<arith::SelectOp>()) {
+    return {value};
+  }
+  SmallVector<Value> values;
+  walkSlice(value, [&](Value candidate) {
+    if (auto select = candidate.getDefiningOp<arith::SelectOp>()) {
+      if (auto condition = foldSelector(select.getCondition())) {
+        return WalkContinuation::advanceTo(
+            condition.getValue().isZero() ? select.getFalseValue() : select.getTrueValue()
+        );
+      }
+      return WalkContinuation::advanceTo({select.getTrueValue(), select.getFalseValue()});
+    }
+    values.push_back(candidate);
+    return WalkContinuation::skip();
+  });
+  return values;
+}
+
+/// Return the base and field of a storage read that stay fixed as the worklist grows.
+std::optional<std::pair<Value, Attribute>> getStableReadGroup(Operation *read, FuncDefOp fn) {
   Attribute group = getDirectStorageGroup(read);
   auto member = llvm::dyn_cast<MemberReadOp>(read);
   if (!group || (member && member.getTableOffsetAttr())) {
-    return {};
+    return std::nullopt;
   }
   Value base = read->getOperand(0);
+  if (llvm::isa<pod::ReadPodOp>(read) && base.getDefiningOp<arith::SelectOp>()) {
+    // The group is cached for the whole analysis. Fold only IR constants here.
+    auto pods = collectSelectedAggregateValues(base, [](Value condition) {
+      IntegerAttr literal;
+      (void)matchPattern(condition, m_Constant(&literal));
+      return literal;
+    });
+    if (pods.size() != 1) {
+      return std::nullopt;
+    }
+    base = pods.front();
+  }
   auto arg = llvm::dyn_cast<BlockArgument>(base);
   if (!isFreshStorage(base) && (!arg || arg.getOwner() != &fn.getBody().front())) {
-    return {};
+    return std::nullopt;
   }
   if (auto array = llvm::dyn_cast<ArrayAccessOpInterface>(read)) {
     for (auto [dimension, index] : llvm::enumerate(array.getIndices())) {
       if (array.getArrRefType().getDimSize(dimension) != 1 &&
           !index.getDefiningOp<arith::ConstantIndexOp>()) {
-        return {};
+        return std::nullopt;
       }
     }
   }
-  return group;
+  return std::make_pair(base, group);
 }
 
 /// Classify the execution predicate for a constraint. Entry arguments and literals
@@ -432,9 +466,8 @@ IntervalDataFlowAnalysis::getPotentialStorageWrites(FuncDefOp fn) {
       continue;
     }
     if (isReadOp(def) && getDirectStorageGroup(def)) {
-      Attribute group = getStableReadGroup(def, fn);
-      Value base = def->getOperand(0);
-      if (!group || writes.groups.contains({{}, group}) || writes.groups.contains({base, group})) {
+      auto group = getStableReadGroup(def, fn);
+      if (!group || writes.groups.contains({{}, group->second}) || writes.groups.contains(*group)) {
         // The expression may have arrived through a store or a copied aggregate.
         writes.requiresPathProof = true;
         break;
@@ -442,7 +475,7 @@ IntervalDataFlowAnalysis::getPotentialStorageWrites(FuncDefOp fn) {
       if (canGuard) {
         sharedReads.push_back(value);
       } else {
-        unguardedGroups.emplace_back(base, group);
+        unguardedGroups.push_back(*group);
       }
     }
     if (def->getNumRegions() != 0) {
@@ -455,8 +488,7 @@ IntervalDataFlowAnalysis::getPotentialStorageWrites(FuncDefOp fn) {
   }
   writes.groups.insert(unguardedGroups.begin(), unguardedGroups.end());
   llvm::erase_if(sharedReads, [&](Value read) {
-    auto *def = read.getDefiningOp();
-    return writes.groups.contains({def->getOperand(0), getDirectStorageGroup(def)});
+    return writes.groups.contains(*getStableReadGroup(read.getDefiningOp(), fn));
   });
   // Follow the already identified SSA dependencies just once even if assertions share them.
   while (!sharedReads.empty() && !writes.requiresPathProof) {
@@ -477,14 +509,14 @@ IntervalDataFlowAnalysis::getPotentialStorageWrites(FuncDefOp fn) {
 bool IntervalDataFlowAnalysis::isUnwrittenRead(
     Operation *read, const SourceRef &ref, FuncDefOp fn
 ) {
-  Attribute group = getStableReadGroup(read, fn);
+  auto group = getStableReadGroup(read, fn);
   auto root = ref.getRoot();
-  if (!group || failed(root) || *root != read->getOperand(0)) {
+  if (!group || failed(root) || *root != group->first) {
     return false;
   }
   const auto &writes = getPotentialStorageWrites(fn);
-  return !writes.requiresPathProof && !writes.groups.contains({{}, group}) &&
-         !writes.groups.contains({*root, group});
+  return !writes.requiresPathProof && !writes.groups.contains({{}, group->second}) &&
+         !writes.groups.contains(*group);
 }
 
 bool IntervalDataFlowAnalysis::loopPreservesReadStorage(Operation *loop, Operation *read) {
@@ -787,23 +819,9 @@ IntegerAttr IntervalDataFlowAnalysis::getFoldedSelector(Value value) {
 }
 
 SmallVector<Value> IntervalDataFlowAnalysis::getSelectedAggregateValues(Value value) {
-  if (!value.getDefiningOp<arith::SelectOp>()) {
-    return {value};
-  }
-  SmallVector<Value> values;
-  walkSlice(value, [&](Value candidate) {
-    if (auto select = candidate.getDefiningOp<arith::SelectOp>()) {
-      if (auto condition = getFoldedSelector(select.getCondition())) {
-        return WalkContinuation::advanceTo(
-            condition.getValue().isZero() ? select.getFalseValue() : select.getTrueValue()
-        );
-      }
-      return WalkContinuation::advanceTo({select.getTrueValue(), select.getFalseValue()});
-    }
-    values.push_back(candidate);
-    return WalkContinuation::skip();
+  return collectSelectedAggregateValues(value, [this](Value cond) {
+    return getFoldedSelector(cond);
   });
-  return values;
 }
 
 bool IntervalDataFlowAnalysis::canTakeSuccessor(Operation *terminator, unsigned index) {

@@ -183,6 +183,35 @@ module attributes {llzk.lang} {
   }
 };
 
+TEST_F(IntervalReadAliasTests, UnwrittenPodFieldsThroughSelect) {
+  checkInequalities(
+      R"mlir(
+!P = !pod.type<[@value: !felt.type]>
+module attributes {llzk.lang} {
+  function.def @test(%p: !P, %q: !P, %cond: i1) {
+    %direct = pod.read %p[@value] : !P, !felt.type
+    %same = arith.select %cond, %p, %p : !P
+    %false = arith.constant false
+    %literal = arith.select %false, %q, %p : !P
+    %nested = arith.select %cond, %same, %literal : !P
+    %either = arith.select %cond, %p, %q : !P
+    %forwarded = pod.read %same[@value] : !P, !felt.type
+    %nestedField = pod.read %nested[@value] : !P, !felt.type
+    %maybe = pod.read %either[@value] : !P, !felt.type
+    %different = bool.cmp ne(%direct, %forwarded)
+    bool.assert %different
+    %nestedDiff = bool.cmp ne(%direct, %nestedField)
+    bool.assert %nestedDiff
+    %mayDiffer = bool.cmp ne(%direct, %maybe)
+    bool.assert %mayDiffer
+    function.return
+  }
+}
+)mlir",
+      {true, true, false}
+  );
+}
+
 // An outer read remains equal along a write-free path, including every loop iteration.
 TEST_F(IntervalReadAliasTests, NestedReadAliasesShareConstraints) {
   const std::pair<StringRef, StringRef> cases[] = {
