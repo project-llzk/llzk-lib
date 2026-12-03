@@ -17,7 +17,6 @@
 #include "llzk/Dialect/Function/IR/Ops.h"
 #include "llzk/Dialect/POD/IR/Ops.h"
 #include "llzk/Dialect/Polymorphic/IR/Types.h"
-#include "llzk/Util/Compare.h"
 #include "llzk/Util/Hash.h"
 #include "llzk/Util/SymbolHelper.h"
 #include "llzk/Util/TypeHelper.h"
@@ -28,10 +27,8 @@
 #include <mlir/IR/Value.h>
 
 #include <llvm/ADT/STLExtras.h>
-#include <llvm/ADT/STLFunctionalExtras.h>
 #include <llvm/Support/Debug.h>
 
-#include <algorithm>
 #include <numeric>
 #include <unordered_set>
 
@@ -50,7 +47,7 @@ using namespace pod;
 namespace {
 
 /// Infer the half-open index bounds of a statically bounded structured loop.
-static std::optional<std::pair<DynamicAPInt, DynamicAPInt>> getStaticLoopIndexRange(Value index) {
+static std::optional<SourceRefIndex::IndexRange> getStaticLoopIndexRange(Value index) {
   if (auto toIndex = index.getDefiningOp<cast::FeltToIndexOp>()) {
     index = toIndex.getValue();
   }
@@ -101,32 +98,6 @@ static std::optional<std::pair<DynamicAPInt, DynamicAPInt>> getStaticLoopIndexRa
   // The backedge need not be monotone. The condition proves an upper bound, while a felt's
   // representative is nonnegative regardless of the initializer or recurrence.
   return std::pair(DynamicAPInt(0), *upperBound);
-}
-
-/// Select constant indices, known loop ranges, or whole dimensions from operand states.
-static std::vector<SourceRefIndex> getArrayAccessIndices(
-    ArrayAccessOpInterface access,
-    llvm::function_ref<const SourceRefLatticeValue &(Value)> getIndexState
-) {
-  std::vector<SourceRefIndex> indices;
-  ArrayType arrayType = access.getArrRef().getType();
-  for (auto [i, index] : llvm::enumerate(access.getIndices())) {
-    int64_t dimSize = arrayType.getDimSize(llzk::checkedCast<unsigned>(i));
-    auto constantIndex = getIndexState(index).getConstantValue();
-    if (succeeded(constantIndex)) {
-      indices.emplace_back(*constantIndex);
-    } else if (
-        auto bounds = getStaticLoopIndexRange(index); bounds && !ShapedType::isDynamic(dimSize)
-    ) {
-      // A guarded access may be valid even when the loop exceeds the array's bounds.
-      auto lower = std::clamp(bounds->first, DynamicAPInt(0), DynamicAPInt(dimSize));
-      auto upper = std::clamp(bounds->second, lower, DynamicAPInt(dimSize));
-      indices.emplace_back(lower, upper);
-    } else {
-      indices.push_back(SourceRefIndex::forArrayDimension(dimSize));
-    }
-  }
-  return indices;
 }
 
 } // namespace
@@ -183,12 +154,11 @@ SourceRefAnalysis::getWriteTargetState(DataFlowSolver &solver, Operation *op) {
       ensure(it != operandVals.end(), "improperly constructed operandVals map");
       const auto &currVals = it->second;
 
-      auto indices =
-          getArrayAccessIndices(arrayAccessOp, [&](Value index) -> const SourceRefLatticeValue & {
+      auto indices = getArrayAccessIndices(arrayAccessOp, [&](Value index) {
         auto idxIt = operandVals.find(index);
         ensure(idxIt != operandVals.end(), "improperly constructed operandVals map");
-        return idxIt->second;
-      });
+        return idxIt->second.getConstantValue();
+      }, getStaticLoopIndexRange);
 
       auto newValsRes = currVals.extract(indices);
       ensure(succeeded(newValsRes), "could not create SourceRef child for array access");
@@ -416,12 +386,11 @@ SourceRefLatticeValue SourceRefAnalysis::arraySubdivisionOpUpdate(
   ensure(it != operandVals.end(), "improperly constructed operandVals map");
   const auto &currVals = it->second->getValue();
 
-  auto indices =
-      getArrayAccessIndices(arrayAccessOp, [&](Value index) -> const SourceRefLatticeValue & {
+  auto indices = getArrayAccessIndices(arrayAccessOp, [&](Value index) {
     auto idxIt = operandVals.find(index);
     ensure(idxIt != operandVals.end(), "improperly constructed operandVals map");
-    return idxIt->second->getValue();
-  });
+    return idxIt->second->getValue().getConstantValue();
+  }, getStaticLoopIndexRange);
 
   auto newValsRes = currVals.extract(indices);
   ensure(succeeded(newValsRes), "could not create SourceRef child for array access");

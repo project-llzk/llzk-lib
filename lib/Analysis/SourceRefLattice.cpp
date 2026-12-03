@@ -26,6 +26,7 @@
 #include <llvm/ADT/STLExtras.h>
 #include <llvm/Support/Debug.h>
 
+#include <algorithm>
 #include <numeric>
 #include <unordered_set>
 
@@ -263,6 +264,34 @@ SourceRefSet SourceRefLatticeValue::resolvePath(ArrayRef<SourceRefIndex> path) c
     resolved.insert(ref.withSuffix(path));
   }
   return resolved;
+}
+
+std::vector<SourceRefIndex> getArrayAccessIndices(
+    ArrayAccessOpInterface access,
+    llvm::function_ref<FailureOr<DynamicAPInt>(Value)> getConstantIndex,
+    llvm::function_ref<std::optional<SourceRefIndex::IndexRange>(Value)> getIndexRange
+) {
+  std::vector<SourceRefIndex> indices;
+  indices.reserve(access.getIndices().size());
+  ArrayType arrayType = access.getArrRefType();
+  for (auto [i, index] : llvm::enumerate(access.getIndices())) {
+    if (auto constant = getConstantIndex(index); succeeded(constant)) {
+      indices.emplace_back(*constant);
+      continue;
+    }
+    int64_t dimSize = arrayType.getDimSize(llzk::checkedCast<unsigned>(i));
+    if (getIndexRange && !ShapedType::isDynamic(dimSize)) {
+      if (auto bounds = getIndexRange(index)) {
+        // A guarded access may be valid even when the loop exceeds the array's bounds.
+        auto lower = std::clamp(bounds->first, DynamicAPInt(0), DynamicAPInt(dimSize));
+        auto upper = std::clamp(bounds->second, lower, DynamicAPInt(dimSize));
+        indices.emplace_back(lower, upper);
+        continue;
+      }
+    }
+    indices.push_back(SourceRefIndex::forArrayDimension(dimSize));
+  }
+  return indices;
 }
 
 SourceRefSet translateRef(const SourceRef &ref, const SourceRefRemappings &translations) {

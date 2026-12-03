@@ -17,8 +17,15 @@
 #include <mlir/Analysis/DataFlow/DenseAnalysis.h>
 
 #include <llvm/ADT/PointerUnion.h>
+#include <llvm/ADT/STLFunctionalExtras.h>
+
+#include <optional>
 
 namespace llzk {
+
+namespace array {
+class ArrayAccessOpInterface;
+} // namespace array
 
 class SourceRefLatticeValue;
 using TranslationMap = std::unordered_map<SourceRef, SourceRefLatticeValue, SourceRef::Hash>;
@@ -143,6 +150,16 @@ protected:
       llvm::function_ref<mlir::FailureOr<SourceRef>(const SourceRef &)> transform
   ) const;
 };
+
+/// Build a SourceRef path from an array access, selecting exact indices from getConstantIndex.
+/// For a nonconstant index in a static dimension, an optional half-open range from getIndexRange
+/// is clamped to the dimension. Otherwise the index selects the whole dimension.
+std::vector<SourceRefIndex> getArrayAccessIndices(
+    array::ArrayAccessOpInterface access,
+    llvm::function_ref<mlir::FailureOr<llvm::DynamicAPInt>(mlir::Value)> getConstantIndex,
+    llvm::function_ref<std::optional<SourceRefIndex::IndexRange>(mlir::Value)> getIndexRange =
+        nullptr
+);
 
 using SourceRefRemappings = std::vector<std::pair<SourceRef, SourceRefLatticeValue>>;
 

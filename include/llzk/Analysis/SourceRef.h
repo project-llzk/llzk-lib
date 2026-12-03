@@ -41,9 +41,9 @@ namespace llzk {
 /// definition, and for arrays, this is an element index.
 /// Effectively a wrapper around a std::variant with extra utility methods.
 class SourceRefIndex {
+public:
   using IndexRange = std::pair<llvm::DynamicAPInt, llvm::DynamicAPInt>;
 
-public:
   explicit SourceRefIndex(component::MemberDefOp f) : index(f) {}
   explicit SourceRefIndex(SymbolLookupResult<component::MemberDefOp> f) : index(f) {}
   explicit SourceRefIndex(mlir::StringAttr recordName) : index(recordName) {}
