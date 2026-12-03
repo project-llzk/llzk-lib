@@ -61,6 +61,27 @@ static bool hasOverlappingPrefix(const SourceRef &candidate, const SourceRef &pr
   return succeeded(ancestor) && ancestor->overlaps(prefix);
 }
 
+/// Whether every location selected by inner is part of outer, including nested subobjects.
+static bool containsSelection(const SourceRef &outer, const SourceRef &inner) {
+  if (!hasOverlappingPrefix(inner, outer)) {
+    return false;
+  }
+
+  // A matching member or concrete index is fully contained. For a ranged component,
+  // an overlap only proves containment if it covers the entire inner range.
+  return llvm::all_of(llvm::zip(outer.getPath(), inner.getPath()), [](const auto &indices) {
+    const auto &[outerIndex, innerIndex] = indices;
+    if (!innerIndex.isIndexRange()) {
+      return true;
+    }
+    auto [low, high] = innerIndex.getIndexRange();
+    if (!innerIndex.hasUnboundedUpperBound() && high == low + 1) {
+      return true;
+    }
+    return outerIndex.intersect(innerIndex) == innerIndex;
+  });
+}
+
 /// Prove correspondence only for single-source reads of the same SSA indices. Matching ranges
 /// alone do not prove correspondence: independent loop variables can have identical bounds.
 static bool haveCorrespondingArrayIndices(Operation *emitOp, DataFlowSolver &solver) {
@@ -747,7 +768,7 @@ SourceRefSet ConstraintDependencyGraph::getConstrainingValues(const SourceRef &r
           if (!visited.contains(*narrowed)) {
             worklist.push_back(*narrowed);
           }
-          if (!narrowed->overlaps(ref)) {
+          if (!containsSelection(ref, *narrowed) && !containsSelection(*narrowed, ref)) {
             res.insert(*narrowed);
           }
           auto constIt = constantSets.find(target);
