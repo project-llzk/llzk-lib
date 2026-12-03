@@ -365,11 +365,6 @@ public:
   mlir::FailureOr<llvm::ArrayRef<SourceRefIndex>>
   getSuffix(const SourceRef &prefix) const && = delete;
 
-  /// @brief Return a copy of `prefix` with `suffix` appended when it is rooted.
-  ///
-  /// Constant references cannot have paths, so their copy is returned unchanged.
-  static SourceRef appendSuffix(const SourceRef &prefix, llvm::ArrayRef<SourceRefIndex> suffix);
-
   /// @brief Create a new reference with prefix replaced with other iff prefix is a valid prefix for
   /// this reference. If this reference is a felt.const, the translation will always succeed and
   /// return the felt.const unchanged.

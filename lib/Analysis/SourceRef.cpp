@@ -477,16 +477,6 @@ FailureOr<ArrayRef<SourceRefIndex>> SourceRef::getSuffix(const SourceRef &prefix
   return getPath().drop_front(prefix.getPath().size());
 }
 
-SourceRef SourceRef::appendSuffix(const SourceRef &prefix, ArrayRef<SourceRefIndex> suffix) {
-  SourceRef result = prefix;
-  if (result.isRooted()) {
-    Path &pathRef = result.getPathMut();
-    pathRef.reserve(pathRef.size() + suffix.size());
-    pathRef.insert(pathRef.end(), suffix.begin(), suffix.end());
-  }
-  return result;
-}
-
 FailureOr<SourceRef> SourceRef::translate(const SourceRef &prefix, const SourceRef &other) const {
   if (isConstant()) {
     return *this;
@@ -496,11 +486,17 @@ FailureOr<SourceRef> SourceRef::translate(const SourceRef &prefix, const SourceR
     return failure();
   }
 
-  return appendSuffix(other, *suffix);
+  return other.withSuffix(*suffix);
 }
 
 SourceRef SourceRef::withSuffix(llvm::ArrayRef<SourceRefIndex> suffix) const {
-  return appendSuffix(*this, suffix);
+  SourceRef result = *this;
+  if (result.isRooted()) {
+    Path &pathRef = result.getPathMut();
+    pathRef.reserve(pathRef.size() + suffix.size());
+    pathRef.insert(pathRef.end(), suffix.begin(), suffix.end());
+  }
+  return result;
 }
 
 std::vector<SourceRef> getAllChildren(

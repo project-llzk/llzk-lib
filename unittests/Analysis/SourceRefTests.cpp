@@ -231,6 +231,26 @@ TEST_F(SourceRefTests, LatticePrefixReplacementPreservesUnmatchedRefs) {
   EXPECT_FALSE(translated.getScalarValue().contains(unrelated));
 }
 
+TEST_F(SourceRefTests, ScalarTranslationReportsWhetherItProducedRefs) {
+  auto mod = parseSourceString<ModuleOp>(kModule, ParserConfig(&ctx));
+  ASSERT_TRUE(mod);
+  auto structDef = *mod->getOps<StructDefOp>().begin();
+  SourceRef root(llvm::cast<OpResult>(structDef.getComputeFuncOp().getSelfValueFromCompute()));
+  SourceRefLatticeValue value(root);
+
+  auto [identity, identityChanged] = value.translate({{root, value}});
+  EXPECT_EQ(identity.getScalarValue(), value.getScalarValue());
+  EXPECT_EQ(identityChanged, ChangeResult::Change);
+
+  auto [unmatched, unmatchedChanged] = value.translate({});
+  EXPECT_TRUE(unmatched.getScalarValue().empty());
+  EXPECT_EQ(unmatchedChanged, ChangeResult::NoChange);
+
+  auto [empty, emptyChanged] = value.translate({{root, SourceRefLatticeValue()}});
+  EXPECT_TRUE(empty.getScalarValue().empty());
+  EXPECT_EQ(emptyChanged, ChangeResult::NoChange);
+}
+
 TEST_F(SourceRefTests, LatticeWritesPointsSubarraysAndRanges) {
   auto mod = parseSourceString<ModuleOp>(kModule, ParserConfig(&ctx));
   ASSERT_TRUE(mod);
@@ -450,7 +470,7 @@ TEST_F(SourceRefTests, ComputeSelfRebasesToConstrainSelfWithoutChangingPath) {
 
   auto suffix = computeValue.getSuffix(computeSelf);
   ASSERT_TRUE(succeeded(suffix));
-  EXPECT_EQ(SourceRef::appendSuffix(constrainSelf, *suffix), expectedConstrainValue);
+  EXPECT_EQ(constrainSelf.withSuffix(*suffix), expectedConstrainValue);
 
   auto translated = computeValue.translate(computeSelf, constrainSelf);
   ASSERT_TRUE(succeeded(translated));
