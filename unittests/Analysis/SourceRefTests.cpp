@@ -902,6 +902,7 @@ module attributes {llzk.lang} {
   const ConstraintDependencyGraph &graph = analysis.getResult(structDef);
 
   auto dependencies = graph.getConstrainingValues(SourceRef(fn.getArgument(1)));
+  EXPECT_FALSE(dependencies.contains(SourceRef(fn.getArgument(1), {SourceRefIndex(0)})));
   EXPECT_TRUE(dependencies.contains(SourceRef(fn.getArgument(2), {SourceRefIndex(0)})));
   EXPECT_TRUE(dependencies.contains(SourceRef(fn.getArgument(3))));
   EXPECT_FALSE(dependencies.contains(SourceRef(fn.getArgument(2), {SourceRefIndex(1)})));
@@ -953,6 +954,7 @@ module attributes {llzk.lang} {
     SourceRef row(fn.getArgument(1), {SourceRefIndex(DynamicAPInt(index))});
     ASSERT_TRUE(llvm::isa<array::ArrayType>(row.getType()));
     auto dependencies = graph.getConstrainingValues(row);
+    EXPECT_FALSE(dependencies.contains(SourceRef(fn.getArgument(1))));
     EXPECT_TRUE(dependencies.contains(SourceRef(fn.getArgument(2))));
     EXPECT_TRUE(dependencies.contains(SourceRef(seven)));
   }
@@ -962,26 +964,31 @@ TEST_F(SourceRefTests, ConstraintQueriesIncludeConcreteDescendantsOfRanges) {
   static constexpr auto source = R"mlir(
 module attributes {llzk.lang} {
   struct.def @RangeDescendants {
-    function.def @compute(%matrix: !array.type<3,2 x !felt.type>,
+    function.def @compute(%matrix: !array.type<3,3 x !felt.type>,
                           %included: !felt.type, %excluded: !felt.type)
         -> !struct.type<@RangeDescendants> {
       %self = struct.new : !struct.type<@RangeDescendants>
       function.return %self : !struct.type<@RangeDescendants>
     }
     function.def @constrain(%self: !struct.type<@RangeDescendants>,
-                            %matrix: !array.type<3,2 x !felt.type>,
+                            %matrix: !array.type<3,3 x !felt.type>,
                             %included: !felt.type, %excluded: !felt.type) {
       %c0 = arith.constant 0 : index
       %c1 = arith.constant 1 : index
       %c2 = arith.constant 2 : index
-      %inside = array.read %matrix[%c1, %c0] : !array.type<3,2 x !felt.type>, !felt.type
-      %outside = array.read %matrix[%c2, %c0] : !array.type<3,2 x !felt.type>, !felt.type
+      %c3 = arith.constant 3 : index
+      scf.for %i = %c1 to %c3 step %c1 {
+        %partial = array.read %matrix[%i, %c2] : !array.type<3,3 x !felt.type>, !felt.type
+        constrain.eq %partial, %included : !felt.type
+      }
+      %inside = array.read %matrix[%c1, %c0] : !array.type<3,3 x !felt.type>, !felt.type
+      %outside = array.read %matrix[%c2, %c0] : !array.type<3,3 x !felt.type>, !felt.type
       constrain.eq %inside, %included : !felt.type
       constrain.eq %outside, %excluded : !felt.type
       %insideConstant = array.read %matrix[%c0, %c1]
-          : !array.type<3,2 x !felt.type>, !felt.type
+          : !array.type<3,3 x !felt.type>, !felt.type
       %outsideConstant = array.read %matrix[%c2, %c1]
-          : !array.type<3,2 x !felt.type>, !felt.type
+          : !array.type<3,3 x !felt.type>, !felt.type
       %seven = felt.const 7
       %nine = felt.const 9
       constrain.eq %insideConstant, %seven : !felt.type
@@ -1006,6 +1013,14 @@ module attributes {llzk.lang} {
   SourceRef rows(fn.getArgument(1), {SourceRefIndex(DynamicAPInt(0), DynamicAPInt(2))});
   ASSERT_TRUE(llvm::isa<array::ArrayType>(rows.getType()));
   auto dependencies = graph.getConstrainingValues(rows);
+  EXPECT_FALSE(
+      dependencies.contains(SourceRef(fn.getArgument(1), {SourceRefIndex(1), SourceRefIndex(0)}))
+  );
+  // This dependency also covers row 2, outside the queried rows.
+  SourceRef partial(
+      fn.getArgument(1), {SourceRefIndex(DynamicAPInt(1), DynamicAPInt(3)), SourceRefIndex(2)}
+  );
+  EXPECT_TRUE(dependencies.contains(partial));
   EXPECT_TRUE(dependencies.contains(SourceRef(fn.getArgument(2))));
   EXPECT_TRUE(dependencies.contains(SourceRef(constants[0])));
   EXPECT_FALSE(dependencies.contains(SourceRef(fn.getArgument(3))));
