@@ -470,7 +470,7 @@ SourceRef SourceRef::narrowRanges(const SourceRef &rhs) const {
   return result;
 }
 
-FailureOr<ArrayRef<SourceRefIndex>> SourceRef::getSuffix(const SourceRef &prefix) const {
+FailureOr<ArrayRef<SourceRefIndex>> SourceRef::getSuffix(const SourceRef &prefix) const & {
   if (!isValidPrefix(prefix)) {
     return failure();
   }

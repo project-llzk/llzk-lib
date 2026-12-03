@@ -27,10 +27,20 @@
 
 #include <gtest/gtest.h>
 #include <set>
+#include <utility>
 
 using namespace mlir;
 using namespace llzk;
 using namespace llzk::component;
+
+template <typename Receiver>
+concept CanGetSuffix =
+    requires(const SourceRef &prefix) { std::declval<Receiver>().getSuffix(prefix); };
+
+static_assert(CanGetSuffix<SourceRef &>);
+static_assert(CanGetSuffix<const SourceRef &>);
+static_assert(!CanGetSuffix<SourceRef &&>);
+static_assert(!CanGetSuffix<const SourceRef &&>);
 
 class SourceRefTests : public LLZKTest {
 protected:

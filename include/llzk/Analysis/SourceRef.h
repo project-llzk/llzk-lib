@@ -360,8 +360,10 @@ public:
   /// @brief If `prefix` is a valid prefix of this reference, return a view of the suffix that
   /// remains after removing the prefix. I.e., `this` = `prefix` + `suffix`.
   ///
-  /// The returned view is valid while this reference remains unmodified.
-  mlir::FailureOr<llvm::ArrayRef<SourceRefIndex>> getSuffix(const SourceRef &prefix) const;
+  /// The returned view is valid while this reference is alive and unmodified.
+  mlir::FailureOr<llvm::ArrayRef<SourceRefIndex>> getSuffix(const SourceRef &prefix) const &;
+  mlir::FailureOr<llvm::ArrayRef<SourceRefIndex>>
+  getSuffix(const SourceRef &prefix) const && = delete;
 
   /// @brief Return a copy of `prefix` with `suffix` appended when it is rooted.
   ///
