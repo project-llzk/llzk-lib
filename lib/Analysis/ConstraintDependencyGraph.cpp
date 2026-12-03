@@ -9,11 +9,12 @@
 
 #include "llzk/Analysis/ConstraintDependencyGraph.h"
 
+#include "llzk/Analysis/Matchers.h"
 #include "llzk/Analysis/SourceRefLattice.h"
 #include "llzk/Dialect/Array/IR/Ops.h"
-#include "llzk/Dialect/Bool/IR/Ops.h"
 #include "llzk/Dialect/Cast/IR/Ops.h"
 #include "llzk/Dialect/Constrain/IR/Ops.h"
+#include "llzk/Dialect/Felt/IR/Ops.h"
 #include "llzk/Dialect/Function/IR/Ops.h"
 #include "llzk/Dialect/POD/IR/Ops.h"
 #include "llzk/Dialect/Polymorphic/IR/Types.h"
@@ -69,25 +70,18 @@ static std::optional<SourceRefIndex::IndexRange> getStaticLoopIndexRange(Value i
   }
 
   auto whileOp = llvm::dyn_cast<scf::WhileOp>(blockArg.getOwner()->getParentOp());
-  if (!whileOp || blockArg.getOwner() != &whileOp.getAfter().front()) {
+  if (!whileOp) {
     return std::nullopt;
   }
-  unsigned argumentNumber = blockArg.getArgNumber();
-  if (argumentNumber >= whileOp.getBeforeArguments().size() ||
-      argumentNumber >= whileOp.getInits().size()) {
+  auto match = matchWhileGuard(whileOp);
+  auto *guard = std::get_if<WhileGuard>(&match);
+  if (!guard || blockArg != whileOp.getAfterArguments()[guard->argumentNumber] ||
+      guard->argumentNumber >= whileOp.getInits().size()) {
     return std::nullopt;
   }
-
-  auto lower = whileOp.getInits()[argumentNumber].getDefiningOp<felt::FeltConstantOp>();
-  auto cmp = whileOp.getConditionOp().getCondition().getDefiningOp<boolean::CmpOp>();
-  Value beforeArgument = whileOp.getBeforeArguments()[argumentNumber];
-  if (!lower || !cmp || cmp.getPredicate() != boolean::FeltCmpPredicate::LT ||
-      cmp.getLhs() != beforeArgument ||
-      whileOp.getConditionOp().getArgs()[argumentNumber] != beforeArgument) {
-    return std::nullopt;
-  }
-  auto upper = cmp.getRhs().getDefiningOp<felt::FeltConstantOp>();
-  if (!upper) {
+  auto init = whileOp.getInits()[guard->argumentNumber].getDefiningOp<felt::FeltConstantOp>();
+  auto upper = guard->upperBound.getDefiningOp<felt::FeltConstantOp>();
+  if (!init || !upper) {
     return std::nullopt;
   }
   auto upperBound = upper.getValue().getReducedValue();

@@ -9,14 +9,52 @@
 
 #pragma once
 
+#include "llzk/Dialect/Bool/IR/Ops.h"
 #include "llzk/Dialect/Felt/IR/Ops.h"
 #include "llzk/Dialect/Struct/IR/Ops.h"
 
+#include <mlir/Dialect/SCF/IR/SCF.h>
 #include <mlir/IR/Matchers.h>
 #include <mlir/IR/Operation.h>
 #include <mlir/IR/Value.h>
 
+#include <variant>
+
 namespace llzk {
+
+/// The before/body argument position and exclusive upper bound of a felt while-loop guard.
+struct WhileGuard {
+  unsigned argumentNumber;
+  mlir::Value upperBound;
+};
+
+/// Identifies the part of a while-loop guard that did not match.
+enum class WhileGuardFailure { Comparison, InductionArgument };
+
+/// Match `bool.cmp lt(%i, %upper)` when `scf.condition` forwards the before argument
+/// `%i` to the same position in the body. Other arguments and the backedge are unrestricted.
+inline std::variant<WhileGuard, WhileGuardFailure> matchWhileGuard(mlir::scf::WhileOp op) {
+  auto condition = op.getConditionOp();
+  if (condition->getNumOperands() == 0) {
+    return WhileGuardFailure::Comparison;
+  }
+  auto cmp = condition.getCondition().getDefiningOp<boolean::CmpOp>();
+  if (!cmp || cmp->getNumOperands() != 2 || cmp.getPredicate() != boolean::FeltCmpPredicate::LT) {
+    return WhileGuardFailure::Comparison;
+  }
+
+  auto argument = llvm::dyn_cast<mlir::BlockArgument>(cmp.getLhs());
+  if (!argument || argument.getOwner() != op.getBeforeBody()) {
+    return WhileGuardFailure::InductionArgument;
+  }
+  unsigned position = argument.getArgNumber();
+  auto forwarded = condition.getArgs();
+  if (position >= forwarded.size() || position >= op.getAfterArguments().size() ||
+      forwarded[position] != argument) {
+    return WhileGuardFailure::InductionArgument;
+  }
+  return WhileGuard {position, cmp.getRhs()};
+}
 
 /// @brief This matcher will either match on `lhs op rhs` or `rhs op lhs`. If
 /// `LhsMatcher` == `RhsMatcher`, using this matcher is unnecessary.

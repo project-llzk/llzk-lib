@@ -275,11 +275,8 @@ std::vector<SourceRefIndex> getArrayAccessIndices(
   indices.reserve(access.getIndices().size());
   ArrayType arrayType = access.getArrRefType();
   for (auto [i, index] : llvm::enumerate(access.getIndices())) {
-    if (auto constant = getConstantIndex(index); succeeded(constant)) {
-      indices.emplace_back(*constant);
-      continue;
-    }
     int64_t dimSize = arrayType.getDimSize(llzk::checkedCast<unsigned>(i));
+    // All iterations can depend on one constant source even when the index changes.
     if (getIndexRange && !ShapedType::isDynamic(dimSize)) {
       if (auto bounds = getIndexRange(index)) {
         // A guarded access may be valid even when the loop exceeds the array's bounds.
@@ -288,6 +285,10 @@ std::vector<SourceRefIndex> getArrayAccessIndices(
         indices.emplace_back(lower, upper);
         continue;
       }
+    }
+    if (auto constant = getConstantIndex(index); succeeded(constant)) {
+      indices.emplace_back(*constant);
+      continue;
     }
     indices.push_back(SourceRefIndex::forArrayDimension(dimSize));
   }

@@ -151,9 +151,9 @@ protected:
   ) const;
 };
 
-/// Build a SourceRef path from an array access, selecting exact indices from getConstantIndex.
-/// For a nonconstant index in a static dimension, an optional half-open range from getIndexRange
-/// is clamped to the dimension. Otherwise the index selects the whole dimension.
+/// Build a SourceRef path from an array access. For a static dimension, prefer a half-open
+/// range from getIndexRange and clamp it to the dimension. Otherwise use getConstantIndex
+/// if available, or select the whole dimension.
 std::vector<SourceRefIndex> getArrayAccessIndices(
     array::ArrayAccessOpInterface access,
     llvm::function_ref<mlir::FailureOr<llvm::DynamicAPInt>(mlir::Value)> getConstantIndex,
