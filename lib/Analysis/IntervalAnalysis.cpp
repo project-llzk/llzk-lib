@@ -2201,9 +2201,6 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
     ensure(refSet.isScalar(), "should have ruled out array values already");
 
     if (refSet.getScalarValue().empty()) {
-      // If we can't compute the reference, then there must be some unsupported
-      // op the reference analysis cannot handle. We emit a warning and return
-      // early, since there's no meaningful computation we can do for this op.
       op->emitWarning()
           .append(
               "state of ", value,
@@ -2285,6 +2282,12 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
       }
     }
     if (!resolvedValue.has_value()) {
+      if (initializesAggregate && isReadOp(val.getDefiningOp())) {
+        // An unresolved read may never publish. Keep its type bounds local to this
+        // initializer. A constant will revisit the constructor with its exact value.
+        operandVals.emplace_back(createUnknownValue(val));
+        continue;
+      }
       // We still return success so we can return overapproximated and partial
       // results to the user.
       return success();
