@@ -1234,6 +1234,47 @@ module attributes {llzk.lang} {
   EXPECT_TRUE(allB.contains(SourceRef(seven)));
 }
 
+TEST_F(SourceRefTests, IntraproceduralWitnessQueriesExcludeDisconnectedInputs) {
+  static constexpr auto source = R"mlir(
+module attributes {llzk.lang} {
+  struct.def @Disconnected {
+    struct.member @out : !felt.type
+    function.def @compute(%unrelated: !felt.type) -> !struct.type<@Disconnected> {
+      %self = struct.new : !struct.type<@Disconnected>
+      function.return %self : !struct.type<@Disconnected>
+    }
+    function.def @constrain(%self: !struct.type<@Disconnected>, %unrelated: !felt.type) {
+      %out = struct.readm %self[@out] : !struct.type<@Disconnected>, !felt.type
+      %x = llzk.nondet : !felt.type
+      %y = llzk.nondet : !felt.type
+      constrain.eq %out, %x : !felt.type
+      constrain.eq %unrelated, %y : !felt.type
+      function.return
+    }
+  }
+}
+)mlir";
+  auto mod = parseSourceString<ModuleOp>(source, ParserConfig(&ctx));
+  ASSERT_TRUE(mod);
+  auto structDef = *mod->getOps<StructDefOp>().begin();
+  auto fn = structDef.getConstrainFuncOp();
+  auto out = *structDef.getOps<MemberDefOp>().begin();
+  auto witnesses = llvm::to_vector(fn.getOps<NonDetOp>());
+  ASSERT_EQ(witnesses.size(), 2U);
+  ModuleAnalysisManager mam(*mod, nullptr);
+  AnalysisManager am = mam;
+  ConstraintDependencyGraphModuleAnalysis analysis(mod->getOperation());
+  analysis.setIntraprocedural(true);
+  ASSERT_TRUE(succeeded(analysis.ensureAnalysisRun(am)));
+  const auto &graph = analysis.getResult(structDef);
+
+  auto dependencies =
+      graph.getConstrainingValues(SourceRef(fn.getArgument(0), {SourceRefIndex(out)}));
+  EXPECT_TRUE(dependencies.contains(SourceRef(witnesses[0])));
+  EXPECT_FALSE(dependencies.contains(SourceRef(fn.getArgument(1))));
+  EXPECT_FALSE(dependencies.contains(SourceRef(witnesses[1])));
+}
+
 TEST_F(SourceRefTests, ConstraintQueriesIncludeParentsOfAggregateElements) {
   static constexpr auto source = R"mlir(
 module attributes {llzk.lang} {

@@ -1690,18 +1690,6 @@ SourceRefSet ConstraintDependencyGraph::getConstrainingValues(const SourceRef &r
   };
 
   SourceRefSet normalized;
-  if (ctx.runIntraproceduralAnalysis() &&
-      llvm::any_of(res, [](const SourceRef &resultRef) { return resultRef.isNonDetOp(); })) {
-    SourceRefSet equivalentInputs;
-    for (const auto *candidate : signalSets) {
-      const SourceRef &candidateRef = candidate->getData();
-      if (candidateRef.isBlockArgument() && *candidateRef.getInputNum() > 0) {
-        equivalentInputs.insert(candidateRef);
-      }
-    }
-    res.insert(equivalentInputs.begin(), equivalentInputs.end());
-  }
-
   for (const SourceRef &resultRef : res) {
     // Logical inputs remain distinct dependencies even when constrained equal to each other.
     if (resultRef.isBlockArgument() && *resultRef.getInputNum() > 0) {
