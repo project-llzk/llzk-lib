@@ -1356,6 +1356,44 @@ module attributes {llzk.lang} {
   EXPECT_EQ(dependencies, SourceRefSet({SourceRef(fn.getArgument(1)), SourceRef(witness)}));
 }
 
+TEST_F(SourceRefTests, WholeArrayQueryRetainsAliasedWitnessElement) {
+  static constexpr auto source = R"mlir(
+module attributes {llzk.lang} {
+  struct.def @Arrays {
+    struct.member @out : !array.type<2 x !felt.type>
+    function.def @compute() -> !struct.type<@Arrays> {
+      %self = struct.new : !struct.type<@Arrays>
+      function.return %self : !struct.type<@Arrays>
+    }
+    function.def @constrain(%self: !struct.type<@Arrays>) {
+      %out = struct.readm %self[@out] : !struct.type<@Arrays>, !array.type<2 x !felt.type>
+      %witness = llzk.nondet : !array.type<2 x !felt.type>
+      %i = arith.constant 0 : index
+      %lhs = array.read %out[%i] : !array.type<2 x !felt.type>, !felt.type
+      %rhs = array.read %witness[%i] : !array.type<2 x !felt.type>, !felt.type
+      constrain.eq %lhs, %rhs : !felt.type
+      function.return
+    }
+  }
+}
+)mlir";
+  auto mod = parseSourceString<ModuleOp>(source, ParserConfig(&ctx));
+  ASSERT_TRUE(mod);
+  auto arrays = mod->lookupSymbol<StructDefOp>("Arrays");
+  auto fn = arrays.getConstrainFuncOp();
+  auto witness = *fn.getOps<NonDetOp>().begin();
+  SourceRefIndex out(*arrays.getOps<MemberDefOp>().begin());
+  ModuleAnalysisManager mam(*mod, nullptr);
+  AnalysisManager am = mam;
+  ConstraintDependencyGraphModuleAnalysis analysis(mod->getOperation());
+  ASSERT_TRUE(succeeded(analysis.ensureAnalysisRun(am)));
+  SourceRef output(fn.getArgument(0), {out});
+  SourceRef witnessElement(witness, {SourceRefIndex(0)});
+  auto dependencies = analysis.getResult(arrays).getConstrainingValues(output);
+  EXPECT_EQ(dependencies, SourceRefSet({witnessElement}))
+      << buildStringViaInsertionOp(dependencies);
+}
+
 TEST_F(SourceRefTests, ConstraintQueriesIncludeParentsOfAggregateElements) {
   static constexpr auto source = R"mlir(
 module attributes {llzk.lang} {
