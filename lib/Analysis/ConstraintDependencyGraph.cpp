@@ -12,7 +12,6 @@
 #include "llzk/Analysis/SourceRefLattice.h"
 #include "llzk/Dialect/Array/IR/Ops.h"
 #include "llzk/Dialect/Constrain/IR/Ops.h"
-#include "llzk/Dialect/Felt/IR/Ops.h"
 #include "llzk/Dialect/Function/IR/Ops.h"
 #include "llzk/Dialect/POD/IR/Ops.h"
 #include "llzk/Dialect/Polymorphic/IR/Types.h"
@@ -111,17 +110,6 @@ static bool haveCorrespondingArrayIndices(Operation *emitOp, DataFlowSolver &sol
     }
   }
   return true;
-}
-
-/// Recognize the field-independent literals zero and one, including fieldless constants.
-static bool isBooleanLiteral(const SourceRef &ref, int64_t literal) {
-  if (auto value = ref.getConstant(); succeeded(value)) {
-    if (auto constant = value->getDefiningOp<felt::FeltConstantOp>()) {
-      return constant.getValue().getReducedValueOrRaw() == literal;
-    }
-  }
-  auto index = ref.getConstantIndexValue();
-  return succeeded(index) && *index == literal;
 }
 
 /// A path through child-internal signals, with the endpoint selections it connects.
@@ -1147,8 +1135,8 @@ SourceRefSet ConstraintDependencyGraph::getConstrainingValues(const SourceRef &r
       return;
     }
     for (const SourceRef &constant : constants->second) {
-      hasBooleanZero |= isBooleanLiteral(constant, 0);
-      hasBooleanOne |= isBooleanLiteral(constant, 1);
+      hasBooleanZero |= constant.isConstantLiteral(0);
+      hasBooleanOne |= constant.isConstantLiteral(1);
     }
   });
   const bool followConditionalDependencies = hasBooleanZero && hasBooleanOne;
