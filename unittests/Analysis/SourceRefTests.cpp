@@ -1411,8 +1411,71 @@ module attributes {llzk.lang} {
   EXPECT_TRUE(graph.getConstrainingValues(value2).empty());
 }
 
+TEST_F(SourceRefTests, ConditionalMarkersPreserveIndependentIndexRanges) {
+  static constexpr auto source = R"mlir(
+module attributes {llzk.lang} {
+  struct.def @ConditionalRanges {
+    struct.member @out : !array.type<3 x !felt.type> {llzk.pub, signal}
+    struct.member @helper : !array.type<3 x !felt.type> {signal}
+    function.def @compute() -> !struct.type<@ConditionalRanges> {
+      %self = struct.new : !struct.type<@ConditionalRanges>
+      function.return %self : !struct.type<@ConditionalRanges>
+    }
+    function.def @constrain(%self: !struct.type<@ConditionalRanges>)
+        attributes {function.allow_constraint, function.allow_non_native_field_ops} {
+      %out = struct.readm %self[@out]
+          : !struct.type<@ConditionalRanges>, !array.type<3 x !felt.type>
+      %helper = struct.readm %self[@helper]
+          : !struct.type<@ConditionalRanges>, !array.type<3 x !felt.type>
+      %c0 = arith.constant 0 : index
+      %c1 = arith.constant 1 : index
+      %c3 = arith.constant 3 : index
+      %zero = felt.const 0
+      %one = felt.const 1
+      scf.for %i = %c0 to %c3 step %c1 {
+        %outI = array.read %out[%i] : !array.type<3 x !felt.type>, !felt.type
+        scf.for %j = %c0 to %c3 step %c1 {
+          %helperJ = array.read %helper[%j] : !array.type<3 x !felt.type>, !felt.type
+          %condition = bool.cmp eq(%helperJ, %zero)
+          scf.if %condition {
+            scf.yield
+          } else {
+            scf.yield
+          }
+          constrain.eq %outI, %zero : !felt.type
+          constrain.eq %outI, %one : !felt.type
+        }
+      }
+      function.return
+    }
+  }
+}
+)mlir";
+
+  auto mod = parseSourceString<ModuleOp>(source, ParserConfig(&ctx));
+  ASSERT_TRUE(mod);
+  auto structDef = *mod->getOps<StructDefOp>().begin();
+  auto self = structDef.getConstrainFuncOp().getArgument(0);
+  auto members = llvm::to_vector(structDef.getOps<MemberDefOp>());
+  ModuleAnalysisManager mam(*mod, nullptr);
+  AnalysisManager am = mam;
+  ConstraintDependencyGraphModuleAnalysis analysis(mod->getOperation());
+  ASSERT_TRUE(succeeded(analysis.ensureAnalysisRun(am)));
+  const ConstraintDependencyGraph &graph = analysis.getResult(structDef);
+
+  SourceRef out2(self, {SourceRefIndex(members[0]), SourceRefIndex(2)});
+  SourceRef helperRange(
+      self, {SourceRefIndex(members[1]), SourceRefIndex(DynamicAPInt(0), DynamicAPInt(3))}
+  );
+  SourceRef helper2(self, {SourceRefIndex(members[1]), SourceRefIndex(2)});
+  auto dependencies = graph.getConstrainingValues(out2);
+  EXPECT_TRUE(dependencies.contains(helperRange));
+  EXPECT_FALSE(dependencies.contains(helper2));
+}
+
 TEST_F(SourceRefTests, ConditionalMarkersRequireBothBooleanConstraints) {
-  auto runCase = [&](bool includeTrueConstraint) {
+  auto runCase = [&](bool emitZero, bool emitOne) {
+    SCOPED_TRACE(::testing::Message() << "emitZero=" << emitZero << ", emitOne=" << emitOne);
     std::string source = R"mlir(
 module attributes {llzk.lang} {
   struct.def @Conditional {
@@ -1439,9 +1502,11 @@ module attributes {llzk.lang} {
       } else {
         scf.yield
       }
-      constrain.eq %out, %zero : !felt.type
 )mlir";
-    if (includeTrueConstraint) {
+    if (emitZero) {
+      source += "      constrain.eq %out, %zero : !felt.type\n";
+    }
+    if (emitOne) {
       source += "      constrain.eq %out, %one : !felt.type\n";
     }
     source += R"mlir(
@@ -1452,26 +1517,92 @@ module attributes {llzk.lang} {
 )mlir";
 
     auto mod = parseSourceString<ModuleOp>(source, ParserConfig(&ctx));
-    EXPECT_TRUE(mod);
-    if (!mod) {
-      return false;
-    }
+    ASSERT_TRUE(mod);
     auto structDef = *mod->getOps<StructDefOp>().begin();
     auto constrainFn = structDef.getConstrainFuncOp();
     auto members = llvm::to_vector(structDef.getOps<MemberDefOp>());
     ModuleAnalysisManager mam(*mod, nullptr);
     AnalysisManager am = mam;
     ConstraintDependencyGraphModuleAnalysis analysis(mod->getOperation());
-    if (failed(analysis.ensureAnalysisRun(am))) {
-      ADD_FAILURE() << "could not construct conditional dependency graph";
-      return false;
-    }
+    ASSERT_TRUE(succeeded(analysis.ensureAnalysisRun(am)));
     const ConstraintDependencyGraph &graph = analysis.getResult(structDef);
     SourceRef out(constrainFn.getArgument(0), {SourceRefIndex(members[0])});
     SourceRef helper(constrainFn.getArgument(0), {SourceRefIndex(members[1])});
-    return graph.getConstrainingValues(out).contains(helper);
+    auto constants = llvm::to_vector(constrainFn.getOps<felt::FeltConstantOp>());
+    ASSERT_EQ(constants.size(), 2u);
+    auto dependencies = graph.getConstrainingValues(out);
+    EXPECT_EQ(dependencies.contains(SourceRef(constants[0])), emitZero);
+    EXPECT_EQ(dependencies.contains(SourceRef(constants[1])), emitOne);
+    EXPECT_EQ(dependencies.contains(helper), emitZero && emitOne);
   };
 
-  EXPECT_TRUE(runCase(/*includeTrueConstraint=*/true));
-  EXPECT_FALSE(runCase(/*includeTrueConstraint=*/false));
+  runCase(/*emitZero=*/true, /*emitOne=*/true);
+  runCase(/*emitZero=*/true, /*emitOne=*/false);
+  runCase(/*emitZero=*/false, /*emitOne=*/true);
+}
+
+TEST_F(SourceRefTests, ConstraintTranslationPreservesGatedPathsThroughInternalReferences) {
+  static constexpr auto source = R"mlir(
+module attributes {llzk.lang} {
+  struct.def @Child {
+    struct.member @out : !felt.type
+    struct.member @helper : !felt.type
+    function.def @compute() -> !struct.type<@Child> {
+      %self = struct.new : !struct.type<@Child>
+      function.return %self : !struct.type<@Child>
+    }
+    function.def @constrain(%self: !struct.type<@Child>)
+        attributes {function.allow_constraint, function.allow_non_native_field_ops} {
+      %out = struct.readm %self[@out] : !struct.type<@Child>, !felt.type
+      %helper = struct.readm %self[@helper] : !struct.type<@Child>, !felt.type
+      %local = llzk.nondet : !felt.type
+      %zero = felt.const 0
+      %one = felt.const 1
+      constrain.eq %out, %zero : !felt.type
+      constrain.eq %out, %one : !felt.type
+      constrain.eq %out, %local : !felt.type
+      %condition = bool.cmp eq(%helper, %zero)
+      scf.if %condition {
+        scf.yield
+      } else {
+        scf.yield
+      }
+      constrain.eq %local, %zero : !felt.type
+      function.return
+    }
+  }
+  struct.def @Caller {
+    function.def @compute(%child: !struct.type<@Child>) -> !struct.type<@Caller> {
+      %self = struct.new : !struct.type<@Caller>
+      function.return %self : !struct.type<@Caller>
+    }
+    function.def @constrain(%self: !struct.type<@Caller>, %child: !struct.type<@Child>)
+        attributes {function.allow_constraint, function.allow_non_native_field_ops} {
+      function.call @Child::@constrain(%child) : (!struct.type<@Child>) -> ()
+      function.return
+    }
+  }
+}
+)mlir";
+  auto mod = parseSourceString<ModuleOp>(source, ParserConfig(&ctx));
+  ASSERT_TRUE(mod);
+  auto child = mod->lookupSymbol<StructDefOp>("Child");
+  auto caller = mod->lookupSymbol<StructDefOp>("Caller");
+  auto members = llvm::to_vector(child.getOps<MemberDefOp>());
+  ModuleAnalysisManager mam(*mod, nullptr);
+  AnalysisManager am = mam;
+  ConstraintDependencyGraphModuleAnalysis analysis(mod->getOperation());
+  ASSERT_TRUE(succeeded(analysis.ensureAnalysisRun(am)));
+
+  auto checkPaths = [&](StructDefOp structDef, BlockArgument childValue) {
+    SCOPED_TRACE(structDef.getName().str());
+    const ConstraintDependencyGraph &graph = analysis.getResult(structDef);
+    SourceRef out(childValue, {SourceRefIndex(members[0])});
+    SourceRef helper(childValue, {SourceRefIndex(members[1])});
+    EXPECT_TRUE(graph.getConstrainingValues(out).contains(helper));
+    // Starting from helper leaves the conditional edge disabled.
+    EXPECT_FALSE(graph.getConstrainingValues(helper).contains(out));
+  };
+  checkPaths(child, child.getConstrainFuncOp().getArgument(0));
+  checkPaths(caller, caller.getConstrainFuncOp().getArgument(1));
 }
