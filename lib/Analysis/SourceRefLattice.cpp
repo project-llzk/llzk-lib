@@ -33,7 +33,6 @@
 
 #include <algorithm>
 #include <numeric>
-#include <unordered_set>
 
 #define DEBUG_TYPE "llzk-constrain-ref-lattice"
 

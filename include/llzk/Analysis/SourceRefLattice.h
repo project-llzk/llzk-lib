@@ -16,10 +16,12 @@
 
 #include <mlir/Analysis/DataFlow/DenseAnalysis.h>
 
+#include <llvm/ADT/DenseMap.h>
 #include <llvm/ADT/PointerUnion.h>
 #include <llvm/ADT/STLFunctionalExtras.h>
 
 #include <optional>
+#include <unordered_map>
 
 namespace llzk {
 
