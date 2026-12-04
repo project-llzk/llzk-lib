@@ -1120,44 +1120,107 @@ ConstraintDependencyGraph::translate(SourceRefRemappings translation) const {
   return res;
 }
 
-SourceRefSet ConstraintDependencyGraph::getConstrainingValues(const SourceRef &ref) const {
-  SourceRefSet res;
-  SourceRefSet visited = {ref};
-  // Remember the first group member until a different source reaches its reverse edge.
-  DenseMap<unsigned, const SourceRef *> expandedGroups;
-  SmallVector<SourceRef> worklist = {ref};
-
-  bool hasBooleanZero = false;
-  bool hasBooleanOne = false;
-  forEachQuerySource(ref, /*includeDescendants=*/false, [&](const SourceRef &source) {
-    auto constants = constantSets.find(source);
-    if (constants == constantSets.end()) {
+SmallVector<SourceRef>
+ConstraintDependencyGraph::getBooleanConstrainedSelections(const SourceRef &query) const {
+  SmallVector<SourceRef> selections;
+  if (conditionalDependencyEdges.empty()) {
+    return selections;
+  }
+  // Exact paths on the query root already share a constantSets entry. Among distinct keys,
+  // only ranges or aliases of that root can constrain the same location.
+  auto canOverlapDistinctKey = [&](const SourceRef &source) {
+    return *source.getRoot() != *query.getRoot() ||
+           llvm::any_of(source.getPath(), [](const SourceRefIndex &i) { return i.isIndexRange(); });
+  };
+  SmallVector<const SourceRef *> zeroOnly, oneOnly, rangedOrAliasedOnes;
+  forEachQuerySource(query, /*includeDescendants=*/true, [&](const SourceRef &source) {
+    auto evidence = constantSets.find(source);
+    if (evidence == constantSets.end()) {
       return;
     }
-    for (const SourceRef &constant : constants->second) {
+    const auto &constants = evidence->second;
+    bool hasBooleanZero = false;
+    bool hasBooleanOne = false;
+    for (const SourceRef &constant : constants) {
       hasBooleanZero |= constant.isConstantLiteral(0);
       hasBooleanOne |= constant.isConstantLiteral(1);
     }
+    if (hasBooleanZero && hasBooleanOne) {
+      if (auto selected = source.intersectElementwiseIndices(source, query)) {
+        selections.push_back(*selected);
+      }
+    } else if (hasBooleanZero) {
+      zeroOnly.push_back(&source);
+    } else if (hasBooleanOne) {
+      oneOnly.push_back(&source);
+      if (canOverlapDistinctKey(source)) {
+        rangedOrAliasedOnes.push_back(&source);
+      }
+    }
   });
-  const bool followConditionalDependencies = hasBooleanZero && hasBooleanOne;
+  // Separate constraints can cover different ranges. Only their intersection has both literals.
+  for (const SourceRef *zero : zeroOnly) {
+    for (const SourceRef *one : canOverlapDistinctKey(*zero) ? oneOnly : rangedOrAliasedOnes) {
+      if (zero->overlaps(*one)) {
+        if (auto common = zero->intersectElementwiseIndices(*one, query)) {
+          selections.push_back(*common);
+        }
+      }
+    }
+  }
+  return selections;
+}
 
-  auto visitTarget = [&](const SourceRef &target, const SourceRef &selectedTarget) {
-    if (visited.insert(selectedTarget).second) {
-      worklist.push_back(selectedTarget);
-    }
-    if (!containsSelection(ref, selectedTarget) && !containsSelection(selectedTarget, ref)) {
-      res.insert(selectedTarget);
-    }
-    if (auto it = constantSets.find(target); it != constantSets.end()) {
-      res.insert(it->second.begin(), it->second.end());
+SourceRefSet ConstraintDependencyGraph::getConstrainingValues(const SourceRef &ref) const {
+  SourceRefSet res;
+  const auto booleanSelections = getBooleanConstrainedSelections(ref);
+  SourceRefSet ordinarySeen = {ref};
+  SourceRefSet gatedSeen;
+  SmallVector<SourceRef> ordinaryWorklist = {ref};
+  SmallVector<SourceRef> conditionalWorklist;
+  // A path found first without the gate can still be promoted before ordinary visits begin.
+  auto enqueue = [&](const SourceRef &target, bool gated) {
+    if (gated) {
+      if (gatedSeen.insert(target).second) {
+        conditionalWorklist.push_back(target);
+      }
+    } else if (!gatedSeen.contains(target) && ordinarySeen.insert(target).second) {
+      ordinaryWorklist.push_back(target);
     }
   };
+  for (const SourceRef &selection : booleanSelections) {
+    enqueue(selection, true);
+  }
+  auto preservesGate = [&](const SourceRef &target) {
+    // A step back to a containing range or aggregate must not enable sibling markers.
+    return llvm::none_of(booleanSelections, [&](const SourceRef &selection) {
+      return hasOverlappingPrefix(selection, target) && !containsSelection(selection, target);
+    });
+  };
+  // Each traversal mode must reach every member, even when the other mode already expanded it.
+  DenseMap<unsigned, const SourceRef *> ordinaryGroups, gatedGroups;
 
   // Overlapping aggregate ranges can bridge otherwise distinct equivalence sets. Follow those
   // bridges transitively so that, for example, `out[2] == child.out[2]` and a child constraint on
   // `child.out[0:N]` connect `out[2]` to the child's inputs.
-  while (!worklist.empty()) {
+  while (!conditionalWorklist.empty() || !ordinaryWorklist.empty()) {
+    const bool gated = !conditionalWorklist.empty();
+    auto &worklist = gated ? conditionalWorklist : ordinaryWorklist;
     const SourceRef selection = worklist.pop_back_val();
+    if (!gated && gatedSeen.contains(selection)) {
+      continue;
+    }
+    auto &expandedGroups = gated ? gatedGroups : ordinaryGroups;
+    auto visitTarget = [&](const SourceRef &target, const SourceRef &selectedTarget) {
+      enqueue(selectedTarget, gated);
+      if (!containsSelection(ref, selectedTarget) && !containsSelection(selectedTarget, ref)) {
+        res.insert(selectedTarget);
+      }
+      if (auto it = constantSets.find(target); it != constantSets.end()) {
+        res.insert(it->second.begin(), it->second.end());
+      }
+    };
+
     const bool includeDescendants = llvm::isa<ArrayType, StructType, PodType>(selection.getType());
     auto currRef = FailureOr<SourceRef>(selection);
     while (succeeded(currRef)) {
@@ -1169,15 +1232,13 @@ SourceRefSet ConstraintDependencyGraph::getConstrainingValues(const SourceRef &r
         if (auto constIt = constantSets.find(source); constIt != constantSets.end()) {
           res.insert(constIt->second.begin(), constIt->second.end());
         }
-        if (followConditionalDependencies) {
+        if (gated) {
           if (auto it = conditionalDependencyEdges.find(source);
               it != conditionalDependencyEdges.end()) {
             for (const SourceRef &target : it->second) {
-              // The marker and emitted constraint can use independent indices.
-              if (visited.insert(target).second) {
-                worklist.push_back(target);
-              }
-              if (!target.overlaps(ref)) {
+              // The marker and the emitted constraint can use independent array indices.
+              enqueue(target, preservesGate(target));
+              if (!containsSelection(ref, target) && !containsSelection(target, ref)) {
                 res.insert(target);
               }
             }

@@ -18,6 +18,7 @@
 #include <mlir/Pass/AnalysisManager.h>
 
 #include <llvm/ADT/EquivalenceClasses.h>
+#include <llvm/ADT/SmallVector.h>
 
 #include <memory>
 
@@ -257,6 +258,9 @@ private:
 
   /// Merge an edge, retaining index correspondence only if all occurrences prove it.
   void addDependencyEdge(const SourceRef &source, const SourceRef &target, bool elementwise);
+
+  /// Find locations in the query that are constrained by both boolean literals.
+  llvm::SmallVector<SourceRef> getBooleanConstrainedSelections(const SourceRef &query) const;
 
   /// Record the distinct signals of an emitted or translated constraint.
   void addDependencyGroup(llvm::ArrayRef<SourceRef> signals, bool elementwise = false);
