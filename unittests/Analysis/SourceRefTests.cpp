@@ -3381,6 +3381,59 @@ TEST_F(ConstraintCallTests, StridedExtractedInitializerOperands) {
   checkInitializerOperands(true, 2);
 }
 
+TEST_F(SourceRefTests, CompleteCopyOfArraySlicePreservesUnknownRow) {
+  static constexpr auto source = R"mlir(
+!F = !felt.type<"babybear">
+!R = !array.type<2 x !F>
+!M = !array.type<2,2 x !F>
+module attributes {llzk.lang} {
+  struct.def @SliceCopy {
+    function.def @compute(%input: !M, %row: index) -> !struct.type<@SliceCopy>
+        attributes {function.allow_non_native_field_ops} {
+      %self = struct.new : !struct.type<@SliceCopy>
+      %slice = array.extract %input[%row] : !M
+      %storage = llzk.nondet : !R
+      %zero = felt.const 0 : !F
+      %one = felt.const 1 : !F
+      %upper = felt.const 2 : !F
+      %column = arith.constant 1 : index
+      array.write %storage[%column] = %zero : !R, !F
+      %loop:2 = scf.while (%array = %storage, %index = %zero) : (!R, !F) -> (!R, !F) {
+        %condition = bool.cmp lt(%index, %upper) : !F, !F
+        scf.condition(%condition) %array, %index : !R, !F
+      } do {
+      ^bb0(%array: !R, %index: !F):
+        %i = cast.toindex %index : !F
+        %element = array.read %slice[%i] : !R, !F
+        array.write %array[%i] = %element : !R, !F
+        %next = felt.add %index, %one : !F, !F
+        scf.yield %array, %next : !R, !F
+      }
+      %observed = array.read %loop#0[%column] : !R, !F
+      function.return %self : !struct.type<@SliceCopy>
+    }
+    function.def @constrain(%self: !struct.type<@SliceCopy>, %input: !M, %row: index) {
+      function.return
+    }
+  }
+}
+)mlir";
+  auto mod = parseSourceString<ModuleOp>(source, ParserConfig(&ctx));
+  ASSERT_TRUE(mod);
+  auto fn = mod->lookupSymbol<StructDefOp>("SliceCopy").getComputeFuncOp();
+  auto observed = *fn.getOps<array::ReadArrayOp>().begin();
+  ModuleAnalysisManager mam(*mod, nullptr);
+  AnalysisManager am = mam;
+  ConstraintDependencyGraphModuleAnalysis analysis(mod->getOperation());
+  ASSERT_TRUE(succeeded(analysis.ensureAnalysisRun(am)));
+  auto deps = SourceRefAnalysis::getDependencyState(analysis.getSolver(), observed.getResult())
+                  .foldToScalar();
+  SourceRef possibleRows(
+      fn.getArgument(0), {SourceRefIndex::forArrayDimension(2), SourceRefIndex(1)}
+  );
+  EXPECT_TRUE(deps.contains(possibleRows)) << buildStringViaInsertionOp(deps);
+}
+
 TEST_F(SourceRefTests, DependencyStateDropsFullyOverwrittenLoopArrayZeros) {
   auto runCase = [&](bool completeCopy, bool resolvedField) {
     std::string source = R"mlir(

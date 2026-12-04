@@ -1564,6 +1564,10 @@ SourceRefLatticeValue SourceRefAnalysis::getObservedDependencies(
     auto loopResult = llvm::cast<OpResult>(read.getArrRef());
     auto loop = loopResult.getDefiningOp<scf::WhileOp>();
     Value initializer = loop.getInits()[loopResult.getResultNumber()];
+    Value sourceArray = write.getRvalue().getDefiningOp<ReadArrayOp>().getArrRef();
+    bool readOnlySource = llvm::all_of(sourceArray.getUsers(), [](Operation *user) {
+      return isa<ReadArrayOp, ExtractArrayOp>(user);
+    });
     SourceRefSet writtenDependencies =
         getObservedDependencies(solver, write.getRvalue(), activeLoopValues).foldToScalar();
     SourceRefLatticeValue normalized;
@@ -1572,8 +1576,12 @@ SourceRefLatticeValue SourceRefAnalysis::getObservedDependencies(
       if (isZeroInitializerWrite(ref, initializer) && !writtenDependencies.contains(ref)) {
         continue;
       }
+      // Only a direct element of the unmodified source has the same index as the destination.
+      // Dependencies of a slice can have an independent leading row selection.
+      bool directElement = readOnlySource && ref.isRooted() && *ref.getRoot() == sourceArray &&
+                           ref.getPath().size() == 1;
       (void)normalized.insert(
-          selected.isSingleValue() && writtenDependencies.contains(ref)
+          directElement && selected.isSingleValue() && writtenDependencies.contains(ref)
               ? ref.narrowRanges(selected.getSingleValue())
               : ref
       );
