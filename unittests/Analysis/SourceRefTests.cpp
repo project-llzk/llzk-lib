@@ -1628,6 +1628,86 @@ module attributes {llzk.lang} {
   auto dependencies = graph.getConstrainingValues(out2);
   EXPECT_TRUE(dependencies.contains(helperRange));
   EXPECT_FALSE(dependencies.contains(helper2));
+
+  SourceRef out(self, {SourceRefIndex(members[0])});
+  auto wholeArrayDependencies = graph.getConstrainingValues(out);
+  EXPECT_TRUE(wholeArrayDependencies.contains(helperRange));
+  EXPECT_FALSE(
+      wholeArrayDependencies.contains(*out.createChild(SourceRefIndex::forArrayDimension(3)))
+  );
+}
+
+TEST_F(SourceRefTests, ConditionalMarkersGateArrayElementsSeparately) {
+  static constexpr auto source = R"mlir(
+module attributes {llzk.lang} {
+  struct.def @MixedGates {
+    struct.member @out : !array.type<3 x !felt.type>
+    struct.member @helper : !array.type<3 x !felt.type>
+    function.def @compute() -> !struct.type<@MixedGates> {
+      %self = struct.new : !struct.type<@MixedGates>
+      function.return %self : !struct.type<@MixedGates>
+    }
+    function.def @constrain(%self: !struct.type<@MixedGates>)
+        attributes {function.allow_constraint, function.allow_non_native_field_ops} {
+      %out = struct.readm %self[@out] : !struct.type<@MixedGates>, !array.type<3 x !felt.type>
+      %helper = struct.readm %self[@helper]
+          : !struct.type<@MixedGates>, !array.type<3 x !felt.type>
+      %c0 = arith.constant 0 : index
+      %c1 = arith.constant 1 : index
+      %c2 = arith.constant 2 : index
+      %zero = felt.const 0
+      %one = felt.const 1
+      %out0 = array.read %out[%c0] : !array.type<3 x !felt.type>, !felt.type
+      %out1 = array.read %out[%c1] : !array.type<3 x !felt.type>, !felt.type
+      %out2 = array.read %out[%c2] : !array.type<3 x !felt.type>, !felt.type
+      %helper0 = array.read %helper[%c0] : !array.type<3 x !felt.type>, !felt.type
+      %helper1 = array.read %helper[%c1] : !array.type<3 x !felt.type>, !felt.type
+      %helper2 = array.read %helper[%c2] : !array.type<3 x !felt.type>, !felt.type
+      %cond0 = bool.cmp eq(%helper0, %zero)
+      scf.for %i = %c0 to %c2 step %c1 {
+        %outI = array.read %out[%i] : !array.type<3 x !felt.type>, !felt.type
+        scf.if %cond0 { scf.yield } else { scf.yield }
+        constrain.eq %outI, %zero : !felt.type
+      }
+      constrain.eq %out0, %one : !felt.type
+      %cond1 = bool.cmp eq(%helper1, %zero)
+      scf.if %cond1 { scf.yield } else { scf.yield }
+      constrain.eq %out1, %zero : !felt.type
+      %cond2 = bool.cmp eq(%helper2, %zero)
+      scf.if %cond2 { scf.yield } else { scf.yield }
+      constrain.eq %out2, %one : !felt.type
+      function.return
+    }
+  }
+}
+)mlir";
+
+  auto mod = parseSourceString<ModuleOp>(source, ParserConfig(&ctx));
+  ASSERT_TRUE(mod);
+  auto structDef = *mod->getOps<StructDefOp>().begin();
+  auto self = structDef.getConstrainFuncOp().getArgument(0);
+  auto members = llvm::to_vector(structDef.getOps<MemberDefOp>());
+  ModuleAnalysisManager mam(*mod, nullptr);
+  AnalysisManager am = mam;
+  ConstraintDependencyGraphModuleAnalysis analysis(mod->getOperation());
+  ASSERT_TRUE(succeeded(analysis.ensureAnalysisRun(am)));
+  const ConstraintDependencyGraph &graph = analysis.getResult(structDef);
+
+  SourceRef out(self, {SourceRefIndex(members[0])});
+  SourceRef slice(
+      self, {SourceRefIndex(members[0]), SourceRefIndex(DynamicAPInt(1), DynamicAPInt(3))}
+  );
+  auto fromWholeArray = graph.getConstrainingValues(out);
+  auto fromSlice = graph.getConstrainingValues(slice);
+  for (int64_t i = 0; i < 3; ++i) {
+    SourceRef helper(self, {SourceRefIndex(members[1]), SourceRefIndex(i)});
+    EXPECT_EQ(fromWholeArray.contains(helper), i == 0) << i;
+    EXPECT_FALSE(fromSlice.contains(helper)) << i;
+  }
+  auto &body = structDef.getConstrainFuncOp().getBody().front();
+  for (auto constant : body.getOps<felt::FeltConstantOp>()) {
+    EXPECT_TRUE(fromSlice.contains(SourceRef(constant)));
+  }
 }
 
 TEST_F(SourceRefTests, ConditionalMarkersRequireBothBooleanConstraints) {
