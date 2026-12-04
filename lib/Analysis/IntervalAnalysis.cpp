@@ -1641,7 +1641,7 @@ std::vector<SourceRefIndex>
 IntervalDataFlowAnalysis::getArrayAccessIndices(ArrayAccessOpInterface arrayAccessOp) {
   return llzk::getArrayAccessIndices(arrayAccessOp, [this](Value index) {
     return getSourceRefState(index).getConstantValue(field.get());
-  });
+  }, getStaticLoopIndexRange);
 }
 
 mlir::FailureOr<SourceRef>

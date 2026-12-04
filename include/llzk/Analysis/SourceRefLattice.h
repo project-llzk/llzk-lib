@@ -151,6 +151,9 @@ protected:
   ) const;
 };
 
+/// Infer half-open bounds for an index from a statically bounded structured loop.
+std::optional<SourceRefIndex::IndexRange> getStaticLoopIndexRange(mlir::Value index);
+
 /// Build a SourceRef path from an array access. For a static dimension, prefer a half-open
 /// range from getIndexRange and clamp it to the dimension. Otherwise use getConstantIndex
 /// if available, or select the whole dimension.

@@ -672,8 +672,7 @@ private:
   static bool isReturnOp(mlir::Operation *op) { return llvm::isa<function::ReturnOp>(op); }
 
   /// @brief Convert an array access op's indices into SourceRef path components.
-  /// Constant indices are tracked precisely, while dynamic indices are widened to
-  /// the full valid range for that array dimension.
+  /// Use static loop bounds or exact constants when available, and the whole dimension otherwise.
   std::vector<SourceRefIndex> getArrayAccessIndices(array::ArrayAccessOpInterface arrayAccessOp);
 
   /// @brief Build the SourceRef addressed by an array access op when its base is a

@@ -9,23 +9,18 @@
 
 #include "llzk/Analysis/ConstraintDependencyGraph.h"
 
-#include "llzk/Analysis/Matchers.h"
 #include "llzk/Analysis/SourceRefLattice.h"
 #include "llzk/Dialect/Array/IR/Ops.h"
-#include "llzk/Dialect/Cast/IR/Ops.h"
 #include "llzk/Dialect/Constrain/IR/Ops.h"
-#include "llzk/Dialect/Felt/IR/Ops.h"
 #include "llzk/Dialect/Function/IR/Ops.h"
 #include "llzk/Dialect/POD/IR/Ops.h"
 #include "llzk/Dialect/Polymorphic/IR/Types.h"
-#include "llzk/Util/DynamicAPIntHelper.h"
 #include "llzk/Util/Hash.h"
 #include "llzk/Util/SymbolHelper.h"
 #include "llzk/Util/TypeHelper.h"
 
 #include <mlir/Analysis/DataFlow/DeadCodeAnalysis.h>
 #include <mlir/Analysis/DataFlow/DenseAnalysis.h>
-#include <mlir/Dialect/SCF/IR/SCF.h>
 #include <mlir/IR/Value.h>
 
 #include <llvm/ADT/STLExtras.h>
@@ -45,61 +40,6 @@ using namespace component;
 using namespace constrain;
 using namespace function;
 using namespace pod;
-
-namespace {
-
-/// Infer the half-open index bounds of a statically bounded structured loop.
-static std::optional<SourceRefIndex::IndexRange> getStaticLoopIndexRange(Value index) {
-  if (auto toIndex = index.getDefiningOp<cast::FeltToIndexOp>()) {
-    index = toIndex.getValue();
-  }
-  auto blockArg = llvm::dyn_cast<BlockArgument>(index);
-  if (!blockArg) {
-    return std::nullopt;
-  }
-
-  if (auto forOp = llvm::dyn_cast<scf::ForOp>(blockArg.getOwner()->getParentOp())) {
-    if (blockArg != forOp.getInductionVar()) {
-      return std::nullopt;
-    }
-    auto lower = forOp.getLowerBound().getDefiningOp<arith::ConstantIndexOp>();
-    auto upper = forOp.getUpperBound().getDefiningOp<arith::ConstantIndexOp>();
-    if (lower && upper) {
-      auto getBound = [isUnsigned = forOp.getUnsignedCmp()](arith::ConstantIndexOp bound) {
-        auto attr = llvm::cast<IntegerAttr>(bound.getValue());
-        return toDynamicAPInt(llvm::APSInt(attr.getValue(), isUnsigned));
-      };
-      return std::pair(getBound(lower), getBound(upper));
-    }
-    return std::nullopt;
-  }
-
-  auto whileOp = llvm::dyn_cast<scf::WhileOp>(blockArg.getOwner()->getParentOp());
-  if (!whileOp) {
-    return std::nullopt;
-  }
-  auto match = matchWhileGuard(whileOp);
-  auto *guard = std::get_if<WhileGuard>(&match);
-  if (!guard || blockArg != whileOp.getAfterArguments()[guard->argumentNumber] ||
-      guard->argumentNumber >= whileOp.getInits().size()) {
-    return std::nullopt;
-  }
-  auto init = whileOp.getInits()[guard->argumentNumber].getDefiningOp<felt::FeltConstantOp>();
-  auto upper = guard->upperBound.getDefiningOp<felt::FeltConstantOp>();
-  if (!init || !upper) {
-    return std::nullopt;
-  }
-  auto upperBound = upper.getValue().getReducedValue();
-  if (!upperBound) {
-    // A fieldless literal is not a bound until its field representative is known.
-    return std::nullopt;
-  }
-  // The backedge need not be monotone. The condition proves an upper bound, while a felt's
-  // representative is nonnegative regardless of the initializer or recurrence.
-  return std::pair(DynamicAPInt(0), *upperBound);
-}
-
-} // namespace
 
 //===----------------------------------------------------------------------===//
 // SourceRefAnalysis

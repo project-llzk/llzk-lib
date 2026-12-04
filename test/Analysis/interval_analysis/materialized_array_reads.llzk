@@ -1,6 +1,7 @@
 // RUN: llzk-opt -split-input-file -llzk-print-interval-analysis="field=babybear print-ssa-intervals print-compute-intervals print-unreduced-intervals" %s -o /dev/null 2>&1 | FileCheck %s --match-full-lines --implicit-check-not=error:
 
 // Dynamic reads require complete initialized coverage; partial and unbounded arrays retain unknowns.
+!Counter = !felt.type<"babybear">
 module attributes {llzk.lang} {
   struct.def @MaterializedArrayCoverage {
     function.def @product(%i: index, %j: index, %dynamic: !array.type<2,? x !felt.type>) -> !struct.type<@MaterializedArrayCoverage>
@@ -20,10 +21,25 @@ module attributes {llzk.lang} {
       %pPlusOne = felt.const 2013265922
       %column = cast.toindex %pPlusOne
       %exact = array.read %complete[%zero, %column] : !array.type<2,2 x !felt.type>, !felt.type
-      // Interval analysis widens the loop index to both columns, including the value nine.
+      // The loop only visits column zero, which contains seven.
       %one = arith.constant 1 : index
       scf.for %iv = %zero to %one step %one {
         %ranged = array.read %complete[%zero, %iv] : !array.type<2,2 x !felt.type>, !felt.type
+      }
+      // The initializer and increment use the same constant, but the read visits indices 1 and 2.
+      %eleven = felt.const 11
+      %values = array.new %seven, %seven, %nine, %eleven : !array.type<4 x !felt.type>
+      %start = felt.const 1 : !Counter
+      %limit = felt.const 3 : !Counter
+      scf.while (%counter = %start) : (!Counter) -> !Counter {
+        %continue = bool.cmp lt(%counter, %limit) : !Counter, !Counter
+        scf.condition(%continue) %counter : !Counter
+      } do {
+      ^bb0(%counter: !Counter):
+        %index = cast.toindex %counter : !Counter
+        %read = array.read %values[%index] : !array.type<4 x !felt.type>, !felt.type
+        %next = felt.add %counter, %start : !Counter, !Counter
+        scf.yield %next : !Counter
       }
       function.return %self : !struct.type<@MaterializedArrayCoverage>
     }
@@ -35,4 +51,5 @@ module attributes {llzk.lang} {
 // CHECK:          %[[VAL_6:[0-9a-zA-Z_.-]+]] [array.read] in Entire ( unreduced: Unreduced:[ 0, 2013265920 ] )
 // CHECK:          %[[VAL_7:[0-9a-zA-Z_.-]+]] [array.read] in Entire ( unreduced: Unreduced:[ 0, 2013265920 ] )
 // CHECK:          %[[VAL_10:[0-9a-zA-Z_.-]+]] [array.read] in Degenerate(9) ( unreduced: Unreduced:[ 9, 9 ] )
-// CHECK:          %[[VAL_12:[0-9a-zA-Z_.-]+]] [array.read] in TypeA:[ 7, 9 ] ( unreduced: Unreduced:[ 7, 9 ] )
+// CHECK:          %[[FOR_READ:[0-9a-zA-Z_.-]+]] [array.read] in Degenerate(7) ( unreduced: Unreduced:[ 7, 7 ] )
+// CHECK:          %[[WHILE_READ:[0-9a-zA-Z_.-]+]] [array.read] in TypeA:[ 7, 9 ] ( unreduced: Unreduced:[ 7, 9 ] )
