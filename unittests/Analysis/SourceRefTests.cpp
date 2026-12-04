@@ -27,6 +27,8 @@
 #include <mlir/Dialect/SCF/IR/SCF.h>
 #include <mlir/Parser/Parser.h>
 
+#include <llvm/ADT/DenseSet.h>
+
 #include <array>
 #include <gtest/gtest.h>
 #include <set>
