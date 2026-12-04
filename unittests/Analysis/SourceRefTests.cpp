@@ -1031,13 +1031,17 @@ TEST_F(SourceRefTests, ConstraintTranslationPreservesPathsThroughInternalReferen
   static constexpr auto source = R"mlir(
 module attributes {llzk.lang} {
   struct.def @InternalBridge {
-    function.def @compute(%a: !felt.type, %b: !felt.type, %isolated: !felt.type)
+    function.def @compute(%a: !felt.type, %b: !felt.type, %isolated: !felt.type,
+                          %element: !felt.type, %range: !felt.type,
+                          %values: !array.type<3 x !felt.type>)
         -> !struct.type<@InternalBridge> {
       %self = struct.new : !struct.type<@InternalBridge>
       function.return %self : !struct.type<@InternalBridge>
     }
     function.def @constrain(%self: !struct.type<@InternalBridge>,
-                            %a: !felt.type, %b: !felt.type, %isolated: !felt.type) {
+                            %a: !felt.type, %b: !felt.type, %isolated: !felt.type,
+                            %element: !felt.type, %range: !felt.type,
+                            %values: !array.type<3 x !felt.type>) {
       %x = llzk.nondet : !felt.type
       %y = llzk.nondet : !felt.type
       %z = llzk.nondet : !felt.type
@@ -1045,26 +1049,54 @@ module attributes {llzk.lang} {
       constrain.eq %x, %y : !felt.type
       constrain.eq %y, %b : !felt.type
       constrain.eq %isolated, %z : !felt.type
+
+      %tmp = llzk.nondet : !array.type<4 x !felt.type>
+      %copies = llzk.nondet : !array.type<3 x !felt.type>
+      %relay = llzk.nondet : !array.type<3 x !felt.type>
+      %c0 = arith.constant 0 : index
+      %c1 = arith.constant 1 : index
+      %c3 = arith.constant 3 : index
+      %inside = array.read %tmp[%c1] : !array.type<4 x !felt.type>, !felt.type
+      %outside = array.read %tmp[%c3] : !array.type<4 x !felt.type>, !felt.type
+      constrain.eq %element, %inside : !felt.type
+      constrain.eq %isolated, %outside : !felt.type
+      %copy1 = array.read %copies[%c1] : !array.type<3 x !felt.type>, !felt.type
+      constrain.eq %copy1, %element : !felt.type
+      scf.for %i = %c0 to %c3 step %c1 {
+        %entry = array.read %tmp[%i] : !array.type<4 x !felt.type>, !felt.type
+        constrain.eq %entry, %range : !felt.type
+        %value = array.read %values[%i] : !array.type<3 x !felt.type>, !felt.type
+        %copy = array.read %copies[%i] : !array.type<3 x !felt.type>, !felt.type
+        %link = array.read %relay[%i] : !array.type<3 x !felt.type>, !felt.type
+        constrain.eq %value, %link : !felt.type
+        constrain.eq %link, %copy : !felt.type
+      }
       function.return
     }
   }
   struct.def @BridgeCaller {
     struct.member @child : !struct.type<@InternalBridge>
-    function.def @compute(%a: !felt.type, %b: !felt.type, %isolated: !felt.type)
+    function.def @compute(%a: !felt.type, %b: !felt.type, %isolated: !felt.type,
+                          %element: !felt.type, %range: !felt.type,
+                          %values: !array.type<3 x !felt.type>)
         -> !struct.type<@BridgeCaller> {
       %self = struct.new : !struct.type<@BridgeCaller>
-      %child = function.call @InternalBridge::@compute(%a, %b, %isolated)
-          : (!felt.type, !felt.type, !felt.type) -> !struct.type<@InternalBridge>
+      %child = function.call @InternalBridge::@compute(%a, %b, %isolated, %element, %range, %values)
+          : (!felt.type, !felt.type, !felt.type, !felt.type, !felt.type, !array.type<3 x !felt.type>)
+          -> !struct.type<@InternalBridge>
       struct.writem %self[@child] = %child
           : !struct.type<@BridgeCaller>, !struct.type<@InternalBridge>
       function.return %self : !struct.type<@BridgeCaller>
     }
     function.def @constrain(%self: !struct.type<@BridgeCaller>,
-                            %a: !felt.type, %b: !felt.type, %isolated: !felt.type) {
+                            %a: !felt.type, %b: !felt.type, %isolated: !felt.type,
+                            %element: !felt.type, %range: !felt.type,
+                            %values: !array.type<3 x !felt.type>) {
       %child = struct.readm %self[@child]
           : !struct.type<@BridgeCaller>, !struct.type<@InternalBridge>
-      function.call @InternalBridge::@constrain(%child, %a, %b, %isolated)
-          : (!struct.type<@InternalBridge>, !felt.type, !felt.type, !felt.type) -> ()
+      function.call @InternalBridge::@constrain(%child, %a, %b, %isolated, %element, %range, %values)
+          : (!struct.type<@InternalBridge>, !felt.type, !felt.type, !felt.type,
+             !felt.type, !felt.type, !array.type<3 x !felt.type>) -> ()
       function.return
     }
   }
@@ -1089,4 +1121,12 @@ module attributes {llzk.lang} {
   EXPECT_TRUE(fromB.contains(a));
   EXPECT_EQ(fromB.size(), 1U);
   EXPECT_TRUE(graph.getConstrainingValues(isolated).empty());
+
+  SourceRef element(fn.getArgument(4)), range(fn.getArgument(5));
+  SourceRef value1(fn.getArgument(6), {SourceRefIndex(1)});
+  SourceRef value2(fn.getArgument(6), {SourceRefIndex(2)});
+  EXPECT_EQ(graph.getConstrainingValues(element), SourceRefSet({range, value1}));
+  EXPECT_EQ(graph.getConstrainingValues(range), SourceRefSet({element, value1}));
+  EXPECT_EQ(graph.getConstrainingValues(value1), SourceRefSet({element, range}));
+  EXPECT_TRUE(graph.getConstrainingValues(value2).empty());
 }

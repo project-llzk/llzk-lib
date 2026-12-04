@@ -108,6 +108,36 @@ static bool haveCorrespondingArrayIndices(Operation *emitOp, DataFlowSolver &sol
   return true;
 }
 
+/// A path through child-internal signals, with the endpoint selections it connects.
+struct DependencyPath {
+  SourceRef source, target;
+  bool elementwise;
+
+  auto operator<=>(const DependencyPath &) const = default;
+
+  /// Append an edge whose source overlaps the current target. Only a proven elementwise
+  /// relationship can carry the selection across either side of the join.
+  std::optional<DependencyPath>
+  extend(const SourceRef &nextSource, const SourceRef &nextTarget, bool nextElementwise) const {
+    auto to = nextElementwise ? nextTarget.intersectElementwiseIndices(nextSource, target)
+                              : std::optional(nextTarget);
+    if (!to) {
+      return std::nullopt;
+    }
+    auto from = elementwise
+                    ? source.intersectElementwiseIndices(target, nextElementwise ? *to : nextSource)
+                    : std::optional(source);
+    if (!from) {
+      return std::nullopt;
+    }
+    if (elementwise && nextElementwise) {
+      // The surviving source indices are a subset of the target indices. Apply its tighter bound.
+      to = to->intersectElementwiseIndices(nextSource, *from);
+    }
+    return DependencyPath {std::move(*from), std::move(*to), elementwise && nextElementwise};
+  }
+};
+
 } // namespace
 
 //===----------------------------------------------------------------------===//
@@ -680,27 +710,36 @@ ConstraintDependencyGraph::translate(SourceRefRemappings translation) const {
       if (translatedSources.empty()) {
         continue;
       }
-      SourceRefSet visitedInternal;
-      SmallVector<std::pair<SourceRef, bool>> pending;
+      std::set<DependencyPath> visitedInternal;
+      SmallVector<DependencyPath> pending;
       for (const auto &[target, elementwise] : targets) {
-        pending.emplace_back(target, elementwise);
+        pending.push_back({source, target, elementwise});
       }
       while (!pending.empty()) {
-        auto [target, elementwise] = pending.pop_back_val();
-        auto translatedTargets = translateRef(target, translation);
+        auto path = pending.pop_back_val();
+        auto translatedTargets = translateRef(path.target, translation);
         if (translatedTargets.empty()) {
-          if (!visitedInternal.insert(target).second) {
+          if (!visitedInternal.insert(path).second) {
             continue;
           }
-          if (auto it = edges.find(target); it != edges.end()) {
-            for (const auto &[next, _] : it->second) {
-              // A contracted path carries connectivity, without assuming index correlation.
-              pending.emplace_back(next, false);
+          for (const auto &[nextSource, nextTargets] : edges) {
+            if (!path.target.overlaps(nextSource)) {
+              continue;
+            }
+            for (const auto &[nextTarget, nextElementwise] : nextTargets) {
+              if (auto next = path.extend(nextSource, nextTarget, nextElementwise)) {
+                pending.push_back(std::move(*next));
+              }
             }
           }
           continue;
         }
-        for (const SourceRef &translatedSource : translatedSources) {
+        std::optional<SourceRefSet> narrowedSources;
+        if (path.source != source) {
+          narrowedSources = translateRef(path.source, translation);
+        }
+        const auto &sources = narrowedSources ? *narrowedSources : translatedSources;
+        for (const SourceRef &translatedSource : sources) {
           for (const SourceRef &translatedTarget : translatedTargets) {
             if (!translatedSource.isConstant() && !translatedTarget.isConstant() &&
                 translatedSource != translatedTarget) {
@@ -708,10 +747,11 @@ ConstraintDependencyGraph::translate(SourceRefRemappings translation) const {
               // only when both endpoints retain their original array selections.
               res.addDependencyEdge(
                   translatedSource, translatedTarget,
-                  elementwise &&
-                      getReferenceArrayIndices(source) ==
+                  path.elementwise &&
+                      getReferenceArrayIndices(path.source) ==
                           getReferenceArrayIndices(translatedSource) &&
-                      getReferenceArrayIndices(target) == getReferenceArrayIndices(translatedTarget)
+                      getReferenceArrayIndices(path.target) ==
+                          getReferenceArrayIndices(translatedTarget)
               );
             }
           }
