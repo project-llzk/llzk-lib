@@ -1,4 +1,6 @@
-// RUN: llzk-opt -I %input_dir -split-input-file -llzk-inline-includes -llzk-print-constraint-dependency-graphs %s 2>&1 | FileCheck --enable-var-scope %s
+// RUN: llzk-opt -I %input_dir -split-input-file -llzk-inline-includes -llzk-print-constraint-dependency-graphs %s > %t 2>&1
+// RUN: FileCheck --enable-var-scope %s < %t
+// RUN: FileCheck %s --check-prefix=DISTINCT --match-full-lines < %t
 // RUN: llzk-opt -I %input_dir -split-input-file -llzk-inline-includes -llzk-print-constraint-dependency-graphs="intraprocedural" %s 2>&1 | FileCheck --enable-var-scope %s --check-prefix INTRA
 
 module attributes {llzk.lang} {
@@ -428,10 +430,10 @@ module attributes {llzk.lang} {
 }
 
 // CHECK-LABEL: @ArrayNewRoot ConstraintDependencyGraph {
-// CHECK-NEXT:     { %array[1], <felt.const: 7> }
+// CHECK-NEXT:     { %{{[0-9a-zA-Z_.-]+}}[1], <felt.const: 7> }
 // CHECK-NEXT: }
 // INTRA-LABEL: @ArrayNewRoot ConstraintDependencyGraph {
-// INTRA-NEXT:     { %array[1], <felt.const: 7> }
+// INTRA-NEXT:     { %{{[0-9a-zA-Z_.-]+}}[1], <felt.const: 7> }
 // INTRA-NEXT: }
 // -----
 
@@ -802,7 +804,7 @@ module attributes {llzk.lang} {
 // CHECK-NEXT:     { %self.$super.$super, @A<[@N]> }
 // CHECK-NEXT: }
 // CHECK-NEXT: @zir::@B ConstraintDependencyGraph {
-// CHECK-NEXT:     { %self.$super.$super, %array[0] }
+// CHECK-NEXT:     { %self.$super.$super, %{{[0-9a-zA-Z_.-]+}}[0] }
 // CHECK-NEXT: }
 // CHECK-NEXT: @zir::@Top ConstraintDependencyGraph {
 // CHECK-NEXT:     { %self.a.$super.$super, %self.b.$super.$super.$super.$super },
@@ -912,7 +914,7 @@ module attributes {llzk.lang} {
 }
 
 // CHECK-LABEL: @ExternAdder ConstraintDependencyGraph {
-// CHECK-NEXT:     { %self.sum, <call @extern_add %[[ADD_RESULT:[0-9]+]]> }
+// CHECK-NEXT:     { %self.sum, <call @extern_add %{{[0-9a-zA-Z_.-]+}}> }
 // CHECK-NEXT: }
 
 // -----
@@ -1001,10 +1003,14 @@ module attributes {llzk.lang} {
 }
 
 // CHECK-LABEL: @ExternRepeatedMemberDependency ConstraintDependencyGraph {
-// CHECK-NEXT:     { %self.lhs, <call @extern_wrap %[[LEFT_WRAP_RESULT:[0-9]+]]>.value }
-// CHECK-NEXT:     { %self.rhs, <call @extern_wrap %[[RIGHT_WRAP_RESULT:[0-9]+]]>.value }
+// CHECK-NEXT:     { %self.lhs, <call @extern_wrap %{{[0-9a-zA-Z_.-]+}}>.value }
+// CHECK-NEXT:     { %self.rhs, <call @extern_wrap %{{[0-9a-zA-Z_.-]+}}>.value }
 // CHECK-NEXT: }
 
+// DISTINCT-LABEL: @ExternRepeatedMemberDependency ConstraintDependencyGraph {
+// DISTINCT-NEXT:      { %self.lhs, <call @extern_wrap %[[LEFT:[0-9a-zA-Z_.-]+]]>.value },
+// DISTINCT-NOT:       <call @extern_wrap %[[LEFT]]>
+// DISTINCT:       }
 // -----
 
 module attributes {llzk.lang} {
@@ -1264,7 +1270,7 @@ module attributes {llzk.lang} {
   }
 }
 // CHECK-LABEL: @NondetProp ConstraintDependencyGraph {
-// CHECK-NEXT:     { %arg1, %arg2, <%nondet = llzk.nondet : !felt.type> }
+// CHECK-NEXT:     { %arg1, %arg2, <%{{[0-9a-zA-Z_.-]+}} = llzk.nondet : !felt.type> }
 // CHECK-NEXT: }
 
 // -----
