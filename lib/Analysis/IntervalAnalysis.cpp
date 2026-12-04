@@ -1622,8 +1622,8 @@ SourceRefLatticeValue IntervalDataFlowAnalysis::getSourceRefState(Value val, boo
   }
   if (auto readArray = llvm::dyn_cast_if_present<ArrayAccessOpInterface>(definition);
       readArray && readArray.isRead()) {
-    auto refs = getSourceRefState(readArray.getArrRef(), true)
-                    .extract(getArrayAccessIndices(definition, readArray));
+    auto refs =
+        getSourceRefState(readArray.getArrRef(), true).extract(getArrayAccessIndices(readArray));
     ensure(succeeded(refs), "could not resolve array read");
     return refs->first;
   }
@@ -1637,34 +1637,16 @@ SourceRefLatticeValue IntervalDataFlowAnalysis::getSourceRefState(Value val, boo
   return SourceRefAnalysis::getValueState(_dataflowSolver, val);
 }
 
-std::vector<SourceRefIndex> IntervalDataFlowAnalysis::getArrayAccessIndices(
-    Operation * /*baseOp*/, ArrayAccessOpInterface arrayAccessOp
-) {
-  std::vector<SourceRefIndex> indices;
-  ArrayType arrayType = arrayAccessOp.getArrRefType();
-  size_t numIndices = arrayAccessOp.getIndices().size();
-  indices.reserve(numIndices);
-
-  for (size_t i = 0; i < numIndices; ++i) {
-    Value idxOperand = arrayAccessOp.getIndices()[i];
-    SourceRefLatticeValue idxVals = getSourceRefState(idxOperand);
-
-    // Only exact constant indices get tracked precisely.
-    auto constantIndex = idxVals.getConstantValue(field.get());
-    if (succeeded(constantIndex)) {
-      indices.emplace_back(*constantIndex);
-    } else {
-      indices.push_back(SourceRefIndex::forArrayDimension(arrayType.getDimSize(i)));
-    }
-  }
-
-  return indices;
+std::vector<SourceRefIndex>
+IntervalDataFlowAnalysis::getArrayAccessIndices(ArrayAccessOpInterface arrayAccessOp) {
+  return llzk::getArrayAccessIndices(arrayAccessOp, [this](Value index) {
+    return getSourceRefState(index).getConstantValue(field.get());
+  }, getStaticLoopIndexRange);
 }
 
-mlir::FailureOr<SourceRef> IntervalDataFlowAnalysis::getArrayAccessRef(
-    Operation *baseOp, ArrayAccessOpInterface arrayAccessOp
-) {
-  std::vector<SourceRefIndex> indices = getArrayAccessIndices(baseOp, arrayAccessOp);
+mlir::FailureOr<SourceRef>
+IntervalDataFlowAnalysis::getArrayAccessRef(ArrayAccessOpInterface arrayAccessOp) {
+  std::vector<SourceRefIndex> indices = getArrayAccessIndices(arrayAccessOp);
   Value arrayVal = arrayAccessOp.getArrRef();
   if (auto blockArg = llvm::dyn_cast<BlockArgument>(arrayVal)) {
     return SourceRef(blockArg, std::move(indices));
@@ -2182,7 +2164,7 @@ void IntervalDataFlowAnalysis::visitArrayInsert(InsertArrayOp insert) {
     ambiguousTarget = aliases.size() != 1;
     arrays.insert(aliases.begin(), aliases.end());
   }
-  const auto indices = getArrayAccessIndices(insert, insert);
+  const auto indices = getArrayAccessIndices(insert);
   const bool conditionalInsert =
       isInMaybeSkippedScfRegion(insert) || array.getDefiningOp<ExtractArrayOp>();
   for (SourceRef destination : arrays) {
@@ -3090,7 +3072,7 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
     visitArrayInsert(insert);
   } else if (auto writeArr = llvm::dyn_cast<WriteArrayOp>(op)) {
     ExpressionValue writeVal = operandVals.back().getScalarValue();
-    auto arrayRef = getArrayAccessRef(op, writeArr);
+    auto arrayRef = getArrayAccessRef(writeArr);
     // A non-singleton range may miss each candidate even when the operation always executes.
     const bool maySkipWrite =
         isInMaybeSkippedScfRegion(op) || (succeeded(arrayRef) && hasNonSingletonRange(*arrayRef));
@@ -3109,7 +3091,7 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
               )
             : getSourceRefState(array);
     if (arrayVals.isScalar()) {
-      std::vector<SourceRefIndex> indices = getArrayAccessIndices(op, writeArr);
+      std::vector<SourceRefIndex> indices = getArrayAccessIndices(writeArr);
       auto targetRefsRes = arrayVals.extract(indices);
       ensure(succeeded(targetRefsRes), "could not create SourceRef child for array write");
       auto [targetRefs, _] = *targetRefsRes;
@@ -3856,7 +3838,7 @@ void IntervalDataFlowAnalysis::applyInterval(Operation *valUser, Value val, Inte
   };
 
   auto readArrCase = [&](ReadArrayOp read) {
-    auto arrayRef = getArrayAccessRef(valUser, read);
+    auto arrayRef = getArrayAccessRef(read);
     if (succeeded(arrayRef)) {
       propagateRead(*arrayRef);
     }

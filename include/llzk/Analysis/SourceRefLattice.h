@@ -17,8 +17,15 @@
 #include <mlir/Analysis/DataFlow/DenseAnalysis.h>
 
 #include <llvm/ADT/PointerUnion.h>
+#include <llvm/ADT/STLFunctionalExtras.h>
+
+#include <optional>
 
 namespace llzk {
+
+namespace array {
+class ArrayAccessOpInterface;
+} // namespace array
 
 class SourceRefLatticeValue;
 using TranslationMap = std::unordered_map<SourceRef, SourceRefLatticeValue, SourceRef::Hash>;
@@ -143,6 +150,19 @@ protected:
       llvm::function_ref<mlir::FailureOr<SourceRef>(const SourceRef &)> transform
   ) const;
 };
+
+/// Infer half-open bounds for an index from a statically bounded structured loop.
+std::optional<SourceRefIndex::IndexRange> getStaticLoopIndexRange(mlir::Value index);
+
+/// Build a SourceRef path from an array access. For a static dimension, prefer a half-open
+/// range from getIndexRange and clamp it to the dimension. Otherwise use getConstantIndex
+/// if available, or select the whole dimension.
+std::vector<SourceRefIndex> getArrayAccessIndices(
+    array::ArrayAccessOpInterface access,
+    llvm::function_ref<mlir::FailureOr<llvm::DynamicAPInt>(mlir::Value)> getConstantIndex,
+    llvm::function_ref<std::optional<SourceRefIndex::IndexRange>(mlir::Value)> getIndexRange =
+        nullptr
+);
 
 using SourceRefRemappings = std::vector<std::pair<SourceRef, SourceRefLatticeValue>>;
 

@@ -10,22 +10,28 @@
 #include "llzk/Analysis/SourceRefLattice.h"
 
 #include "llzk/Analysis/ConstraintDependencyGraph.h"
+#include "llzk/Analysis/Matchers.h"
 #include "llzk/Dialect/Array/IR/Ops.h"
+#include "llzk/Dialect/Cast/IR/Ops.h"
 #include "llzk/Dialect/Felt/IR/Ops.h"
 #include "llzk/Dialect/Function/IR/Ops.h"
 #include "llzk/Dialect/Global/IR/Ops.h"
 #include "llzk/Dialect/POD/IR/Ops.h"
 #include "llzk/Util/Compare.h"
+#include "llzk/Util/DynamicAPIntHelper.h"
 #include "llzk/Util/Hash.h"
 #include "llzk/Util/SymbolHelper.h"
 
 #include <mlir/Analysis/DataFlow/DeadCodeAnalysis.h>
+#include <mlir/Dialect/Arith/IR/Arith.h>
+#include <mlir/Dialect/SCF/IR/SCF.h>
 #include <mlir/Dialect/Utils/IndexingUtils.h>
 #include <mlir/IR/Value.h>
 
 #include <llvm/ADT/STLExtras.h>
 #include <llvm/Support/Debug.h>
 
+#include <algorithm>
 #include <numeric>
 #include <unordered_set>
 
@@ -263,6 +269,85 @@ SourceRefSet SourceRefLatticeValue::resolvePath(ArrayRef<SourceRefIndex> path) c
     resolved.insert(ref.withSuffix(path));
   }
   return resolved;
+}
+
+std::optional<SourceRefIndex::IndexRange> getStaticLoopIndexRange(Value index) {
+  if (auto toIndex = index.getDefiningOp<cast::FeltToIndexOp>()) {
+    index = toIndex.getValue();
+  }
+  auto blockArg = llvm::dyn_cast<BlockArgument>(index);
+  if (!blockArg) {
+    return std::nullopt;
+  }
+
+  if (auto forOp = llvm::dyn_cast<scf::ForOp>(blockArg.getOwner()->getParentOp())) {
+    if (blockArg != forOp.getInductionVar()) {
+      return std::nullopt;
+    }
+    auto lower = forOp.getLowerBound().getDefiningOp<arith::ConstantIndexOp>();
+    auto upper = forOp.getUpperBound().getDefiningOp<arith::ConstantIndexOp>();
+    if (lower && upper) {
+      auto getBound = [isUnsigned = forOp.getUnsignedCmp()](arith::ConstantIndexOp bound) {
+        auto attr = llvm::cast<IntegerAttr>(bound.getValue());
+        return toDynamicAPInt(llvm::APSInt(attr.getValue(), isUnsigned));
+      };
+      return std::pair(getBound(lower), getBound(upper));
+    }
+    return std::nullopt;
+  }
+
+  auto whileOp = llvm::dyn_cast<scf::WhileOp>(blockArg.getOwner()->getParentOp());
+  if (!whileOp) {
+    return std::nullopt;
+  }
+  auto match = matchWhileGuard(whileOp);
+  auto *guard = std::get_if<WhileGuard>(&match);
+  if (!guard || blockArg != whileOp.getAfterArguments()[guard->argumentNumber] ||
+      guard->argumentNumber >= whileOp.getInits().size()) {
+    return std::nullopt;
+  }
+  auto init = whileOp.getInits()[guard->argumentNumber].getDefiningOp<felt::FeltConstantOp>();
+  auto upper = guard->upperBound.getDefiningOp<felt::FeltConstantOp>();
+  if (!init || !upper) {
+    return std::nullopt;
+  }
+  auto upperBound = upper.getValue().getReducedValue();
+  if (!upperBound) {
+    // A fieldless literal is not a bound until its field representative is known.
+    return std::nullopt;
+  }
+  // The backedge need not be monotone. The condition proves an upper bound, while a felt's
+  // representative is nonnegative regardless of the initializer or recurrence.
+  return std::pair(DynamicAPInt(0), *upperBound);
+}
+
+std::vector<SourceRefIndex> getArrayAccessIndices(
+    ArrayAccessOpInterface access,
+    llvm::function_ref<FailureOr<DynamicAPInt>(Value)> getConstantIndex,
+    llvm::function_ref<std::optional<SourceRefIndex::IndexRange>(Value)> getIndexRange
+) {
+  std::vector<SourceRefIndex> indices;
+  indices.reserve(access.getIndices().size());
+  ArrayType arrayType = access.getArrRefType();
+  for (auto [i, index] : llvm::enumerate(access.getIndices())) {
+    int64_t dimSize = arrayType.getDimSize(llzk::checkedCast<unsigned>(i));
+    // All iterations can depend on one constant source even when the index changes.
+    if (getIndexRange && !ShapedType::isDynamic(dimSize)) {
+      if (auto bounds = getIndexRange(index)) {
+        // A guarded access may be valid even when the loop exceeds the array's bounds.
+        auto lower = std::clamp(bounds->first, DynamicAPInt(0), DynamicAPInt(dimSize));
+        auto upper = std::clamp(bounds->second, lower, DynamicAPInt(dimSize));
+        indices.emplace_back(lower, upper);
+        continue;
+      }
+    }
+    if (auto constant = getConstantIndex(index); succeeded(constant)) {
+      indices.emplace_back(*constant);
+      continue;
+    }
+    indices.push_back(SourceRefIndex::forArrayDimension(dimSize));
+  }
+  return indices;
 }
 
 SourceRefSet translateRef(const SourceRef &ref, const SourceRefRemappings &translations) {

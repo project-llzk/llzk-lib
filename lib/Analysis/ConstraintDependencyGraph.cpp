@@ -93,23 +93,11 @@ SourceRefAnalysis::getWriteTargetState(DataFlowSolver &solver, Operation *op) {
       ensure(it != operandVals.end(), "improperly constructed operandVals map");
       const auto &currVals = it->second;
 
-      std::vector<SourceRefIndex> indices;
-      for (auto [i, idxOperand] : llvm::enumerate(arrayAccessOp.getIndices())) {
-        auto idxIt = operandVals.find(idxOperand);
+      auto indices = getArrayAccessIndices(arrayAccessOp, [&](Value index) {
+        auto idxIt = operandVals.find(index);
         ensure(idxIt != operandVals.end(), "improperly constructed operandVals map");
-        const auto &idxVals = idxIt->second;
-
-        auto constantIndex = idxVals.getConstantValue();
-        if (succeeded(constantIndex)) {
-          indices.emplace_back(*constantIndex);
-        } else {
-          ArrayType arrayType = array.getType();
-          assert(i <= std::numeric_limits<unsigned>::max() && "index too large");
-          indices.push_back(
-              SourceRefIndex::forArrayDimension(arrayType.getDimSize(static_cast<unsigned>(i)))
-          );
-        }
-      }
+        return idxIt->second.getConstantValue();
+      }, getStaticLoopIndexRange);
 
       auto newValsRes = currVals.extract(indices);
       ensure(succeeded(newValsRes), "could not create SourceRef child for array access");
@@ -337,23 +325,11 @@ SourceRefLatticeValue SourceRefAnalysis::arraySubdivisionOpUpdate(
   ensure(it != operandVals.end(), "improperly constructed operandVals map");
   const auto &currVals = it->second->getValue();
 
-  std::vector<SourceRefIndex> indices;
-  for (auto [i, idxOperand] : llvm::enumerate(arrayAccessOp.getIndices())) {
-    auto idxIt = operandVals.find(idxOperand);
+  auto indices = getArrayAccessIndices(arrayAccessOp, [&](Value index) {
+    auto idxIt = operandVals.find(index);
     ensure(idxIt != operandVals.end(), "improperly constructed operandVals map");
-    const auto &idxVals = idxIt->second->getValue();
-
-    auto constantIndex = idxVals.getConstantValue();
-    if (succeeded(constantIndex)) {
-      indices.emplace_back(*constantIndex);
-    } else {
-      ArrayType arrayType = array.getType();
-      assert(i <= std::numeric_limits<unsigned>::max() && "index too large");
-      indices.push_back(
-          SourceRefIndex::forArrayDimension(arrayType.getDimSize(static_cast<unsigned>(i)))
-      );
-    }
-  }
+    return idxIt->second->getValue().getConstantValue();
+  }, getStaticLoopIndexRange);
 
   auto newValsRes = currVals.extract(indices);
   ensure(succeeded(newValsRes), "could not create SourceRef child for array access");
