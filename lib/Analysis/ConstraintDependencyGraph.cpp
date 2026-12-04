@@ -1706,41 +1706,6 @@ SourceRefSet ConstraintDependencyGraph::getConstrainingValues(const SourceRef &r
     }
   }
 
-  const bool hasInputDependency = llvm::any_of(normalized, [](const SourceRef &resultRef) {
-    return resultRef.isBlockArgument() && *resultRef.getInputNum() > 0;
-  });
-  if (hasInputDependency) {
-    auto isLogicalComponentPath = [](const SourceRef &resultRef) {
-      if (!resultRef.isBlockArgument() || *resultRef.getInputNum() != 0) {
-        return false;
-      }
-      return llvm::any_of(resultRef.getPath(), [](const SourceRefIndex &index) {
-        return index.isMember() && llvm::isa<StructType>(index.getMember().getType());
-      });
-    };
-    const bool queryIsPodStorage = llvm::isa<PodType>(ref.getType());
-    const bool hasLogicalComponentPath =
-        !queryIsPodStorage && llvm::any_of(normalized, isLogicalComponentPath);
-    SourceRefSet terminalDependencies;
-    auto isTerminal = [&](const SourceRef &resultRef) {
-      if (resultRef.isConstant() || (isLogicalComponentPath(resultRef) && !queryIsPodStorage)) {
-        return true;
-      }
-      if (!resultRef.isBlockArgument() || *resultRef.getInputNum() == 0) {
-        return false;
-      }
-      return !hasLogicalComponentPath || llvm::none_of(resultRef.getPath(), [](const auto &index) {
-        return index.isIndexRange();
-      });
-    };
-    for (const SourceRef &resultRef : normalized) {
-      if (isTerminal(resultRef)) {
-        terminalDependencies.insert(resultRef);
-      }
-    }
-    normalized = std::move(terminalDependencies);
-  }
-
   auto isStrictRangeSubset = [](const SourceRef &candidate, const SourceRef &other) {
     if (candidate.getPath().size() != other.getPath().size()) {
       return false;
