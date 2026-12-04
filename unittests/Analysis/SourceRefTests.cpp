@@ -788,6 +788,44 @@ module attributes {llzk.lang} {
   EXPECT_TRUE(graph.getConstrainingValues(omitted).empty());
 }
 
+TEST_F(SourceRefTests, ArrayElementDependsOnExplicitlyConstrainedPodRecord) {
+  static constexpr auto source = R"mlir(
+!Pair = !pod.type<[@a: !felt.type, @b: !felt.type]>
+module attributes {llzk.lang} {
+  struct.def @PodInput {
+    struct.member @out : !array.type<2 x !felt.type>
+    function.def @compute(%input: !Pair) -> !struct.type<@PodInput> {
+      %self = struct.new : !struct.type<@PodInput>
+      function.return %self : !struct.type<@PodInput>
+    }
+    function.def @constrain(%self: !struct.type<@PodInput>, %input: !Pair) {
+      %out = struct.readm %self[@out] : !struct.type<@PodInput>, !array.type<2 x !felt.type>
+      %c0 = arith.constant 0 : index
+      %first = array.read %out[%c0] : !array.type<2 x !felt.type>, !felt.type
+      %b = pod.read %input[@b] : !Pair, !felt.type
+      constrain.eq %first, %b : !felt.type
+      function.return
+    }
+  }
+}
+)mlir";
+  auto mod = parseSourceString<ModuleOp>(source, ParserConfig(&ctx));
+  ASSERT_TRUE(mod);
+  auto structDef = *mod->getOps<StructDefOp>().begin();
+  auto fn = structDef.getConstrainFuncOp();
+  auto out = *structDef.getOps<MemberDefOp>().begin();
+  ModuleAnalysisManager mam(*mod, nullptr);
+  AnalysisManager am = mam;
+  ConstraintDependencyGraphModuleAnalysis analysis(mod->getOperation());
+  ASSERT_TRUE(succeeded(analysis.ensureAnalysisRun(am)));
+  const auto &graph = analysis.getResult(structDef);
+
+  SourceRef first(fn.getArgument(0), {SourceRefIndex(out), SourceRefIndex(0)});
+  SourceRef record(fn.getArgument(1), {SourceRefIndex(StringAttr::get(&ctx, "b"))});
+  auto dependencies = graph.getConstrainingValues(first);
+  EXPECT_TRUE(dependencies.contains(record)) << buildStringViaInsertionOp(dependencies);
+}
+
 TEST_F(SourceRefTests, ConstraintQueriesPreserveUncorrelatedRanges) {
   static constexpr auto source = R"mlir(
 module attributes {llzk.lang} {
