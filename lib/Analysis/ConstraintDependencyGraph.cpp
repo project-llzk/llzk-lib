@@ -916,27 +916,27 @@ ConstraintDependencyGraph::translate(SourceRefRemappings translation) const {
     }
   }
 
-  // A one-to-one mapping (possibly to constants) preserves a wide constraint as a group.
-  // Unmapped members can bridge to other constraints, and one-to-many mappings must preserve
-  // which alternatives came from the same operand. Follow their individual edges below.
+  // Keep the caller-visible members of a wide constraint in one group. Follow unmapped and
+  // constant-valued members separately for paths to other constraints. One-to-many mappings
+  // require individual edges to keep alternatives of the same operand distinct.
   llvm::SmallBitVector projectedGroups(dependencyGroups.size());
   SmallVector<SmallVector<SourceRef, 0>> groupBridges(dependencyGroups.size());
   for (const auto &[id, members] : llvm::enumerate(dependencyGroups)) {
     llvm::SmallSetVector<SourceRef, 4> mappedSignals;
-    bool fullyMapped = true;
+    bool canProject = true;
     for (const SourceRef &member : members) {
       auto mapped = translateRef(member, translation);
-      if (mapped.size() != 1) {
-        fullyMapped = false;
+      if (mapped.size() > 1) {
+        canProject = false;
         break;
       }
-      if (mapped.begin()->isConstant()) {
+      if (mapped.empty() || mapped.begin()->isConstant()) {
         groupBridges[id].push_back(member);
       } else {
         mappedSignals.insert(*mapped.begin());
       }
     }
-    if (fullyMapped) {
+    if (canProject) {
       res.addDependencyGroup(mappedSignals.getArrayRef());
       projectedGroups.set(id);
     }
@@ -957,8 +957,7 @@ ConstraintDependencyGraph::translate(SourceRefRemappings translation) const {
   };
 
   auto initialGroupTargets = [&](unsigned id) -> ArrayRef<SourceRef> {
-    // The projected group already connects its visible members. A constant-valued member
-    // can still connect the group to another constraint in the child.
+    // The projected group already connects its visible members. Only bridges need traversal.
     return projectedGroups.test(id) ? ArrayRef<SourceRef>(groupBridges[id]) : dependencyGroups[id];
   };
   auto hasSignal = [](const SourceRefSet &refs) {

@@ -1056,6 +1056,88 @@ module attributes {llzk.lang} {
   EXPECT_EQ(graph.getConstrainingValues(element(100)), SourceRefSet({tail}));
 }
 
+namespace llzk {
+
+class ConstraintGroupTranslationTest : public LLZKTest {
+protected:
+  static void expectCompactProjection(
+      const ConstraintDependencyGraph &graph, llvm::ArrayRef<SourceRef> members
+  ) {
+    EXPECT_TRUE(llvm::any_of(graph.dependencyGroups, [&](const auto &group) {
+      return llvm::all_of(members, [&](const SourceRef &ref) {
+        return llvm::is_contained(group, ref);
+      });
+    }));
+    size_t pairs = 0;
+    for (const auto &[_, targets] : graph.dependencyEdges) {
+      pairs += targets.pairs.size();
+    }
+    // At most one bidirectional bridge per projected member, plus the original binary constraint.
+    EXPECT_LE(pairs, 2 * members.size() + 2);
+  }
+};
+
+TEST_F(ConstraintGroupTranslationTest, PartiallyMappedGroupKeepsCompactStorageAndBridges) {
+  static constexpr auto source = R"mlir(
+module attributes {llzk.lang} {
+  struct.def @Wide {
+    function.def @compute(%a: !felt.type, %b: !felt.type, %c: !felt.type, %d: !felt.type,
+                          %e: !felt.type, %bridge: !felt.type, %leaf: !felt.type)
+        -> !struct.type<@Wide> {
+      %self = struct.new : !struct.type<@Wide>
+      function.return %self : !struct.type<@Wide>
+    }
+    function.def @constrain(%self: !struct.type<@Wide>, %a: !felt.type, %b: !felt.type,
+                            %c: !felt.type, %d: !felt.type, %e: !felt.type,
+                            %bridge: !felt.type, %leaf: !felt.type) {
+      %hidden = llzk.nondet : !felt.type
+      %ab = felt.add %a, %b
+      %abc = felt.add %ab, %c
+      %de = felt.add %d, %e
+      %deh = felt.add %de, %hidden
+      constrain.eq %abc, %deh : !felt.type
+      constrain.eq %hidden, %bridge : !felt.type
+      constrain.eq %a, %leaf : !felt.type
+      function.return
+    }
+  }
+}
+)mlir";
+  auto mod = parseSourceString<ModuleOp>(source, ParserConfig(&ctx));
+  ASSERT_TRUE(mod);
+  auto structDef = *mod->getOps<StructDefOp>().begin();
+  auto fn = structDef.getConstrainFuncOp();
+  ModuleAnalysisManager mam(*mod, nullptr);
+  AnalysisManager am = mam;
+  ConstraintDependencyGraphModuleAnalysis analysis(mod->getOperation());
+  ASSERT_TRUE(succeeded(analysis.ensureAnalysisRun(am)));
+
+  llvm::SmallVector<SourceRef> members;
+  for (unsigned i = 1; i <= 5; ++i) {
+    members.emplace_back(fn.getArgument(i));
+  }
+  SourceRefSet visible(members.begin(), members.end());
+  visible.insert(SourceRef(fn.getArgument(6)));
+  visible.insert(SourceRef(fn.getArgument(7)));
+  SourceRefRemappings mappings;
+  for (BlockArgument arg : fn.getArguments()) {
+    SourceRef ref(arg);
+    mappings.emplace_back(ref, SourceRefLatticeValue(ref));
+  }
+  auto translated = analysis.getResult(structDef).translate(mappings);
+  auto nested = translated.translate(mappings);
+  for (const auto *graph : {&translated, &nested}) {
+    expectCompactProjection(*graph, members);
+    for (const SourceRef &query : visible) {
+      auto expected = visible;
+      expected.erase(query);
+      EXPECT_EQ(graph->getConstrainingValues(query), expected);
+    }
+  }
+}
+
+} // namespace llzk
+
 TEST_F(SourceRefTests, ConstraintQueriesKeepDescendantsWithinSelectedSubtrees) {
   static constexpr auto source = R"mlir(
 module attributes {llzk.lang} {
