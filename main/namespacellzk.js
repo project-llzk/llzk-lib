@@ -142,6 +142,7 @@ var namespacellzk =
     [ "UnusedDeclarationEliminationPassOptions", "structllzk_1_1UnusedDeclarationEliminationPassOptions.html", "structllzk_1_1UnusedDeclarationEliminationPassOptions" ],
     [ "ValueCopyDialectInterface", "classllzk_1_1ValueCopyDialectInterface.html", "classllzk_1_1ValueCopyDialectInterface" ],
     [ "VerifySizesForMultiAffineOps", "structllzk_1_1VerifySizesForMultiAffineOps.html", "structllzk_1_1VerifySizesForMultiAffineOps" ],
+    [ "WhileGuard", "structllzk_1_1WhileGuard.html", "structllzk_1_1WhileGuard" ],
     [ "Within", "classllzk_1_1Within.html", "classllzk_1_1Within" ],
     [ "ContextType", "conceptllzk_1_1ContextType.html", null ],
     [ "NamedOpComparable", "conceptllzk_1_1NamedOpComparable.html", null ],
@@ -170,6 +171,10 @@ var namespacellzk =
     [ "Side", "namespacellzk.html#afc702f955fa2d6d30b19fae69930f11a", [
       [ "LHS", "namespacellzk.html#afc702f955fa2d6d30b19fae69930f11aa8cbc0fb889c6cc21e0be26227a2b468b", null ],
       [ "RHS", "namespacellzk.html#afc702f955fa2d6d30b19fae69930f11aae80302656805aeec44dc5d789d653c6b", null ]
+    ] ],
+    [ "WhileGuardFailure", "namespacellzk.html#a6ecab3eee6034e2808f41991400499e7", [
+      [ "Comparison", "namespacellzk.html#a6ecab3eee6034e2808f41991400499e7af6c0e3a1c3cfabd32ae8d3ae741fcf0a", null ],
+      [ "InductionArgument", "namespacellzk.html#a6ecab3eee6034e2808f41991400499e7a6d4454a08385c68421b08ec854cb9278", null ]
     ] ],
     [ "add", "namespacellzk.html#a043252dc88df97886ee3b6f3f83c1cf4", null ],
     [ "addAuxMember", "namespacellzk.html#ae8d599c44e8cbf2affce75a3fae1d1a0", null ],
@@ -309,6 +314,8 @@ var namespacellzk =
     [ "getAllChildren", "namespacellzk.html#a5d53fd22e97d25b2e902d7be58def81d", null ],
     [ "getAllChildren", "namespacellzk.html#a7e1c43792a8af65233e41d99908fcb95", null ],
     [ "getAllChildren", "namespacellzk.html#a4f05d37ad335a901ee40a3eed866b8d0", null ],
+    [ "getArrayAccessIndices", "namespacellzk.html#aba208bb82991b592e7b0c8eb56b0ebc8", null ],
+    [ "getArrayAccessIndices", "namespacellzk.html#ac1e96000e3215c0707f83b81cd80d0b2", null ],
     [ "getAtIndex", "namespacellzk.html#a8b72620c55defe1f3d66eda8fac6e0e7", null ],
     [ "getAttrAtIndexWithName", "namespacellzk.html#ad741d5f69ad1cb6fa19f8d6c5d1fc672", null ],
     [ "getCheckRegisteredInfo", "namespacellzk.html#ad88b760d7ab8123cfff035385a670683", null ],
@@ -358,6 +365,8 @@ var namespacellzk =
     [ "getRootStructDef", "namespacellzk.html#a3d7a8c21ebb443d7f422ed7013469ee1", null ],
     [ "getRootStructDef", "namespacellzk.html#aeffd65314f06aac04ebbb1f3270cf2f4", null ],
     [ "getSelfOrParentOfType", "namespacellzk.html#ad55d77a77dc0f2d6c27bc7b6bedbc952", null ],
+    [ "getStaticLoopIndexRange", "namespacellzk.html#aa1b5271432cb94c5ae728c55743d4047", null ],
+    [ "getStaticLoopIndexRange", "namespacellzk.html#adeb44024ef4a26f9f09a643d20df243a", null ],
     [ "getStructDef", "namespacellzk.html#aeeff538232cefaed065163beccfe7014", null ],
     [ "getSymbolName", "namespacellzk.html#a638f2b06bbb5dc9c10a24706c64531be", null ],
     [ "getSymbolName", "namespacellzk.html#a2967ef6a1e31b18da9d1edef010c125f", null ],
@@ -429,6 +438,7 @@ var namespacellzk =
     [ "m_Constant", "namespacellzk.html#a2f8a71dfb6e51b036866af1a090b066a", null ],
     [ "m_RefValue", "namespacellzk.html#a0f3572cce4a3dfb5aa185db8a29bed54", null ],
     [ "m_RefValue", "namespacellzk.html#a084492451f06478344d28a408fa8b8d3", null ],
+    [ "matchWhileGuard", "namespacellzk.html#a356bdbc1705db4794b2e35a8154fc6a6", null ],
     [ "materializeValueCopy", "namespacellzk.html#ae03621b913afbfa15062499f88fd70f8", null ],
     [ "materializeValueCopy", "namespacellzk.html#a784af22c9b3177c330c3370cd6241886", null ],
     [ "mod", "namespacellzk.html#a17efa635db7bf7658f865515aefd0cce", null ],

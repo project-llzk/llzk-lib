@@ -1336,6 +1336,7 @@ var hierarchy =
       [ "llzk::verif::VerifSMTProveOpGenericAdaptor< RangeT >", "classllzk_1_1verif_1_1VerifSMTProveOpGenericAdaptor.html", null ]
     ] ],
     [ "llzk::VerifySizesForMultiAffineOps&lt; OperandSegmentIndex &gt;", "structllzk_1_1VerifySizesForMultiAffineOps.html", null ],
+    [ "llzk::WhileGuard", "structllzk_1_1WhileGuard.html", null ],
     [ "llzk::polymorphic::WildcardArraySpecializationPassOptions", "structllzk_1_1polymorphic_1_1WildcardArraySpecializationPassOptions.html", null ],
     [ "llzk::witgen::WitgenOptions", "structllzk_1_1witgen_1_1WitgenOptions.html", null ],
     [ "llzk::Within", "classllzk_1_1Within.html", null ],

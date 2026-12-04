@@ -50,9 +50,10 @@ var searchData=
   ['updatemodifiedflag_47',['updateModifiedFlag',['../classllzk_1_1polymorphic_1_1detail_1_1flattening_1_1ConversionTracker.html#accdddae87ded2402ad83cb186fa0242f',1,'llzk::polymorphic::detail::flattening::ConversionTracker']]],
   ['updatescalar_48',['updateScalar',['../classllzk_1_1dataflow_1_1AbstractLatticeValue.html#a5b7a8e973bd5a7b88414ccbf533d8e8f',1,'llzk::dataflow::AbstractLatticeValue']]],
   ['upgradefromversion_49',['upgradeFromVersion',['../structllzk_1_1component_1_1StructDialectBytecodeInterface.html#adaf0d1e7a0632d4f0f0975c655df43d9',1,'llzk::component::StructDialectBytecodeInterface::upgradeFromVersion()'],['../structllzk_1_1LLZKDialectBytecodeInterface.html#a18418dd87b2b0aa8247e414abceecae3',1,'llzk::LLZKDialectBytecodeInterface::upgradeFromVersion(mlir::Operation *rootOp, const mlir::DialectVersion &amp;version) const final'],['../structllzk_1_1LLZKDialectBytecodeInterface.html#a8323c6336f8bdd5b1951688f40b3c069',1,'llzk::LLZKDialectBytecodeInterface::upgradeFromVersion(mlir::Operation *, const LLZKDialectVersion &amp;current, const LLZKDialectVersion &amp;requested) const']]],
-  ['usage_50',['Usage',['../tools.html#basic-usage',1,'Basic Usage'],['../tools.html#basic-usage-1',1,'Basic Usage']]],
-  ['use_51',['use',['../LICENSE_8txt.html#a6617cfb55e132d069e64bdfdbea31e1c',1,'LICENSE.txt']]],
-  ['use_20graph_52',['&lt;span class=&quot;tt&quot;&gt;-llzk-print-symbol-use-graph&lt;/span&gt;',['../tools.html#autotoc_md-llzk-print-symbol-use-graph',1,'']]],
-  ['usegraph_53',['useGraph',['../classllzk_1_1polymorphic_1_1detail_1_1CleanupBase.html#a9917693ce299f7029e67fd2d1a09dfd5',1,'llzk::polymorphic::detail::CleanupBase']]],
-  ['utils_2eh_54',['Utils.h',['../Utils_8h.html',1,'']]]
+  ['upperbound_50',['upperBound',['../structllzk_1_1WhileGuard.html#a3997c9874da4ff44ac12c18aacfb34b3',1,'llzk::WhileGuard']]],
+  ['usage_51',['Usage',['../tools.html#basic-usage',1,'Basic Usage'],['../tools.html#basic-usage-1',1,'Basic Usage']]],
+  ['use_52',['use',['../LICENSE_8txt.html#a6617cfb55e132d069e64bdfdbea31e1c',1,'LICENSE.txt']]],
+  ['use_20graph_53',['&lt;span class=&quot;tt&quot;&gt;-llzk-print-symbol-use-graph&lt;/span&gt;',['../tools.html#autotoc_md-llzk-print-symbol-use-graph',1,'']]],
+  ['usegraph_54',['useGraph',['../classllzk_1_1polymorphic_1_1detail_1_1CleanupBase.html#a9917693ce299f7029e67fd2d1a09dfd5',1,'llzk::polymorphic::detail::CleanupBase']]],
+  ['utils_2eh_55',['Utils.h',['../Utils_8h.html',1,'']]]
 ];

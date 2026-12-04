@@ -702,6 +702,7 @@ var annotated_dup =
       [ "UnusedDeclarationEliminationPassOptions", "structllzk_1_1UnusedDeclarationEliminationPassOptions.html", "structllzk_1_1UnusedDeclarationEliminationPassOptions" ],
       [ "ValueCopyDialectInterface", "classllzk_1_1ValueCopyDialectInterface.html", "classllzk_1_1ValueCopyDialectInterface" ],
       [ "VerifySizesForMultiAffineOps", "structllzk_1_1VerifySizesForMultiAffineOps.html", "structllzk_1_1VerifySizesForMultiAffineOps" ],
+      [ "WhileGuard", "structllzk_1_1WhileGuard.html", "structllzk_1_1WhileGuard" ],
       [ "Within", "classllzk_1_1Within.html", "classllzk_1_1Within" ]
     ] ],
     [ "mlir", "namespacemlir.html", [

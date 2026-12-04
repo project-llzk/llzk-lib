@@ -327,6 +327,8 @@ Classes</h2></td></tr>
 <tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">Dialect hook for materializing independent storage for mutable value types.  <a href="classllzk_1_1ValueCopyDialectInterface.html#details">More...</a><br /></td></tr>
 <tr class="memitem:VerifySizesForMultiAffineOps" id="r_VerifySizesForMultiAffineOps"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="structllzk_1_1VerifySizesForMultiAffineOps.html">VerifySizesForMultiAffineOps</a></td></tr>
 <tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">Produces errors if there is an inconsistency in the various attributes/values that are used to support affine map instantiation in the Op marked with this Trait.  <a href="structllzk_1_1VerifySizesForMultiAffineOps.html#details">More...</a><br /></td></tr>
+<tr class="memitem:WhileGuard" id="r_WhileGuard"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="structllzk_1_1WhileGuard.html">WhileGuard</a></td></tr>
+<tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">The before/body argument position and exclusive upper bound of a felt while-loop guard.  <a href="structllzk_1_1WhileGuard.html#details">More...</a><br /></td></tr>
 <tr class="memitem:Within" id="r_Within"><td class="memItemLeft">class &#160;</td><td class="memItemRight"><a class="el" href="classllzk_1_1Within.html">Within</a></td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-concepts" class="groupheader"><a id="concepts" name="concepts"></a>
@@ -361,6 +363,10 @@ Enumerations</h2></td></tr>
 , <a class="el" href="#ac64174fed27e22bfcf57e4332be0b8f2ae9ee3f615e1fc88e4ae0293db27987f1">Errs</a> = 2
 , <a class="el" href="#ac64174fed27e22bfcf57e4332be0b8f2ad546f09aaf7aeef1f946a31089d7387d">Dbgs</a> = 3
  }</td></tr>
+<tr class="memitem:a6ecab3eee6034e2808f41991400499e7" id="r_a6ecab3eee6034e2808f41991400499e7"><td class="memItemLeft">enum class &#160;</td><td class="memItemRight"><a class="el" href="#a6ecab3eee6034e2808f41991400499e7">WhileGuardFailure</a> : std::uint8_t { <a class="el" href="#a6ecab3eee6034e2808f41991400499e7af6c0e3a1c3cfabd32ae8d3ae741fcf0a">Comparison</a>
+, <a class="el" href="#a6ecab3eee6034e2808f41991400499e7a6d4454a08385c68421b08ec854cb9278">InductionArgument</a>
+ }</td></tr>
+<tr class="memdesc:a6ecab3eee6034e2808f41991400499e7"><td class="mdescLeft">&#160;</td><td class="mdescRight">Identifies the part of a while-loop guard that did not match.  <a href="#a6ecab3eee6034e2808f41991400499e7">More...</a><br /></td></tr>
 <tr class="memitem:a41c7611294e8e147781abc732a50159f" id="r_a41c7611294e8e147781abc732a50159f"><td class="memItemLeft">enum class &#160;</td><td class="memItemRight"><a class="el" href="#a41c7611294e8e147781abc732a50159f">AttrConcreteness</a> : std::uint8_t { <a class="el" href="#a41c7611294e8e147781abc732a50159fa629520a84a1c9269b04bc0f811417391">NonConcrete</a>
 , <a class="el" href="#a41c7611294e8e147781abc732a50159fac02221ae67f642f240ee3e57161e433a">Concrete</a>
 , <a class="el" href="#a41c7611294e8e147781abc732a50159fac4a0dbaac3bd0f3bf581ad822f5fb4b4">Wildcard</a>
@@ -446,6 +452,8 @@ Functions</h2></td></tr>
 <tr class="memitem:a5d53fd22e97d25b2e902d7be58def81d" id="r_a5d53fd22e97d25b2e902d7be58def81d"><td class="memItemLeft">std::vector&lt; <a class="el" href="classllzk_1_1SourceRef.html">SourceRef</a> &gt;&#160;</td><td class="memItemRight"><a class="el" href="#a5d53fd22e97d25b2e902d7be58def81d">getAllChildren</a> (<a class="el" href="classllzk_1_1pod_1_1PodType.html">pod::PodType</a> podTy, const <a class="el" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;root)</td></tr>
 <tr class="memitem:a81905d7681e7da8a711f7f47c5c58010" id="r_a81905d7681e7da8a711f7f47c5c58010"><td class="memItemLeft">raw_ostream &amp;&#160;</td><td class="memItemRight"><a class="el" href="#a81905d7681e7da8a711f7f47c5c58010">operator&lt;&lt;</a> (raw_ostream &amp;os, const <a class="el" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;rhs)</td></tr>
 <tr class="memitem:a447bbb953a832bd45da3eaef39a7575c" id="r_a447bbb953a832bd45da3eaef39a7575c"><td class="memItemLeft">raw_ostream &amp;&#160;</td><td class="memItemRight"><a class="el" href="#a447bbb953a832bd45da3eaef39a7575c">operator&lt;&lt;</a> (raw_ostream &amp;os, const <a class="el" href="classllzk_1_1SourceRefSet.html">SourceRefSet</a> &amp;rhs)</td></tr>
+<tr class="memitem:adeb44024ef4a26f9f09a643d20df243a" id="r_adeb44024ef4a26f9f09a643d20df243a"><td class="memItemLeft">std::optional&lt; <a class="el" href="classllzk_1_1SourceRefIndex.html#aab4ef4b7eaa659094577a744425dc6df">SourceRefIndex::IndexRange</a> &gt;&#160;</td><td class="memItemRight"><a class="el" href="#adeb44024ef4a26f9f09a643d20df243a">getStaticLoopIndexRange</a> (Value index)</td></tr>
+<tr class="memitem:ac1e96000e3215c0707f83b81cd80d0b2" id="r_ac1e96000e3215c0707f83b81cd80d0b2"><td class="memItemLeft">std::vector&lt; <a class="el" href="classllzk_1_1SourceRefIndex.html">SourceRefIndex</a> &gt;&#160;</td><td class="memItemRight"><a class="el" href="#ac1e96000e3215c0707f83b81cd80d0b2">getArrayAccessIndices</a> (<a class="el" href="classllzk_1_1array_1_1ArrayAccessOpInterface.html">ArrayAccessOpInterface</a> access, llvm::function_ref&lt; FailureOr&lt; DynamicAPInt &gt;(Value)&gt; getConstantIndex, llvm::function_ref&lt; std::optional&lt; <a class="el" href="classllzk_1_1SourceRefIndex.html#aab4ef4b7eaa659094577a744425dc6df">SourceRefIndex::IndexRange</a> &gt;(Value)&gt; getIndexRange)</td></tr>
 <tr class="memitem:a74d6f194169ab95bacb544cab669efd9" id="r_a74d6f194169ab95bacb544cab669efd9"><td class="memItemLeft"><a class="el" href="classllzk_1_1SourceRefSet.html">SourceRefSet</a>&#160;</td><td class="memItemRight"><a class="el" href="#a74d6f194169ab95bacb544cab669efd9">translateRef</a> (const <a class="el" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;ref, const <a class="el" href="#a1780e9185d5b6b142a646abf09ec26c7">SourceRefRemappings</a> &amp;translations)</td></tr>
 <tr class="memdesc:a74d6f194169ab95bacb544cab669efd9"><td class="mdescLeft">&#160;</td><td class="mdescRight">Resolve a callee reference against the actual arguments for every matching prefix.  <br /></td></tr>
 <tr class="memitem:afa48de8546ad8c80839a2697159d702a" id="r_afa48de8546ad8c80839a2697159d702a"><td class="memItemLeft">mlir::raw_ostream &amp;&#160;</td><td class="memItemRight"><a class="el" href="#afa48de8546ad8c80839a2697159d702a">operator&lt;&lt;</a> (mlir::raw_ostream &amp;os, const <a class="el" href="classllzk_1_1SourceRefLatticeValue.html">SourceRefLatticeValue</a> &amp;v)</td></tr>
@@ -633,6 +641,8 @@ Functions</h2></td></tr>
 <tr class="memitem:af5b5ce918cd1f943f8e9c470d968b25c" id="r_af5b5ce918cd1f943f8e9c470d968b25c"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#af5b5ce918cd1f943f8e9c470d968b25c">registerAnalysisPasses</a> ()</td></tr>
 <tr class="memitem:ae6fdef4971f7aa74e1bf5cf1c33895a2" id="r_ae6fdef4971f7aa74e1bf5cf1c33895a2"><td class="memTemplParams" colspan="2">template&lt;typename GraphT&gt; </td></tr>
 <tr class="memitem:ae6fdef4971f7aa74e1bf5cf1c33895a2 template"><td class="memItemLeft">bool&#160;</td><td class="memItemRight"><a class="el" href="#ae6fdef4971f7aa74e1bf5cf1c33895a2">hasCycle</a> (const GraphT &amp;G)</td></tr>
+<tr class="memitem:a356bdbc1705db4794b2e35a8154fc6a6" id="r_a356bdbc1705db4794b2e35a8154fc6a6"><td class="memItemLeft">std::variant&lt; <a class="el" href="structllzk_1_1WhileGuard.html">WhileGuard</a>, <a class="el" href="#a6ecab3eee6034e2808f41991400499e7">WhileGuardFailure</a> &gt;&#160;</td><td class="memItemRight"><a class="el" href="#a356bdbc1705db4794b2e35a8154fc6a6">matchWhileGuard</a> (mlir::scf::WhileOp op)</td></tr>
+<tr class="memdesc:a356bdbc1705db4794b2e35a8154fc6a6"><td class="mdescLeft">&#160;</td><td class="mdescRight">Match <span class="tt">bool.cmp lt(i, upper)</span> when <span class="tt">scf.condition</span> forwards the before argument <span class="tt">i</span> to the same position in the body.  <br /></td></tr>
 <tr class="memitem:ad661e903d326841cadda5dcf96712ba1" id="r_ad661e903d326841cadda5dcf96712ba1"><td class="memTemplParams" colspan="2">template&lt;typename OpType, typename LhsMatcher, typename RhsMatcher&gt; </td></tr>
 <tr class="memitem:ad661e903d326841cadda5dcf96712ba1 template"><td class="memItemLeft">auto&#160;</td><td class="memItemRight"><a class="el" href="#ad661e903d326841cadda5dcf96712ba1">m_CommutativeOp</a> (LhsMatcher lhs, RhsMatcher rhs)</td></tr>
 <tr class="memitem:a0f3572cce4a3dfb5aa185db8a29bed54" id="r_a0f3572cce4a3dfb5aa185db8a29bed54"><td class="memItemLeft"><a class="el" href="structllzk_1_1RefValueCapture.html">RefValueCapture</a>&#160;</td><td class="memItemRight"><a class="el" href="#a0f3572cce4a3dfb5aa185db8a29bed54">m_RefValue</a> ()</td></tr>
@@ -641,6 +651,10 @@ Functions</h2></td></tr>
 <tr class="memitem:a2f8a71dfb6e51b036866af1a090b066a" id="r_a2f8a71dfb6e51b036866af1a090b066a"><td class="memItemLeft"><a class="el" href="structllzk_1_1ConstantCapture.html">ConstantCapture</a>&#160;</td><td class="memItemRight"><a class="el" href="#a2f8a71dfb6e51b036866af1a090b066a">m_Constant</a> (<a class="el" href="classllzk_1_1felt_1_1FeltConstantOp.html">felt::FeltConstantOp</a> *capture)</td></tr>
 <tr class="memitem:add592d534cc4ade61c13439c17f480fd" id="r_add592d534cc4ade61c13439c17f480fd"><td class="memItemLeft">llvm::raw_ostream &amp;&#160;</td><td class="memItemRight"><a class="el" href="#add592d534cc4ade61c13439c17f480fd">operator&lt;&lt;</a> (llvm::raw_ostream &amp;os, const <a class="el" href="classllzk_1_1FuzzySet.html">FuzzySet</a> &amp;set)</td></tr>
 <tr class="memitem:ac5aad07d4f58b4d6a45460663ab7a732" id="r_ac5aad07d4f58b4d6a45460663ab7a732"><td class="memItemLeft">mlir::raw_ostream &amp;&#160;</td><td class="memItemRight"><a class="el" href="#ac5aad07d4f58b4d6a45460663ab7a732">operator&lt;&lt;</a> (mlir::raw_ostream &amp;os, const <a class="el" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;rhs)</td></tr>
+<tr class="memitem:aa1b5271432cb94c5ae728c55743d4047" id="r_aa1b5271432cb94c5ae728c55743d4047"><td class="memItemLeft">std::optional&lt; <a class="el" href="classllzk_1_1SourceRefIndex.html#aab4ef4b7eaa659094577a744425dc6df">SourceRefIndex::IndexRange</a> &gt;&#160;</td><td class="memItemRight"><a class="el" href="#aa1b5271432cb94c5ae728c55743d4047">getStaticLoopIndexRange</a> (mlir::Value index)</td></tr>
+<tr class="memdesc:aa1b5271432cb94c5ae728c55743d4047"><td class="mdescLeft">&#160;</td><td class="mdescRight">Infer half-open bounds for an index from a statically bounded structured loop.  <br /></td></tr>
+<tr class="memitem:aba208bb82991b592e7b0c8eb56b0ebc8" id="r_aba208bb82991b592e7b0c8eb56b0ebc8"><td class="memItemLeft">std::vector&lt; <a class="el" href="classllzk_1_1SourceRefIndex.html">SourceRefIndex</a> &gt;&#160;</td><td class="memItemRight"><a class="el" href="#aba208bb82991b592e7b0c8eb56b0ebc8">getArrayAccessIndices</a> (<a class="el" href="classllzk_1_1array_1_1ArrayAccessOpInterface.html">array::ArrayAccessOpInterface</a> access, llvm::function_ref&lt; mlir::FailureOr&lt; llvm::DynamicAPInt &gt;(mlir::Value)&gt; getConstantIndex, llvm::function_ref&lt; std::optional&lt; <a class="el" href="classllzk_1_1SourceRefIndex.html#aab4ef4b7eaa659094577a744425dc6df">SourceRefIndex::IndexRange</a> &gt;(mlir::Value)&gt; getIndexRange=nullptr)</td></tr>
+<tr class="memdesc:aba208bb82991b592e7b0c8eb56b0ebc8"><td class="mdescLeft">&#160;</td><td class="mdescRight">Build a <a class="el" href="classllzk_1_1SourceRef.html" title="A reference to a &quot;source&quot;, which is the base value from which other SSA values are derived.">SourceRef</a> path from an array access.  <br /></td></tr>
 <tr class="memitem:ad88b760d7ab8123cfff035385a670683" id="r_ad88b760d7ab8123cfff035385a670683"><td class="memTemplParams" colspan="2">template&lt;typename OpT&gt; </td></tr>
 <tr class="memitem:ad88b760d7ab8123cfff035385a670683 template"><td class="memItemLeft">mlir::RegisteredOperationName&#160;</td><td class="memItemRight"><a class="el" href="#ad88b760d7ab8123cfff035385a670683">getCheckRegisteredInfo</a> (mlir::MLIRContext *ctx)</td></tr>
 <tr class="memitem:ae4e8d048536cc8cc728bec99f1f7c0f4" id="r_ae4e8d048536cc8cc728bec99f1f7c0f4"><td class="memTemplParams" colspan="2">template&lt;typename OpTy, typename... Args&gt; </td></tr>
@@ -1190,7 +1204,7 @@ Variables</h2></td></tr>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="SourceRefLattice_8h_source.html#l00147">147</a> of file <a class="el" href="SourceRefLattice_8h_source.html">SourceRefLattice.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRefLattice_8h_source.html#l00167">167</a> of file <a class="el" href="SourceRefLattice_8h_source.html">SourceRefLattice.h</a>.</p>
 
 </div>
 </div>
@@ -1206,7 +1220,7 @@ Variables</h2></td></tr>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="SourceRefLattice_8h_source.html#l00024">24</a> of file <a class="el" href="SourceRefLattice_8h_source.html">SourceRefLattice.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRefLattice_8h_source.html#l00031">31</a> of file <a class="el" href="SourceRefLattice_8h_source.html">SourceRefLattice.h</a>.</p>
 
 </div>
 </div>
@@ -1316,6 +1330,36 @@ Variables</h2></td></tr>
 </table>
 
 <p class="definition">Definition at line <a class="el" href="TypeHelper_8h_source.html#l00148">148</a> of file <a class="el" href="TypeHelper_8h_source.html">TypeHelper.h</a>.</p>
+
+</div>
+</div>
+<a id="a6ecab3eee6034e2808f41991400499e7" name="a6ecab3eee6034e2808f41991400499e7"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a6ecab3eee6034e2808f41991400499e7">&#9670;&#160;</a></span>WhileGuardFailure</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">enum class <a class="el" href="#a6ecab3eee6034e2808f41991400499e7">llzk::WhileGuardFailure</a> : std::uint8_t</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel strong">strong</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>Identifies the part of a while-loop guard that did not match. </p>
+<table class="fieldtable">
+<tr><th colspan="2">Enumerator</th></tr><tr><td class="fieldname"><a id="a6ecab3eee6034e2808f41991400499e7af6c0e3a1c3cfabd32ae8d3ae741fcf0a" name="a6ecab3eee6034e2808f41991400499e7af6c0e3a1c3cfabd32ae8d3ae741fcf0a"></a>Comparison&#160;</td><td class="fielddoc"></td></tr>
+<tr><td class="fieldname"><a id="a6ecab3eee6034e2808f41991400499e7a6d4454a08385c68421b08ec854cb9278" name="a6ecab3eee6034e2808f41991400499e7a6d4454a08385c68421b08ec854cb9278"></a>InductionArgument&#160;</td><td class="fielddoc"></td></tr>
+</table>
+
+<p class="definition">Definition at line <a class="el" href="Matchers_8h_source.html#l00032">32</a> of file <a class="el" href="Matchers_8h_source.html">Matchers.h</a>.</p>
 
 </div>
 </div>
@@ -4679,6 +4723,63 @@ template&lt;typename OpClass, typename... Args&gt; </div>
 
 </div>
 </div>
+<a id="aba208bb82991b592e7b0c8eb56b0ebc8" name="aba208bb82991b592e7b0c8eb56b0ebc8"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aba208bb82991b592e7b0c8eb56b0ebc8">&#9670;&#160;</a></span>getArrayAccessIndices() <span class="overload">[1/2]</span></h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">std::vector&lt; <a class="el" href="classllzk_1_1SourceRefIndex.html">SourceRefIndex</a> &gt; llzk::getArrayAccessIndices </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="classllzk_1_1array_1_1ArrayAccessOpInterface.html">array::ArrayAccessOpInterface</a></td>          <td class="paramname"><span class="paramname"><em>access</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">llvm::function_ref&lt; mlir::FailureOr&lt; llvm::DynamicAPInt &gt;(mlir::Value)&gt;</td>          <td class="paramname"><span class="paramname"><em>getConstantIndex</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">llvm::function_ref&lt; std::optional&lt; <a class="el" href="classllzk_1_1SourceRefIndex.html#aab4ef4b7eaa659094577a744425dc6df">SourceRefIndex::IndexRange</a> &gt;(mlir::Value)&gt;</td>          <td class="paramname"><span class="paramname"><em>getIndexRange</em></span><span class="paramdefsep"> = </span><span class="paramdefval">nullptr</span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Build a <a class="el" href="classllzk_1_1SourceRef.html" title="A reference to a &quot;source&quot;, which is the base value from which other SSA values are derived.">SourceRef</a> path from an array access. </p>
+<p>For a static dimension, prefer a half-open range from getIndexRange and clamp it to the dimension. Otherwise use getConstantIndex if available, or select the whole dimension. </p>
+
+</div>
+</div>
+<a id="ac1e96000e3215c0707f83b81cd80d0b2" name="ac1e96000e3215c0707f83b81cd80d0b2"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ac1e96000e3215c0707f83b81cd80d0b2">&#9670;&#160;</a></span>getArrayAccessIndices() <span class="overload">[2/2]</span></h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">std::vector&lt; <a class="el" href="classllzk_1_1SourceRefIndex.html">SourceRefIndex</a> &gt; llzk::getArrayAccessIndices </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="classllzk_1_1array_1_1ArrayAccessOpInterface.html">ArrayAccessOpInterface</a></td>          <td class="paramname"><span class="paramname"><em>access</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">llvm::function_ref&lt; FailureOr&lt; DynamicAPInt &gt;(Value)&gt;</td>          <td class="paramname"><span class="paramname"><em>getConstantIndex</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">llvm::function_ref&lt; std::optional&lt; <a class="el" href="classllzk_1_1SourceRefIndex.html#aab4ef4b7eaa659094577a744425dc6df">SourceRefIndex::IndexRange</a> &gt;(Value)&gt;</td>          <td class="paramname"><span class="paramname"><em>getIndexRange</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p class="definition">Definition at line <a class="el" href="SourceRefLattice_8cpp_source.html#l00324">324</a> of file <a class="el" href="SourceRefLattice_8cpp_source.html">SourceRefLattice.cpp</a>.</p>
+
+</div>
+</div>
 <a id="a8b72620c55defe1f3d66eda8fac6e0e7" name="a8b72620c55defe1f3d66eda8fac6e0e7"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a8b72620c55defe1f3d66eda8fac6e0e7">&#9670;&#160;</a></span>getAtIndex()</h2>
 
@@ -5869,6 +5970,44 @@ template&lt;typename OpClass&gt; </div>
 <p>Return the closest surrounding parent/ancestor operation that is of type 'OpClass', either the op itself or an ancestor. </p>
 
 <p class="definition">Definition at line <a class="el" href="OpHelpers_8h_source.html#l00040">40</a> of file <a class="el" href="OpHelpers_8h_source.html">OpHelpers.h</a>.</p>
+
+</div>
+</div>
+<a id="aa1b5271432cb94c5ae728c55743d4047" name="aa1b5271432cb94c5ae728c55743d4047"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aa1b5271432cb94c5ae728c55743d4047">&#9670;&#160;</a></span>getStaticLoopIndexRange() <span class="overload">[1/2]</span></h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">std::optional&lt; <a class="el" href="classllzk_1_1SourceRefIndex.html#aab4ef4b7eaa659094577a744425dc6df">SourceRefIndex::IndexRange</a> &gt; llzk::getStaticLoopIndexRange </td>
+          <td>(</td>
+          <td class="paramtype">mlir::Value</td>          <td class="paramname"><span class="paramname"><em>index</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Infer half-open bounds for an index from a statically bounded structured loop. </p>
+
+</div>
+</div>
+<a id="adeb44024ef4a26f9f09a643d20df243a" name="adeb44024ef4a26f9f09a643d20df243a"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#adeb44024ef4a26f9f09a643d20df243a">&#9670;&#160;</a></span>getStaticLoopIndexRange() <span class="overload">[2/2]</span></h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">std::optional&lt; <a class="el" href="classllzk_1_1SourceRefIndex.html#aab4ef4b7eaa659094577a744425dc6df">SourceRefIndex::IndexRange</a> &gt; llzk::getStaticLoopIndexRange </td>
+          <td>(</td>
+          <td class="paramtype">Value</td>          <td class="paramname"><span class="paramname"><em>index</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p class="definition">Definition at line <a class="el" href="SourceRefLattice_8cpp_source.html#l00274">274</a> of file <a class="el" href="SourceRefLattice_8cpp_source.html">SourceRefLattice.cpp</a>.</p>
 
 </div>
 </div>
@@ -7486,7 +7625,7 @@ template&lt;typename OpType, typename LhsMatcher, typename RhsMatcher&gt; </div>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="Matchers_8h_source.html#l00047">47</a> of file <a class="el" href="Matchers_8h_source.html">Matchers.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="Matchers_8h_source.html#l00085">85</a> of file <a class="el" href="Matchers_8h_source.html">Matchers.h</a>.</p>
 
 </div>
 </div>
@@ -7513,7 +7652,7 @@ template&lt;typename OpType, typename LhsMatcher, typename RhsMatcher&gt; </div>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="Matchers_8h_source.html#l00089">89</a> of file <a class="el" href="Matchers_8h_source.html">Matchers.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="Matchers_8h_source.html#l00127">127</a> of file <a class="el" href="Matchers_8h_source.html">Matchers.h</a>.</p>
 
 </div>
 </div>
@@ -7540,7 +7679,7 @@ template&lt;typename OpType, typename LhsMatcher, typename RhsMatcher&gt; </div>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="Matchers_8h_source.html#l00091">91</a> of file <a class="el" href="Matchers_8h_source.html">Matchers.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="Matchers_8h_source.html#l00129">129</a> of file <a class="el" href="Matchers_8h_source.html">Matchers.h</a>.</p>
 
 </div>
 </div>
@@ -7567,7 +7706,7 @@ template&lt;typename OpType, typename LhsMatcher, typename RhsMatcher&gt; </div>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="Matchers_8h_source.html#l00069">69</a> of file <a class="el" href="Matchers_8h_source.html">Matchers.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="Matchers_8h_source.html#l00107">107</a> of file <a class="el" href="Matchers_8h_source.html">Matchers.h</a>.</p>
 
 </div>
 </div>
@@ -7594,7 +7733,37 @@ template&lt;typename OpType, typename LhsMatcher, typename RhsMatcher&gt; </div>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="Matchers_8h_source.html#l00071">71</a> of file <a class="el" href="Matchers_8h_source.html">Matchers.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="Matchers_8h_source.html#l00109">109</a> of file <a class="el" href="Matchers_8h_source.html">Matchers.h</a>.</p>
+
+</div>
+</div>
+<a id="a356bdbc1705db4794b2e35a8154fc6a6" name="a356bdbc1705db4794b2e35a8154fc6a6"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a356bdbc1705db4794b2e35a8154fc6a6">&#9670;&#160;</a></span>matchWhileGuard()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">std::variant&lt; <a class="el" href="structllzk_1_1WhileGuard.html">WhileGuard</a>, <a class="el" href="#a6ecab3eee6034e2808f41991400499e7">WhileGuardFailure</a> &gt; llzk::matchWhileGuard </td>
+          <td>(</td>
+          <td class="paramtype">mlir::scf::WhileOp</td>          <td class="paramname"><span class="paramname"><em>op</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>Match <span class="tt">bool.cmp lt(i, upper)</span> when <span class="tt">scf.condition</span> forwards the before argument <span class="tt">i</span> to the same position in the body. </p>
+<p>Other arguments and the backedge are unrestricted. </p>
+
+<p class="definition">Definition at line <a class="el" href="Matchers_8h_source.html#l00036">36</a> of file <a class="el" href="Matchers_8h_source.html">Matchers.h</a>.</p>
 
 </div>
 </div>
@@ -8340,7 +8509,7 @@ template&lt;typename... AdditionalOpClasses&gt; </div>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="SourceRefLattice_8cpp_source.html#l00348">348</a> of file <a class="el" href="SourceRefLattice_8cpp_source.html">SourceRefLattice.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRefLattice_8cpp_source.html#l00433">433</a> of file <a class="el" href="SourceRefLattice_8cpp_source.html">SourceRefLattice.cpp</a>.</p>
 
 </div>
 </div>
@@ -12262,7 +12431,7 @@ template&lt;&gt; </div>
 
 <p>Resolve a callee reference against the actual arguments for every matching prefix. </p>
 
-<p class="definition">Definition at line <a class="el" href="SourceRefLattice_8cpp_source.html#l00268">268</a> of file <a class="el" href="SourceRefLattice_8cpp_source.html">SourceRefLattice.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRefLattice_8cpp_source.html#l00353">353</a> of file <a class="el" href="SourceRefLattice_8cpp_source.html">SourceRefLattice.cpp</a>.</p>
 
 </div>
 </div>

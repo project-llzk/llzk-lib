@@ -141,10 +141,12 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('SourceRefLatti
 <code>#include &quot;<a class="el" href="ErrorHelper_8h_source.html">llzk/Util/ErrorHelper.h</a>&quot;</code><br />
 <code>#include &lt;mlir/Analysis/DataFlow/DenseAnalysis.h&gt;</code><br />
 <code>#include &lt;llvm/ADT/PointerUnion.h&gt;</code><br />
+<code>#include &lt;llvm/ADT/STLFunctionalExtras.h&gt;</code><br />
+<code>#include &lt;optional&gt;</code><br />
 </div><div class="textblock"><div class="dynheader">
 Include dependency graph for SourceRefLattice.h:</div>
 <div class="dyncontent">
-<div class="center"><iframe scrolling="no" loading="lazy" frameborder="0" src="SourceRefLattice_8h__incl.svg" width="5096" height="595"><p><b>This browser is not able to show SVG: try Firefox, Chrome, Safari, or Opera instead.</b></p></iframe></div>
+<div class="center"><iframe scrolling="no" loading="lazy" frameborder="0" src="SourceRefLattice_8h__incl.svg" width="4754" height="595"><p><b>This browser is not able to show SVG: try Firefox, Chrome, Safari, or Opera instead.</b></p></iframe></div>
 </div>
 </div><div class="textblock"><div class="dynheader">
 This graph shows which files directly or indirectly include this file:</div>
@@ -164,6 +166,7 @@ Classes</h2></td></tr>
 <tr class="heading"><td colspan="2"><h2 id="header-namespaces" class="groupheader"><a id="namespaces" name="namespaces"></a>
 Namespaces</h2></td></tr>
 <tr class="memitem:llzk" id="r_llzk"><td class="memItemLeft">namespace &#160;</td><td class="memItemRight"><a class="el" href="namespacellzk.html">llzk</a></td></tr>
+<tr class="memitem:llzk_3A_3Aarray" id="r_llzk_3A_3Aarray"><td class="memItemLeft">namespace &#160;</td><td class="memItemRight"><a class="el" href="namespacellzk_1_1array.html">llzk::array</a></td></tr>
 <tr class="memitem:llvm" id="r_llvm"><td class="memItemLeft">namespace &#160;</td><td class="memItemRight"><a class="el" href="namespacellvm.html">llvm</a></td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-typedef-members" class="groupheader"><a id="typedef-members" name="typedef-members"></a>
@@ -173,6 +176,10 @@ Typedefs</h2></td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-func-members" class="groupheader"><a id="func-members" name="func-members"></a>
 Functions</h2></td></tr>
+<tr class="memitem:aa1b5271432cb94c5ae728c55743d4047" id="r_aa1b5271432cb94c5ae728c55743d4047"><td class="memItemLeft">std::optional&lt; <a class="el" href="classllzk_1_1SourceRefIndex.html#aab4ef4b7eaa659094577a744425dc6df">SourceRefIndex::IndexRange</a> &gt;&#160;</td><td class="memItemRight"><a class="el" href="namespacellzk.html#aa1b5271432cb94c5ae728c55743d4047">llzk::getStaticLoopIndexRange</a> (mlir::Value index)</td></tr>
+<tr class="memdesc:aa1b5271432cb94c5ae728c55743d4047"><td class="mdescLeft">&#160;</td><td class="mdescRight">Infer half-open bounds for an index from a statically bounded structured loop.  <br /></td></tr>
+<tr class="memitem:aba208bb82991b592e7b0c8eb56b0ebc8" id="r_aba208bb82991b592e7b0c8eb56b0ebc8"><td class="memItemLeft">std::vector&lt; <a class="el" href="classllzk_1_1SourceRefIndex.html">SourceRefIndex</a> &gt;&#160;</td><td class="memItemRight"><a class="el" href="namespacellzk.html#aba208bb82991b592e7b0c8eb56b0ebc8">llzk::getArrayAccessIndices</a> (<a class="el" href="classllzk_1_1array_1_1ArrayAccessOpInterface.html">array::ArrayAccessOpInterface</a> access, llvm::function_ref&lt; mlir::FailureOr&lt; llvm::DynamicAPInt &gt;(mlir::Value)&gt; getConstantIndex, llvm::function_ref&lt; std::optional&lt; <a class="el" href="classllzk_1_1SourceRefIndex.html#aab4ef4b7eaa659094577a744425dc6df">SourceRefIndex::IndexRange</a> &gt;(mlir::Value)&gt; getIndexRange=nullptr)</td></tr>
+<tr class="memdesc:aba208bb82991b592e7b0c8eb56b0ebc8"><td class="mdescLeft">&#160;</td><td class="mdescRight">Build a <a class="el" href="classllzk_1_1SourceRef.html" title="A reference to a &quot;source&quot;, which is the base value from which other SSA values are derived.">SourceRef</a> path from an array access.  <br /></td></tr>
 <tr class="memitem:a74d6f194169ab95bacb544cab669efd9" id="r_a74d6f194169ab95bacb544cab669efd9"><td class="memItemLeft"><a class="el" href="classllzk_1_1SourceRefSet.html">SourceRefSet</a>&#160;</td><td class="memItemRight"><a class="el" href="namespacellzk.html#a74d6f194169ab95bacb544cab669efd9">llzk::translateRef</a> (const <a class="el" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;ref, const <a class="el" href="namespacellzk.html#a1780e9185d5b6b142a646abf09ec26c7">SourceRefRemappings</a> &amp;translations)</td></tr>
 <tr class="memdesc:a74d6f194169ab95bacb544cab669efd9"><td class="mdescLeft">&#160;</td><td class="mdescRight">Resolve a callee reference against the actual arguments for every matching prefix.  <br /></td></tr>
 <tr class="memitem:a5fd8a1866579e360203d0ae936fa7920" id="r_a5fd8a1866579e360203d0ae936fa7920"><td class="memItemLeft">raw_ostream &amp;&#160;</td><td class="memItemRight"><a class="el" href="namespacellvm.html#a5fd8a1866579e360203d0ae936fa7920">llvm::operator&lt;&lt;</a> (raw_ostream &amp;os, llvm::PointerUnion&lt; mlir::Value, mlir::Operation * &gt; ptr)</td></tr>

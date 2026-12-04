@@ -1,30 +1,35 @@
 <map id="include/llzk/Dialect/Bool/IR/Ops.h" name="include/llzk/Dialect/Bool/IR/Ops.h">
-<area shape="rect" id="Node000001" title=" " alt="" coords="1084,5,1229,50"/>
-<area shape="rect" id="Node000002" href="$IntervalAnalysis_8h.html" title=" " alt="" coords="172,106,327,151"/>
-<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="1065,31,929,38,748,49,547,69,346,101,314,108,312,103,345,95,546,64,748,44,928,33,1071,30"/>
-<area shape="rect" id="Node000004" href="$IntervalAnalysisPass_8cpp.html" title="This file implements the &#45;llzk&#45;print&#45;interval&#45;analysis pass." alt="" coords="262,208,467,252"/>
-<area shape="poly" id="edge4_Node000001_Node000004" title=" " alt="" coords="1065,31,889,40,676,52,490,72,426,85,391,100,374,124,366,153,363,182,363,209,359,206,358,182,360,151,369,121,388,96,424,80,489,67,676,47,888,35,1071,31"/>
-<area shape="rect" id="Node000005" href="$Bool_8cpp.html" title=" " alt="" coords="402,115,583,143"/>
-<area shape="poly" id="edge5_Node000001_Node000005" title=" " alt="" coords="1065,36,853,60,724,78,597,101,533,117,532,112,596,95,724,73,852,55,1071,35"/>
-<area shape="rect" id="Node000006" href="$Bool_2IR_2Dialect_8cpp.html" title=" " alt="" coords="608,106,745,151"/>
-<area shape="poly" id="edge6_Node000001_Node000006" title=" " alt="" coords="1065,40,922,65,758,101,732,108,731,103,757,95,921,60,1070,39"/>
-<area shape="rect" id="Node000007" href="$Bool_2IR_2Ops_8cpp.html" title=" " alt="" coords="769,106,906,151"/>
-<area shape="poly" id="edge7_Node000001_Node000007" title=" " alt="" coords="1071,52,918,101,895,108,894,103,917,95,1066,53"/>
-<area shape="rect" id="Node000008" href="$LowerBoolQuantifiersPass_8cpp.html" title="This file implements the &#45;llzk&#45;lower&#45;bool&#45;quantifiers pass." alt="" coords="930,106,1150,151"/>
-<area shape="poly" id="edge8_Node000001_Node000008" title=" " alt="" coords="1122,59,1066,109,1064,104,1117,61"/>
-<area shape="rect" id="Node000009" href="$PodToScalarPass_8cpp.html" title="This file implements the &#45;llzk&#45;pod&#45;to&#45;scalar pass." alt="" coords="1174,106,1370,151"/>
-<area shape="poly" id="edge9_Node000001_Node000009" title=" " alt="" coords="1194,58,1250,107,1244,106,1192,63"/>
-<area shape="rect" id="Node000010" href="$ConstraintFlatteningPass_8cpp.html" title=" " alt="" coords="1394,98,1628,160"/>
-<area shape="poly" id="edge10_Node000001_Node000010" title=" " alt="" coords="1244,51,1405,97,1400,97,1243,56"/>
-<area shape="rect" id="Node000011" href="$LLZKRedundantOperationEliminationPass_8cpp.html" title="This file implements the &#45;llzk&#45;duplicate&#45;op&#45;elim pass." alt="" coords="1652,106,1871,151"/>
-<area shape="poly" id="edge11_Node000001_Node000011" title=" " alt="" coords="1244,36,1427,60,1641,95,1680,106,1675,106,1640,101,1427,66,1244,42"/>
-<area shape="rect" id="Node000012" href="$LLZKWhileToForPass_8cpp.html" title="This file identifies scf.while loops that can be converted to scf.for loops and performs the conversi..." alt="" coords="1896,106,2081,151"/>
-<area shape="poly" id="edge12_Node000001_Node000012" title=" " alt="" coords="1245,30,1530,49,1707,68,1883,95,1920,106,1915,106,1882,101,1706,73,1530,54,1245,35"/>
-<area shape="rect" id="Node000013" href="$Interpreter_8cpp.html" title=" " alt="" coords="2105,115,2333,143"/>
-<area shape="poly" id="edge13_Node000001_Node000013" title=" " alt="" coords="1244,28,1403,34,1615,46,1854,65,2094,95,2174,115,2168,114,2093,101,1853,71,1615,51,1403,39,1244,34"/>
-<area shape="rect" id="Node000014" href="$WitgenLowering_8cpp.html" title=" " alt="" coords="2357,106,2536,151"/>
-<area shape="poly" id="edge14_Node000001_Node000014" title=" " alt="" coords="1244,29,1805,51,2118,71,2247,82,2346,95,2383,106,2378,106,2345,101,2247,88,2117,76,1804,56,1244,34"/>
-<area shape="rect" id="Node000003" href="$IntervalAnalysis_8cpp.html" title=" " alt="" coords="5,216,238,244"/>
-<area shape="poly" id="edge2_Node000002_Node000003" title=" " alt="" coords="212,160,140,218,137,214,207,161"/>
-<area shape="poly" id="edge3_Node000002_Node000004" title=" " alt="" coords="287,159,342,208,337,207,285,164"/>
+<area shape="rect" id="Node000001" title=" " alt="" coords="1063,5,1209,50"/>
+<area shape="rect" id="Node000002" href="$IntervalAnalysis_8h.html" title=" " alt="" coords="242,106,396,151"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="1045,31,922,39,762,51,585,71,409,101,379,108,377,103,407,95,584,65,761,46,921,34,1050,31"/>
+<area shape="rect" id="Node000004" href="$IntervalAnalysisPass_8cpp.html" title="This file implements the &#45;llzk&#45;print&#45;interval&#45;analysis pass." alt="" coords="5,208,211,252"/>
+<area shape="poly" id="edge8_Node000001_Node000004" title=" " alt="" coords="1045,33,840,43,586,58,358,77,277,88,230,100,195,123,165,152,122,209,119,205,161,149,192,119,228,96,276,83,358,71,586,52,840,38,1051,32"/>
+<area shape="rect" id="Node000005" href="$Matchers_8h.html" title=" " alt="" coords="420,106,574,151"/>
+<area shape="poly" id="edge4_Node000001_Node000005" title=" " alt="" coords="1045,35,837,59,711,77,587,101,558,108,557,103,586,95,711,71,836,53,1050,34"/>
+<area shape="rect" id="Node000008" href="$Bool_8cpp.html" title=" " alt="" coords="599,115,780,143"/>
+<area shape="poly" id="edge9_Node000001_Node000008" title=" " alt="" coords="1045,45,927,71,794,101,733,117,732,112,793,95,926,66,1051,44"/>
+<area shape="rect" id="Node000009" href="$Bool_2IR_2Dialect_8cpp.html" title=" " alt="" coords="805,106,942,151"/>
+<area shape="poly" id="edge10_Node000001_Node000009" title=" " alt="" coords="1067,55,932,108,930,103,1061,57"/>
+<area shape="rect" id="Node000010" href="$Bool_2IR_2Ops_8cpp.html" title=" " alt="" coords="966,106,1103,151"/>
+<area shape="poly" id="edge11_Node000001_Node000010" title=" " alt="" coords="1106,60,1058,109,1055,104,1101,62"/>
+<area shape="rect" id="Node000011" href="$LowerBoolQuantifiersPass_8cpp.html" title="This file implements the &#45;llzk&#45;lower&#45;bool&#45;quantifiers pass." alt="" coords="1127,106,1348,151"/>
+<area shape="poly" id="edge12_Node000001_Node000011" title=" " alt="" coords="1169,58,1218,107,1213,105,1168,63"/>
+<area shape="rect" id="Node000012" href="$PodToScalarPass_8cpp.html" title="This file implements the &#45;llzk&#45;pod&#45;to&#45;scalar pass." alt="" coords="1372,106,1567,151"/>
+<area shape="poly" id="edge13_Node000001_Node000012" title=" " alt="" coords="1224,52,1399,106,1394,106,1223,58"/>
+<area shape="rect" id="Node000013" href="$ConstraintFlatteningPass_8cpp.html" title=" " alt="" coords="1591,98,1825,160"/>
+<area shape="poly" id="edge14_Node000001_Node000013" title=" " alt="" coords="1224,38,1389,63,1579,95,1593,100,1588,100,1578,101,1389,68,1224,44"/>
+<area shape="rect" id="Node000014" href="$LLZKRedundantOperationEliminationPass_8cpp.html" title="This file implements the &#45;llzk&#45;duplicate&#45;op&#45;elim pass." alt="" coords="1849,106,2068,151"/>
+<area shape="poly" id="edge15_Node000001_Node000014" title=" " alt="" coords="1224,31,1499,52,1668,71,1838,95,1879,106,1874,106,1837,101,1668,76,1499,58,1224,36"/>
+<area shape="rect" id="Node000015" href="$Interpreter_8cpp.html" title=" " alt="" coords="2092,115,2321,143"/>
+<area shape="poly" id="edge16_Node000001_Node000015" title=" " alt="" coords="1224,28,1385,34,1598,46,1838,65,2080,95,2161,115,2156,114,2080,101,1838,71,1598,51,1385,39,1224,34"/>
+<area shape="rect" id="Node000016" href="$WitgenLowering_8cpp.html" title=" " alt="" coords="2345,106,2524,151"/>
+<area shape="poly" id="edge17_Node000001_Node000016" title=" " alt="" coords="1224,29,1789,51,2104,70,2235,82,2334,95,2371,106,2366,106,2333,101,2234,88,2103,76,1788,56,1224,34"/>
+<area shape="rect" id="Node000003" href="$IntervalAnalysis_8cpp.html" title=" " alt="" coords="234,216,467,244"/>
+<area shape="poly" id="edge2_Node000002_Node000003" title=" " alt="" coords="332,164,349,217,344,215,329,168"/>
+<area shape="poly" id="edge3_Node000002_Node000004" title=" " alt="" coords="261,158,155,210,153,205,256,159"/>
+<area shape="poly" id="edge5_Node000005_Node000003" title=" " alt="" coords="455,160,371,218,369,213,450,161"/>
+<area shape="rect" id="Node000006" href="$SourceRefLattice_8cpp.html" title=" " alt="" coords="491,216,728,244"/>
+<area shape="poly" id="edge6_Node000005_Node000006" title=" " alt="" coords="534,159,598,217,592,216,532,164"/>
+<area shape="rect" id="Node000007" href="$LLZKWhileToForPass_8cpp.html" title="This file identifies scf.while loops that can be converted to scf.for loops and performs the conversi..." alt="" coords="753,208,938,252"/>
+<area shape="poly" id="edge7_Node000005_Node000007" title=" " alt="" coords="576,154,587,157,762,207,757,207,586,162,575,159"/>
 </map>

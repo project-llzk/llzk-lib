@@ -1,6 +1,7 @@
 var classllzk_1_1SourceRefIndex =
 [
     [ "Hash", "structllzk_1_1SourceRefIndex_1_1Hash.html", "structllzk_1_1SourceRefIndex_1_1Hash" ],
+    [ "IndexRange", "classllzk_1_1SourceRefIndex.html#aab4ef4b7eaa659094577a744425dc6df", null ],
     [ "SourceRefIndex", "classllzk_1_1SourceRefIndex.html#adc1a6bf8c296ac89b20f91dd778cb34b", null ],
     [ "SourceRefIndex", "classllzk_1_1SourceRefIndex.html#acab7e76855426429662adbfd98cfab36", null ],
     [ "SourceRefIndex", "classllzk_1_1SourceRefIndex.html#ac0d43137d4c7a331b9853b65e2c5ff41", null ],

@@ -129,6 +129,7 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('classllzk_1_1S
 <div class="header">
   <div class="summary">
 <a href="#nested-classes">Classes</a> &#124;
+<a href="#pub-types">Public Types</a> &#124;
 <a href="#pub-methods">Public Member Functions</a> &#124;
 <a href="#pub-static-methods">Static Public Member Functions</a> &#124;
 <a href="classllzk_1_1SourceRefIndex-members.html">List of all members</a>  </div>
@@ -145,6 +146,10 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('classllzk_1_1S
 Classes</h2></td></tr>
 <tr class="memitem:Hash" id="r_Hash"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="structllzk_1_1SourceRefIndex_1_1Hash.html">Hash</a></td></tr>
 </table><table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 id="header-pub-types" class="groupheader"><a id="pub-types" name="pub-types"></a>
+Public Types</h2></td></tr>
+<tr class="memitem:aab4ef4b7eaa659094577a744425dc6df" id="r_aab4ef4b7eaa659094577a744425dc6df"><td class="memItemLeft">using&#160;</td><td class="memItemRight"><a class="el" href="#aab4ef4b7eaa659094577a744425dc6df">IndexRange</a> = std::pair&lt;llvm::DynamicAPInt, llvm::DynamicAPInt&gt;</td></tr>
+</table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-pub-methods" class="groupheader"><a id="pub-methods" name="pub-methods"></a>
 Public Member Functions</h2></td></tr>
 <tr class="memitem:adc1a6bf8c296ac89b20f91dd778cb34b" id="r_adc1a6bf8c296ac89b20f91dd778cb34b"><td class="memItemLeft">&#160;</td><td class="memItemRight"><a class="el" href="#adc1a6bf8c296ac89b20f91dd778cb34b">SourceRefIndex</a> (<a class="el" href="classllzk_1_1component_1_1MemberDefOp.html">component::MemberDefOp</a> f)</td></tr>
@@ -154,7 +159,7 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:ad17cf8610d0a9deb5193f59fe8bd886c" id="r_ad17cf8610d0a9deb5193f59fe8bd886c"><td class="memItemLeft">&#160;</td><td class="memItemRight"><a class="el" href="#ad17cf8610d0a9deb5193f59fe8bd886c">SourceRefIndex</a> (int64_t i)</td></tr>
 <tr class="memitem:ac129e05680570c77f33c53bb780de838" id="r_ac129e05680570c77f33c53bb780de838"><td class="memItemLeft">&#160;</td><td class="memItemRight"><a class="el" href="#ac129e05680570c77f33c53bb780de838">SourceRefIndex</a> (const llvm::DynamicAPInt &amp;low, const llvm::DynamicAPInt &amp;high)</td></tr>
 <tr class="memdesc:ac129e05680570c77f33c53bb780de838"><td class="mdescLeft">&#160;</td><td class="mdescRight">Construct a half-open range; a high bound of ShapedType::kDynamic means unbounded.  <br /></td></tr>
-<tr class="memitem:ad01ad534c696d0d1ce96f1d3f4c37c9c" id="r_ad01ad534c696d0d1ce96f1d3f4c37c9c"><td class="memItemLeft">&#160;</td><td class="memItemRight"><a class="el" href="#ad01ad534c696d0d1ce96f1d3f4c37c9c">SourceRefIndex</a> (IndexRange r)</td></tr>
+<tr class="memitem:ad01ad534c696d0d1ce96f1d3f4c37c9c" id="r_ad01ad534c696d0d1ce96f1d3f4c37c9c"><td class="memItemLeft">&#160;</td><td class="memItemRight"><a class="el" href="#ad01ad534c696d0d1ce96f1d3f4c37c9c">SourceRefIndex</a> (<a class="el" href="#aab4ef4b7eaa659094577a744425dc6df">IndexRange</a> r)</td></tr>
 <tr class="memitem:a94e446243bdb94db3b95849e924c84b6" id="r_a94e446243bdb94db3b95849e924c84b6"><td class="memItemLeft">bool&#160;</td><td class="memItemRight"><a class="el" href="#a94e446243bdb94db3b95849e924c84b6">hasUnboundedUpperBound</a> () const</td></tr>
 <tr class="memdesc:a94e446243bdb94db3b95849e924c84b6"><td class="mdescLeft">&#160;</td><td class="mdescRight">Whether this range has no finite upper bound.  <br /></td></tr>
 <tr class="memitem:a373bef0ab8d60663d938d86f3315c0ca" id="r_a373bef0ab8d60663d938d86f3315c0ca"><td class="memItemLeft">bool&#160;</td><td class="memItemRight"><a class="el" href="#a373bef0ab8d60663d938d86f3315c0ca">isMember</a> () const</td></tr>
@@ -165,7 +170,7 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:a339c262bbc02a18553e108139edd0727" id="r_a339c262bbc02a18553e108139edd0727"><td class="memItemLeft">bool&#160;</td><td class="memItemRight"><a class="el" href="#a339c262bbc02a18553e108139edd0727">isIndex</a> () const</td></tr>
 <tr class="memitem:a99885c5a0ef6f7459f48ccd89bff1ea7" id="r_a99885c5a0ef6f7459f48ccd89bff1ea7"><td class="memItemLeft">llvm::DynamicAPInt&#160;</td><td class="memItemRight"><a class="el" href="#a99885c5a0ef6f7459f48ccd89bff1ea7">getIndex</a> () const</td></tr>
 <tr class="memitem:a1e88d72883ea4028d097b842a0c0b4a0" id="r_a1e88d72883ea4028d097b842a0c0b4a0"><td class="memItemLeft">bool&#160;</td><td class="memItemRight"><a class="el" href="#a1e88d72883ea4028d097b842a0c0b4a0">isIndexRange</a> () const</td></tr>
-<tr class="memitem:ab37aadea414811c50b5cf895f1277083" id="r_ab37aadea414811c50b5cf895f1277083"><td class="memItemLeft">IndexRange&#160;</td><td class="memItemRight"><a class="el" href="#ab37aadea414811c50b5cf895f1277083">getIndexRange</a> () const</td></tr>
+<tr class="memitem:ab37aadea414811c50b5cf895f1277083" id="r_ab37aadea414811c50b5cf895f1277083"><td class="memItemLeft"><a class="el" href="#aab4ef4b7eaa659094577a744425dc6df">IndexRange</a>&#160;</td><td class="memItemRight"><a class="el" href="#ab37aadea414811c50b5cf895f1277083">getIndexRange</a> () const</td></tr>
 <tr class="memitem:a97c29d97d448b708b47bcce2a03e4ac3" id="r_a97c29d97d448b708b47bcce2a03e4ac3"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#a97c29d97d448b708b47bcce2a03e4ac3">dump</a> () const</td></tr>
 <tr class="memitem:a99f5b6ca8abf9eceb0e436b582d62b1f" id="r_a99f5b6ca8abf9eceb0e436b582d62b1f"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#a99f5b6ca8abf9eceb0e436b582d62b1f">print</a> (mlir::raw_ostream &amp;os) const</td></tr>
 <tr class="memitem:a1e0f193c8efafd7cef0230a5d780b3e1" id="r_a1e0f193c8efafd7cef0230a5d780b3e1"><td class="memItemLeft">bool&#160;</td><td class="memItemRight"><a class="el" href="#a1e0f193c8efafd7cef0230a5d780b3e1">operator==</a> (const <a class="el" href="#adc1a6bf8c296ac89b20f91dd778cb34b">SourceRefIndex</a> &amp;rhs) const</td></tr>
@@ -184,7 +189,24 @@ Static Public Member Functions</h2></td></tr>
 <p>For structs, this is a member definition, and for arrays, this is an element index. Effectively a wrapper around a std::variant with extra utility methods. </p>
 
 <p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00043">43</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
-</div><a name="doc-constructors" id="doc-constructors"></a><h2 id="header-doc-constructors" class="groupheader">Constructor &amp; Destructor Documentation</h2>
+</div><a name="doc-typedef-members" id="doc-typedef-members"></a><h2 id="header-doc-typedef-members" class="groupheader">Member Typedef Documentation</h2>
+<a id="aab4ef4b7eaa659094577a744425dc6df" name="aab4ef4b7eaa659094577a744425dc6df"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aab4ef4b7eaa659094577a744425dc6df">&#9670;&#160;</a></span>IndexRange</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">using <a class="el" href="#aab4ef4b7eaa659094577a744425dc6df">llzk::SourceRefIndex::IndexRange</a> = std::pair&lt;llvm::DynamicAPInt, llvm::DynamicAPInt&gt;</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00045">45</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
+
+</div>
+</div>
+<a name="doc-constructors" id="doc-constructors"></a><h2 id="header-doc-constructors" class="groupheader">Constructor &amp; Destructor Documentation</h2>
 <a id="adc1a6bf8c296ac89b20f91dd778cb34b" name="adc1a6bf8c296ac89b20f91dd778cb34b"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#adc1a6bf8c296ac89b20f91dd778cb34b">&#9670;&#160;</a></span>SourceRefIndex() <span class="overload">[1/7]</span></h2>
 
@@ -365,7 +387,7 @@ Static Public Member Functions</h2></td></tr>
         <tr>
           <td class="memname">llzk::SourceRefIndex::SourceRefIndex </td>
           <td>(</td>
-          <td class="paramtype">IndexRange</td>          <td class="paramname"><span class="paramname"><em>r</em></span></td><td>)</td>
+          <td class="paramtype"><a class="el" href="#aab4ef4b7eaa659094577a744425dc6df">IndexRange</a></td>          <td class="paramname"><span class="paramname"><em>r</em></span></td><td>)</td>
           <td></td>
         </tr>
       </table>
@@ -501,7 +523,7 @@ Static Public Member Functions</h2></td></tr>
   <td class="mlabels-left">
       <table class="memname">
         <tr>
-          <td class="memname">IndexRange llzk::SourceRefIndex::getIndexRange </td>
+          <td class="memname"><a class="el" href="#aab4ef4b7eaa659094577a744425dc6df">IndexRange</a> llzk::SourceRefIndex::getIndexRange </td>
           <td>(</td>
           <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
           <td> const</td>
