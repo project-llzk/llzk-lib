@@ -1088,8 +1088,6 @@ void ConstraintDependencyGraph::walkConstrainOp(mlir::DataFlowSolver &solver, Op
   SmallVector<SourceRef> constUsages;
   // Condition signals from empty scf.if markers form conditional dependencies with operand signals.
   std::vector<SourceRef> conditionalUsages;
-  // Distinct signal sources for each operand, used to identify direct aliases across an equality.
-  llvm::SmallVector<SourceRefSet, 2> operandSignals;
 
   // Some frontends preserve a witness-only conditional in @constrain as an empty scf.if marker.
   // Associate that marker's condition with the next emitted constraint in the block.
@@ -1118,16 +1116,13 @@ void ConstraintDependencyGraph::walkConstrainOp(mlir::DataFlowSolver &solver, Op
 
   for (auto operand : emitOp->getOperands()) {
     auto latticeVal = SourceRefAnalysis::getValueState(solver, operand);
-    SourceRefSet currentOperandSignals;
     for (const auto &ref : latticeVal.foldToScalar()) {
       if (ref.isConstant() || ref.isTemplateConstant()) {
         constUsages.push_back(ref);
       } else {
         signalUsages.insert(ref);
-        currentOperandSignals.insert(ref);
       }
     }
-    operandSignals.push_back(std::move(currentOperandSignals));
   }
 
   const bool elementwise = haveCorrespondingArrayIndices(emitOp, solver);
@@ -1144,6 +1139,12 @@ void ConstraintDependencyGraph::walkConstrainOp(mlir::DataFlowSolver &solver, Op
     } else if (lhs && rhs && lhs->isRooted() && rhs->isRooted() && *lhs != *rhs) {
       if (!hasIndexRange(*lhs) && !hasIndexRange(*rhs)) {
         equalityAliases.unionSets(*lhs, *rhs);
+        // Query normalization uses exact locations named by block arguments or storage reads.
+        if (llvm::all_of(eq->getOperands(), [](Value operand) {
+          return llvm::isa<BlockArgument>(operand) || getReadBase(operand);
+        })) {
+          directAliases.unionSets(*lhs, *rhs);
+        }
       } else if (elementwise) {
         // Both accesses use the same indices. Equate only the part covered by both operands.
         auto left = lhs->intersectElementwiseIndices(*rhs, *lhs);
@@ -1152,17 +1153,6 @@ void ConstraintDependencyGraph::walkConstrainOp(mlir::DataFlowSolver &solver, Op
         }
       }
     }
-  }
-
-  auto isStorageIdentity = [](Value operand) {
-    return llvm::isa<BlockArgument>(operand) || getReadBase(operand);
-  };
-  if (llvm::isa<EmitEqualityOp>(emitOp) && operandSignals.size() == 2 &&
-      llvm::all_of(emitOp->getOperands(), isStorageIdentity) && operandSignals[0].size() == 1 &&
-      operandSignals[1].size() == 1) {
-    const SourceRef &lhs = *operandSignals[0].begin();
-    const SourceRef &rhs = *operandSignals[1].begin();
-    directAliases.unionSets(lhs, rhs);
   }
 
   // Compute a transitive closure over the signals.

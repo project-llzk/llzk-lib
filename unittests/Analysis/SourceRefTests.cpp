@@ -1356,6 +1356,51 @@ module attributes {llzk.lang} {
   EXPECT_EQ(dependencies, SourceRefSet({SourceRef(fn.getArgument(1)), SourceRef(witness)}));
 }
 
+TEST_F(SourceRefTests, LocalComputedArrayReadDoesNotAliasItsWitness) {
+  static constexpr auto source = R"mlir(
+module attributes {llzk.lang} {
+  struct.def @LocalComputedRead {
+    struct.member @out : !felt.type
+    function.def @compute(%input: !felt.type) -> !struct.type<@LocalComputedRead> {
+      %self = struct.new : !struct.type<@LocalComputedRead>
+      function.return %self : !struct.type<@LocalComputedRead>
+    }
+    function.def @constrain(%self: !struct.type<@LocalComputedRead>, %input: !felt.type) {
+      %witness = llzk.nondet : !felt.type
+      %double = felt.add %witness, %witness : !felt.type, !felt.type
+      %array = array.new %double : !array.type<1 x !felt.type>
+      %zero = arith.constant 0 : index
+      %element = array.read %array[%zero] : !array.type<1 x !felt.type>, !felt.type
+      constrain.eq %input, %element : !felt.type
+      // A direct initializer still identifies its original source.
+      %forwarded = llzk.nondet : !felt.type
+      %directArray = array.new %forwarded : !array.type<1 x !felt.type>
+      %direct = array.read %directArray[%zero] : !array.type<1 x !felt.type>, !felt.type
+      constrain.eq %input, %direct : !felt.type
+      %out = struct.readm %self[@out] : !struct.type<@LocalComputedRead>, !felt.type
+      constrain.eq %out, %witness : !felt.type
+      function.return
+    }
+  }
+}
+)mlir";
+  auto mod = parseSourceString<ModuleOp>(source, ParserConfig(&ctx));
+  ASSERT_TRUE(mod);
+  auto structDef = mod->lookupSymbol<StructDefOp>("LocalComputedRead");
+  auto fn = structDef.getConstrainFuncOp();
+  auto out = *structDef.getOps<MemberDefOp>().begin();
+  auto witness = *fn.getOps<NonDetOp>().begin();
+
+  ModuleAnalysisManager mam(*mod, nullptr);
+  AnalysisManager am = mam;
+  ConstraintDependencyGraphModuleAnalysis analysis(mod->getOperation());
+  ASSERT_TRUE(succeeded(analysis.ensureAnalysisRun(am)));
+  SourceRef output(fn.getArgument(0), {SourceRefIndex(out)});
+  auto dependencies = analysis.getResult(structDef).getConstrainingValues(output);
+  EXPECT_EQ(dependencies, SourceRefSet({SourceRef(fn.getArgument(1)), SourceRef(witness)}))
+      << buildStringViaInsertionOp(dependencies);
+}
+
 TEST_F(SourceRefTests, WholeArrayQueryRetainsAliasedWitnessElement) {
   static constexpr auto source = R"mlir(
 module attributes {llzk.lang} {
