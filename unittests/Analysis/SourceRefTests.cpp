@@ -1561,7 +1561,7 @@ module attributes {llzk.lang} {
   struct.def @Conditional {
     struct.member @out : !felt.type {llzk.pub, signal}
     struct.member @helper : !felt.type {signal}
-    function.def @compute(%out: !felt.type, %helper: !felt.type)
+    function.def @compute(%out: !felt.type, %helper: !felt.type, %other: !struct.type<@Conditional>)
         -> !struct.type<@Conditional> {
       %self = struct.new : !struct.type<@Conditional>
       struct.writem %self[@out] = %out : !struct.type<@Conditional>, !felt.type
@@ -1569,14 +1569,18 @@ module attributes {llzk.lang} {
       function.return %self : !struct.type<@Conditional>
     }
     function.def @constrain(
-        %self: !struct.type<@Conditional>, %outArg: !felt.type, %helperArg: !felt.type
+        %self: !struct.type<@Conditional>, %outArg: !felt.type, %helperArg: !felt.type,
+        %other: !struct.type<@Conditional>
     )
         attributes {function.allow_constraint, function.allow_non_native_field_ops} {
       %out = struct.readm %self[@out] : !struct.type<@Conditional>, !felt.type
       %helper = struct.readm %self[@helper] : !struct.type<@Conditional>, !felt.type
+      %otherHelper = struct.readm %other[@helper] : !struct.type<@Conditional>, !felt.type
       %zero = felt.const 0
       %one = felt.const 1
-      %condition = bool.cmp eq(%helper, %zero)
+      %helperIsZero = bool.cmp eq(%helper, %zero)
+      %helpersMatch = bool.cmp eq(%helperArg, %otherHelper)
+      %condition = bool.and %helperIsZero, %helpersMatch : i1, i1
       scf.if %condition {
         scf.yield
       } else {
@@ -1614,6 +1618,9 @@ module attributes {llzk.lang} {
     EXPECT_EQ(dependencies.contains(SourceRef(constants[0])), emitZero);
     EXPECT_EQ(dependencies.contains(SourceRef(constants[1])), emitOne);
     EXPECT_EQ(dependencies.contains(helper), emitZero && emitOne);
+    EXPECT_EQ(dependencies.contains(SourceRef(constrainFn.getArgument(2))), emitZero && emitOne);
+    SourceRef otherHelper(constrainFn.getArgument(3), {SourceRefIndex(members[1])});
+    EXPECT_EQ(dependencies.contains(otherHelper), emitZero && emitOne);
   };
 
   runCase(/*emitZero=*/true, /*emitOne=*/true);
