@@ -27,6 +27,7 @@
 #include <mlir/Dialect/SCF/IR/SCF.h>
 #include <mlir/Parser/Parser.h>
 
+#include <array>
 #include <gtest/gtest.h>
 #include <set>
 #include <utility>
@@ -856,6 +857,153 @@ module attributes {llzk.lang} {
     EXPECT_TRUE(graph.getConstrainingValues(output).contains(inputRange))
         << member.getSymName().str();
   }
+}
+
+TEST_F(SourceRefTests, WideConstraintQueriesPreserveUncorrelatedIndexedDependencies) {
+  static constexpr auto source = R"mlir(
+module attributes {llzk.lang} {
+  struct.def @Wide {
+    function.def @compute(%a: !array.type<5 x !felt.type>, %b: !array.type<5 x !felt.type>,
+                          %c: !array.type<5 x !felt.type>) -> !struct.type<@Wide> {
+      %self = struct.new : !struct.type<@Wide>
+      function.return %self : !struct.type<@Wide>
+    }
+    function.def @constrain(%self: !struct.type<@Wide>, %a: !array.type<5 x !felt.type>,
+                            %b: !array.type<5 x !felt.type>, %c: !array.type<5 x !felt.type>) {
+      %zero = felt.const 0
+      %c0 = arith.constant 0 : index
+      %c1 = arith.constant 1 : index
+      %c3 = arith.constant 3 : index
+      %c4 = arith.constant 4 : index
+      %tail = array.read %a[%c4] : !array.type<5 x !felt.type>, !felt.type
+      scf.for %i = %c0 to %c3 step %c1 {
+        %ai = array.read %a[%i] : !array.type<5 x !felt.type>, !felt.type
+        %bi = array.read %b[%i] : !array.type<5 x !felt.type>, !felt.type
+        %ci = array.read %c[%i] : !array.type<5 x !felt.type>, !felt.type
+        constrain.eq %ai, %bi : !felt.type
+        %left = felt.add %ai, %bi
+        %right = felt.add %ci, %tail
+        constrain.eq %left, %right : !felt.type
+      }
+      function.return
+    }
+  }
+}
+)mlir";
+  auto mod = parseSourceString<ModuleOp>(source, ParserConfig(&ctx));
+  ASSERT_TRUE(mod);
+  auto structDef = *mod->getOps<StructDefOp>().begin();
+  auto fn = structDef.getConstrainFuncOp();
+  ModuleAnalysisManager mam(*mod, nullptr);
+  AnalysisManager am = mam;
+  ConstraintDependencyGraphModuleAnalysis analysis(mod->getOperation());
+  ASSERT_TRUE(succeeded(analysis.ensureAnalysisRun(am)));
+  const ConstraintDependencyGraph &graph = analysis.getResult(structDef);
+
+  SourceRefIndex loopRange(DynamicAPInt(0), DynamicAPInt(3));
+  SourceRef a(fn.getArgument(1), {loopRange}), b(fn.getArgument(2), {loopRange});
+  SourceRef c(fn.getArgument(3), {loopRange}), tail(fn.getArgument(1), {SourceRefIndex(4)});
+  SourceRef a1(fn.getArgument(1), {SourceRefIndex(1)}), b1(fn.getArgument(2), {SourceRefIndex(1)});
+  EXPECT_EQ(graph.getConstrainingValues(a1), SourceRefSet({b, c, tail}));
+  EXPECT_EQ(graph.getConstrainingValues(b1), SourceRefSet({a, c, tail}));
+  EXPECT_EQ(graph.getConstrainingValues(SourceRef(fn.getArgument(1))), SourceRefSet({b, c}));
+  SourceRef partial(fn.getArgument(1), {SourceRefIndex(DynamicAPInt(2), DynamicAPInt(4))});
+  EXPECT_EQ(graph.getConstrainingValues(partial), SourceRefSet({a, b, c, tail}));
+  EXPECT_TRUE(
+      graph.getConstrainingValues(SourceRef(fn.getArgument(1), {SourceRefIndex(3)})).empty()
+  );
+
+  // A caller may supply a constant for any member. The surviving signals still constrain each
+  // other.
+  auto zero = *fn.getOps<felt::FeltConstantOp>().begin();
+  SourceRefSet members({a, b, c, tail});
+  for (const SourceRef &constantMember : members) {
+    SourceRefRemappings mappings;
+    for (const SourceRef &member : members) {
+      mappings.emplace_back(
+          member, SourceRefLatticeValue(member == constantMember ? SourceRef(zero) : member)
+      );
+    }
+    auto translated = graph.translate(mappings);
+    for (const SourceRef &query : members) {
+      if (query == constantMember) {
+        continue;
+      }
+      auto expected = members;
+      expected.erase(query);
+      expected.erase(constantMember);
+      expected.insert(SourceRef(zero));
+      EXPECT_EQ(translated.getConstrainingValues(query), expected);
+    }
+  }
+
+  // Two dependencies of a single actual argument do not form an edge with each other.
+  SourceRefLatticeValue constant {SourceRef(zero)};
+  auto oneArgument = graph.translate(
+      {{a, SourceRefLatticeValue(SourceRefSet({a1, b1}))},
+       {b, constant},
+       {c, constant},
+       {tail, constant}}
+  );
+  EXPECT_EQ(oneArgument.getConstrainingValues(a1), SourceRefSet({SourceRef(zero)}));
+  EXPECT_EQ(oneArgument.getConstrainingValues(b1), SourceRefSet({SourceRef(zero)}));
+}
+
+TEST_F(SourceRefTests, IndexedQueriesFindAllOverlappingSiblingRanges) {
+  static constexpr auto source = R"mlir(
+module attributes {llzk.lang} {
+  struct.def @Ranges {
+    function.def @compute(%v: !array.type<? x !felt.type>, %a: !felt.type, %b: !felt.type,
+                          %c: !felt.type, %d: !felt.type) -> !struct.type<@Ranges> {
+      %self = struct.new : !struct.type<@Ranges>
+      function.return %self : !struct.type<@Ranges>
+    }
+    function.def @constrain(%self: !struct.type<@Ranges>, %v: !array.type<? x !felt.type>,
+                            %a: !felt.type, %b: !felt.type, %c: !felt.type, %d: !felt.type) {
+      %k0 = felt.const 0
+      %k1 = felt.const 1
+      %k2 = felt.const 2
+      %k3 = felt.const 3
+      constrain.eq %a, %k0 : !felt.type
+      constrain.eq %b, %k1 : !felt.type
+      constrain.eq %c, %k2 : !felt.type
+      constrain.eq %d, %k3 : !felt.type
+      function.return
+    }
+  }
+}
+)mlir";
+  auto mod = parseSourceString<ModuleOp>(source, ParserConfig(&ctx));
+  ASSERT_TRUE(mod);
+  auto structDef = *mod->getOps<StructDefOp>().begin();
+  auto fn = structDef.getConstrainFuncOp();
+  ModuleAnalysisManager mam(*mod, nullptr);
+  AnalysisManager am = mam;
+  ConstraintDependencyGraphModuleAnalysis analysis(mod->getOperation());
+  ASSERT_TRUE(succeeded(analysis.ensureAnalysisRun(am)));
+
+  auto slice = [&](int64_t low, int64_t high) {
+    return SourceRef(fn.getArgument(1), {SourceRefIndex(DynamicAPInt(low), DynamicAPInt(high))});
+  };
+  auto element = [&](int64_t i) { return SourceRef(fn.getArgument(1), {SourceRefIndex(i)}); };
+  SourceRefRemappings mappings;
+  const std::array ranges {slice(0, 8), slice(2, 4), slice(5, 9), slice(11, ShapedType::kDynamic)};
+  for (auto [i, range] : llvm::enumerate(ranges)) {
+    mappings.emplace_back(SourceRef(fn.getArgument(i + 2)), SourceRefLatticeValue(range));
+  }
+  auto graph = analysis.getResult(structDef).translate(mappings);
+  auto constants = llvm::to_vector(fn.getOps<felt::FeltConstantOp>());
+  ASSERT_EQ(constants.size(), 4U);
+  SourceRef outer(constants[0]), nested(constants[1]), crossing(constants[2]), tail(constants[3]);
+  EXPECT_EQ(graph.getConstrainingValues(element(6)), SourceRefSet({outer, crossing}));
+  EXPECT_EQ(graph.getConstrainingValues(slice(3, 5)), SourceRefSet({outer, nested}));
+  EXPECT_EQ(graph.getConstrainingValues(slice(4, 5)), SourceRefSet({outer}));
+  EXPECT_EQ(graph.getConstrainingValues(element(8)), SourceRefSet({crossing}));
+  EXPECT_TRUE(graph.getConstrainingValues(slice(9, 11)).empty());
+  EXPECT_EQ(
+      graph.getConstrainingValues(slice(8, ShapedType::kDynamic)), SourceRefSet({crossing, tail})
+  );
+  EXPECT_EQ(graph.getConstrainingValues(element(100)), SourceRefSet({tail}));
 }
 
 TEST_F(SourceRefTests, ConstraintQueriesKeepDescendantsWithinSelectedSubtrees) {

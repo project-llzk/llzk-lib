@@ -437,34 +437,34 @@ bool SourceRef::hasOverlappingPrefix(const SourceRef &prefix) const {
          hasOverlappingPathPrefix(path, prefix.path);
 }
 
+llvm::PointerUnion<Value, Operation *> SourceRef::getOverlapRoot() const {
+  if (isConstant()) {
+    return {};
+  }
+  FuncDefOp selfFunction;
+  if (auto createOp = dyn_cast_if_present<CreateStructOp>(value.getDefiningOp())) {
+    auto func = createOp->getParentOfType<FuncDefOp>();
+    if (func && func.isStructCompute() && func.getSelfValueFromCompute() == value) {
+      selfFunction = func;
+    }
+  } else if (auto arg = getBlockArgument(); succeeded(arg) && arg->getArgNumber() == 0) {
+    auto func = dyn_cast_if_present<FuncDefOp>(arg->getOwner()->getParentOp());
+    if (func && func.isStructConstrain() && func.getSelfValueFromConstrain() == *arg) {
+      selfFunction = func;
+    }
+  }
+  if (selfFunction) {
+    if (auto owner = selfFunction->getParentOfType<StructDefOp>()) {
+      return owner.getOperation();
+    }
+  }
+  return value;
+}
+
 bool SourceRef::overlaps(const SourceRef &rhs) const {
-  auto getSelfStruct = [](const SourceRef &ref) -> StructDefOp {
-    if (auto createOp = dyn_cast_if_present<CreateStructOp>(ref.value.getDefiningOp())) {
-      auto func = createOp->getParentOfType<FuncDefOp>();
-      if (!func || !func.isStructCompute() || func.getSelfValueFromCompute() != ref.value) {
-        return nullptr;
-      }
-      return func->getParentOfType<StructDefOp>();
-    }
-    auto blockArg = ref.getBlockArgument();
-    if (failed(blockArg)) {
-      return nullptr;
-    }
-    auto func = dyn_cast_if_present<FuncDefOp>(blockArg->getOwner()->getParentOp());
-    return func && func.isStructConstrain() && func.getSelfValueFromConstrain() == *blockArg
-               ? func->getParentOfType<StructDefOp>()
-               : nullptr;
-  };
-  bool sameRoot = value == rhs.value;
-  if (!sameRoot) {
-    StructDefOp lhsStruct = getSelfStruct(*this);
-    StructDefOp rhsStruct = getSelfStruct(rhs);
-    sameRoot = lhsStruct && lhsStruct == rhsStruct;
-  }
-  if (isConstant() || rhs.isConstant() || !sameRoot || path.size() != rhs.path.size()) {
-    return false;
-  }
-  return hasOverlappingPathPrefix(path, rhs.path);
+  return isRooted() && rhs.isRooted() && path.size() == rhs.path.size() &&
+         (value == rhs.value || getOverlapRoot() == rhs.getOverlapRoot()) &&
+         hasOverlappingPathPrefix(path, rhs.path);
 }
 
 SourceRef SourceRef::narrowRanges(const SourceRef &rhs) const {

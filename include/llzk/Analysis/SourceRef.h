@@ -28,6 +28,7 @@
 #include <llvm/ADT/ArrayRef.h>
 #include <llvm/ADT/DynamicAPInt.h>
 #include <llvm/ADT/EquivalenceClasses.h>
+#include <llvm/ADT/PointerUnion.h>
 #include <llvm/ADT/TypeSwitch.h>
 
 #include <compare>
@@ -348,6 +349,10 @@ public:
   /// Return whether `prefix` overlaps the beginning of this reference's path.
   /// Roots must be identical; compute/constrain self references remain distinct.
   bool hasOverlappingPrefix(const SourceRef &prefix) const;
+
+  /// The root used for storage overlap, shared by the compute and constrain self of one struct.
+  /// A constant has no storage root.
+  llvm::PointerUnion<mlir::Value, mlir::Operation *> getOverlapRoot() const;
 
   /// Return true when both references select overlapping storage at the same path depth.
   bool overlaps(const SourceRef &rhs) const;
