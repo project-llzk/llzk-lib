@@ -228,8 +228,11 @@ private:
   // constants.
   std::unordered_map<SourceRef, SourceRefSet, SourceRef::Hash> constantSets;
 
-  // Bits 0 and 1 record direct equality to the corresponding literal.
-  std::unordered_map<SourceRef, std::bitset<2>, SourceRef::Hash> booleanEqualities;
+  // Bits 0 and 1 record equality to the corresponding literal, including through aliases.
+  using BooleanEqualities = std::unordered_map<SourceRef, std::bitset<2>, SourceRef::Hash>;
+  BooleanEqualities booleanEqualities;
+  // Equalities between individual locations or corresponding array elements.
+  llvm::EquivalenceClasses<SourceRef> equalityAliases;
 
   // Maps references to the values where they are found.
   SourceRefLattice::Ref2Val ref2Val;
@@ -268,7 +271,10 @@ private:
   /// Merge an edge, retaining index correspondence only if all occurrences prove it.
   void addDependencyEdge(const SourceRef &source, const SourceRef &target, bool elementwise);
 
-  /// Find locations in the query that are constrained by both boolean literals.
+  /// Apply emitted literal equalities to the same locations named through other references.
+  void propagateBooleanEqualities(BooleanEqualities &equalities) const;
+
+  /// Find query locations constrained by both boolean literals and their equivalent locations.
   llvm::SmallVector<SourceRef> getBooleanConstrainedSelections(const SourceRef &query) const;
 
   /// Record the distinct signals of an emitted or translated constraint.
