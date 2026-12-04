@@ -492,10 +492,12 @@ private:
 
   /// Revisit scalar reads when any of their possible storage locations changes.
   llvm::DenseMap<SourceRef, llvm::DenseSet<mlir::Operation *>> storageReaders;
+
   /// Earlier observations of the selected member, grouped by array initializer.
   /// Only the IR relationships are cached; intervals are read from the live lattices.
   llvm::DenseMap<mlir::Value, llvm::SmallVector<llvm::SmallVector<mlir::Value, 1>>>
       selectedMemberReads;
+
   /// Forward-computed bounds before constraint refinement, used to detect expansion.
   llvm::DenseMap<Lattice *, Interval> computedIntervals;
   /// Pre-refinement input bounds. Derived bounds are invalidated and recomputed on expansion.
