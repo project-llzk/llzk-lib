@@ -224,88 +224,6 @@ struct DependencyPath {
   }
 };
 
-/// Collect POD record positions used to distinguish indexed aggregate alternatives.
-static llvm::SmallVector<std::pair<uint64_t, uint64_t>>
-getAggregateAlternativeOrdinals(const SourceRef &ref) {
-  llvm::SmallVector<std::pair<uint64_t, uint64_t>> result;
-  auto root = ref.getRoot();
-  if (failed(root)) {
-    return result;
-  }
-  Type currentType = root->getType();
-  for (const SourceRefIndex &index : ref.getPath()) {
-    if (index.isMember()) {
-      currentType = index.getMember().getType();
-      continue;
-    }
-    if (index.isPodRecord()) {
-      auto podType = llvm::dyn_cast<PodType>(currentType);
-      if (!podType) {
-        continue;
-      }
-      auto records = podType.getRecords();
-      for (auto [ordinal, record] : llvm::enumerate(records)) {
-        if (record.getName() == index.getPodRecordNameAttr()) {
-          result.emplace_back(ordinal, records.size());
-          currentType = record.getType();
-          break;
-        }
-      }
-      continue;
-    }
-    if (index.isIndex() || index.isIndexRange()) {
-      if (auto arrayType = llvm::dyn_cast<ArrayType>(currentType)) {
-        currentType = arrayType.getElementType();
-      }
-    }
-  }
-  return result;
-}
-
-/// Check whether a POD alternative matches the selected aggregate element.
-static bool isCompatibleIndexedAlternative(const SourceRef &candidate, const SourceRef &selection) {
-  llvm::SmallVector<std::pair<uint64_t, uint64_t>> selectedIndices;
-  auto root = selection.getRoot();
-  if (failed(root)) {
-    return true;
-  }
-  Type currentType = root->getType();
-  for (const SourceRefIndex &index : selection.getPath()) {
-    if (index.isMember()) {
-      currentType = index.getMember().getType();
-      continue;
-    }
-    if (index.isPodRecord()) {
-      if (auto podType = llvm::dyn_cast<PodType>(currentType)) {
-        for (auto record : podType.getRecords()) {
-          if (record.getName() == index.getPodRecordNameAttr()) {
-            currentType = record.getType();
-            break;
-          }
-        }
-      }
-      continue;
-    }
-    if (auto arrayType = llvm::dyn_cast<ArrayType>(currentType)) {
-      if (index.isIndex()) {
-        selectedIndices.emplace_back(
-            static_cast<uint64_t>(static_cast<int64_t>(index.getIndex())), arrayType.getDimSize(0)
-        );
-      }
-      currentType = arrayType.getElementType();
-    }
-  }
-
-  for (auto [ordinal, alternativeCount] : getAggregateAlternativeOrdinals(candidate)) {
-    for (auto [selected, dimensionSize] : selectedIndices) {
-      if (alternativeCount == dimensionSize && ordinal != selected) {
-        return false;
-      }
-    }
-  }
-  return true;
-}
-
 } // namespace
 
 //===----------------------------------------------------------------------===//
@@ -1667,9 +1585,6 @@ SourceRefSet ConstraintDependencyGraph::getConstrainingValues(const SourceRef &r
     }
     auto &expandedGroups = gated ? gatedGroups : ordinaryGroups;
     auto visitTarget = [&](const SourceRef &target, const SourceRef &selectedTarget) {
-      if (!isCompatibleIndexedAlternative(target, ref)) {
-        return;
-      }
       enqueue(selectedTarget, gated && preservesGate(selectedTarget));
       if (!containsSelection(ref, selectedTarget) && !containsSelection(selectedTarget, ref)) {
         res.insert(selectedTarget);
@@ -1687,9 +1602,6 @@ SourceRefSet ConstraintDependencyGraph::getConstrainingValues(const SourceRef &r
       const bool expandDescendants = includeDescendants && *currRef == selection;
 
       forEachQuerySource(*currRef, expandDescendants, [&](const SourceRef &source) {
-        if (!isCompatibleIndexedAlternative(source, ref)) {
-          return;
-        }
         if (auto constIt = constantSets.find(source); constIt != constantSets.end()) {
           res.insert(constIt->second.begin(), constIt->second.end());
         }
@@ -1697,9 +1609,6 @@ SourceRefSet ConstraintDependencyGraph::getConstrainingValues(const SourceRef &r
           if (auto it = conditionalDependencyEdges.find(source);
               it != conditionalDependencyEdges.end()) {
             for (const SourceRef &target : it->second) {
-              if (!isCompatibleIndexedAlternative(target, ref)) {
-                continue;
-              }
               // The marker and the emitted constraint can use independent array indices.
               enqueue(target, preservesGate(target));
               if (!containsSelection(ref, target) && !containsSelection(target, ref)) {
