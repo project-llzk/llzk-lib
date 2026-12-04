@@ -1721,7 +1721,10 @@ SourceRefSet ConstraintDependencyGraph::getConstrainingValues(const SourceRef &r
       }
       auto [candidateLower, candidateUpper] = candidateIndex.getIndexRange();
       auto [otherLower, otherUpper] = otherIndex.getIndexRange();
-      if (candidateLower < otherLower || candidateUpper > otherUpper) {
+      const bool exceedsUpperBound =
+          !otherIndex.hasUnboundedUpperBound() &&
+          (candidateIndex.hasUnboundedUpperBound() || candidateUpper > otherUpper);
+      if (candidateLower < otherLower || exceedsUpperBound) {
         return false;
       }
       isStrict = true;
