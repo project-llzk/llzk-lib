@@ -20,6 +20,7 @@
 #include <llvm/ADT/EquivalenceClasses.h>
 #include <llvm/ADT/SmallVector.h>
 
+#include <bitset>
 #include <memory>
 
 namespace mlir {
@@ -235,6 +236,9 @@ private:
   // constants.
   std::unordered_map<SourceRef, SourceRefSet, SourceRef::Hash> constantSets;
 
+  // Bits 0 and 1 record direct equality to the corresponding literal.
+  std::unordered_map<SourceRef, std::bitset<2>, SourceRef::Hash> booleanEqualities;
+
   // Maps references to the values where they are found.
   SourceRefLattice::Ref2Val ref2Val;
 
@@ -263,6 +267,11 @@ private:
   /// @param am The module-level AnalysisManager.
   /// @return mlir::success() if no issues were encountered, mlir::failure() otherwise
   mlir::LogicalResult computeConstraints(mlir::DataFlowSolver &solver, mlir::AnalysisManager &am);
+
+  /// Translate boolean equalities only through call operands that identify a single reference.
+  ConstraintDependencyGraph translate(
+      const SourceRefRemappings &translation, const SourceRefRemappings &identityTranslation
+  ) const;
 
   /// Merge an edge, retaining index correspondence only if all occurrences prove it.
   void addDependencyEdge(const SourceRef &source, const SourceRef &target, bool elementwise);
