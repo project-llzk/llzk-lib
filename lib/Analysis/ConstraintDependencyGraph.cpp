@@ -20,6 +20,7 @@
 #include "llzk/Dialect/POD/IR/Ops.h"
 #include "llzk/Dialect/Polymorphic/IR/Types.h"
 #include "llzk/Util/Compare.h"
+#include "llzk/Util/EffectHelper.h"
 #include "llzk/Util/Hash.h"
 #include "llzk/Util/SymbolHelper.h"
 #include "llzk/Util/TypeHelper.h"
@@ -771,7 +772,8 @@ static WriteArrayOp getFullyOverwrittenLoopArrayWrite(Value value) {
   auto read = value.getDefiningOp<ReadArrayOp>();
   auto whileResult = read ? llvm::dyn_cast<OpResult>(read.getArrRef()) : OpResult();
   auto whileOp = whileResult ? whileResult.getDefiningOp<scf::WhileOp>() : scf::WhileOp();
-  if (!whileOp || whileResult.getResultNumber() >= whileOp.getInits().size()) {
+  if (!whileOp || whileResult.getResultNumber() >= whileOp.getInits().size() ||
+      whileOp->getBlock() != read->getBlock() || !whileOp->isBeforeInBlock(read)) {
     return nullptr;
   }
 
@@ -821,7 +823,17 @@ static WriteArrayOp getFullyOverwrittenLoopArrayWrite(Value value) {
   }
   bool hasOtherWrites = false;
   whileOp.getAfter().walk([&](WriteArrayOp write) { hasOtherWrites |= write != coveringWrite; });
-  return hasOtherWrites ? WriteArrayOp() : coveringWrite;
+  if (!coveringWrite || hasOtherWrites) {
+    return nullptr;
+  }
+  // A later write, including through an alias, can reintroduce the same zero initializer.
+  for (Operation *op = whileOp->getNextNode(); op != read.getOperation(); op = op->getNextNode()) {
+    if (!llvm::isa<ReadArrayOp, ExtractArrayOp>(op) &&
+        (op->getNumRegions() || hasUnknownOrNonReadEffect(op))) {
+      return nullptr;
+    }
+  }
+  return coveringWrite;
 }
 
 /// Recognize a literal zero written to this array before the loop.
