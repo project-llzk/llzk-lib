@@ -33,10 +33,24 @@ module attributes {llzk.lang} {
 }
 
 // CHECK-LABEL: @ConstrainedCandidates SSAIntervals {
-// CHECK:          %[[VAL_6:[0-9a-zA-Z_.-]+]] [struct.readm] in TypeA:[ 3, 5 ]
-// CHECK:          %[[VAL_10:[0-9a-zA-Z_.-]+]] [struct.readm] in TypeA:[ 7, 9 ]
-// CHECK:          %[[VAL_14:[0-9a-zA-Z_.-]+]] [struct.readm] in TypeA:[ 3, 9 ]
+// CHECK-NEXT:      product {
+// CHECK-NEXT:          %[[I:[0-9a-zA-Z_.-]+]] in Entire
+// CHECK-NEXT:          %[[THREE:[0-9a-zA-Z_.-]+]] [felt.const] in Degenerate(3)
+// CHECK-NEXT:          %[[FIVE:[0-9a-zA-Z_.-]+]] [felt.const] in Degenerate(5)
+// CHECK-NEXT:          %[[SEVEN:[0-9a-zA-Z_.-]+]] [felt.const] in Degenerate(7)
+// CHECK-NEXT:          %[[NINE:[0-9a-zA-Z_.-]+]] [felt.const] in Degenerate(9)
+// CHECK-NEXT:          %[[ZERO:[0-9a-zA-Z_.-]+]] [felt.const] in Degenerate(0)
+// CHECK-NEXT:          %[[A_VALUE:[0-9a-zA-Z_.-]+]] [struct.readm] in TypeA:[ 3, 5 ]
+// CHECK-NEXT:          %[[A_LOW:[0-9a-zA-Z_.-]+]] [felt.sub] in TypeA:[ 0, 2 ]
+// CHECK-NEXT:          %[[A_HIGH:[0-9a-zA-Z_.-]+]] [felt.sub] in TypeF:[ 2013265919, 0 ]
+// CHECK-NEXT:          %[[A_PRODUCT:[0-9a-zA-Z_.-]+]] [felt.mul] in Degenerate(0)
+// CHECK-NEXT:          %[[B_VALUE:[0-9a-zA-Z_.-]+]] [struct.readm] in TypeA:[ 7, 9 ]
+// CHECK-NEXT:          %[[B_LOW:[0-9a-zA-Z_.-]+]] [felt.sub] in TypeA:[ 0, 2 ]
+// CHECK-NEXT:          %[[B_HIGH:[0-9a-zA-Z_.-]+]] [felt.sub] in TypeF:[ 2013265919, 0 ]
+// CHECK-NEXT:          %[[B_PRODUCT:[0-9a-zA-Z_.-]+]] [felt.mul] in Degenerate(0)
+// CHECK-NEXT:          %[[X:[0-9a-zA-Z_.-]+]] [struct.readm] in TypeA:[ 3, 9 ]
 // CHECK-NEXT:      }
+// CHECK-NEXT:  }
 
 // -----
 
@@ -61,8 +75,13 @@ module attributes {llzk.lang} {
 }
 
 // CHECK-LABEL: @UnconstrainedCandidate SSAIntervals {
-// CHECK:          %[[VAL_3:[0-9a-zA-Z_.-]+]] [struct.readm] in Entire
+// CHECK-NEXT:      product {
+// CHECK-NEXT:          %[[I:[0-9a-zA-Z_.-]+]] in Entire
+// CHECK-NEXT:          %[[THREE:[0-9a-zA-Z_.-]+]] [felt.const] in Degenerate(3)
+// CHECK-NEXT:          %[[A_VALUE:[0-9a-zA-Z_.-]+]] [struct.readm] in Degenerate(3)
+// CHECK-NEXT:          %[[X:[0-9a-zA-Z_.-]+]] [struct.readm] in Entire
 // CHECK-NEXT:      }
+// CHECK-NEXT:  }
 
 // -----
 
@@ -91,8 +110,16 @@ module attributes {llzk.lang} {
 }
 
 // CHECK-LABEL: @OverwrittenMember SSAIntervals {
-// CHECK:          %[[VAL_6:[0-9a-zA-Z_.-]+]] [struct.readm] in Entire
+// CHECK-NEXT:      product {
+// CHECK-NEXT:          %[[I:[0-9a-zA-Z_.-]+]] in Entire
+// CHECK-NEXT:          %[[UNKNOWN:[0-9a-zA-Z_.-]+]] in Entire
+// CHECK-NEXT:          %[[THREE:[0-9a-zA-Z_.-]+]] [felt.const] in Degenerate(3)
+// CHECK-NEXT:          %[[SEVEN:[0-9a-zA-Z_.-]+]] [felt.const] in Degenerate(7)
+// CHECK-NEXT:          %[[A_VALUE:[0-9a-zA-Z_.-]+]] [struct.readm] in Degenerate(3)
+// CHECK-NEXT:          %[[B_VALUE:[0-9a-zA-Z_.-]+]] [struct.readm] in Degenerate(7)
+// CHECK-NEXT:          %[[X:[0-9a-zA-Z_.-]+]] [struct.readm] in Entire
 // CHECK-NEXT:      }
+// CHECK-NEXT:  }
 
 // -----
 
@@ -123,8 +150,16 @@ module attributes {llzk.lang} {
 }
 
 // CHECK-LABEL: @ReplacedArraySlot SSAIntervals {
-// CHECK:          %[[VAL_6:[0-9a-zA-Z_.-]+]] [struct.readm] in Entire
+// CHECK-NEXT:      product {
+// CHECK-NEXT:          %[[I:[0-9a-zA-Z_.-]+]] in Entire
+// CHECK-NEXT:          %[[ZERO_INDEX:[0-9a-zA-Z_.-]+]] [arith.constant] in Degenerate(0)
+// CHECK-NEXT:          %[[THREE:[0-9a-zA-Z_.-]+]] [felt.const] in Degenerate(3)
+// CHECK-NEXT:          %[[SEVEN:[0-9a-zA-Z_.-]+]] [felt.const] in Degenerate(7)
+// CHECK-NEXT:          %[[A_VALUE:[0-9a-zA-Z_.-]+]] [struct.readm] in Degenerate(3)
+// CHECK-NEXT:          %[[B_VALUE:[0-9a-zA-Z_.-]+]] [struct.readm] in Degenerate(7)
+// CHECK-NEXT:          %[[X:[0-9a-zA-Z_.-]+]] [struct.readm] in Entire
 // CHECK-NEXT:      }
+// CHECK-NEXT:  }
 
 // -----
 
@@ -154,8 +189,16 @@ module attributes {llzk.lang} {
 }
 
 // CHECK-LABEL: @ConditionalConstraint SSAIntervals {
-// CHECK:          %[[VAL_6:[0-9a-zA-Z_.-]+]] [struct.readm] in Entire
+// CHECK-NEXT:      product {
+// CHECK-NEXT:          %[[I:[0-9a-zA-Z_.-]+]] in Entire
+// CHECK-NEXT:          %[[CONDITION:[0-9a-zA-Z_.-]+]] in Entire
+// CHECK-NEXT:          %[[THREE:[0-9a-zA-Z_.-]+]] [felt.const] in Degenerate(3)
+// CHECK-NEXT:          %[[SEVEN:[0-9a-zA-Z_.-]+]] [felt.const] in Degenerate(7)
+// CHECK-NEXT:          %[[A_VALUE:[0-9a-zA-Z_.-]+]] [struct.readm] in Degenerate(3)
+// CHECK-NEXT:          %[[B_VALUE:[0-9a-zA-Z_.-]+]] [struct.readm] in Degenerate(7)
+// CHECK-NEXT:          %[[X:[0-9a-zA-Z_.-]+]] [struct.readm] in Entire
 // CHECK-NEXT:      }
+// CHECK-NEXT:  }
 
 // -----
 
@@ -189,6 +232,14 @@ module attributes {llzk.lang} {
 }
 
 // CHECK-LABEL: @DifferentRows SSAIntervals {
-// CHECK:          %[[VAL_6:[0-9a-zA-Z_.-]+]] [struct.readm] in Entire
-// CHECK:          %[[VAL_7:[0-9a-zA-Z_.-]+]] [struct.readm] in Entire
+// CHECK-NEXT:      product {
+// CHECK-NEXT:          %[[I:[0-9a-zA-Z_.-]+]] in Entire
+// CHECK-NEXT:          %[[THREE:[0-9a-zA-Z_.-]+]] [felt.const] in Degenerate(3)
+// CHECK-NEXT:          %[[SEVEN:[0-9a-zA-Z_.-]+]] [felt.const] in Degenerate(7)
+// CHECK-NEXT:          %[[A_PREVIOUS:[0-9a-zA-Z_.-]+]] [struct.readm] in Degenerate(3)
+// CHECK-NEXT:          %[[B_CURRENT:[0-9a-zA-Z_.-]+]] [struct.readm] in Degenerate(7)
+// CHECK-NEXT:          %[[C_CURRENT:[0-9a-zA-Z_.-]+]] [struct.readm] in Degenerate(3)
+// CHECK-NEXT:          %[[CURRENT:[0-9a-zA-Z_.-]+]] [struct.readm] in Entire
+// CHECK-NEXT:          %[[PREVIOUS:[0-9a-zA-Z_.-]+]] [struct.readm] in Entire
 // CHECK-NEXT:      }
+// CHECK-NEXT:  }
