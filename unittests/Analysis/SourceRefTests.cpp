@@ -1554,8 +1554,8 @@ module attributes {llzk.lang} {
 }
 
 TEST_F(SourceRefTests, ConditionalMarkersRequireBothBooleanConstraints) {
-  auto runCase = [&](bool emitZero, bool emitOne) {
-    SCOPED_TRACE(::testing::Message() << "emitZero=" << emitZero << ", emitOne=" << emitOne);
+  auto runCase = [&](StringRef constraints, bool usesZero, bool usesOne, bool followsHelper) {
+    SCOPED_TRACE(constraints.str());
     std::string source = R"mlir(
 module attributes {llzk.lang} {
   struct.def @Conditional {
@@ -1587,12 +1587,7 @@ module attributes {llzk.lang} {
         scf.yield
       }
 )mlir";
-    if (emitZero) {
-      source += "      constrain.eq %out, %zero : !felt.type\n";
-    }
-    if (emitOne) {
-      source += "      constrain.eq %out, %one : !felt.type\n";
-    }
+    source += constraints;
     source += R"mlir(
       function.return
     }
@@ -1615,17 +1610,120 @@ module attributes {llzk.lang} {
     auto constants = llvm::to_vector(constrainFn.getOps<felt::FeltConstantOp>());
     ASSERT_EQ(constants.size(), 2u);
     auto dependencies = graph.getConstrainingValues(out);
-    EXPECT_EQ(dependencies.contains(SourceRef(constants[0])), emitZero);
-    EXPECT_EQ(dependencies.contains(SourceRef(constants[1])), emitOne);
-    EXPECT_EQ(dependencies.contains(helper), emitZero && emitOne);
-    EXPECT_EQ(dependencies.contains(SourceRef(constrainFn.getArgument(2))), emitZero && emitOne);
+    EXPECT_EQ(dependencies.contains(SourceRef(constants[0])), usesZero);
+    EXPECT_EQ(dependencies.contains(SourceRef(constants[1])), usesOne);
+    EXPECT_EQ(dependencies.contains(helper), followsHelper);
+    EXPECT_EQ(dependencies.contains(SourceRef(constrainFn.getArgument(2))), followsHelper);
     SourceRef otherHelper(constrainFn.getArgument(3), {SourceRefIndex(members[1])});
-    EXPECT_EQ(dependencies.contains(otherHelper), emitZero && emitOne);
+    EXPECT_EQ(dependencies.contains(otherHelper), followsHelper);
   };
 
-  runCase(/*emitZero=*/true, /*emitOne=*/true);
-  runCase(/*emitZero=*/true, /*emitOne=*/false);
-  runCase(/*emitZero=*/false, /*emitOne=*/true);
+  const std::string zero = "      constrain.eq %out, %zero : !felt.type\n";
+  const std::string one = "      constrain.eq %one, %out : !felt.type\n";
+  runCase(zero + one, true, true, true);
+  runCase(zero, true, false, false);
+  runCase(one, false, true, false);
+  runCase(
+      R"mlir(
+      %sum = felt.add %out, %one
+      constrain.eq %sum, %zero : !felt.type
+)mlir",
+      true, true, false
+  );
+  // Even a calculation with one distinct source does not identify its operand.
+  runCase(
+      zero + R"mlir(
+      %double = felt.add %out, %out
+      constrain.eq %double, %one : !felt.type
+)mlir",
+      true, true, false
+  );
+  const std::string readEquality = R"mlir(
+      %i = arith.constant 0 : index
+      %j = arith.constant 1 : index
+      %selected = array.read %values[%i] : !array.type<2 x !felt.type>, !felt.type
+      %literal = array.read %values[%j] : !array.type<2 x !felt.type>, !felt.type
+      constrain.eq %selected, %literal : !felt.type
+)mlir";
+  const std::string values = "      %values = array.new %out, %one : !array.type<2 x !felt.type>\n";
+  runCase(zero + values + readEquality, true, true, true);
+  runCase(
+      zero + R"mlir(
+      %double = felt.add %out, %out
+      %values = array.new %double, %one : !array.type<2 x !felt.type>
+)mlir" + readEquality,
+      true, true, false
+  );
+  runCase(
+      zero + values + R"mlir(
+      %first = arith.constant 0 : index
+      %double = felt.add %out, %out
+      array.write %values[%first] = %double : !array.type<2 x !felt.type>, !felt.type
+)mlir" + readEquality,
+      true, true, false
+  );
+}
+
+TEST_F(SourceRefTests, BooleanEqualitiesTranslateOnlyThroughDirectCallOperands) {
+  static constexpr auto source = R"mlir(
+module attributes {llzk.lang} {
+  struct.def @Child {
+    struct.member @helper : !felt.type
+    function.def @compute(%value: !felt.type) -> !struct.type<@Child> {
+      %self = struct.new : !struct.type<@Child>
+      function.return %self : !struct.type<@Child>
+    }
+    function.def @constrain(%self: !struct.type<@Child>, %value: !felt.type)
+        attributes {function.allow_constraint, function.allow_non_native_field_ops} {
+      %helper = struct.readm %self[@helper] : !struct.type<@Child>, !felt.type
+      %zero = felt.const 0
+      %one = felt.const 1
+      %condition = bool.cmp eq(%helper, %zero)
+      scf.if %condition { scf.yield } else { scf.yield }
+      constrain.eq %value, %zero : !felt.type
+      constrain.eq %value, %one : !felt.type
+      function.return
+    }
+  }
+  struct.def @Caller {
+    function.def @compute(%child: !struct.type<@Child>, %direct: !felt.type, %x: !felt.type)
+        -> !struct.type<@Caller> {
+      %self = struct.new : !struct.type<@Caller>
+      function.return %self : !struct.type<@Caller>
+    }
+    function.def @constrain(%self: !struct.type<@Caller>, %child: !struct.type<@Child>,
+                            %direct: !felt.type, %x: !felt.type)
+        attributes {function.allow_constraint, function.allow_non_native_field_ops} {
+      function.call @Child::@constrain(%child, %direct) : (!struct.type<@Child>, !felt.type) -> ()
+      %sum = felt.add %x, %x
+      function.call @Child::@constrain(%child, %sum) : (!struct.type<@Child>, !felt.type) -> ()
+      function.return
+    }
+  }
+}
+)mlir";
+  auto mod = parseSourceString<ModuleOp>(source, ParserConfig(&ctx));
+  ASSERT_TRUE(mod);
+  auto child = mod->lookupSymbol<StructDefOp>("Child");
+  auto caller = mod->lookupSymbol<StructDefOp>("Caller");
+  auto helperMember = *child.getOps<MemberDefOp>().begin();
+  ModuleAnalysisManager mam(*mod, nullptr);
+  AnalysisManager am = mam;
+  ConstraintDependencyGraphModuleAnalysis analysis(mod->getOperation());
+  ASSERT_TRUE(succeeded(analysis.ensureAnalysisRun(am)));
+
+  auto callerFn = caller.getConstrainFuncOp();
+
+  // Both call operands have a single source. Only the direct argument equals that source.
+  const auto &callerGraph = analysis.getResult(caller);
+  SourceRef helper(callerFn.getArgument(1), {SourceRefIndex(helperMember)});
+  auto fromDirect = callerGraph.getConstrainingValues(SourceRef(callerFn.getArgument(2)));
+  EXPECT_TRUE(fromDirect.contains(helper));
+  auto fromArithmetic = callerGraph.getConstrainingValues(SourceRef(callerFn.getArgument(3)));
+  EXPECT_FALSE(fromArithmetic.contains(helper));
+  for (auto literal : child.getConstrainFuncOp().getOps<felt::FeltConstantOp>()) {
+    EXPECT_TRUE(fromArithmetic.contains(SourceRef(literal)));
+  }
 }
 
 TEST_F(SourceRefTests, ConstraintTranslationPreservesGatedPathsThroughInternalReferences) {
