@@ -3412,6 +3412,8 @@ module attributes {llzk.lang} {
       }
       %readIndex = arith.constant 0 : index
       %value = array.read %loop#0[%readIndex] : !array.type<2 x !felt.type<"babybear">>, !felt.type<"babybear">
+      array.write %loop#0[%index0] = %zero0 : !array.type<2 x !felt.type<"babybear">>, !felt.type<"babybear">
+      %afterWrite = array.read %loop#0[%index0] : !array.type<2 x !felt.type<"babybear">>, !felt.type<"babybear">
       function.return %self : !struct.type<@LoopArray>
     }
     function.def @constrain(
@@ -3447,14 +3449,14 @@ module attributes {llzk.lang} {
     auto computeFn = structDef.getComputeFuncOp();
     llvm::SmallVector<array::ReadArrayOp> reads;
     computeFn.walk([&](array::ReadArrayOp op) { reads.push_back(op); });
-    ASSERT_EQ(reads.size(), 2U);
+    ASSERT_EQ(reads.size(), 3U);
 
     ModuleAnalysisManager mam(*mod, nullptr);
     AnalysisManager am = mam;
     ConstraintDependencyGraphModuleAnalysis analysis(mod->getOperation());
     ASSERT_TRUE(succeeded(analysis.ensureAnalysisRun(am)));
     SourceRefSet dependencies =
-        SourceRefAnalysis::getDependencyState(analysis.getSolver(), reads.back().getResult())
+        SourceRefAnalysis::getDependencyState(analysis.getSolver(), reads[1].getResult())
             .foldToScalar();
 
     if (completeCopy && resolvedField) {
@@ -3467,6 +3469,11 @@ module attributes {llzk.lang} {
       return succeeded(constant) && *constant == 0;
     });
     EXPECT_EQ(hasZero, !completeCopy || !resolvedField) << buildStringViaInsertionOp(dependencies);
+
+    SourceRef zero0(*computeFn.getOps<felt::FeltConstantOp>().begin());
+    auto afterWrite =
+        SourceRefAnalysis::getDependencyState(analysis.getSolver(), reads.back().getResult());
+    EXPECT_EQ(afterWrite.foldToScalar(), SourceRefSet({zero0}));
   };
   runCase(/*completeCopy=*/true, /*resolvedField=*/true);
   runCase(/*completeCopy=*/false, /*resolvedField=*/true);
