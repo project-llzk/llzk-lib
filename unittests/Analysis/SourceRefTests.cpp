@@ -1486,6 +1486,7 @@ module attributes {llzk.lang} {
   struct.def @MixedGates {
     struct.member @out : !array.type<3 x !felt.type>
     struct.member @helper : !array.type<3 x !felt.type>
+    struct.member @mirror : !array.type<3 x !felt.type>
     function.def @compute() -> !struct.type<@MixedGates> {
       %self = struct.new : !struct.type<@MixedGates>
       function.return %self : !struct.type<@MixedGates>
@@ -1494,6 +1495,8 @@ module attributes {llzk.lang} {
         attributes {function.allow_constraint, function.allow_non_native_field_ops} {
       %out = struct.readm %self[@out] : !struct.type<@MixedGates>, !array.type<3 x !felt.type>
       %helper = struct.readm %self[@helper]
+          : !struct.type<@MixedGates>, !array.type<3 x !felt.type>
+      %mirror = struct.readm %self[@mirror]
           : !struct.type<@MixedGates>, !array.type<3 x !felt.type>
       %c0 = arith.constant 0 : index
       %c1 = arith.constant 1 : index
@@ -1509,6 +1512,8 @@ module attributes {llzk.lang} {
       %cond0 = bool.cmp eq(%helper0, %zero)
       scf.for %i = %c0 to %c2 step %c1 {
         %outI = array.read %out[%i] : !array.type<3 x !felt.type>, !felt.type
+        %mirrorI = array.read %mirror[%i] : !array.type<3 x !felt.type>, !felt.type
+        constrain.eq %outI, %mirrorI : !felt.type
         scf.if %cond0 { scf.yield } else { scf.yield }
         constrain.eq %outI, %zero : !felt.type
       }
@@ -1542,6 +1547,15 @@ module attributes {llzk.lang} {
   );
   auto fromWholeArray = graph.getConstrainingValues(out);
   auto fromSlice = graph.getConstrainingValues(slice);
+  SourceRef mirror0(self, {SourceRefIndex(members[2]), SourceRefIndex(0)});
+  SourceRef mirror1(self, {SourceRefIndex(members[2]), SourceRefIndex(1)});
+  SourceRef helper0(self, {SourceRefIndex(members[1]), SourceRefIndex(0)});
+  auto fromMirror0 = graph.getConstrainingValues(mirror0);
+  EXPECT_TRUE(fromMirror0.contains(helper0));
+  EXPECT_FALSE(
+      fromMirror0.contains(SourceRef(self, {SourceRefIndex(members[1]), SourceRefIndex(1)}))
+  );
+  EXPECT_FALSE(graph.getConstrainingValues(mirror1).contains(helper0));
   for (int64_t i = 0; i < 3; ++i) {
     SourceRef helper(self, {SourceRefIndex(members[1]), SourceRefIndex(i)});
     EXPECT_EQ(fromWholeArray.contains(helper), i == 0) << i;
@@ -1732,20 +1746,30 @@ module attributes {llzk.lang} {
   struct.def @Child {
     struct.member @out : !felt.type
     struct.member @helper : !felt.type
-    function.def @compute() -> !struct.type<@Child> {
+    struct.member @alias : !felt.type
+    struct.member @negated : !felt.type
+    struct.member @fromArg : !felt.type
+    function.def @compute(%arg: !felt.type) -> !struct.type<@Child> {
       %self = struct.new : !struct.type<@Child>
       function.return %self : !struct.type<@Child>
     }
-    function.def @constrain(%self: !struct.type<@Child>)
+    function.def @constrain(%self: !struct.type<@Child>, %arg: !felt.type)
         attributes {function.allow_constraint, function.allow_non_native_field_ops} {
       %out = struct.readm %self[@out] : !struct.type<@Child>, !felt.type
       %helper = struct.readm %self[@helper] : !struct.type<@Child>, !felt.type
+      %alias = struct.readm %self[@alias] : !struct.type<@Child>, !felt.type
+      %negated = struct.readm %self[@negated] : !struct.type<@Child>, !felt.type
+      %fromArg = struct.readm %self[@fromArg] : !struct.type<@Child>, !felt.type
       %local = llzk.nondet : !felt.type
       %zero = felt.const 0
       %one = felt.const 1
       constrain.eq %out, %zero : !felt.type
       constrain.eq %out, %one : !felt.type
       constrain.eq %out, %local : !felt.type
+      constrain.eq %alias, %local : !felt.type
+      %negative = felt.neg %alias : !felt.type
+      constrain.eq %negated, %negative : !felt.type
+      constrain.eq %fromArg, %arg : !felt.type
       %condition = bool.cmp eq(%helper, %zero)
       scf.if %condition {
         scf.yield
@@ -1753,6 +1777,8 @@ module attributes {llzk.lang} {
         scf.yield
       }
       constrain.eq %local, %zero : !felt.type
+      scf.if %condition { scf.yield } else { scf.yield }
+      constrain.eq %fromArg, %zero : !felt.type
       function.return
     }
   }
@@ -1763,7 +1789,8 @@ module attributes {llzk.lang} {
     }
     function.def @constrain(%self: !struct.type<@Caller>, %child: !struct.type<@Child>)
         attributes {function.allow_constraint, function.allow_non_native_field_ops} {
-      function.call @Child::@constrain(%child) : (!struct.type<@Child>) -> ()
+      %one = felt.const 1
+      function.call @Child::@constrain(%child, %one) : (!struct.type<@Child>, !felt.type) -> ()
       function.return
     }
   }
@@ -1779,15 +1806,21 @@ module attributes {llzk.lang} {
   ConstraintDependencyGraphModuleAnalysis analysis(mod->getOperation());
   ASSERT_TRUE(succeeded(analysis.ensureAnalysisRun(am)));
 
-  auto checkPaths = [&](StructDefOp structDef, BlockArgument childValue) {
+  auto checkPaths = [&](StructDefOp structDef, BlockArgument childValue, bool literalArgument) {
     SCOPED_TRACE(structDef.getName().str());
     const ConstraintDependencyGraph &graph = analysis.getResult(structDef);
     SourceRef out(childValue, {SourceRefIndex(members[0])});
     SourceRef helper(childValue, {SourceRefIndex(members[1])});
+    SourceRef alias(childValue, {SourceRefIndex(members[2])});
+    SourceRef negated(childValue, {SourceRefIndex(members[3])});
+    SourceRef fromArg(childValue, {SourceRefIndex(members[4])});
     EXPECT_TRUE(graph.getConstrainingValues(out).contains(helper));
+    EXPECT_TRUE(graph.getConstrainingValues(alias).contains(helper));
+    EXPECT_FALSE(graph.getConstrainingValues(negated).contains(helper));
+    EXPECT_EQ(graph.getConstrainingValues(fromArg).contains(helper), literalArgument);
     // Starting from helper leaves the conditional edge disabled.
     EXPECT_FALSE(graph.getConstrainingValues(helper).contains(out));
   };
-  checkPaths(child, child.getConstrainFuncOp().getArgument(0));
-  checkPaths(caller, caller.getConstrainFuncOp().getArgument(1));
+  checkPaths(child, child.getConstrainFuncOp().getArgument(0), false);
+  checkPaths(caller, caller.getConstrainFuncOp().getArgument(1), true);
 }

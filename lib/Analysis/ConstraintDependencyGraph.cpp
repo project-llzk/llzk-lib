@@ -58,6 +58,10 @@ static SmallVector<SourceRefIndex> getReferenceArrayIndices(const SourceRef &ref
   return indices;
 }
 
+static bool hasIndexRange(const SourceRef &ref) {
+  return llvm::any_of(ref.getPath(), [](const SourceRefIndex &i) { return i.isIndexRange(); });
+}
+
 /// Match a descendant's prefix by overlap, allowing concrete indices inside queried ranges.
 static bool hasOverlappingPrefix(const SourceRef &candidate, const SourceRef &prefix) {
   auto ancestor = FailureOr<SourceRef>(candidate);
@@ -834,6 +838,13 @@ ConstraintDependencyGraph::computeConstraints(DataFlowSolver &solver, AnalysisMa
     for (const auto &[source, targets] : translatedCDG.conditionalDependencyEdges) {
       conditionalDependencyEdges[source].insert(targets.begin(), targets.end());
     }
+    for (const auto *entry : translatedCDG.equalityAliases) {
+      if (entry->isLeader()) {
+        for (const SourceRef &member : translatedCDG.equalityAliases.members(*entry)) {
+          equalityAliases.unionSets(entry->getData(), member);
+        }
+      }
+    }
     for (const auto &[ref, literals] : translatedCDG.booleanEqualities) {
       booleanEqualities[ref] |= literals;
     }
@@ -846,7 +857,65 @@ ConstraintDependencyGraph::computeConstraints(DataFlowSolver &solver, AnalysisMa
     constrainFnOp.walk(fnCallWalker);
   }
 
+  propagateBooleanEqualities(booleanEqualities);
   return success();
+}
+
+void ConstraintDependencyGraph::propagateBooleanEqualities(BooleanEqualities &equalities) const {
+  if (equalityAliases.empty() || equalities.empty()) {
+    return;
+  }
+  SmallVector<const SourceRef *> indexedAliases, rangedAliases;
+  for (const auto *entry : equalityAliases) {
+    const SourceRef &alias = entry->getData();
+    if (!getReferenceArrayIndices(alias).empty()) {
+      indexedAliases.push_back(&alias);
+      if (hasIndexRange(alias)) {
+        rangedAliases.push_back(&alias);
+      }
+    }
+  }
+  SmallVector<SourceRef> pending;
+  for (const auto &[ref, _] : equalities) {
+    pending.push_back(ref);
+  }
+  BooleanEqualities propagatedClasses;
+  while (!pending.empty()) {
+    SourceRef selected = pending.pop_back_val();
+    const auto literals = equalities.at(selected);
+    auto propagateClass = [&](const SourceRef &source) {
+      auto leader = equalityAliases.findLeader(source);
+      const bool whole = containsSelection(selected, source);
+      if (whole) {
+        auto &seen = propagatedClasses[*leader];
+        if ((literals & ~seen).none()) {
+          return;
+        }
+        seen |= literals;
+      }
+      for (auto it = leader; it != equalityAliases.member_end(); ++it) {
+        auto alias = whole ? std::optional(*it) : it->intersectElementwiseIndices(source, selected);
+        if (alias) {
+          auto &known = equalities[*alias];
+          if ((literals & ~known).any()) {
+            known |= literals;
+            pending.push_back(*alias);
+          }
+        }
+      }
+    };
+    if (equalityAliases.contains(selected)) {
+      propagateClass(selected);
+    }
+    // A proof on a point can intersect a ranged alias, and a ranged proof can cover point aliases.
+    if (!getReferenceArrayIndices(selected).empty()) {
+      for (const SourceRef *source : hasIndexRange(selected) ? indexedAliases : rangedAliases) {
+        if (*source != selected && source->overlaps(selected)) {
+          propagateClass(*source);
+        }
+      }
+    }
+  }
 }
 
 void ConstraintDependencyGraph::addDependencyEdge(
@@ -939,6 +1008,7 @@ void ConstraintDependencyGraph::walkConstrainOp(mlir::DataFlowSolver &solver, Op
     }
   }
 
+  const bool elementwise = haveCorrespondingArrayIndices(emitOp, solver);
   if (auto eq = llvm::dyn_cast<EmitEqualityOp>(emitOp)) {
     auto lhs = getDirectReference(solver, eq.getLhs());
     auto rhs = getDirectReference(solver, eq.getRhs());
@@ -949,12 +1019,21 @@ void ConstraintDependencyGraph::walkConstrainOp(mlir::DataFlowSolver &solver, Op
       if (isOne || literal.isConstantLiteral(0)) {
         booleanEqualities[signal].set(isOne);
       }
+    } else if (lhs && rhs && lhs->isRooted() && rhs->isRooted() && *lhs != *rhs) {
+      if (!hasIndexRange(*lhs) && !hasIndexRange(*rhs)) {
+        equalityAliases.unionSets(*lhs, *rhs);
+      } else if (elementwise) {
+        // Both accesses use the same indices. Equate only the part covered by both operands.
+        auto left = lhs->intersectElementwiseIndices(*rhs, *lhs);
+        if (left) {
+          equalityAliases.unionSets(*left, *rhs->intersectElementwiseIndices(*lhs, *rhs));
+        }
+      }
     }
   }
 
   // Compute a transitive closure over the signals.
   if (!signalUsages.empty()) {
-    const bool elementwise = haveCorrespondingArrayIndices(emitOp, solver);
     addDependencyGroup(signalUsages.getArrayRef(), elementwise);
     auto leader = signalSets.getOrInsertLeaderValue(signalUsages.front());
     for (const SourceRef &signal : llvm::drop_begin(signalUsages)) {
@@ -990,6 +1069,39 @@ ConstraintDependencyGraph ConstraintDependencyGraph::translate(
     auto translated = translateRef(source, identityTranslation);
     if (translated.size() == 1 && translated.begin()->isRooted()) {
       res.booleanEqualities[*translated.begin()] |= literals;
+    }
+  }
+  for (const auto *entry : equalityAliases) {
+    if (!entry->isLeader()) {
+      continue;
+    }
+    SmallVector<SourceRef> aliases;
+    std::bitset<2> literals;
+    for (const SourceRef &member : equalityAliases.members(*entry)) {
+      auto translated = translateRef(member, identityTranslation);
+      if (translated.size() != 1) {
+        continue;
+      }
+      const SourceRef &alias = *translated.begin();
+      if ((hasIndexRange(member) || hasIndexRange(alias)) &&
+          getReferenceArrayIndices(member) != getReferenceArrayIndices(alias)) {
+        // A ranged call operand can introduce indices unrelated to the child's equality.
+        continue;
+      }
+      if (alias.isConstant()) {
+        literals[0] = literals[0] || alias.isConstantLiteral(0);
+        literals[1] = literals[1] || alias.isConstantLiteral(1);
+      } else {
+        aliases.push_back(alias);
+      }
+    }
+    for (const SourceRef &alias : aliases) {
+      if (alias != aliases.front()) {
+        res.equalityAliases.unionSets(aliases.front(), alias);
+      }
+      if (literals.any()) {
+        res.booleanEqualities[alias] |= literals;
+      }
     }
   }
   for (const auto *entry : signalSets) {
@@ -1233,6 +1345,18 @@ ConstraintDependencyGraph::getBooleanConstrainedSelections(const SourceRef &quer
           selections.push_back(*common);
         }
       }
+    }
+  }
+  if (!selections.empty() && !equalityAliases.empty()) {
+    // A reverse edge must respect the original element selection even across a change of name.
+    BooleanEqualities aliases;
+    for (const SourceRef &selection : selections) {
+      aliases[selection].set();
+    }
+    propagateBooleanEqualities(aliases);
+    selections.clear();
+    for (const auto &[alias, _] : aliases) {
+      selections.push_back(alias);
     }
   }
   return selections;
