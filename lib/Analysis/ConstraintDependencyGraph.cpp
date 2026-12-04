@@ -1076,6 +1076,7 @@ ConstraintDependencyGraph ConstraintDependencyGraph::translate(
       continue;
     }
     SmallVector<SourceRef> aliases;
+    std::optional<SourceRef> leader;
     std::bitset<2> literals;
     for (const SourceRef &member : equalityAliases.members(*entry)) {
       auto translated = translateRef(member, identityTranslation);
@@ -1083,23 +1084,26 @@ ConstraintDependencyGraph ConstraintDependencyGraph::translate(
         continue;
       }
       const SourceRef &alias = *translated.begin();
-      if ((hasIndexRange(member) || hasIndexRange(alias)) &&
-          getReferenceArrayIndices(member) != getReferenceArrayIndices(alias)) {
-        // A ranged call operand can introduce indices unrelated to the child's equality.
-        continue;
-      }
       if (alias.isConstant()) {
         literals[0] = literals[0] || alias.isConstantLiteral(0);
         literals[1] = literals[1] || alias.isConstantLiteral(1);
+        continue;
+      }
+      aliases.push_back(alias);
+      // A literal applies to every selected element. Aliasing two selections also requires
+      // that translation preserved their index correspondence.
+      if ((hasIndexRange(member) || hasIndexRange(alias)) &&
+          getReferenceArrayIndices(member) != getReferenceArrayIndices(alias)) {
+        continue;
+      }
+      if (leader) {
+        res.equalityAliases.unionSets(*leader, alias);
       } else {
-        aliases.push_back(alias);
+        leader = alias;
       }
     }
-    for (const SourceRef &alias : aliases) {
-      if (alias != aliases.front()) {
-        res.equalityAliases.unionSets(aliases.front(), alias);
-      }
-      if (literals.any()) {
+    if (literals.any()) {
+      for (const SourceRef &alias : aliases) {
         res.booleanEqualities[alias] |= literals;
       }
     }
