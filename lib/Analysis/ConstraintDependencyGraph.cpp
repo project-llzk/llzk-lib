@@ -1128,9 +1128,13 @@ void ConstraintDependencyGraph::finalizeDependencyGroups() {
 }
 
 void ConstraintDependencyGraph::walkConstrainOp(mlir::DataFlowSolver &solver, Operation *emitOp) {
+  // Signal sources from all constraint operands, used to connect signals that occur together.
   llvm::SmallSetVector<SourceRef, 4> signalUsages;
+  // Constants and template constants from constraint operands, recorded for each operand signal.
   SmallVector<SourceRef> constUsages;
+  // Condition signals from empty scf.if markers form conditional dependencies with operand signals.
   std::vector<SourceRef> conditionalUsages;
+  // Distinct signal sources for each operand, used to identify direct aliases across an equality.
   llvm::SmallVector<SourceRefSet, 2> operandSignals;
 
   // Some frontends preserve a witness-only conditional in @constrain as an empty scf.if marker.
