@@ -1275,6 +1275,42 @@ module attributes {llzk.lang} {
   EXPECT_FALSE(dependencies.contains(SourceRef(witnesses[1])));
 }
 
+TEST_F(SourceRefTests, ConstraintQueriesPreserveIndependentWitnessAlongsideInput) {
+  static constexpr auto source = R"mlir(
+module attributes {llzk.lang} {
+  struct.def @Sum {
+    struct.member @out : !felt.type
+    function.def @compute(%in: !felt.type) -> !struct.type<@Sum> {
+      %self = struct.new : !struct.type<@Sum>
+      function.return %self : !struct.type<@Sum>
+    }
+    function.def @constrain(%self: !struct.type<@Sum>, %in: !felt.type) {
+      %out = struct.readm %self[@out] : !struct.type<@Sum>, !felt.type
+      %witness = llzk.nondet : !felt.type
+      %sum = felt.add %in, %witness : !felt.type, !felt.type
+      constrain.eq %out, %sum : !felt.type
+      function.return
+    }
+  }
+}
+)mlir";
+  auto mod = parseSourceString<ModuleOp>(source, ParserConfig(&ctx));
+  ASSERT_TRUE(mod);
+  auto structDef = *mod->getOps<StructDefOp>().begin();
+  auto fn = structDef.getConstrainFuncOp();
+  auto out = *structDef.getOps<MemberDefOp>().begin();
+  auto witness = *fn.getOps<NonDetOp>().begin();
+  ModuleAnalysisManager mam(*mod, nullptr);
+  AnalysisManager am = mam;
+  ConstraintDependencyGraphModuleAnalysis analysis(mod->getOperation());
+  ASSERT_TRUE(succeeded(analysis.ensureAnalysisRun(am)));
+  const auto &graph = analysis.getResult(structDef);
+
+  auto dependencies =
+      graph.getConstrainingValues(SourceRef(fn.getArgument(0), {SourceRefIndex(out)}));
+  EXPECT_EQ(dependencies, SourceRefSet({SourceRef(fn.getArgument(1)), SourceRef(witness)}));
+}
+
 TEST_F(SourceRefTests, ConstraintQueriesIncludeParentsOfAggregateElements) {
   static constexpr auto source = R"mlir(
 module attributes {llzk.lang} {
