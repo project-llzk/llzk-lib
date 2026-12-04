@@ -1724,6 +1724,71 @@ module attributes {llzk.lang} {
   }
 }
 
+TEST_F(SourceRefTests, LiteralCallOperandGatesRangedOutputElements) {
+  static constexpr auto source = R"mlir(
+module attributes {llzk.lang} {
+  struct.def @Child {
+    struct.member @helper : !felt.type
+    function.def @compute(%value: !felt.type, %bound: !felt.type) -> !struct.type<@Child> {
+      %self = struct.new : !struct.type<@Child>
+      function.return %self : !struct.type<@Child>
+    }
+    function.def @constrain(%self: !struct.type<@Child>, %value: !felt.type, %bound: !felt.type)
+        attributes {function.allow_constraint, function.allow_non_native_field_ops} {
+      %helper = struct.readm %self[@helper] : !struct.type<@Child>, !felt.type
+      %zero = felt.const 0
+      %condition = bool.cmp eq(%helper, %zero)
+      scf.if %condition { scf.yield } else { scf.yield }
+      constrain.eq %value, %zero : !felt.type
+      constrain.eq %value, %bound : !felt.type
+      function.return
+    }
+  }
+  struct.def @Caller {
+    struct.member @out : !array.type<3 x !felt.type>
+    function.def @compute(%child: !struct.type<@Child>) -> !struct.type<@Caller> {
+      %self = struct.new : !struct.type<@Caller>
+      function.return %self : !struct.type<@Caller>
+    }
+    function.def @constrain(%self: !struct.type<@Caller>, %child: !struct.type<@Child>)
+        attributes {function.allow_constraint, function.allow_non_native_field_ops} {
+      %out = struct.readm %self[@out] : !struct.type<@Caller>, !array.type<3 x !felt.type>
+      %c0 = arith.constant 0 : index
+      %c1 = arith.constant 1 : index
+      %c2 = arith.constant 2 : index
+      %zero = felt.const 0
+      %one = felt.const 1
+      scf.for %i = %c0 to %c2 step %c1 {
+        %elem = array.read %out[%i] : !array.type<3 x !felt.type>, !felt.type
+        function.call @Child::@constrain(%child, %elem, %one)
+            : (!struct.type<@Child>, !felt.type, !felt.type) -> ()
+      }
+      %last = array.read %out[%c2] : !array.type<3 x !felt.type>, !felt.type
+      function.call @Child::@constrain(%child, %last, %zero)
+          : (!struct.type<@Child>, !felt.type, !felt.type) -> ()
+      function.return
+    }
+  }
+}
+)mlir";
+  auto mod = parseSourceString<ModuleOp>(source, ParserConfig(&ctx));
+  ASSERT_TRUE(mod);
+  auto child = mod->lookupSymbol<StructDefOp>("Child");
+  auto caller = mod->lookupSymbol<StructDefOp>("Caller");
+  ModuleAnalysisManager mam(*mod, nullptr);
+  AnalysisManager am = mam;
+  ConstraintDependencyGraphModuleAnalysis analysis(mod->getOperation());
+  ASSERT_TRUE(succeeded(analysis.ensureAnalysisRun(am)));
+  const auto &graph = analysis.getResult(caller);
+  auto fn = caller.getConstrainFuncOp();
+  SourceRef helper(fn.getArgument(1), {SourceRefIndex(*child.getOps<MemberDefOp>().begin())});
+  auto outMember = *caller.getOps<MemberDefOp>().begin();
+  for (int64_t i = 0; i < 3; ++i) {
+    SourceRef element(fn.getArgument(0), {SourceRefIndex(outMember), SourceRefIndex(i)});
+    EXPECT_EQ(graph.getConstrainingValues(element).contains(helper), i < 2) << i;
+  }
+}
+
 TEST_F(SourceRefTests, ConditionalMarkersRequireBothBooleanConstraints) {
   auto runCase = [&](StringRef constraints, bool usesZero, bool usesOne, bool followsHelper) {
     SCOPED_TRACE(constraints.str());
