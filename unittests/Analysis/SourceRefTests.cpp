@@ -826,6 +826,51 @@ module attributes {llzk.lang} {
   EXPECT_TRUE(dependencies.contains(record)) << buildStringViaInsertionOp(dependencies);
 }
 
+TEST_F(SourceRefTests, ConstraintQueriesKeepUnboundedInputRange) {
+  static constexpr auto source = R"mlir(
+module attributes {llzk.lang} {
+  struct.def @RangeUnion {
+    struct.member @out : !array.type<4 x !felt.type>
+    function.def @compute(%in: !array.type<? x !felt.type>, %i: index, %j: index)
+        -> !struct.type<@RangeUnion> {
+      %self = struct.new : !struct.type<@RangeUnion>
+      function.return %self : !struct.type<@RangeUnion>
+    }
+    function.def @constrain(%self: !struct.type<@RangeUnion>,
+                            %in: !array.type<? x !felt.type>, %i: index, %j: index) {
+      %out = struct.readm %self[@out] : !struct.type<@RangeUnion>, !array.type<4 x !felt.type>
+      %lhs = array.read %out[%i] : !array.type<4 x !felt.type>, !felt.type
+      %rhs = array.read %in[%i] : !array.type<? x !felt.type>, !felt.type
+      constrain.eq %lhs, %rhs : !felt.type
+      %c0 = arith.constant 0 : index
+      %first = array.read %out[%c0] : !array.type<4 x !felt.type>, !felt.type
+      %any = array.read %in[%j] : !array.type<? x !felt.type>, !felt.type
+      constrain.eq %first, %any : !felt.type
+      function.return
+    }
+  }
+}
+)mlir";
+  auto mod = parseSourceString<ModuleOp>(source, ParserConfig(&ctx));
+  ASSERT_TRUE(mod);
+  auto structDef = *mod->getOps<StructDefOp>().begin();
+  auto fn = structDef.getConstrainFuncOp();
+  auto outMember = *structDef.getOps<MemberDefOp>().begin();
+  ModuleAnalysisManager mam(*mod, nullptr);
+  AnalysisManager am = mam;
+  ConstraintDependencyGraphModuleAnalysis analysis(mod->getOperation());
+  ASSERT_TRUE(succeeded(analysis.ensureAnalysisRun(am)));
+  const auto &graph = analysis.getResult(structDef);
+  auto dependencies =
+      graph.getConstrainingValues(SourceRef(fn.getArgument(0), {SourceRefIndex(outMember)}));
+  SourceRef unbounded(fn.getArgument(1), {SourceRefIndex::forArrayDimension(ShapedType::kDynamic)});
+  SourceRef bounded(fn.getArgument(1), {SourceRefIndex::forArrayDimension(4)});
+  EXPECT_TRUE(dependencies.contains(unbounded))
+      << "The independent read can select any input element";
+  EXPECT_FALSE(dependencies.contains(bounded))
+      << "The unbounded range already covers the elementwise read";
+}
+
 TEST_F(SourceRefTests, ConstraintQueriesPreserveUncorrelatedRanges) {
   static constexpr auto source = R"mlir(
 module attributes {llzk.lang} {
