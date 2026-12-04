@@ -2809,6 +2809,12 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
           joinedUnreduced = mergeUnreducedIntervals(joinedUnreduced, refUnreduced);
         }
       }
+      if (isBooleanType(value.getType())) {
+        joinedInterval = joinedInterval.intersect(Interval::Boolean(field.get()));
+        if (trackUnreducedIntervals) {
+          joinedUnreduced = getBooleanUnreducedInterval(joinedInterval);
+        }
+      }
       ExpressionValue anyVal = createUnknownValue(value)
                                    .withInterval(joinedInterval)
                                    .withOptionalUnreducedInterval(joinedUnreduced);
@@ -2817,6 +2823,15 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
 
     const SourceRef &ref = refSet.getSingleValue();
     auto stored = getRefValue(ref, value);
+    if (isBooleanType(value.getType())) {
+      stored = refineReducedInterval(
+          stored, stored.getInterval().intersect(Interval::Boolean(field.get()))
+      );
+      if (trackUnreducedIntervals) {
+        stored =
+            stored.withOptionalUnreducedInterval(getBooleanUnreducedInterval(stored.getInterval()));
+      }
+    }
     if (isReadOp(value.getDefiningOp()) && !ref.getPath().empty() && !hasRangedSelection(ref) &&
         stored.getExpr() == getOrCreateSymbol(ref) &&
         !isUnwrittenRead(value.getDefiningOp(), ref, fn)) {
