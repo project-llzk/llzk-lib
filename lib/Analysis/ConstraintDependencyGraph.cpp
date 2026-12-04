@@ -896,10 +896,11 @@ void ConstraintDependencyGraph::propagateBooleanEqualities(BooleanEqualities &eq
   while (!pending.empty()) {
     SourceRef selected = pending.pop_back_val();
     const auto literals = equalities.at(selected);
-    auto propagateClass = [&](const SourceRef &source) {
+    auto propagateClass = [&](const SourceRef &source, const SourceRef &prefix) {
       auto leader = equalityAliases.findLeader(source);
-      const bool whole = containsSelection(selected, source);
-      if (whole) {
+      auto suffix = selected.getPath().drop_front(prefix.getPath().size());
+      const bool whole = containsSelection(prefix, source);
+      if (whole && suffix.empty()) {
         auto &seen = propagatedClasses[*leader];
         if ((literals & ~seen).none()) {
           return;
@@ -907,24 +908,29 @@ void ConstraintDependencyGraph::propagateBooleanEqualities(BooleanEqualities &eq
         seen |= literals;
       }
       for (auto it = leader; it != equalityAliases.member_end(); ++it) {
-        auto alias = whole ? std::optional(*it) : it->intersectElementwiseIndices(source, selected);
+        auto alias = whole ? std::optional(*it) : it->intersectElementwiseIndices(source, prefix);
         if (alias) {
-          auto &known = equalities[*alias];
+          SourceRef equivalent = alias->withSuffix(suffix);
+          auto &known = equalities[equivalent];
           if ((literals & ~known).any()) {
             known |= literals;
-            pending.push_back(*alias);
+            pending.push_back(std::move(equivalent));
           }
         }
       }
     };
-    if (equalityAliases.contains(selected)) {
-      propagateClass(selected);
-    }
-    // A proof on a point can intersect a ranged alias, and a ranged proof can cover point aliases.
-    if (!getReferenceArrayIndices(selected).empty()) {
-      for (const SourceRef *source : hasIndexRange(selected) ? indexedAliases : rangedAliases) {
-        if (*source != selected && source->overlaps(selected)) {
-          propagateClass(*source);
+    // Equal aggregates have equal subobjects at the same suffix.
+    for (auto prefix = FailureOr<SourceRef>(selected); succeeded(prefix);
+         prefix = prefix->getParentPrefix()) {
+      if (equalityAliases.contains(*prefix)) {
+        propagateClass(*prefix, *prefix);
+      }
+      // A point can intersect a ranged alias, and a range can cover point aliases.
+      if (!getReferenceArrayIndices(*prefix).empty()) {
+        for (const SourceRef *source : hasIndexRange(*prefix) ? indexedAliases : rangedAliases) {
+          if (*source != *prefix && source->overlaps(*prefix)) {
+            propagateClass(*source, *prefix);
+          }
         }
       }
     }
@@ -1461,7 +1467,7 @@ SourceRefSet ConstraintDependencyGraph::getConstrainingValues(const SourceRef &r
     }
     auto &expandedGroups = gated ? gatedGroups : ordinaryGroups;
     auto visitTarget = [&](const SourceRef &target, const SourceRef &selectedTarget) {
-      enqueue(selectedTarget, gated);
+      enqueue(selectedTarget, gated && preservesGate(selectedTarget));
       if (!containsSelection(ref, selectedTarget) && !containsSelection(selectedTarget, ref)) {
         res.insert(selectedTarget);
       }

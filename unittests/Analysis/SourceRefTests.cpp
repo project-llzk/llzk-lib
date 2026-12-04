@@ -1568,6 +1568,58 @@ module attributes {llzk.lang} {
   EXPECT_TRUE(graph.getConstrainingValues(value2).empty());
 }
 
+TEST_F(SourceRefTests, ConditionalMarkersFollowCorrespondingElementsOfEqualArrays) {
+  static constexpr auto source = R"mlir(
+module attributes {llzk.lang} {
+  struct.def @EqualArrays {
+    function.def @compute(%out: !array.type<2 x !felt.type>, %alias: !array.type<2 x !felt.type>,
+                          %helper: !felt.type, %siblingHelper: !felt.type) -> !struct.type<@EqualArrays> {
+      %self = struct.new : !struct.type<@EqualArrays>
+      function.return %self : !struct.type<@EqualArrays>
+    }
+    function.def @constrain(%self: !struct.type<@EqualArrays>, %out: !array.type<2 x !felt.type>,
+                            %alias: !array.type<2 x !felt.type>, %helper: !felt.type,
+                            %siblingHelper: !felt.type)
+        attributes {function.allow_constraint, function.allow_non_native_field_ops} {
+      constrain.eq %out, %alias : !array.type<2 x !felt.type>
+      %index = arith.constant 0 : index
+      %element = array.read %alias[%index] : !array.type<2 x !felt.type>, !felt.type
+      %zero = felt.const 0
+      %one = felt.const 1
+      %condition = bool.cmp eq(%helper, %zero)
+      scf.if %condition { scf.yield } else { scf.yield }
+      constrain.eq %element, %zero : !felt.type
+      constrain.eq %element, %one : !felt.type
+      %next = arith.constant 1 : index
+      %sibling = array.read %alias[%next] : !array.type<2 x !felt.type>, !felt.type
+      %otherCondition = bool.cmp eq(%siblingHelper, %zero)
+      scf.if %otherCondition { scf.yield } else { scf.yield }
+      constrain.eq %sibling, %zero : !felt.type
+      function.return
+    }
+  }
+}
+)mlir";
+  auto mod = parseSourceString<ModuleOp>(source, ParserConfig(&ctx));
+  ASSERT_TRUE(mod);
+  auto structDef = *mod->getOps<StructDefOp>().begin();
+  auto fn = structDef.getConstrainFuncOp();
+  ModuleAnalysisManager mam(*mod, nullptr);
+  AnalysisManager am = mam;
+  ConstraintDependencyGraphModuleAnalysis analysis(mod->getOperation());
+  ASSERT_TRUE(succeeded(analysis.ensureAnalysisRun(am)));
+  const auto &graph = analysis.getResult(structDef);
+
+  SourceRef out0(fn.getArgument(1), {SourceRefIndex(0)});
+  SourceRef out1(fn.getArgument(1), {SourceRefIndex(1)});
+  SourceRef helper(fn.getArgument(3));
+  SourceRef siblingHelper(fn.getArgument(4));
+  auto dependencies = graph.getConstrainingValues(out0);
+  EXPECT_TRUE(dependencies.contains(helper));
+  EXPECT_FALSE(dependencies.contains(siblingHelper));
+  EXPECT_FALSE(graph.getConstrainingValues(out1).contains(helper));
+}
+
 TEST_F(SourceRefTests, ConditionalMarkersPreserveIndependentIndexRanges) {
   static constexpr auto source = R"mlir(
 module attributes {llzk.lang} {
