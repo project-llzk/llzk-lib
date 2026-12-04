@@ -871,10 +871,7 @@ void ConstraintDependencyGraph::walkConstrainOp(mlir::DataFlowSolver &solver, Op
     }
     for (const SourceRef &conditionRef :
          SourceRefAnalysis::getValueState(solver, ifOp.getCondition()).foldToScalar()) {
-      if (conditionRef.isConstant() || conditionRef.isTemplateConstant()) {
-        continue;
-      }
-      if (!conditionRef.isBlockArgument() || *conditionRef.getInputNum() == 0) {
+      if (!conditionRef.isConstant() && !conditionRef.isTemplateConstant()) {
         conditionalUsages.push_back(conditionRef);
       }
     }
