@@ -282,16 +282,6 @@ bool dependsOnlyOnLoopInvariants(LoopLikeOpInterface loop, Value root) {
   return !dependencies.wasInterrupted();
 }
 
-/// The first while test sees the initial operand of a directly forwarded block argument.
-Value getInitialWhileCondition(scf::WhileOp loop) {
-  Value condition = loop.getConditionOp().getCondition();
-  if (auto arg = dyn_cast<BlockArgument>(condition);
-      arg && arg.getOwner() == loop.getBeforeBody()) {
-    return loop.getInits()[arg.getArgNumber()];
-  }
-  return condition;
-}
-
 /// Counted loops enter when every lower bound is below its upper bound, regardless of step.
 bool alwaysEntersLoopRegion(LoopLikeOpInterface loop, Region *region) {
   if (auto whileOp = dyn_cast<scf::WhileOp>(loop.getOperation())) {
@@ -299,7 +289,7 @@ bool alwaysEntersLoopRegion(LoopLikeOpInterface loop, Region *region) {
       return true;
     }
     llvm::APInt constant;
-    return matchPattern(getInitialWhileCondition(whileOp), m_ConstantInt(&constant)) &&
+    return matchPattern(dataflow::getInitialWhileCondition(whileOp), m_ConstantInt(&constant)) &&
            constant.getBoolValue();
   }
   if (!isa<scf::ForOp, scf::ParallelOp, scf::ForallOp>(loop.getOperation())) {
@@ -834,24 +824,6 @@ bool hasConditionalAggregateYields(Operation *op) {
 bool hasConditionalResultRoot(const SourceRef &source) {
   auto root = source.getRoot();
   return succeeded(root) && hasConditionalAggregateYields(root->getDefiningOp());
-}
-
-bool isInMaybeSkippedScfRegion(Operation *op) {
-  for (Operation *parent = op->getParentOp(); parent != nullptr; parent = parent->getParentOp()) {
-    if (llvm::isa<FuncDefOp>(parent)) {
-      return false;
-    }
-
-    // `writeResults` is a storage side-channel, not a path-sensitive lattice.
-    // Writes nested under branch/loop control may not be absolute on every path through the
-    // enclosing op, so keep the prior state instead of treating the nested write as unconditional.
-    if (llvm::isa<
-            scf::ForOp, scf::IfOp, scf::WhileOp, scf::IndexSwitchOp, scf::ParallelOp,
-            scf::ForallOp>(parent)) {
-      return true;
-    }
-  }
-  return false;
 }
 
 std::optional<UnreducedInterval> getBooleanUnreducedInterval(const Interval &interval) {
@@ -2166,7 +2138,7 @@ void IntervalDataFlowAnalysis::visitArrayInsert(InsertArrayOp insert) {
   }
   const auto indices = getArrayAccessIndices(insert);
   const bool conditionalInsert =
-      isInMaybeSkippedScfRegion(insert) || array.getDefiningOp<ExtractArrayOp>();
+      dataflow::isInMaybeSkippedScfRegion(insert) || array.getDefiningOp<ExtractArrayOp>();
   for (SourceRef destination : arrays) {
     const bool mayBeSkipped =
         conditionalInsert || (ambiguousTarget && (!mergedTarget || destination != *mergedTarget));
@@ -2673,7 +2645,7 @@ llvm::SMTExprRef
 IntervalDataFlowAnalysis::getLoopAssertionGuard(Region *region, Operation *assertion) {
   auto loop = llvm::cast<LoopLikeOpInterface>(region->getParentOp());
   if (auto whileOp = dyn_cast<scf::WhileOp>(loop.getOperation())) {
-    Value initial = getInitialWhileCondition(whileOp);
+    Value initial = dataflow::getInitialWhileCondition(whileOp);
     if (dependsOnlyOnLoopInvariants(loop, initial)) {
       return getGuardOperand(initial, assertion);
     }
@@ -3004,7 +2976,7 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
       auto recordRefsRes = podRefs.referencePodRecord(writePod.getRecordNameAttr());
       ensure(succeeded(recordRefsRes), "could not create SourceRef child for pod write");
       SourceRefLatticeValue recordRefs = recordRefsRes->first;
-      const bool conditionalWrite = isInMaybeSkippedScfRegion(op);
+      const bool conditionalWrite = dataflow::isInMaybeSkippedScfRegion(op);
       auto publish = [&](const SourceRef &target, const ExpressionValue &value) {
         // A conditional result itself receives the write whichever backing was selected.
         const bool mayMissTarget =
@@ -3031,7 +3003,7 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
       }
     }
   } else if (auto writem = llvm::dyn_cast<MemberWriteOp>(op)) {
-    const bool maySkipWrite = isInMaybeSkippedScfRegion(op);
+    const bool maySkipWrite = dataflow::isInMaybeSkippedScfRegion(op);
     // Update values stored in a member
     ExpressionValue writeVal = operandVals[1].getScalarValue();
     auto cmp = writem.getComponent();
@@ -3074,8 +3046,8 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
     ExpressionValue writeVal = operandVals.back().getScalarValue();
     auto arrayRef = getArrayAccessRef(writeArr);
     // A non-singleton range may miss each candidate even when the operation always executes.
-    const bool maySkipWrite =
-        isInMaybeSkippedScfRegion(op) || (succeeded(arrayRef) && hasNonSingletonRange(*arrayRef));
+    const bool maySkipWrite = dataflow::isInMaybeSkippedScfRegion(op) ||
+                              (succeeded(arrayRef) && hasNonSingletonRange(*arrayRef));
     if (succeeded(arrayRef)) {
       recordRefWrite(*arrayRef, writeVal, op, maySkipWrite);
     }
