@@ -920,6 +920,7 @@ ConstraintDependencyGraph::translate(SourceRefRemappings translation) const {
   // Unmapped members can bridge to other constraints, and one-to-many mappings must preserve
   // which alternatives came from the same operand. Follow their individual edges below.
   llvm::SmallBitVector projectedGroups(dependencyGroups.size());
+  SmallVector<SmallVector<SourceRef, 0>> groupBridges(dependencyGroups.size());
   for (const auto &[id, members] : llvm::enumerate(dependencyGroups)) {
     llvm::SmallSetVector<SourceRef, 4> mappedSignals;
     bool fullyMapped = true;
@@ -929,7 +930,9 @@ ConstraintDependencyGraph::translate(SourceRefRemappings translation) const {
         fullyMapped = false;
         break;
       }
-      if (!mapped.begin()->isConstant()) {
+      if (mapped.begin()->isConstant()) {
+        groupBridges[id].push_back(member);
+      } else {
         mappedSignals.insert(*mapped.begin());
       }
     }
@@ -940,15 +943,12 @@ ConstraintDependencyGraph::translate(SourceRefRemappings translation) const {
   }
 
   auto visitTargets = [&](const SourceRef &source, const DependencyTargets &targets,
-                          bool skipProjected, auto &&visit) {
+                          auto &&groupTargets, auto &&visit) {
     for (const auto &[target, elementwise] : targets.pairs) {
       visit(target, elementwise);
     }
     for (unsigned id : targets.groups) {
-      if (skipProjected && projectedGroups.test(id)) {
-        continue;
-      }
-      for (const SourceRef &target : dependencyGroups[id]) {
+      for (const SourceRef &target : groupTargets(id)) {
         if (source != target) {
           visit(target, false);
         }
@@ -956,30 +956,51 @@ ConstraintDependencyGraph::translate(SourceRefRemappings translation) const {
     }
   };
 
-  // Contract untranslated vertices, retaining paths between caller-visible endpoints.
+  auto initialGroupTargets = [&](unsigned id) -> ArrayRef<SourceRef> {
+    // The projected group already connects its visible members. A constant-valued member
+    // can still connect the group to another constraint in the child.
+    return projectedGroups.test(id) ? ArrayRef<SourceRef>(groupBridges[id]) : dependencyGroups[id];
+  };
+  auto hasSignal = [](const SourceRefSet &refs) {
+    return llvm::any_of(refs, [](const SourceRef &ref) { return !ref.isConstant(); });
+  };
+  // Contract vertices without a caller signal using their original identities in the child.
   for (const auto &[source, targets] : dependencyEdges) {
-    if (targets.pairs.empty() &&
-        llvm::all_of(targets.groups, [&](unsigned id) { return projectedGroups.test(id); })) {
+    if (targets.pairs.empty() && llvm::all_of(targets.groups, [&](unsigned id) {
+      return initialGroupTargets(id).empty();
+    })) {
       continue;
     }
     auto translatedSources = translateRef(source, translation);
-    if (translatedSources.empty()) {
+    if (!hasSignal(translatedSources)) {
       continue;
     }
     std::set<DependencyPath> visitedInternal;
     SmallVector<DependencyPath> pending;
     visitTargets(
-        source, targets, /*skipProjected=*/true, [&](const SourceRef &target, bool elementwise) {
+        source, targets, initialGroupTargets, [&](const SourceRef &target, bool elementwise) {
       pending.push_back({source, target, elementwise});
     }
     );
     while (!pending.empty()) {
       auto path = pending.pop_back_val();
+      if (path.source == path.target) {
+        // Returning to one child operand does not connect alternatives in its caller mapping.
+        continue;
+      }
       auto translatedTargets = translateRef(path.target, translation);
-      if (translatedTargets.empty()) {
+      if (!hasSignal(translatedTargets)) {
         if (!visitedInternal.insert(path).second) {
           continue;
         }
+        auto remainingGroupTargets = [&](unsigned id) -> ArrayRef<SourceRef> {
+          if (projectedGroups.test(id) && !path.elementwise && path.source == source &&
+              llvm::binary_search(targets.groups, id)) {
+            // The initial visit reached all bridges of this projected group.
+            return {};
+          }
+          return dependencyGroups[id];
+        };
         forEachQuerySource(
             path.target, /*includeDescendants=*/false, [&](const SourceRef &nextSource) {
           auto it = dependencyEdges.find(nextSource);
@@ -987,7 +1008,7 @@ ConstraintDependencyGraph::translate(SourceRefRemappings translation) const {
             return;
           }
           visitTargets(
-              nextSource, it->second, /*skipProjected=*/false,
+              nextSource, it->second, remainingGroupTargets,
               [&](const SourceRef &nextTarget, bool nextElementwise) {
             if (auto next = path.extend(nextSource, nextTarget, nextElementwise)) {
               pending.push_back(std::move(*next));

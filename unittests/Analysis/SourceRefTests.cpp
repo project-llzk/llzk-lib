@@ -949,6 +949,56 @@ module attributes {llzk.lang} {
   EXPECT_EQ(oneArgument.getConstrainingValues(b1), SourceRefSet({SourceRef(zero)}));
 }
 
+TEST_F(SourceRefTests, TranslationPreservesPathsThroughConstantArguments) {
+  static constexpr auto source = R"mlir(
+module attributes {llzk.lang} {
+  struct.def @Chains {
+    function.def @compute(%a: !felt.type, %middle: !felt.type, %b: !felt.type,
+                          %x: !felt.type, %y: !felt.type, %otherMiddle: !felt.type,
+                          %z: !felt.type, %w: !felt.type) -> !struct.type<@Chains> {
+      %self = struct.new : !struct.type<@Chains>
+      function.return %self : !struct.type<@Chains>
+    }
+    function.def @constrain(%self: !struct.type<@Chains>, %a: !felt.type, %middle: !felt.type,
+                            %b: !felt.type, %x: !felt.type, %y: !felt.type, %otherMiddle: !felt.type,
+                            %z: !felt.type, %w: !felt.type) {
+      %zero = felt.const 0
+      constrain.eq %a, %middle : !felt.type
+      constrain.eq %middle, %b : !felt.type
+      %xy = felt.add %x, %y
+      %zw = felt.add %z, %w
+      constrain.eq %xy, %otherMiddle : !felt.type
+      constrain.eq %otherMiddle, %zw : !felt.type
+      function.return
+    }
+  }
+}
+)mlir";
+  auto mod = parseSourceString<ModuleOp>(source, ParserConfig(&ctx));
+  ASSERT_TRUE(mod);
+  auto structDef = *mod->getOps<StructDefOp>().begin();
+  auto fn = structDef.getConstrainFuncOp();
+  ModuleAnalysisManager mam(*mod, nullptr);
+  AnalysisManager am = mam;
+  ConstraintDependencyGraphModuleAnalysis analysis(mod->getOperation());
+  ASSERT_TRUE(succeeded(analysis.ensureAnalysisRun(am)));
+
+  SourceRef zero(*fn.getOps<felt::FeltConstantOp>().begin());
+  SourceRefRemappings actuals;
+  for (auto [i, argument] : llvm::enumerate(fn.getArguments())) {
+    SourceRef formal(argument);
+    actuals.emplace_back(formal, SourceRefLatticeValue(i == 2 || i == 6 ? zero : formal));
+  }
+  auto graph = analysis.getResult(structDef).translate(actuals);
+  SourceRef a(fn.getArgument(1)), b(fn.getArgument(3));
+  EXPECT_EQ(graph.getConstrainingValues(a), SourceRefSet({b, zero}));
+  EXPECT_EQ(graph.getConstrainingValues(b), SourceRefSet({a, zero}));
+
+  SourceRef x(fn.getArgument(4)), y(fn.getArgument(5)), z(fn.getArgument(7)), w(fn.getArgument(8));
+  EXPECT_EQ(graph.getConstrainingValues(x), SourceRefSet({y, z, w, zero}));
+  EXPECT_EQ(graph.getConstrainingValues(w), SourceRefSet({x, y, z, zero}));
+}
+
 TEST_F(SourceRefTests, IndexedQueriesFindAllOverlappingSiblingRanges) {
   static constexpr auto source = R"mlir(
 module attributes {llzk.lang} {
