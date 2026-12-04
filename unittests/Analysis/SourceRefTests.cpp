@@ -3475,3 +3475,48 @@ module attributes {llzk.lang} {
   runCase(/*completeCopy=*/false, /*resolvedField=*/true);
   runCase(/*completeCopy=*/true, /*resolvedField=*/false);
 }
+
+TEST_F(SourceRefTests, ZeroTripSumDependsOnlyOnItsInitializer) {
+  static constexpr auto source = R"mlir(
+module attributes {llzk.lang} {
+  struct.def @ZeroTripSum {
+    function.def @compute(%out: !felt.type, %in: !felt.type) -> !struct.type<@ZeroTripSum> {
+      %self = struct.new : !struct.type<@ZeroTripSum>
+      function.return %self : !struct.type<@ZeroTripSum>
+    }
+    function.def @constrain(%self: !struct.type<@ZeroTripSum>, %out: !felt.type, %in: !felt.type)
+        attributes {function.allow_constraint, function.allow_non_native_field_ops} {
+      %zero = felt.const 0
+      %false = arith.constant false
+      %sum = scf.while (%acc = %zero) : (!felt.type) -> !felt.type {
+        scf.condition(%false) %acc : !felt.type
+      } do {
+      ^bb0(%acc: !felt.type):
+        %next = felt.add %acc, %in : !felt.type, !felt.type
+        scf.yield %next : !felt.type
+      }
+      constrain.eq %out, %sum : !felt.type
+      function.return
+    }
+  }
+}
+)mlir";
+  auto mod = parseSourceString<ModuleOp>(source, ParserConfig(&ctx));
+  ASSERT_TRUE(mod);
+  auto structDef = *mod->getOps<StructDefOp>().begin();
+  auto fn = structDef.getConstrainFuncOp();
+  auto loop = *fn.getOps<scf::WhileOp>().begin();
+  auto zero = *fn.getOps<felt::FeltConstantOp>().begin();
+  ModuleAnalysisManager mam(*mod, nullptr);
+  AnalysisManager am = mam;
+  ConstraintDependencyGraphModuleAnalysis analysis(mod->getOperation());
+  ASSERT_TRUE(succeeded(analysis.ensureAnalysisRun(am)));
+
+  const SourceRefSet expected {SourceRef(zero)};
+  EXPECT_EQ(
+      SourceRefAnalysis::getDependencyState(analysis.getSolver(), loop.getResult(0)).foldToScalar(),
+      expected
+  );
+  const auto &graph = analysis.getResult(structDef);
+  EXPECT_EQ(graph.getConstrainingValues(SourceRef(fn.getArgument(1))), expected);
+}

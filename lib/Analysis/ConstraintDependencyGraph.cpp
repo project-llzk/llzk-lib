@@ -866,12 +866,12 @@ struct DependencyPath {
   }
 };
 
-/// Recognize a zero initializer used only as the identity of a loop-carried sum.
-static std::optional<SourceRef> getNeutralWhileInitializer(Value value) {
+/// Recognize a zero initializer used as the identity of a reachable loop-carried sum.
+static std::optional<SourceRef> getNeutralWhileInitializer(DataFlowSolver &solver, Value value) {
   auto result = llvm::dyn_cast<OpResult>(value);
   auto whileOp =
       result ? llvm::dyn_cast_if_present<scf::WhileOp>(result.getDefiningOp()) : scf::WhileOp();
-  if (!whileOp) {
+  if (!whileOp || !dataflow::isOperationLive(solver, whileOp.getYieldOp())) {
     return std::nullopt;
   }
 
@@ -1533,7 +1533,7 @@ SourceRefLatticeValue SourceRefAnalysis::getObservedDependencies(
     return dependencies;
   };
   SourceRefLatticeValue result = compute();
-  if (std::optional<SourceRef> neutralInitializer = getNeutralWhileInitializer(val)) {
+  if (std::optional<SourceRef> neutralInitializer = getNeutralWhileInitializer(solver, val)) {
     (void)result.remove(*neutralInitializer);
     auto whileResult = llvm::cast<OpResult>(val);
     auto whileOp = llvm::cast<scf::WhileOp>(whileResult.getDefiningOp());
@@ -3800,7 +3800,7 @@ void ConstraintDependencyGraph::walkConstrainOp(mlir::DataFlowSolver &solver, Op
       correspondingDependencies = address.has_value();
     }
     auto latticeVal = SourceRefAnalysis::getDependencyState(solver, operand, emitOp);
-    std::optional<SourceRef> neutralInitializer = getNeutralWhileInitializer(operand);
+    std::optional<SourceRef> neutralInitializer = getNeutralWhileInitializer(solver, operand);
     for (const auto &ref : latticeVal.foldToScalar()) {
       if (ref.isConstant()) {
         if (!neutralInitializer || ref != *neutralInitializer) {
