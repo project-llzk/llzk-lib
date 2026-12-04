@@ -11,10 +11,12 @@
 
 #include "llzk/Analysis/SourceRefLattice.h"
 #include "llzk/Dialect/Array/IR/Ops.h"
+#include "llzk/Dialect/Array/Util/ArrayTypeHelper.h"
 #include "llzk/Dialect/Constrain/IR/Ops.h"
 #include "llzk/Dialect/Function/IR/Ops.h"
 #include "llzk/Dialect/POD/IR/Ops.h"
 #include "llzk/Dialect/Polymorphic/IR/Types.h"
+#include "llzk/Util/Compare.h"
 #include "llzk/Util/Hash.h"
 #include "llzk/Util/SymbolHelper.h"
 #include "llzk/Util/TypeHelper.h"
@@ -84,6 +86,43 @@ static bool containsSelection(const SourceRef &outer, const SourceRef &inner) {
     }
     return outerIndex.intersect(innerIndex) == innerIndex;
   });
+}
+
+/// A constant-index read of a fresh array with only read uses still names its initializer.
+static Value getReadOnlyInitializer(ReadArrayOp read) {
+  auto array = read.getArrRef().getDefiningOp<CreateArrayOp>();
+  if (!array || array.getElements().empty() || !array.getType().hasStaticShape() ||
+      !llvm::all_of(array->getUsers(), [](Operation *user) { return isa<ReadArrayOp>(user); })) {
+    return {};
+  }
+  auto indices = llvm::to_vector(read.getIndices());
+  auto index = ArrayIndexGen::from(array.getType()).linearize(ArrayRef<Value>(indices));
+  return index ? array.getElements()[checkedCast<size_t>(*index)] : Value();
+}
+
+/// Return the literal or storage location named by an operand. A calculation may have a
+/// single source too (for example x + x), so trace only direct reads back to that source.
+static std::optional<SourceRef> getDirectReference(DataFlowSolver &solver, Value value) {
+  auto state = SourceRefAnalysis::getValueState(solver, value);
+  if (!state.isSingleValue()) {
+    return std::nullopt;
+  }
+  const SourceRef &ref = state.getSingleValue();
+  Value root = ref.isConstant() ? *ref.getConstant() : *ref.getRoot();
+  while (value != root) {
+    auto *read = value.getDefiningOp();
+    if (auto arrayRead = llvm::dyn_cast_if_present<ReadArrayOp>(read)) {
+      if (Value initializer = getReadOnlyInitializer(arrayRead)) {
+        value = initializer;
+        continue;
+      }
+    }
+    if (!llvm::isa_and_present<MemberReadOp, ReadPodOp, ReadArrayOp, ExtractArrayOp>(read)) {
+      return std::nullopt;
+    }
+    value = read->getOperand(0);
+  }
+  return ref;
 }
 
 /// Prove correspondence only for single-source reads of the same SSA indices. Matching ranges
@@ -605,6 +644,12 @@ void ConstraintDependencyGraph::buildQueryIndex() {
       index->insert(source);
     }
   }
+  for (const auto &[source, _] : booleanEqualities) {
+    if (!dependencyEdges.contains(source) && !conditionalDependencyEdges.contains(source) &&
+        !constantSets.contains(source)) {
+      index->insert(source);
+    }
+  }
   for (auto &[_, root] : index->roots) {
     root.finalize();
   }
@@ -744,11 +789,14 @@ ConstraintDependencyGraph::computeConstraints(DataFlowSolver &solver, AnalysisMa
     }
     // Nested
     auto calledStruct = fn.getOperation()->getParentOfType<StructDefOp>();
-    SourceRefRemappings translations;
+    SourceRefRemappings translations, identityTranslations;
 
     // Map fn parameters to args in the call op
     for (auto [arg, operand] : llvm::zip_equal(fn.getArguments(), fnCall.getArgOperands())) {
       translations.emplace_back(SourceRef(arg), SourceRefAnalysis::getValueState(solver, operand));
+      if (auto ref = getDirectReference(solver, operand)) {
+        identityTranslations.emplace_back(SourceRef(arg), SourceRefLatticeValue(*ref));
+      }
     }
     auto &childAnalysis =
         am.getChildAnalysis<ConstraintDependencyGraphStructAnalysis>(calledStruct);
@@ -758,7 +806,7 @@ ConstraintDependencyGraph::computeConstraints(DataFlowSolver &solver, AnalysisMa
           "could not construct CDG for child struct"
       );
     }
-    auto translatedCDG = childAnalysis.getResult(ctx).translate(translations);
+    auto translatedCDG = childAnalysis.getResult(ctx).translate(translations, identityTranslations);
     // Update the refMap with the translation
     const auto &translatedRef2Val = translatedCDG.getRef2Val();
     ref2Val.insert(translatedRef2Val.begin(), translatedRef2Val.end());
@@ -785,6 +833,9 @@ ConstraintDependencyGraph::computeConstraints(DataFlowSolver &solver, AnalysisMa
     }
     for (const auto &[source, targets] : translatedCDG.conditionalDependencyEdges) {
       conditionalDependencyEdges[source].insert(targets.begin(), targets.end());
+    }
+    for (const auto &[ref, literals] : translatedCDG.booleanEqualities) {
+      booleanEqualities[ref] |= literals;
     }
     // And update the constant sets
     for (auto &[ref, constSet] : translatedCDG.constantSets) {
@@ -888,6 +939,19 @@ void ConstraintDependencyGraph::walkConstrainOp(mlir::DataFlowSolver &solver, Op
     }
   }
 
+  if (auto eq = llvm::dyn_cast<EmitEqualityOp>(emitOp)) {
+    auto lhs = getDirectReference(solver, eq.getLhs());
+    auto rhs = getDirectReference(solver, eq.getRhs());
+    if (lhs && rhs && lhs->isConstant() != rhs->isConstant()) {
+      const SourceRef &literal = lhs->isConstant() ? *lhs : *rhs;
+      const SourceRef &signal = lhs->isConstant() ? *rhs : *lhs;
+      const bool isOne = literal.isConstantLiteral(1);
+      if (isOne || literal.isConstantLiteral(0)) {
+        booleanEqualities[signal].set(isOne);
+      }
+    }
+  }
+
   // Compute a transitive closure over the signals.
   if (!signalUsages.empty()) {
     const bool elementwise = haveCorrespondingArrayIndices(emitOp, solver);
@@ -915,7 +979,19 @@ void ConstraintDependencyGraph::walkConstrainOp(mlir::DataFlowSolver &solver, Op
 
 ConstraintDependencyGraph
 ConstraintDependencyGraph::translate(SourceRefRemappings translation) const {
+  return translate(translation, translation);
+}
+
+ConstraintDependencyGraph ConstraintDependencyGraph::translate(
+    const SourceRefRemappings &translation, const SourceRefRemappings &identityTranslation
+) const {
   ConstraintDependencyGraph res(mod, structDef, ctx);
+  for (const auto &[source, literals] : booleanEqualities) {
+    auto translated = translateRef(source, identityTranslation);
+    if (translated.size() == 1 && translated.begin()->isRooted()) {
+      res.booleanEqualities[*translated.begin()] |= literals;
+    }
+  }
   for (const auto *entry : signalSets) {
     if (!entry->isLeader()) {
       continue;
@@ -1123,7 +1199,7 @@ ConstraintDependencyGraph::getBooleanConstrainedSelections(const SourceRef &quer
   if (conditionalDependencyEdges.empty()) {
     return selections;
   }
-  // Exact paths on the query root already share a constantSets entry. Among distinct keys,
+  // Exact paths on the query root already share a booleanEqualities entry. Among distinct keys,
   // only ranges or aliases of that root can constrain the same location.
   auto canOverlapDistinctKey = [&](const SourceRef &source) {
     return *source.getRoot() != *query.getRoot() ||
@@ -1131,24 +1207,18 @@ ConstraintDependencyGraph::getBooleanConstrainedSelections(const SourceRef &quer
   };
   SmallVector<const SourceRef *> zeroOnly, oneOnly, rangedOrAliasedOnes;
   forEachQuerySource(query, /*includeDescendants=*/true, [&](const SourceRef &source) {
-    auto evidence = constantSets.find(source);
-    if (evidence == constantSets.end()) {
+    auto evidence = booleanEqualities.find(source);
+    if (evidence == booleanEqualities.end()) {
       return;
     }
-    const auto &constants = evidence->second;
-    bool hasBooleanZero = false;
-    bool hasBooleanOne = false;
-    for (const SourceRef &constant : constants) {
-      hasBooleanZero |= constant.isConstantLiteral(0);
-      hasBooleanOne |= constant.isConstantLiteral(1);
-    }
-    if (hasBooleanZero && hasBooleanOne) {
+    const auto &literals = evidence->second;
+    if (literals.all()) {
       if (auto selected = source.intersectElementwiseIndices(source, query)) {
         selections.push_back(*selected);
       }
-    } else if (hasBooleanZero) {
+    } else if (literals[0]) {
       zeroOnly.push_back(&source);
-    } else if (hasBooleanOne) {
+    } else if (literals[1]) {
       oneOnly.push_back(&source);
       if (canOverlapDistinctKey(source)) {
         rangedOrAliasedOnes.push_back(&source);
