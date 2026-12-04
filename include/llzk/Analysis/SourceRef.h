@@ -26,10 +26,11 @@
 #include <mlir/Pass/AnalysisManager.h>
 
 #include <llvm/ADT/ArrayRef.h>
-#include <llvm/ADT/DenseSet.h>
+#include <llvm/ADT/DenseMapInfo.h>
 #include <llvm/ADT/DynamicAPInt.h>
 #include <llvm/ADT/EquivalenceClasses.h>
 #include <llvm/ADT/PointerUnion.h>
+#include <llvm/ADT/SmallVector.h>
 #include <llvm/ADT/TypeSwitch.h>
 
 #include <compare>
@@ -157,7 +158,6 @@ static inline mlir::raw_ostream &operator<<(mlir::raw_ostream &os, const SourceR
 /// an array).
 class SourceRef {
 public:
-  // 99.5% have a path length of 0 or 1, so we use a small vector to avoid heap allocations.
   using Path = std::vector<SourceRefIndex>;
 
 private:
