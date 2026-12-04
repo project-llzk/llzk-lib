@@ -132,7 +132,7 @@ public:
   /// @brief Perform an array.extract or array.read operation, depending on how many indices
   /// are provided.
   mlir::FailureOr<std::pair<SourceRefLatticeValue, mlir::ChangeResult>>
-  extract(const std::vector<SourceRefIndex> &indices) const;
+  extract(llvm::ArrayRef<SourceRefIndex> indices) const;
 
   /// Select the indexed array elements, then apply any remaining path to their source references.
   SourceRefSet resolvePath(llvm::ArrayRef<SourceRefIndex> path) const;

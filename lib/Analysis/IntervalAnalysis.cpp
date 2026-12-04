@@ -1609,7 +1609,7 @@ SourceRefLatticeValue IntervalDataFlowAnalysis::getSourceRefState(Value val, boo
   return SourceRefAnalysis::getValueState(_dataflowSolver, val);
 }
 
-std::vector<SourceRefIndex>
+SourceRef::Path
 IntervalDataFlowAnalysis::getArrayAccessIndices(ArrayAccessOpInterface arrayAccessOp) {
   return llzk::getArrayAccessIndices(arrayAccessOp, [this](Value index) {
     return getSourceRefState(index).getConstantValue(field.get());
@@ -1618,7 +1618,7 @@ IntervalDataFlowAnalysis::getArrayAccessIndices(ArrayAccessOpInterface arrayAcce
 
 mlir::FailureOr<SourceRef>
 IntervalDataFlowAnalysis::getArrayAccessRef(ArrayAccessOpInterface arrayAccessOp) {
-  std::vector<SourceRefIndex> indices = getArrayAccessIndices(arrayAccessOp);
+  SourceRef::Path indices = getArrayAccessIndices(arrayAccessOp);
   Value arrayVal = arrayAccessOp.getArrRef();
   if (auto blockArg = llvm::dyn_cast<BlockArgument>(arrayVal)) {
     return SourceRef(blockArg, std::move(indices));
@@ -3063,7 +3063,7 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
               )
             : getSourceRefState(array);
     if (arrayVals.isScalar()) {
-      std::vector<SourceRefIndex> indices = getArrayAccessIndices(writeArr);
+      SourceRef::Path indices = getArrayAccessIndices(writeArr);
       auto targetRefsRes = arrayVals.extract(indices);
       ensure(succeeded(targetRefsRes), "could not create SourceRef child for array write");
       auto [targetRefs, _] = *targetRefsRes;

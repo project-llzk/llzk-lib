@@ -176,7 +176,7 @@ SourceRefLatticeValue::referencePodRecord(mlir::StringAttr recordName) const {
 }
 
 mlir::FailureOr<std::pair<SourceRefLatticeValue, mlir::ChangeResult>>
-SourceRefLatticeValue::extract(const std::vector<SourceRefIndex> &indices) const {
+SourceRefLatticeValue::extract(llvm::ArrayRef<SourceRefIndex> indices) const {
   if (isArray()) {
     ensure(indices.size() <= getNumArrayDims(), "invalid extract array operands");
 
@@ -257,7 +257,7 @@ SourceRefSet SourceRefLatticeValue::resolvePath(ArrayRef<SourceRefIndex> path) c
       return idx.isIndex() || idx.isIndexRange();
     });
     if (!indices.empty()) {
-      auto selected = extract(indices.vec());
+      auto selected = extract(indices);
       ensure(succeeded(selected), "could not resolve translated SourceRef array element");
       return selected->first.resolvePath(path.drop_front(indices.size()));
     }
