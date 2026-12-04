@@ -84,6 +84,18 @@ module attributes {llzk.lang} {
 )mlir";
 };
 
+TEST_F(SourceRefTests, IndexEquality) {
+  SourceRefIndex record(StringAttr::get(&ctx, "value"));
+  EXPECT_EQ(record, SourceRefIndex(StringAttr::get(&ctx, "value")));
+  EXPECT_NE(record, SourceRefIndex(StringAttr::get(&ctx, "other")));
+
+  SourceRefIndex range(DynamicAPInt(2), DynamicAPInt(5));
+  EXPECT_NE(range, SourceRefIndex(DynamicAPInt(3), DynamicAPInt(5)));
+  EXPECT_NE(range, SourceRefIndex(DynamicAPInt(2), DynamicAPInt(6)));
+  EXPECT_NE(range, SourceRefIndex(2));
+  EXPECT_NE(record, range);
+}
+
 TEST_F(SourceRefTests, IndexHalfOpenOverlap) {
   SourceRefIndex range(llvm::DynamicAPInt(2), llvm::DynamicAPInt(5));
   SourceRefIndex overlappingRange(llvm::DynamicAPInt(4), llvm::DynamicAPInt(7));
