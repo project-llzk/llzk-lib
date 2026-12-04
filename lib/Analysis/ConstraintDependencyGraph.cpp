@@ -1689,6 +1689,10 @@ SourceRefSet ConstraintDependencyGraph::getConstrainingValues(const SourceRef &r
     return it->second;
   };
 
+  // Keep the external dependency when its preferred alias belongs to the query or contains it.
+  auto isExternalAlias = [&ref](const SourceRef &alias) {
+    return !alias.overlaps(ref) && !containsSelection(ref, alias) && !containsSelection(alias, ref);
+  };
   SourceRefSet normalized;
   for (const SourceRef &resultRef : res) {
     // Logical inputs remain distinct dependencies even when constrained equal to each other.
@@ -1699,9 +1703,9 @@ SourceRefSet ConstraintDependencyGraph::getConstrainingValues(const SourceRef &r
     const SourceRef *preferred = getPreferredAlias(resultRef);
     if (!preferred) {
       normalized.insert(resultRef);
-    } else if (!preferred->overlaps(ref)) {
+    } else if (isExternalAlias(*preferred)) {
       normalized.insert(*preferred);
-    } else if (!resultRef.overlaps(ref)) {
+    } else if (isExternalAlias(resultRef)) {
       normalized.insert(resultRef);
     }
   }
