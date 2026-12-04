@@ -1505,6 +1505,73 @@ module attributes {llzk.lang} {
   EXPECT_FALSE(dependencies.contains(SourceRef(constants[1])));
 }
 
+TEST_F(SourceRefTests, ConstraintTranslationRetainsAliasesOnlyForIdentityArguments) {
+  static constexpr auto source = R"mlir(
+module attributes {llzk.lang} {
+  struct.def @Child {
+    struct.member @out : !felt.type
+    function.def @compute(%in: !felt.type) -> !struct.type<@Child> {
+      %self = struct.new : !struct.type<@Child>
+      function.return %self : !struct.type<@Child>
+    }
+    function.def @constrain(%self: !struct.type<@Child>, %in: !felt.type) {
+      %out = struct.readm %self[@out] : !struct.type<@Child>, !felt.type
+      constrain.eq %out, %in : !felt.type
+      function.return
+    }
+  }
+  struct.def @Parent {
+    struct.member @sumChild : !struct.type<@Child>
+    struct.member @elementChild : !struct.type<@Child>
+    struct.member @directChild : !struct.type<@Child>
+    function.def @compute(%in: !felt.type) -> !struct.type<@Parent> {
+      %self = struct.new : !struct.type<@Parent>
+      function.return %self : !struct.type<@Parent>
+    }
+    function.def @constrain(%self: !struct.type<@Parent>, %in: !felt.type) {
+      %sumChild = struct.readm %self[@sumChild] : !struct.type<@Parent>, !struct.type<@Child>
+      %elementChild = struct.readm %self[@elementChild] : !struct.type<@Parent>, !struct.type<@Child>
+      %directChild = struct.readm %self[@directChild] : !struct.type<@Parent>, !struct.type<@Child>
+      %witness = llzk.nondet : !felt.type
+      %sum = felt.add %in, %witness : !felt.type, !felt.type
+      function.call @Child::@constrain(%sumChild, %sum) : (!struct.type<@Child>, !felt.type) -> ()
+
+      %double = felt.add %in, %in : !felt.type, !felt.type
+      %array = array.new %double : !array.type<1 x !felt.type>
+      %zero = arith.constant 0 : index
+      %element = array.read %array[%zero] : !array.type<1 x !felt.type>, !felt.type
+      function.call @Child::@constrain(%elementChild, %element)
+          : (!struct.type<@Child>, !felt.type) -> ()
+      function.call @Child::@constrain(%directChild, %in) : (!struct.type<@Child>, !felt.type) -> ()
+      function.return
+    }
+  }
+}
+)mlir";
+  auto mod = parseSourceString<ModuleOp>(source, ParserConfig(&ctx));
+  ASSERT_TRUE(mod);
+  auto parent = mod->lookupSymbol<StructDefOp>("Parent");
+  auto child = mod->lookupSymbol<StructDefOp>("Child");
+  auto out = *child.getOps<MemberDefOp>().begin();
+  auto fn = parent.getConstrainFuncOp();
+  auto witness = *fn.getOps<NonDetOp>().begin();
+  ModuleAnalysisManager mam(*mod, nullptr);
+  AnalysisManager am = mam;
+  ConstraintDependencyGraphModuleAnalysis analysis(mod->getOperation());
+  ASSERT_TRUE(succeeded(analysis.ensureAnalysisRun(am)));
+  auto childOut = [&](StringRef name) {
+    auto member = parent.getMemberDef(StringAttr::get(&ctx, name));
+    return SourceRef(fn.getArgument(0), {SourceRefIndex(member), SourceRefIndex(out)});
+  };
+  auto deps = analysis.getResult(parent).getConstrainingValues(childOut("sumChild"));
+  EXPECT_TRUE(deps.contains(SourceRef(fn.getArgument(1))));
+  EXPECT_TRUE(deps.contains(SourceRef(witness)));
+  // The initialized element depends only on %in, but its value is %in + %in.
+  EXPECT_TRUE(deps.contains(childOut("elementChild")));
+  // The direct child's output is represented by the caller input.
+  EXPECT_FALSE(deps.contains(childOut("directChild")));
+}
+
 TEST_F(SourceRefTests, ConstraintTranslationPreservesPathsThroughInternalReferences) {
   static constexpr auto source = R"mlir(
 module attributes {llzk.lang} {
