@@ -44,12 +44,11 @@ using namespace polymorphic;
 /* SourceRefLatticeValue */
 
 mlir::ChangeResult SourceRefLatticeValue::insert(const SourceRef &rhs) {
-  auto rhsVal = SourceRefLatticeValue(rhs);
   if (isScalar()) {
-    return updateScalar(rhsVal.getScalarValue());
-  } else {
-    return foldAndUpdate(rhsVal);
+    return getScalarValue().insert(rhs).second ? mlir::ChangeResult::Change
+                                               : mlir::ChangeResult::NoChange;
   }
+  return foldAndUpdate(SourceRefLatticeValue(rhs));
 }
 
 mlir::ChangeResult SourceRefLatticeValue::remove(const SourceRef &ref) {
@@ -277,27 +276,23 @@ SourceRefSet translateRef(const SourceRef &ref, const SourceRefRemappings &trans
 }
 
 mlir::ChangeResult SourceRefLatticeValue::translateScalar(const TranslationMap &translation) {
-  auto res = mlir::ChangeResult::NoChange;
-  // copy the current value
-  auto currVal = getScalarValue();
-  // reset this value
-  getValue() = ScalarTy();
-  // For each current element, see if the translation map contains a valid prefix.
-  // If so, translate the current element with all replacement prefixes indicated
-  // by the translation value.
-  for (const SourceRef &currRef : currVal) {
+  ScalarTy translated;
+  for (const SourceRef &currRef : getScalarValue()) {
     for (const auto &[prefix, replacementVal] : translation) {
       if (auto suffix = currRef.getSuffix(prefix); succeeded(suffix)) {
-        res |= updateScalar(replacementVal.resolvePath(*suffix));
+        translated.join(replacementVal.resolvePath(*suffix));
       }
     }
   }
-  return res;
+  getValue() = std::move(translated);
+  // Translation reports whether any references were produced.
+  return getScalarValue().empty() ? ChangeResult::NoChange : ChangeResult::Change;
 }
 
 mlir::ChangeResult SourceRefLatticeValue::replacePrefixesScalar(const TranslationMap &translation) {
-  const ScalarTy current = getScalarValue();
+  const ScalarTy &current = getScalarValue();
   ScalarTy replaced;
+  replaced.reserve(current.size());
   for (const SourceRef &currentRef : current) {
     bool matched = false;
     for (const auto &[prefix, replacementVal] : translation) {

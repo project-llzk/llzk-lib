@@ -470,18 +470,11 @@ SourceRef SourceRef::narrowRanges(const SourceRef &rhs) const {
   return result;
 }
 
-FailureOr<SourceRef::Path> SourceRef::getSuffix(const SourceRef &prefix) const {
+FailureOr<ArrayRef<SourceRefIndex>> SourceRef::getSuffix(const SourceRef &prefix) const & {
   if (!isValidPrefix(prefix)) {
     return failure();
   }
-  Path suffix;
-  auto pathRef = getPath();
-  auto prefixPath = prefix.getPath();
-  suffix.reserve(pathRef.size() - prefixPath.size());
-  for (size_t i = prefixPath.size(); i < pathRef.size(); i++) {
-    suffix.push_back(pathRef[i]);
-  }
-  return suffix;
+  return getPath().drop_front(prefix.getPath().size());
 }
 
 FailureOr<SourceRef> SourceRef::translate(const SourceRef &prefix, const SourceRef &other) const {
@@ -499,7 +492,9 @@ FailureOr<SourceRef> SourceRef::translate(const SourceRef &prefix, const SourceR
 SourceRef SourceRef::withSuffix(llvm::ArrayRef<SourceRefIndex> suffix) const {
   SourceRef result = *this;
   if (result.isRooted()) {
-    llvm::append_range(result.getPathMut(), suffix);
+    Path &pathRef = result.getPathMut();
+    pathRef.reserve(pathRef.size() + suffix.size());
+    pathRef.insert(pathRef.end(), suffix.begin(), suffix.end());
   }
   return result;
 }
