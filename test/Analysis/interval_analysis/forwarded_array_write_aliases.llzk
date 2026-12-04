@@ -33,9 +33,19 @@ module attributes {llzk.lang} {
 }
 
 // CHECK-LABEL: @ForwardedArrayWrites SSAIntervals {
-// CHECK:          %[[VAL_4:[0-9a-zA-Z_.-]+]] [array.read] in Degenerate(7)
-// CHECK:          %[[VAL_6:[0-9a-zA-Z_.-]+]] [array.read] in Degenerate(7)
-// CHECK:          %[[VAL_8:[0-9a-zA-Z_.-]+]] [array.read] in TypeA:[ 0, 9 ]
+// CHECK-NEXT:      product {
+// CHECK-NEXT:          %[[I:[0-9a-zA-Z_.-]+]] in Entire
+// CHECK-NEXT:          %[[REPLACEMENT:[0-9a-zA-Z_.-]+]] in Entire
+// CHECK-NEXT:          %[[SEVEN:[0-9a-zA-Z_.-]+]] [felt.const] in Degenerate(7)
+// CHECK-NEXT:          %[[NINE:[0-9a-zA-Z_.-]+]] [felt.const] in Degenerate(9)
+// CHECK-NEXT:          %[[X:[0-9a-zA-Z_.-]+]] [array.read] in Degenerate(7)
+// CHECK-NEXT:          %[[X_BOUND:[0-9a-zA-Z_.-]+]] [bool.cmp] in Degenerate(1)
+// CHECK-NEXT:          %[[Y:[0-9a-zA-Z_.-]+]] [array.read] in Degenerate(7)
+// CHECK-NEXT:          %[[Y_BOUND:[0-9a-zA-Z_.-]+]] [bool.cmp] in Degenerate(1)
+// CHECK-NEXT:          %[[Z:[0-9a-zA-Z_.-]+]] [array.read] in TypeA:[ 0, 9 ]
+// CHECK-NEXT:          %[[Z_BOUND:[0-9a-zA-Z_.-]+]] [bool.cmp] in Degenerate(1)
+// CHECK-NEXT:      }
+// CHECK-NEXT:  }
 
 // -----
 
@@ -66,5 +76,15 @@ module attributes {llzk.lang} {
 }
 
 // CHECK-LABEL: @ForwardedArrayPredatesAllocation SSAIntervals {
-// CHECK:          %[[VAL_5:[0-9a-zA-Z_.-]+]] [array.read] in Degenerate(7)
-// CHECK:          %[[VAL_7:[0-9a-zA-Z_.-]+]] [array.read] in Degenerate(7)
+// CHECK-NEXT:      product {
+// CHECK-NEXT:          %[[CONDITION:[0-9a-zA-Z_.-]+]] in TypeA:[ 0, 1 ]
+// CHECK-NEXT:          %[[I:[0-9a-zA-Z_.-]+]] in Entire
+// CHECK-NEXT:          %[[REPLACEMENT:[0-9a-zA-Z_.-]+]] in Entire
+// CHECK-NEXT:          %[[SEVEN:[0-9a-zA-Z_.-]+]] [felt.const] in Degenerate(7)
+// CHECK-NEXT:          %[[NINE:[0-9a-zA-Z_.-]+]] [felt.const] in Degenerate(9)
+// CHECK-NEXT:          %[[X:[0-9a-zA-Z_.-]+]] [array.read] in Degenerate(7)
+// CHECK-NEXT:          %[[X_BOUND:[0-9a-zA-Z_.-]+]] [bool.cmp] in Degenerate(1)
+// CHECK-NEXT:          %[[Y:[0-9a-zA-Z_.-]+]] [array.read] in Degenerate(7)
+// CHECK-NEXT:          %[[Y_BOUND:[0-9a-zA-Z_.-]+]] [bool.cmp] in Degenerate(1)
+// CHECK-NEXT:      }
+// CHECK-NEXT:  }
