@@ -197,6 +197,8 @@ public:
   virtual ~ConstraintDependencyGraph() = default;
 
 private:
+  friend class ConstraintGroupTranslationTest;
+
   mlir::ModuleOp mod;
   // Using mutable because many operations are not const by default, even for "const"-like
   // operations, like "getName()", and this reduces const_casts.
