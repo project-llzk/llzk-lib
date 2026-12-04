@@ -50,6 +50,38 @@ using namespace pod;
 
 namespace {
 
+/// Return the aggregate selected by a storage read.
+static Value getReadBase(Value value) {
+  if (auto read = value.getDefiningOp<MemberReadOp>()) {
+    return read.getComponent();
+  }
+  if (auto read = value.getDefiningOp<ReadArrayOp>()) {
+    return read.getArrRef();
+  }
+  if (auto read = value.getDefiningOp<ReadPodOp>()) {
+    return read.getPodRef();
+  }
+  return {};
+}
+
+/// A concrete storage reference can identify an aggregate or one of its subobjects.
+static bool isExactStorageReference(const SourceRef &ref) {
+  return ref.isRooted() && llvm::none_of(ref.getPath(), [](const SourceRefIndex &index) {
+    return index.isIndexRange();
+  });
+}
+
+/// A call operand preserves identity when its reads select the source from its own SSA root.
+static bool preservesSourceIdentity(Value operand, const SourceRefLatticeValue &state) {
+  if (!state.isSingleValue() || !isExactStorageReference(state.getSingleValue())) {
+    return false;
+  }
+  while (Value base = getReadBase(operand)) {
+    operand = base;
+  }
+  return operand == *state.getSingleValue().getRoot();
+}
+
 /// Extract array selections in the dimension order used by SourceRef::narrowRanges.
 static SmallVector<SourceRefIndex> getReferenceArrayIndices(const SourceRef &ref) {
   SmallVector<SourceRefIndex> indices;
@@ -839,12 +871,15 @@ ConstraintDependencyGraph::computeConstraints(DataFlowSolver &solver, AnalysisMa
     }
     // Nested
     auto calledStruct = fn.getOperation()->getParentOfType<StructDefOp>();
-    SourceRefRemappings translations, identityTranslations;
+    SourceRefRemappings translations, booleanIdentities, storageIdentities;
 
     // Map fn parameters to args in the call op
     for (auto [arg, operand] : llvm::zip_equal(fn.getArguments(), fnCall.getArgOperands())) {
       translations.emplace_back(SourceRef(arg), SourceRefAnalysis::getValueState(solver, operand));
-      mapDirectCallOperand(solver, arg, operand, identityTranslations);
+      mapDirectCallOperand(solver, arg, operand, booleanIdentities);
+      if (preservesSourceIdentity(operand, translations.back().second)) {
+        storageIdentities.push_back(translations.back());
+      }
     }
     auto &childAnalysis =
         am.getChildAnalysis<ConstraintDependencyGraphStructAnalysis>(calledStruct);
@@ -855,7 +890,8 @@ ConstraintDependencyGraph::computeConstraints(DataFlowSolver &solver, AnalysisMa
       );
     }
     const auto &childGraph = childAnalysis.getResult(ctx);
-    auto translatedCDG = childGraph.translate(translations, identityTranslations);
+    auto translatedCDG =
+        childGraph.translateWithIdentities(translations, booleanIdentities, storageIdentities);
     // Update the refMap with the translation
     const auto &translatedRef2Val = translatedCDG.getRef2Val();
     ref2Val.insert(translatedRef2Val.begin(), translatedRef2Val.end());
@@ -895,7 +931,7 @@ ConstraintDependencyGraph::computeConstraints(DataFlowSolver &solver, AnalysisMa
     }
     // A ranged equality applies to each covered initializer, even though its path does
     // not exactly match the concrete index used in the identity translation.
-    for (const auto &[element, replacement] : identityTranslations) {
+    for (const auto &[element, replacement] : booleanIdentities) {
       const SourceRef &initializer = replacement.getSingleValue();
       if (element.getPath().empty() || !initializer.isRooted()) {
         continue;
@@ -1119,8 +1155,7 @@ void ConstraintDependencyGraph::walkConstrainOp(mlir::DataFlowSolver &solver, Op
   }
 
   auto isStorageIdentity = [](Value operand) {
-    return llvm::isa<BlockArgument>(operand) ||
-           llvm::isa_and_present<MemberReadOp, ReadArrayOp, ReadPodOp>(operand.getDefiningOp());
+    return llvm::isa<BlockArgument>(operand) || getReadBase(operand);
   };
   if (llvm::isa<EmitEqualityOp>(emitOp) && operandSignals.size() == 2 &&
       llvm::all_of(emitOp->getOperands(), isStorageIdentity) && operandSignals[0].size() == 1 &&
@@ -1194,15 +1229,22 @@ SourceRefSet ConstraintDependencyGraph::translateInternalSubobject(
 
 ConstraintDependencyGraph
 ConstraintDependencyGraph::translate(SourceRefRemappings translation) const {
-  return translate(translation, translation);
+  return translateWithIdentities(translation, translation, {});
 }
 
 ConstraintDependencyGraph ConstraintDependencyGraph::translate(
-    const SourceRefRemappings &translation, const SourceRefRemappings &identityTranslation
+    const SourceRefRemappings &translation, const SourceRefRemappings &identityTranslations
+) const {
+  return translateWithIdentities(translation, identityTranslations, identityTranslations);
+}
+
+ConstraintDependencyGraph ConstraintDependencyGraph::translateWithIdentities(
+    const SourceRefRemappings &translation, const SourceRefRemappings &booleanIdentities,
+    const SourceRefRemappings &storageIdentities
 ) const {
   ConstraintDependencyGraph res(mod, structDef, ctx);
   for (const auto &[source, literals] : booleanEqualities) {
-    auto translated = translateRef(source, identityTranslation);
+    auto translated = translateRef(source, booleanIdentities);
     if (translated.size() == 1 && translated.begin()->isRooted()) {
       res.booleanEqualities[*translated.begin()] |= literals;
     }
@@ -1215,7 +1257,7 @@ ConstraintDependencyGraph ConstraintDependencyGraph::translate(
     std::optional<SourceRef> leader;
     std::bitset<2> literals;
     for (const SourceRef &member : equalityAliases.members(*entry)) {
-      auto translated = translateRef(member, identityTranslation);
+      auto translated = translateRef(member, booleanIdentities);
       if (translated.size() != 1) {
         continue;
       }
@@ -1457,14 +1499,14 @@ ConstraintDependencyGraph ConstraintDependencyGraph::translate(
     std::vector<SourceRef> translatedAliases;
     for (auto memberIt = directAliases.member_begin(*leaderIt);
          memberIt != directAliases.member_end(); ++memberIt) {
-      auto translated = translateRef(*memberIt, translation);
-      if (translated.empty()) {
+      auto translated = translateRef(*memberIt, storageIdentities);
+      if (translated.size() != 1) {
         continue;
       }
-      llvm::copy_if(
-          translated, std::back_inserter(translatedAliases),
-          [](const SourceRef &translatedRef) { return !translatedRef.isConstant(); }
-      );
+      const SourceRef &alias = *translated.begin();
+      if (isExactStorageReference(alias)) {
+        translatedAliases.push_back(alias);
+      }
     }
     if (translatedAliases.empty()) {
       continue;

@@ -175,7 +175,14 @@ public:
   /// no translation are omitted. This omissions allows calling components to ignore internal
   /// references within subcomponents that are inaccessible to the caller.
   /// Paths through omitted references still connect their translated endpoints.
+  /// These mappings describe dependencies and carry no proof of direct aliases.
   ConstraintDependencyGraph translate(SourceRefRemappings translation) const;
+
+  /// Translate dependencies and retain direct aliases through the subset of mappings proven
+  /// to preserve source identity. Each translated alias must identify a single storage location.
+  ConstraintDependencyGraph translate(
+      const SourceRefRemappings &translation, const SourceRefRemappings &identityTranslations
+  ) const;
 
   /// @brief Get the values that are connected to the given ref via emitted constraints.
   /// This method looks for constraints to the value in the ref and constraints to any
@@ -266,9 +273,10 @@ private:
   /// @return mlir::success() if no issues were encountered, mlir::failure() otherwise
   mlir::LogicalResult computeConstraints(mlir::DataFlowSolver &solver, mlir::AnalysisManager &am);
 
-  /// Translate boolean equalities only through call operands that identify a single reference.
-  ConstraintDependencyGraph translate(
-      const SourceRefRemappings &translation, const SourceRefRemappings &identityTranslation
+  /// Boolean evidence can follow literals and ranges. Direct aliases require exact storage.
+  ConstraintDependencyGraph translateWithIdentities(
+      const SourceRefRemappings &translation, const SourceRefRemappings &booleanIdentities,
+      const SourceRefRemappings &storageIdentities
   ) const;
 
   /// Merge an edge, retaining index correspondence only if all occurrences prove it.
