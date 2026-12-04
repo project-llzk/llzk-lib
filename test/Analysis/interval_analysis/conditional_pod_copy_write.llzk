@@ -35,12 +35,11 @@ module attributes {llzk.lang} {
   }
 }
 
-// SSAIntervals prints the two scalar reads only (i.e. %sourceValue and %originalValue, in that order).
 // CHECK-LABEL: @ConditionalPodCopyWrite SSAIntervals {
 // CHECK-NEXT:      product {
-// CHECK-NEXT:          %{{[0-9a-zA-Z_.-]+}} [felt.const] in Degenerate(9) ( unreduced: Unreduced:[ 9, 9 ] )
-// CHECK-NEXT:          %{{[0-9a-zA-Z_.-]+}} [arith.constant] in Degenerate(1) ( unreduced: Unreduced:[ 1, 1 ] )
-// CHECK-NEXT:          %{{[0-9a-zA-Z_.-]+}} [pod.read] in Entire ( unreduced: Unreduced:[ 0, 2013265920 ] )
-// CHECK-NEXT:          %{{[0-9a-zA-Z_.-]+}} [pod.read] in Degenerate(9) ( unreduced: Unreduced:[ 9, 9 ] )
+// CHECK-NEXT:          %[[VAL_0:[0-9a-zA-Z_.-]+]] [felt.const] in Degenerate(9) ( unreduced: Unreduced:[ 9, 9 ] )
+// CHECK-NEXT:          %[[VAL_1:[0-9a-zA-Z_.-]+]] [arith.constant] in Degenerate(1) ( unreduced: Unreduced:[ 1, 1 ] )
+// CHECK-NEXT:          %[[SOURCE_VALUE:[0-9a-zA-Z_.-]+]] [pod.read] in Entire ( unreduced: Unreduced:[ 0, 2013265920 ] )
+// CHECK-NEXT:          %[[ORIGINAL_VALUE:[0-9a-zA-Z_.-]+]] [pod.read] in Degenerate(9) ( unreduced: Unreduced:[ 9, 9 ] )
 // CHECK-NEXT:      }
 // CHECK-NEXT:  }
