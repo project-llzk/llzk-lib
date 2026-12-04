@@ -53,6 +53,9 @@ def FuncDefOp
     outside of the function, i.e., functions are `IsolatedFromAbove`. All
     external references must use function arguments (which are passed by value)
     or reference external members or globals by symbol name.
+    A `struct.type` argument carries a handle to the same component instance
+    in the caller and callee. This also applies to handles nested inside array
+    or POD arguments. Writes to the component are visible through either handle.
 
     Functions appearing within a `struct.def` have specific semantics and must
     be named `compute`, `constrain`, or `product`. Functions appearing at the
