@@ -271,6 +271,10 @@ private:
   /// Merge an edge, retaining index correspondence only if all occurrences prove it.
   void addDependencyEdge(const SourceRef &source, const SourceRef &target, bool elementwise);
 
+  /// Translate an internal subobject through equal aggregates that cover its full selection.
+  SourceRefSet
+  translateInternalSubobject(const SourceRef &ref, const SourceRefRemappings &translation) const;
+
   /// Apply emitted literal equalities to the same locations named through other references.
   void propagateBooleanEqualities(BooleanEqualities &equalities) const;
 

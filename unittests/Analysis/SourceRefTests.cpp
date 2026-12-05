@@ -1411,6 +1411,74 @@ module attributes {llzk.lang} {
   EXPECT_TRUE(graph.getConstrainingValues(value2).empty());
 }
 
+TEST_F(SourceRefTests, MarkerTranslationPreservesElementsOfInternalArrayAliases) {
+  static constexpr auto source = R"mlir(
+!Pair = !array.type<2 x !felt.type>
+module attributes {llzk.lang} {
+  struct.def @Child {
+    struct.member @out : !Pair
+    struct.member @helper : !felt.type
+    function.def @compute() -> !struct.type<@Child> {
+      %self = struct.new : !struct.type<@Child>
+      function.return %self : !struct.type<@Child>
+    }
+    function.def @constrain(%self: !struct.type<@Child>)
+        attributes {function.allow_constraint, function.allow_non_native_field_ops} {
+      %out = struct.readm %self[@out] : !struct.type<@Child>, !Pair
+      %helper = struct.readm %self[@helper] : !struct.type<@Child>, !felt.type
+      %local = llzk.nondet : !Pair
+      constrain.eq %out, %local : !Pair
+      %c0 = arith.constant 0 : index
+      %c1 = arith.constant 1 : index
+      %first = array.read %local[%c0] : !Pair, !felt.type
+      %second = array.read %local[%c1] : !Pair, !felt.type
+      %zero = felt.const 0
+      %one = felt.const 1
+      %condition = bool.cmp eq(%helper, %zero)
+      scf.if %condition { scf.yield } else { scf.yield }
+      constrain.eq %first, %zero : !felt.type
+      constrain.eq %first, %one : !felt.type
+      constrain.eq %second, %zero : !felt.type
+      constrain.eq %second, %one : !felt.type
+      function.return
+    }
+  }
+  struct.def @Caller {
+    function.def @compute(%child: !struct.type<@Child>) -> !struct.type<@Caller> {
+      %self = struct.new : !struct.type<@Caller>
+      function.return %self : !struct.type<@Caller>
+    }
+    function.def @constrain(%self: !struct.type<@Caller>, %child: !struct.type<@Child>)
+        attributes {function.allow_constraint, function.allow_non_native_field_ops} {
+      function.call @Child::@constrain(%child) : (!struct.type<@Child>) -> ()
+      function.return
+    }
+  }
+}
+)mlir";
+  auto mod = parseSourceString<ModuleOp>(source, ParserConfig(&ctx));
+  ASSERT_TRUE(mod);
+  auto child = mod->lookupSymbol<StructDefOp>("Child");
+  auto caller = mod->lookupSymbol<StructDefOp>("Caller");
+  auto members = llvm::to_vector(child.getOps<MemberDefOp>());
+  ModuleAnalysisManager mam(*mod, nullptr);
+  AnalysisManager am = mam;
+  ConstraintDependencyGraphModuleAnalysis analysis(mod->getOperation());
+  ASSERT_TRUE(succeeded(analysis.ensureAnalysisRun(am)));
+
+  auto checkElements = [&](StructDefOp structDef, BlockArgument childValue) {
+    SCOPED_TRACE(structDef.getName().str());
+    const auto &graph = analysis.getResult(structDef);
+    SourceRef helper(childValue, {SourceRefIndex(members[1])});
+    for (int64_t i = 0; i < 2; ++i) {
+      SourceRef element(childValue, {SourceRefIndex(members[0]), SourceRefIndex(i)});
+      EXPECT_EQ(graph.getConstrainingValues(element).contains(helper), i == 0) << i;
+    }
+  };
+  checkElements(child, child.getConstrainFuncOp().getArgument(0));
+  checkElements(caller, caller.getConstrainFuncOp().getArgument(1));
+}
+
 TEST_F(SourceRefTests, ConditionalMarkersFollowCorrespondingElementsOfEqualArrays) {
   static constexpr auto source = R"mlir(
 module attributes {llzk.lang} {
