@@ -854,7 +854,8 @@ ConstraintDependencyGraph::computeConstraints(DataFlowSolver &solver, AnalysisMa
           "could not construct CDG for child struct"
       );
     }
-    auto translatedCDG = childAnalysis.getResult(ctx).translate(translations, identityTranslations);
+    const auto &childGraph = childAnalysis.getResult(ctx);
+    auto translatedCDG = childGraph.translate(translations, identityTranslations);
     // Update the refMap with the translation
     const auto &translatedRef2Val = translatedCDG.getRef2Val();
     ref2Val.insert(translatedRef2Val.begin(), translatedRef2Val.end());
@@ -891,6 +892,23 @@ ConstraintDependencyGraph::computeConstraints(DataFlowSolver &solver, AnalysisMa
     }
     for (const auto &[ref, literals] : translatedCDG.booleanEqualities) {
       booleanEqualities[ref] |= literals;
+    }
+    // A ranged equality applies to each covered initializer, even though its path does
+    // not exactly match the concrete index used in the identity translation.
+    for (const auto &[element, replacement] : identityTranslations) {
+      const SourceRef &initializer = replacement.getSingleValue();
+      if (element.getPath().empty() || !initializer.isRooted()) {
+        continue;
+      }
+      childGraph.forEachQuerySource(
+          element, /*includeDescendants=*/true, [&](const SourceRef &source) {
+        auto it = childGraph.booleanEqualities.find(source);
+        if (it != childGraph.booleanEqualities.end() && !source.isValidPrefix(element)) {
+          auto suffix = source.getPath().drop_front(element.getPath().size());
+          booleanEqualities[initializer.withSuffix(suffix)] |= it->second;
+        }
+      }
+      );
     }
     // And update the constant sets
     for (auto &[ref, constSet] : translatedCDG.constantSets) {
