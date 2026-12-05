@@ -1952,6 +1952,77 @@ module attributes {llzk.lang} {
   );
 }
 
+TEST_F(SourceRefTests, BooleanEqualitiesTranslateThroughDirectArrayInitializers) {
+  static constexpr auto source = R"mlir(
+!Pair = !array.type<2 x !felt.type>
+module attributes {llzk.lang} {
+  struct.def @Child {
+    struct.member @helper : !felt.type
+    function.def @compute(%pair: !Pair) -> !struct.type<@Child> {
+      %self = struct.new : !struct.type<@Child>
+      function.return %self : !struct.type<@Child>
+    }
+    function.def @constrain(%self: !struct.type<@Child>, %pair: !Pair)
+        attributes {function.allow_constraint, function.allow_non_native_field_ops} {
+      %helper = struct.readm %self[@helper] : !struct.type<@Child>, !felt.type
+      %c0 = arith.constant 0 : index
+      %c1 = arith.constant 1 : index
+      %first = array.read %pair[%c0] : !Pair, !felt.type
+      %second = array.read %pair[%c1] : !Pair, !felt.type
+      %zero = felt.const 0
+      %one = felt.const 1
+      %condition = bool.cmp eq(%helper, %zero)
+      scf.if %condition { scf.yield } else { scf.yield }
+      constrain.eq %first, %zero : !felt.type
+      constrain.eq %first, %one : !felt.type
+      scf.if %condition { scf.yield } else { scf.yield }
+      constrain.eq %second, %zero : !felt.type
+      constrain.eq %second, %one : !felt.type
+      function.return
+    }
+  }
+  struct.def @Caller {
+    function.def @compute(%child: !struct.type<@Child>, %out: !felt.type, %x: !felt.type, %original: !felt.type)
+        -> !struct.type<@Caller> {
+      %self = struct.new : !struct.type<@Caller>
+      function.return %self : !struct.type<@Caller>
+    }
+    function.def @constrain(%self: !struct.type<@Caller>, %child: !struct.type<@Child>,
+                            %out: !felt.type, %x: !felt.type, %original: !felt.type)
+        attributes {function.allow_constraint, function.allow_non_native_field_ops} {
+      %computed = felt.add %x, %x
+      %pair = array.new %out, %computed : !Pair
+      function.call @Child::@constrain(%child, %pair) : (!struct.type<@Child>, !Pair) -> ()
+      %written = array.new %original, %computed : !Pair
+      %c0 = arith.constant 0 : index
+      array.write %written[%c0] = %computed : !Pair, !felt.type
+      function.call @Child::@constrain(%child, %written) : (!struct.type<@Child>, !Pair) -> ()
+      function.return
+    }
+  }
+}
+)mlir";
+  auto mod = parseSourceString<ModuleOp>(source, ParserConfig(&ctx));
+  ASSERT_TRUE(mod);
+  auto child = mod->lookupSymbol<StructDefOp>("Child");
+  auto caller = mod->lookupSymbol<StructDefOp>("Caller");
+  ModuleAnalysisManager mam(*mod, nullptr);
+  AnalysisManager am = mam;
+  ConstraintDependencyGraphModuleAnalysis analysis(mod->getOperation());
+  ASSERT_TRUE(succeeded(analysis.ensureAnalysisRun(am)));
+
+  auto callerFn = caller.getConstrainFuncOp();
+  const auto &graph = analysis.getResult(caller);
+  SourceRef helper(callerFn.getArgument(1), {SourceRefIndex(*child.getOps<MemberDefOp>().begin())});
+  EXPECT_TRUE(graph.getConstrainingValues(SourceRef(callerFn.getArgument(2))).contains(helper));
+  EXPECT_FALSE(graph.getConstrainingValues(SourceRef(callerFn.getArgument(4))).contains(helper));
+  auto fromArithmetic = graph.getConstrainingValues(SourceRef(callerFn.getArgument(3)));
+  EXPECT_FALSE(fromArithmetic.contains(helper));
+  for (auto constant : child.getConstrainFuncOp().getOps<felt::FeltConstantOp>()) {
+    EXPECT_TRUE(fromArithmetic.contains(SourceRef(constant)));
+  }
+}
+
 TEST_F(SourceRefTests, BooleanEqualitiesTranslateOnlyThroughDirectCallOperands) {
   static constexpr auto source = R"mlir(
 module attributes {llzk.lang} {

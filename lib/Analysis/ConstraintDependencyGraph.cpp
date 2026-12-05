@@ -24,6 +24,7 @@
 #include <mlir/Analysis/DataFlow/DeadCodeAnalysis.h>
 #include <mlir/Analysis/DataFlow/DenseAnalysis.h>
 #include <mlir/Dialect/SCF/IR/SCF.h>
+#include <mlir/Dialect/Utils/IndexingUtils.h>
 #include <mlir/IR/Value.h>
 
 #include <llvm/ADT/STLExtras.h>
@@ -127,6 +128,39 @@ static std::optional<SourceRef> getDirectReference(DataFlowSolver &solver, Value
     value = read->getOperand(0);
   }
   return ref;
+}
+
+/// Map exact child locations to the values they denote at this call.
+static void mapDirectCallOperand(
+    DataFlowSolver &solver, BlockArgument arg, Value operand, SourceRefRemappings &identities
+) {
+  if (auto ref = getDirectReference(solver, operand)) {
+    identities.emplace_back(SourceRef(arg), SourceRefLatticeValue(*ref));
+    return;
+  }
+  auto array = operand.getDefiningOp<CreateArrayOp>();
+  if (!array || array.getElements().empty() || !array.getType().hasStaticShape()) {
+    return;
+  }
+  auto isRead = [](Operation *user) {
+    return isa<ReadArrayOp, ArrayLengthOp, EmitEqualityOp, EmitContainmentOp>(user);
+  };
+  // Extracts and calls copy the caller's array. The callee must read its own copy directly.
+  if (!llvm::all_of(
+          array->getUsers(),
+          [&](Operation *user) { return isRead(user) || isa<ExtractArrayOp, CallOp>(user); }
+      ) ||
+      !llvm::all_of(arg.getUsers(), isRead)) {
+    return;
+  }
+  auto strides = mlir::computeStrides(array.getType().getShape());
+  for (auto [i, element] : llvm::enumerate(array.getElements())) {
+    if (auto ref = getDirectReference(solver, element)) {
+      auto indices = mlir::delinearize(checkedCast<int64_t>(i), strides);
+      SourceRef::Path path(indices.begin(), indices.end());
+      identities.emplace_back(SourceRef(arg, std::move(path)), SourceRefLatticeValue(*ref));
+    }
+  }
 }
 
 /// Prove correspondence only for single-source reads of the same SSA indices. Matching ranges
@@ -811,9 +845,7 @@ ConstraintDependencyGraph::computeConstraints(DataFlowSolver &solver, AnalysisMa
     // Map fn parameters to args in the call op
     for (auto [arg, operand] : llvm::zip_equal(fn.getArguments(), fnCall.getArgOperands())) {
       translations.emplace_back(SourceRef(arg), SourceRefAnalysis::getValueState(solver, operand));
-      if (auto ref = getDirectReference(solver, operand)) {
-        identityTranslations.emplace_back(SourceRef(arg), SourceRefLatticeValue(*ref));
-      }
+      mapDirectCallOperand(solver, arg, operand, identityTranslations);
     }
     auto &childAnalysis =
         am.getChildAnalysis<ConstraintDependencyGraphStructAnalysis>(calledStruct);
