@@ -1,4 +1,4 @@
-// RUN: llzk-opt -split-input-file -llzk-print-interval-analysis="field=babybear print-compute-intervals" %s 2>&1 | FileCheck %s --match-full-lines --implicit-check-not=error:
+// RUN: llzk-opt -split-input-file -llzk-print-interval-analysis="field=babybear print-compute-intervals" %s -o /dev/null 2>&1 | FileCheck %s --match-full-lines --implicit-check-not=error:
 
 module attributes {llzk.lang} {
   struct.def @PodStorage {
