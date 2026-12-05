@@ -161,21 +161,51 @@ bool isFreshStorage(Value value) {
   return llvm::isa_and_present<CreateArrayOp, CreateStructOp, pod::NewPodOp>(value.getDefiningOp());
 }
 
+/// An array result of a single-block execute region denotes the array in its matching yield slot.
+Value getForwardedArraySource(Value value, const DominanceInfo &dominance) {
+  if (!llvm::isa<ArrayType>(value.getType())) {
+    return value;
+  }
+  while (auto execute = value.getDefiningOp<scf::ExecuteRegionOp>()) {
+    // Graph regions can contain cyclic use-def chains.
+    if (!llvm::hasSingleElement(execute.getRegion()) ||
+        !dominance.hasSSADominance(execute->getBlock())) {
+      break;
+    }
+    auto yield = llvm::dyn_cast<scf::YieldOp>(execute.getRegion().front().getTerminator());
+    if (!yield) {
+      break;
+    }
+    value = yield.getOperand(llvm::cast<OpResult>(value).getResultNumber());
+  }
+  return value;
+}
+
 /// Prove distinct allocations or storage that predates a fresh allocation disjoint.
 /// Different arguments and handles loaded after an allocation may still alias it.
 bool haveDisjointStorage(Value lhs, Value rhs, const DominanceInfo &dominance) {
   if (lhs == rhs) {
     return false;
   }
-  if (isFreshStorage(lhs) && isFreshStorage(rhs)) {
+  Value lhsSource = getForwardedArraySource(lhs, dominance);
+  Value rhsSource = getForwardedArraySource(rhs, dominance);
+  if (lhsSource == rhsSource) {
+    return false;
+  }
+  if (isFreshStorage(lhsSource) && isFreshStorage(rhsSource)) {
     return true;
   }
-  auto predatesAllocation = [&](Value existing, Value fresh) {
+  auto predatesAllocation = [&](Value existing, Value source, Value fresh) {
     Operation *allocation = fresh.getDefiningOp();
-    return isFreshStorage(fresh) && dominance.hasSSADominance(allocation->getBlock()) &&
-           dominance.properlyDominates(existing, allocation);
+    if (!isFreshStorage(fresh) || !dominance.hasSSADominance(allocation->getBlock())) {
+      return false;
+    }
+    // A region result can dominate the allocation even when its source is local to the region.
+    return dominance.properlyDominates(existing, allocation) ||
+           (source != existing && dominance.properlyDominates(source, allocation));
   };
-  return predatesAllocation(lhs, rhs) || predatesAllocation(rhs, lhs);
+  return predatesAllocation(lhs, lhsSource, rhsSource) ||
+         predatesAllocation(rhs, rhsSource, lhsSource);
 }
 
 /// Check direct effects only; callers inspect nested operations separately.
