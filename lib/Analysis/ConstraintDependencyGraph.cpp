@@ -506,12 +506,10 @@ ConstraintDependencyGraph::computeConstraints(DataFlowSolver &solver, AnalysisMa
     constrainFnOp.walk(fnCallWalker);
   }
 
-  return mlir::success();
+  return success();
 }
 
-void ConstraintDependencyGraph::walkConstrainOp(
-    mlir::DataFlowSolver &solver, mlir::Operation *emitOp
-) {
+void ConstraintDependencyGraph::walkConstrainOp(mlir::DataFlowSolver &solver, Operation *emitOp) {
   std::vector<SourceRef> signalUsages, constUsages;
 
   for (auto operand : emitOp->getOperands()) {
@@ -596,8 +594,8 @@ ConstraintDependencyGraph::translate(SourceRefRemappings translation) const {
 
 SourceRefSet ConstraintDependencyGraph::getConstrainingValues(const SourceRef &ref) const {
   SourceRefSet res;
-  auto currRef = mlir::FailureOr<SourceRef>(ref);
-  while (mlir::succeeded(currRef)) {
+  auto currRef = FailureOr<SourceRef>(ref);
+  while (succeeded(currRef)) {
     // A dynamic access is represented by a half-open range. Match every concrete element and
     // range that overlaps the queried path, as well as exact references.
     for (const auto *candidate : signalSets) {

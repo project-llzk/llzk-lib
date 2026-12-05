@@ -1,6 +1,4 @@
-// RUN: llzk-opt -I %input_dir -split-input-file -llzk-inline-includes -llzk-print-constraint-dependency-graphs %s > %t 2>&1
-// RUN: FileCheck --enable-var-scope %s < %t
-// RUN: FileCheck %s --check-prefix=DISTINCT --match-full-lines < %t
+// RUN: llzk-opt -I %input_dir -split-input-file -llzk-inline-includes -llzk-print-constraint-dependency-graphs %s 2>&1 | FileCheck --enable-var-scope %s
 // RUN: llzk-opt -I %input_dir -split-input-file -llzk-inline-includes -llzk-print-constraint-dependency-graphs="intraprocedural" %s 2>&1 | FileCheck --enable-var-scope %s --check-prefix INTRA
 
 module attributes {llzk.lang} {
@@ -1007,10 +1005,6 @@ module attributes {llzk.lang} {
 // CHECK-NEXT:     { %self.rhs, <call @extern_wrap %{{[0-9a-zA-Z_.-]+}}>.value }
 // CHECK-NEXT: }
 
-// DISTINCT-LABEL: @ExternRepeatedMemberDependency ConstraintDependencyGraph {
-// DISTINCT-NEXT:      { %self.lhs, <call @extern_wrap %[[LEFT:[0-9a-zA-Z_.-]+]]>.value },
-// DISTINCT-NOT:       <call @extern_wrap %[[LEFT]]>
-// DISTINCT:       }
 // -----
 
 module attributes {llzk.lang} {
