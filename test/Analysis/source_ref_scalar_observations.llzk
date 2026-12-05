@@ -1,0 +1,31 @@
+// RUN: llzk-opt -split-input-file -llzk-print-constraint-dependency-graphs %s -o /dev/null 2>&1 | FileCheck --match-full-lines %s
+// RUN: llzk-opt -split-input-file -llzk-print-constraint-dependency-graphs="intraprocedural" %s -o /dev/null 2>&1 | FileCheck --match-full-lines %s
+
+// A dead then region must also be excluded, even when it yields a live argument.
+module attributes {llzk.lang} {
+  struct.def @ScalarFalseYieldObservation {
+    function.def @compute(%initial: !felt.type, %replacement: !felt.type)
+        -> !struct.type<@ScalarFalseYieldObservation> {
+      %self = struct.new : !struct.type<@ScalarFalseYieldObservation>
+      function.return %self : !struct.type<@ScalarFalseYieldObservation>
+    }
+    function.def @constrain(
+        %self: !struct.type<@ScalarFalseYieldObservation>,
+        %initial: !felt.type {function.arg_name = "initial"},
+        %replacement: !felt.type {function.arg_name = "replacement"}
+    ) {
+      %condition = arith.constant false
+      %observed = scf.if %condition -> !felt.type {
+        scf.yield %initial : !felt.type
+      } else {
+        scf.yield %replacement : !felt.type
+      }
+      %expected = felt.const 0
+      constrain.eq %observed, %expected : !felt.type
+      function.return
+    }
+  }
+}
+// CHECK-LABEL: @ScalarFalseYieldObservation ConstraintDependencyGraph {
+// CHECK-NEXT:      { replacement, <felt.const: 0> }
+// CHECK-NEXT:  }
