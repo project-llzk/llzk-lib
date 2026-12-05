@@ -226,6 +226,62 @@ protected:
   }
 };
 
+// A formula added independently stays in the lattice after an assertion stops using it.
+TEST_F(IntervalStorageTests, RefreshingAssertedConditionPreservesExplicitConstraints) {
+  Block block;
+  auto condition = block.addArgument(IntegerType::get(&ctx, 1), UnknownLoc::get(&ctx));
+  DataFlowSolver solver;
+  auto *lattice = solver.getOrCreateState<IntervalAnalysisLattice>(condition);
+  auto smt = llvm::CreateZ3Solver();
+  auto makeFormula = [&](const char *name) {
+    return ExpressionValue(smt->mkSymbol(name, smt->getBoolSort()), Interval::Boolean(field));
+  };
+  auto first = makeFormula("first"), second = makeFormula("second"), third = makeFormula("third");
+  EXPECT_EQ(lattice->addSolverConstraint(first), ChangeResult::Change);
+  lattice->setAssertedCondition(first);
+  lattice->setAssertedCondition(second);
+  EXPECT_EQ(lattice->addSolverConstraint(second), ChangeResult::NoChange);
+  lattice->setAssertedCondition(third);
+  lattice->setAssertedCondition(first);
+  const auto &constraints = lattice->getConstraints();
+  EXPECT_EQ(constraints.size(), 2U);
+  EXPECT_TRUE(constraints.contains(first));
+  EXPECT_TRUE(constraints.contains(second));
+}
+
+// The consumer block is listed first, so its assertion initially sees a provisional symbol.
+TEST_F(IntervalStorageTests, UnguardedAssertionKeepsOnlyResolvedComparison) {
+  ctx.getOrLoadDialect<cf::ControlFlowDialect>();
+  auto mod = parseModule(R"mlir(
+module attributes {llzk.lang} {
+  function.def @test(%lhs: !felt.type, %rhs: !felt.type) {
+    cf.br ^producer
+  ^consumer:
+    bool.assert %equal
+    function.return
+  ^producer:
+    %equal = bool.cmp eq(%lhs, %rhs)
+    cf.br ^consumer
+  }
+}
+)mlir");
+  ASSERT_TRUE(mod);
+  auto fn = *mod->getOps<function::FuncDefOp>().begin();
+  auto condition = (*fn.getOps<boolean::AssertOp>().begin()).getCondition();
+  run(*mod, [&](IntervalDataFlowAnalysis &analysis, DataFlowSolver &solver) {
+    const auto *lattice = solver.lookupState<IntervalAnalysisLattice>(condition);
+    ASSERT_NE(lattice, nullptr);
+    const auto &constraints = lattice->getConstraints();
+    ASSERT_EQ(constraints.size(), 1U);
+    const auto *formula = constraints.front().getExpr();
+    const auto *resolved = lattice->getValue().getScalarValue().getExpr();
+    ASSERT_NE(formula, nullptr);
+    ASSERT_NE(resolved, nullptr);
+    EXPECT_NE(*formula, *analysis.getOrCreateSymbol(condition));
+    EXPECT_EQ(*formula, *resolved);
+  });
+}
+
 // A later exact write preserves earlier read identities; an intervening write can separate them.
 TEST_F(IntervalStorageTests, ConcreteReadsBeforeLaterExactWrite) {
   auto mod = parseModule(R"mlir(
