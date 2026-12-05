@@ -1,0 +1,62 @@
+// RUN: llzk-opt -llzk-print-constraint-dependency-graphs %s -o /dev/null 2>&1 | FileCheck --match-full-lines %s
+// RUN: llzk-opt -llzk-print-constraint-dependency-graphs="intraprocedural" %s -o /dev/null 2>&1 | FileCheck --match-full-lines %s
+
+module attributes {llzk.lang} {
+  function.def @five() -> !felt.type {
+    %five = felt.const 5
+    function.return %five : !felt.type
+  }
+
+  function.def private @external() -> !felt.type
+
+  // Each call has its own witness and induction variable, and forwards its caller's scalar.
+  function.def @make(%arg: !felt.type) -> (!felt.type, !felt.type) {
+    %witness = llzk.nondet : !felt.type
+    %zero = arith.constant 0 : index
+    %one = arith.constant 1 : index
+    %two = arith.constant 2 : index
+    %sum = scf.for %iv = %zero to %two step %one iter_args(%acc = %witness) -> (!felt.type) {
+      %term = cast.tofelt %iv : index
+      %next = felt.add %acc, %term
+      scf.yield %next : !felt.type
+    }
+    function.return %sum, %arg : !felt.type, !felt.type
+  }
+
+  function.def @forward(%arg: !felt.type) -> (!felt.type, !felt.type) {
+    %sum, %same = function.call @make(%arg) : (!felt.type) -> (!felt.type, !felt.type)
+    function.return %sum, %same : !felt.type, !felt.type
+  }
+
+  struct.def @ScalarCallReturns {
+    function.def @compute(%a: !felt.type, %b: !felt.type, %c: !felt.type,
+                          %d: !felt.type, %e: !felt.type) -> !struct.type<@ScalarCallReturns> {
+      %self = struct.new : !struct.type<@ScalarCallReturns>
+      function.return %self : !struct.type<@ScalarCallReturns>
+    }
+    function.def @constrain(%self: !struct.type<@ScalarCallReturns>,
+                            %a: !felt.type {function.arg_name = "a"},
+                            %b: !felt.type {function.arg_name = "b"},
+                            %c: !felt.type {function.arg_name = "c"},
+                            %d: !felt.type {function.arg_name = "d"},
+                            %e: !felt.type {function.arg_name = "e"}) {
+      %five = function.call @five() : () -> !felt.type
+      %shared = function.call @external() : () -> !felt.type
+      %first, %firstArg = function.call @forward(%shared) : (!felt.type) -> (!felt.type, !felt.type)
+      %second, %secondArg = function.call @forward(%shared) : (!felt.type) -> (!felt.type, !felt.type)
+      constrain.eq %a, %five : !felt.type
+      constrain.eq %b, %first : !felt.type
+      constrain.eq %c, %second : !felt.type
+      constrain.eq %d, %firstArg : !felt.type
+      constrain.eq %e, %secondArg : !felt.type
+      function.return
+    }
+  }
+}
+
+// CHECK-LABEL: @ScalarCallReturns ConstraintDependencyGraph {
+// CHECK-DAG:       { <call @forward #2>::<call @make #0>::%arg0, b, <call @forward #2>::<call @make #0>::<%[[WITNESS:[0-9a-zA-Z_.-]+]] = llzk.nondet : !felt.type> },
+// CHECK-DAG:       { <call @forward #3>::<call @make #0>::%arg0, c, <call @forward #3>::<call @make #0>::<%[[WITNESS]] = llzk.nondet : !felt.type> },
+// CHECK-NEXT:      { a, <felt.const: 5> },
+// CHECK-NEXT:      { d, e, <call @external %{{[0-9a-zA-Z_.-]+}}> }
+// CHECK-NEXT:  }
