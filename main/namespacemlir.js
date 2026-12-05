@@ -1,5 +1,6 @@
 var namespacemlir =
 [
+    [ "scf", "namespacemlir_1_1scf.html", null ],
     [ "tblgen", "namespacemlir_1_1tblgen.html", null ],
     [ "FieldParser", "structmlir_1_1FieldParser.html", null ],
     [ "FieldParser&lt; llvm::APInt &gt;", "structmlir_1_1FieldParser_3_01llvm_1_1APInt_01_4.html", null ],

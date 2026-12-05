@@ -180,8 +180,8 @@ Public Member Functions</h2></td></tr>
 <tr class="memdesc:a9d4360bfd5246c3dc32a8835538bd66d"><td class="mdescLeft">&#160;</td><td class="mdescRight">Add the given <span class="tt">memberRef</span> to the <span class="tt"><a class="el" href="classllzk_1_1SourceRef.html" title="A reference to a &quot;source&quot;, which is the base value from which other SSA values are derived.">SourceRef</a></span>s contained within this value.  <br /></td></tr>
 <tr class="memitem:a77853bb944b513a04261789d0040064a" id="r_a77853bb944b513a04261789d0040064a"><td class="memItemLeft">mlir::FailureOr&lt; std::pair&lt; <a class="el" href="#adedf57d615f1184978567d5de41e5f7d">SourceRefLatticeValue</a>, mlir::ChangeResult &gt; &gt;&#160;</td><td class="memItemRight"><a class="el" href="#a77853bb944b513a04261789d0040064a">referencePodRecord</a> (mlir::StringAttr recordName) const</td></tr>
 <tr class="memdesc:a77853bb944b513a04261789d0040064a"><td class="mdescLeft">&#160;</td><td class="mdescRight">Add the given pod <span class="tt">recordName</span> to the <span class="tt"><a class="el" href="classllzk_1_1SourceRef.html" title="A reference to a &quot;source&quot;, which is the base value from which other SSA values are derived.">SourceRef</a></span>s contained within this value.  <br /></td></tr>
-<tr class="memitem:ad2f0505aa8214df17ad4bea2ba680f2f" id="r_ad2f0505aa8214df17ad4bea2ba680f2f"><td class="memItemLeft">mlir::FailureOr&lt; std::pair&lt; <a class="el" href="#adedf57d615f1184978567d5de41e5f7d">SourceRefLatticeValue</a>, mlir::ChangeResult &gt; &gt;&#160;</td><td class="memItemRight"><a class="el" href="#ad2f0505aa8214df17ad4bea2ba680f2f">extract</a> (const std::vector&lt; <a class="el" href="classllzk_1_1SourceRefIndex.html">SourceRefIndex</a> &gt; &amp;indices) const</td></tr>
-<tr class="memdesc:ad2f0505aa8214df17ad4bea2ba680f2f"><td class="mdescLeft">&#160;</td><td class="mdescRight">Perform an array.extract or array.read operation, depending on how many indices are provided.  <br /></td></tr>
+<tr class="memitem:aef3e0eacd28eaa10916054da82669115" id="r_aef3e0eacd28eaa10916054da82669115"><td class="memItemLeft">mlir::FailureOr&lt; std::pair&lt; <a class="el" href="#adedf57d615f1184978567d5de41e5f7d">SourceRefLatticeValue</a>, mlir::ChangeResult &gt; &gt;&#160;</td><td class="memItemRight"><a class="el" href="#aef3e0eacd28eaa10916054da82669115">extract</a> (llvm::ArrayRef&lt; <a class="el" href="classllzk_1_1SourceRefIndex.html">SourceRefIndex</a> &gt; indices) const</td></tr>
+<tr class="memdesc:aef3e0eacd28eaa10916054da82669115"><td class="mdescLeft">&#160;</td><td class="mdescRight">Perform an array.extract or array.read operation, depending on how many indices are provided.  <br /></td></tr>
 <tr class="memitem:ab0bc655558d87fdfda94772d39e87e6e" id="r_ab0bc655558d87fdfda94772d39e87e6e"><td class="memItemLeft"><a class="el" href="classllzk_1_1SourceRefSet.html">SourceRefSet</a>&#160;</td><td class="memItemRight"><a class="el" href="#ab0bc655558d87fdfda94772d39e87e6e">resolvePath</a> (llvm::ArrayRef&lt; <a class="el" href="classllzk_1_1SourceRefIndex.html">SourceRefIndex</a> &gt; path) const</td></tr>
 <tr class="memdesc:ab0bc655558d87fdfda94772d39e87e6e"><td class="mdescLeft">&#160;</td><td class="mdescRight">Select the indexed array elements, then apply any remaining path to their source references.  <br /></td></tr>
 <tr class="memitem:a9652ad11b1df8edd8dfa296f60542725" id="r_a9652ad11b1df8edd8dfa296f60542725"><td class="memItemLeft">const std::vector&lt; int64_t &gt; &amp;&#160;</td><td class="memItemRight"><a class="el" href="#a9652ad11b1df8edd8dfa296f60542725">getArrayShape</a> () const</td></tr>
@@ -232,7 +232,7 @@ Protected Member Functions</h2></td></tr>
 <a name="details" id="details"></a><h2 id="header-details" class="groupheader">Detailed Description</h2>
 <div class="textblock"><p>A value at a given point of the <a class="el" href="classllzk_1_1SourceRefLattice.html" title="Sparse SSA-value lattice for SourceRef propagation.">SourceRefLattice</a>. </p>
 
-<p class="definition">Definition at line <a class="el" href="SourceRefLattice_8h_source.html#l00034">34</a> of file <a class="el" href="SourceRefLattice_8h_source.html">SourceRefLattice.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRefLattice_8h_source.html#l00036">36</a> of file <a class="el" href="SourceRefLattice_8h_source.html">SourceRefLattice.h</a>.</p>
 </div><a name="doc-constructors" id="doc-constructors"></a><h2 id="header-doc-constructors" class="groupheader">Constructor &amp; Destructor Documentation</h2>
 <a id="adedf57d615f1184978567d5de41e5f7d" name="adedf57d615f1184978567d5de41e5f7d"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#adedf57d615f1184978567d5de41e5f7d">&#9670;&#160;</a></span>SourceRefLatticeValue() <span class="overload">[1/6]</span></h2>
@@ -257,7 +257,7 @@ Protected Member Functions</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="SourceRefLattice_8h_source.html#l00049">49</a> of file <a class="el" href="SourceRefLattice_8h_source.html">SourceRefLattice.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRefLattice_8h_source.html#l00051">51</a> of file <a class="el" href="SourceRefLattice_8h_source.html">SourceRefLattice.h</a>.</p>
 
 </div>
 </div>
@@ -284,7 +284,7 @@ Protected Member Functions</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="SourceRefLattice_8h_source.html#l00050">50</a> of file <a class="el" href="SourceRefLattice_8h_source.html">SourceRefLattice.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRefLattice_8h_source.html#l00052">52</a> of file <a class="el" href="SourceRefLattice_8h_source.html">SourceRefLattice.h</a>.</p>
 
 </div>
 </div>
@@ -311,7 +311,7 @@ Protected Member Functions</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="SourceRefLattice_8h_source.html#l00051">51</a> of file <a class="el" href="SourceRefLattice_8h_source.html">SourceRefLattice.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRefLattice_8h_source.html#l00053">53</a> of file <a class="el" href="SourceRefLattice_8h_source.html">SourceRefLattice.h</a>.</p>
 
 </div>
 </div>
@@ -413,7 +413,7 @@ Protected Member Functions</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="SourceRefLattice_8h_source.html#l00059">59</a> of file <a class="el" href="SourceRefLattice_8h_source.html">SourceRefLattice.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRefLattice_8h_source.html#l00061">61</a> of file <a class="el" href="SourceRefLattice_8h_source.html">SourceRefLattice.h</a>.</p>
 
 </div>
 </div>
@@ -443,12 +443,12 @@ Protected Member Functions</h2></td></tr>
 
 <p>Perform a recursive transformation over all elements of this value and return a new value with the modifications. </p>
 
-<p class="definition">Definition at line <a class="el" href="SourceRefLattice_8cpp_source.html#l00401">401</a> of file <a class="el" href="SourceRefLattice_8cpp_source.html">SourceRefLattice.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRefLattice_8cpp_source.html#l00400">400</a> of file <a class="el" href="SourceRefLattice_8cpp_source.html">SourceRefLattice.cpp</a>.</p>
 
 </div>
 </div>
-<a id="ad2f0505aa8214df17ad4bea2ba680f2f" name="ad2f0505aa8214df17ad4bea2ba680f2f"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ad2f0505aa8214df17ad4bea2ba680f2f">&#9670;&#160;</a></span>extract()</h2>
+<a id="aef3e0eacd28eaa10916054da82669115" name="aef3e0eacd28eaa10916054da82669115"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aef3e0eacd28eaa10916054da82669115">&#9670;&#160;</a></span>extract()</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -456,7 +456,7 @@ Protected Member Functions</h2></td></tr>
         <tr>
           <td class="memname">mlir::FailureOr&lt; std::pair&lt; <a class="el" href="#adedf57d615f1184978567d5de41e5f7d">SourceRefLatticeValue</a>, mlir::ChangeResult &gt; &gt; llzk::SourceRefLatticeValue::extract </td>
           <td>(</td>
-          <td class="paramtype">const std::vector&lt; <a class="el" href="classllzk_1_1SourceRefIndex.html">SourceRefIndex</a> &gt; &amp;</td>          <td class="paramname"><span class="paramname"><em>indices</em></span></td><td>)</td>
+          <td class="paramtype">llvm::ArrayRef&lt; <a class="el" href="classllzk_1_1SourceRefIndex.html">SourceRefIndex</a> &gt;</td>          <td class="paramname"><span class="paramname"><em>indices</em></span></td><td>)</td>
           <td> const</td>
         </tr>
       </table>
@@ -464,7 +464,7 @@ Protected Member Functions</h2></td></tr>
 
 <p>Perform an array.extract or array.read operation, depending on how many indices are provided. </p>
 
-<p class="definition">Definition at line <a class="el" href="SourceRefLattice_8cpp_source.html#l00180">180</a> of file <a class="el" href="SourceRefLattice_8cpp_source.html">SourceRefLattice.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRefLattice_8cpp_source.html#l00179">179</a> of file <a class="el" href="SourceRefLattice_8cpp_source.html">SourceRefLattice.cpp</a>.</p>
 
 </div>
 </div>
@@ -523,7 +523,7 @@ Protected Member Functions</h2></td></tr>
 <p>Return the numeric value of a single constant reference, or failure otherwise. </p>
 <p>Fieldless felt constants fail until an analysis field is supplied. </p>
 
-<p class="definition">Definition at line <a class="el" href="SourceRefLattice_8h_source.html#l00068">68</a> of file <a class="el" href="SourceRefLattice_8h_source.html">SourceRefLattice.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRefLattice_8h_source.html#l00070">70</a> of file <a class="el" href="SourceRefLattice_8h_source.html">SourceRefLattice.h</a>.</p>
 
 </div>
 </div>
@@ -553,7 +553,7 @@ Protected Member Functions</h2></td></tr>
 <p>Return a single constant reference's value using the supplied analysis field. </p>
 <p>Uses <a class="el" href="classllzk_1_1SourceRef.html#aa8270f55750dc07f9ca61d69224ecbf3" title="Reduce a felt constant&#39;s declared-field representative into the supplied analysis field.">SourceRef::getConstantValue</a> semantics; fails unless there is one constant reference. </p>
 
-<p class="definition">Definition at line <a class="el" href="SourceRefLattice_8h_source.html#l00077">77</a> of file <a class="el" href="SourceRefLattice_8h_source.html">SourceRefLattice.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRefLattice_8h_source.html#l00079">79</a> of file <a class="el" href="SourceRefLattice_8h_source.html">SourceRefLattice.h</a>.</p>
 
 </div>
 </div>
@@ -580,7 +580,7 @@ Protected Member Functions</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="SourceRefLattice_8h_source.html#l00061">61</a> of file <a class="el" href="SourceRefLattice_8h_source.html">SourceRefLattice.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRefLattice_8h_source.html#l00063">63</a> of file <a class="el" href="SourceRefLattice_8h_source.html">SourceRefLattice.h</a>.</p>
 
 </div>
 </div>
@@ -602,7 +602,7 @@ Protected Member Functions</h2></td></tr>
 <p>Directly insert the ref into this value. </p>
 <p>If this is a scalar value, insert the ref into the value's set. If this is an array value, the array is folded into a single scalar, then the ref is inserted. </p>
 
-<p class="definition">Definition at line <a class="el" href="SourceRefLattice_8cpp_source.html#l00052">52</a> of file <a class="el" href="SourceRefLattice_8cpp_source.html">SourceRefLattice.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRefLattice_8cpp_source.html#l00051">51</a> of file <a class="el" href="SourceRefLattice_8cpp_source.html">SourceRefLattice.cpp</a>.</p>
 
 </div>
 </div>
@@ -680,7 +680,7 @@ Protected Member Functions</h2></td></tr>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>The new value and a change result indicating if the value is different than the original value. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="SourceRefLattice_8cpp_source.html#l00162">162</a> of file <a class="el" href="SourceRefLattice_8cpp_source.html">SourceRefLattice.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRefLattice_8cpp_source.html#l00161">161</a> of file <a class="el" href="SourceRefLattice_8cpp_source.html">SourceRefLattice.cpp</a>.</p>
 
 </div>
 </div>
@@ -702,7 +702,7 @@ Protected Member Functions</h2></td></tr>
 <p>Add the given pod <span class="tt">recordName</span> to the <span class="tt"><a class="el" href="classllzk_1_1SourceRef.html" title="A reference to a &quot;source&quot;, which is the base value from which other SSA values are derived.">SourceRef</a></span>s contained within this value. </p>
 <p>For example, if <span class="tt">recordName</span> is <span class="tt">@foo</span> and this value represents <span class="tt">pod</span>, the new value will represent <span class="tt">pod[@foo]</span>. </p>
 
-<p class="definition">Definition at line <a class="el" href="SourceRefLattice_8cpp_source.html#l00171">171</a> of file <a class="el" href="SourceRefLattice_8cpp_source.html">SourceRefLattice.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRefLattice_8cpp_source.html#l00170">170</a> of file <a class="el" href="SourceRefLattice_8cpp_source.html">SourceRefLattice.cpp</a>.</p>
 
 </div>
 </div>
@@ -723,7 +723,7 @@ Protected Member Functions</h2></td></tr>
 
 <p>Remove <span class="tt">ref</span> from this value's reference set or, for an array, from every element. </p>
 
-<p class="definition">Definition at line <a class="el" href="SourceRefLattice_8cpp_source.html#l00060">60</a> of file <a class="el" href="SourceRefLattice_8cpp_source.html">SourceRefLattice.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRefLattice_8cpp_source.html#l00059">59</a> of file <a class="el" href="SourceRefLattice_8cpp_source.html">SourceRefLattice.cpp</a>.</p>
 
 </div>
 </div>
@@ -744,7 +744,7 @@ Protected Member Functions</h2></td></tr>
 
 <p>Replace matching <a class="el" href="classllzk_1_1SourceRef.html" title="A reference to a &quot;source&quot;, which is the base value from which other SSA values are derived.">SourceRef</a> prefixes and leave unmatched references unchanged. </p>
 
-<p class="definition">Definition at line <a class="el" href="SourceRefLattice_8cpp_source.html#l00090">90</a> of file <a class="el" href="SourceRefLattice_8cpp_source.html">SourceRefLattice.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRefLattice_8cpp_source.html#l00089">89</a> of file <a class="el" href="SourceRefLattice_8cpp_source.html">SourceRefLattice.cpp</a>.</p>
 
 </div>
 </div>
@@ -773,7 +773,7 @@ Protected Member Functions</h2></td></tr>
 
 <p>Replace matching prefixes in a scalar value without dropping unmatched references. </p>
 
-<p class="definition">Definition at line <a class="el" href="SourceRefLattice_8cpp_source.html#l00377">377</a> of file <a class="el" href="SourceRefLattice_8cpp_source.html">SourceRefLattice.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRefLattice_8cpp_source.html#l00376">376</a> of file <a class="el" href="SourceRefLattice_8cpp_source.html">SourceRefLattice.cpp</a>.</p>
 
 </div>
 </div>
@@ -794,7 +794,7 @@ Protected Member Functions</h2></td></tr>
 
 <p>Select the indexed array elements, then apply any remaining path to their source references. </p>
 
-<p class="definition">Definition at line <a class="el" href="SourceRefLattice_8cpp_source.html#l00252">252</a> of file <a class="el" href="SourceRefLattice_8cpp_source.html">SourceRefLattice.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRefLattice_8cpp_source.html#l00251">251</a> of file <a class="el" href="SourceRefLattice_8cpp_source.html">SourceRefLattice.cpp</a>.</p>
 
 </div>
 </div>
@@ -816,7 +816,7 @@ Protected Member Functions</h2></td></tr>
 <p>Translate contained references using <span class="tt">translation</span> and return the transformed value. </p>
 <p>References that do not match a prefix in <span class="tt">translation</span> are discarded. </p>
 
-<p class="definition">Definition at line <a class="el" href="SourceRefLattice_8cpp_source.html#l00074">74</a> of file <a class="el" href="SourceRefLattice_8cpp_source.html">SourceRefLattice.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRefLattice_8cpp_source.html#l00073">73</a> of file <a class="el" href="SourceRefLattice_8cpp_source.html">SourceRefLattice.cpp</a>.</p>
 
 </div>
 </div>
@@ -845,7 +845,7 @@ Protected Member Functions</h2></td></tr>
 
 <p>Translate this value using the translation map, assuming this value is a scalar. </p>
 
-<p class="definition">Definition at line <a class="el" href="SourceRefLattice_8cpp_source.html#l00363">363</a> of file <a class="el" href="SourceRefLattice_8cpp_source.html">SourceRefLattice.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRefLattice_8cpp_source.html#l00362">362</a> of file <a class="el" href="SourceRefLattice_8cpp_source.html">SourceRefLattice.cpp</a>.</p>
 
 </div>
 </div>
@@ -876,7 +876,7 @@ Protected Member Functions</h2></td></tr>
 <p>Update the element or subarray selected by <span class="tt">indices</span>. </p>
 <p>When <span class="tt">joinWithExisting</span> is true, the selected values are conservatively joined with <span class="tt">rhs</span>; otherwise they are replaced. A ranged index always joins because any individual selected element may retain its old value. </p>
 
-<p class="definition">Definition at line <a class="el" href="SourceRefLattice_8cpp_source.html#l00105">105</a> of file <a class="el" href="SourceRefLattice_8cpp_source.html">SourceRefLattice.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRefLattice_8cpp_source.html#l00104">104</a> of file <a class="el" href="SourceRefLattice_8cpp_source.html">SourceRefLattice.cpp</a>.</p>
 
 </div>
 </div>

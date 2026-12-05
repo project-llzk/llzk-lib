@@ -157,6 +157,8 @@ Functions</h2></td></tr>
 <tr class="memitem:a5a0e40a7d27e4b40d03f068209422cbd" id="r_a5a0e40a7d27e4b40d03f068209422cbd"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#a5a0e40a7d27e4b40d03f068209422cbd">loadRequiredAnalyses</a> (DataFlowSolver &amp;solver)</td></tr>
 <tr class="memitem:afe5bfdfe65fb003920edcfdcc7f5e64b" id="r_afe5bfdfe65fb003920edcfdcc7f5e64b"><td class="memItemLeft">LogicalResult&#160;</td><td class="memItemRight"><a class="el" href="#afe5bfdfe65fb003920edcfdcc7f5e64b">loadAndRunRequiredAnalyses</a> (DataFlowSolver &amp;solver, Operation *op)</td></tr>
 <tr class="memitem:affda3a18ae6f5d8f4d75752c6b2ad2ab" id="r_affda3a18ae6f5d8f4d75752c6b2ad2ab"><td class="memItemLeft">bool&#160;</td><td class="memItemRight"><a class="el" href="#affda3a18ae6f5d8f4d75752c6b2ad2ab">isOperationLive</a> (DataFlowSolver &amp;solver, Operation *op)</td></tr>
+<tr class="memitem:a083637f2b68a0e408416f73d3011ef8b" id="r_a083637f2b68a0e408416f73d3011ef8b"><td class="memItemLeft">bool&#160;</td><td class="memItemRight"><a class="el" href="#a083637f2b68a0e408416f73d3011ef8b">isInMaybeSkippedScfRegion</a> (Operation *op)</td></tr>
+<tr class="memitem:ac05250b9fa8279f3e06151be247eff58" id="r_ac05250b9fa8279f3e06151be247eff58"><td class="memItemLeft">Value&#160;</td><td class="memItemRight"><a class="el" href="#ac05250b9fa8279f3e06151be247eff58">getInitialWhileCondition</a> (scf::WhileOp loop)</td></tr>
 <tr class="memitem:ac3f1738d91d0b52e190cc39ec4a005dc" id="r_ac3f1738d91d0b52e190cc39ec4a005dc"><td class="memTemplParams" colspan="2">template&lt;typename Derived, ScalarLatticeValue ScalarTy&gt; </td></tr>
 <tr class="memitem:ac3f1738d91d0b52e190cc39ec4a005dc template"><td class="memItemLeft">mlir::raw_ostream &amp;&#160;</td><td class="memItemRight"><a class="el" href="#ac3f1738d91d0b52e190cc39ec4a005dc">operator&lt;&lt;</a> (mlir::raw_ostream &amp;os, const <a class="el" href="classllzk_1_1dataflow_1_1AbstractLatticeValue.html">AbstractLatticeValue</a>&lt; Derived, ScalarTy &gt; &amp;v)</td></tr>
 <tr class="memitem:a992658fcc8a11511240851285c08e434" id="r_a992658fcc8a11511240851285c08e434"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#a992658fcc8a11511240851285c08e434">loadRequiredAnalyses</a> (mlir::DataFlowSolver &amp;solver)</td></tr>
@@ -165,6 +167,10 @@ Functions</h2></td></tr>
 <tr class="memdesc:a808826ef495ea3f34b187d7c36de37c3"><td class="mdescLeft">&#160;</td><td class="mdescRight">Loads and runs analyses required to initialize the <a class="el" href="AnalysisUtil_8cpp.html#a5dd3d913c9830d74c21442c269cba8c2">Executable</a> and PredecessorState analysis states, which are required for the MLIR Dataflow analyses to properly traverse the LLZK IR.  <br /></td></tr>
 <tr class="memitem:a04e43ac87fdb11c64ede8a6d6253f782" id="r_a04e43ac87fdb11c64ede8a6d6253f782"><td class="memItemLeft">bool&#160;</td><td class="memItemRight"><a class="el" href="#a04e43ac87fdb11c64ede8a6d6253f782">isOperationLive</a> (mlir::DataFlowSolver &amp;solver, mlir::Operation *op)</td></tr>
 <tr class="memdesc:a04e43ac87fdb11c64ede8a6d6253f782"><td class="mdescLeft">&#160;</td><td class="mdescRight">Returns whether the operation's containing block is live according to the solver's dead-code analysis state.  <br /></td></tr>
+<tr class="memitem:a520d5d3bbcf4b0a7ddffa9847336ac50" id="r_a520d5d3bbcf4b0a7ddffa9847336ac50"><td class="memItemLeft">bool&#160;</td><td class="memItemRight"><a class="el" href="#a520d5d3bbcf4b0a7ddffa9847336ac50">isInMaybeSkippedScfRegion</a> (mlir::Operation *op)</td></tr>
+<tr class="memdesc:a520d5d3bbcf4b0a7ddffa9847336ac50"><td class="mdescLeft">&#160;</td><td class="mdescRight">Return whether enclosing SCF control flow can skip this operation within its function.  <br /></td></tr>
+<tr class="memitem:aa5521a64abbb7b2b9779bd09a111f8b9" id="r_aa5521a64abbb7b2b9779bd09a111f8b9"><td class="memItemLeft">mlir::Value&#160;</td><td class="memItemRight"><a class="el" href="#aa5521a64abbb7b2b9779bd09a111f8b9">getInitialWhileCondition</a> (mlir::scf::WhileOp loop)</td></tr>
+<tr class="memdesc:aa5521a64abbb7b2b9779bd09a111f8b9"><td class="mdescLeft">&#160;</td><td class="mdescRight">Return the condition tested on entry, tracing a directly forwarded before argument to its init.  <br /></td></tr>
 </table>
 <a name="doc-typedef-members" id="doc-typedef-members"></a><h2 id="header-doc-typedef-members" class="groupheader">Typedef Documentation</h2>
 <a id="af2cdcb3d15c44dab3ff6268ab8e7a03f" name="af2cdcb3d15c44dab3ff6268ab8e7a03f"></a>
@@ -184,6 +190,83 @@ Functions</h2></td></tr>
 </div>
 </div>
 <a name="doc-func-members" id="doc-func-members"></a><h2 id="header-doc-func-members" class="groupheader">Function Documentation</h2>
+<a id="aa5521a64abbb7b2b9779bd09a111f8b9" name="aa5521a64abbb7b2b9779bd09a111f8b9"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aa5521a64abbb7b2b9779bd09a111f8b9">&#9670;&#160;</a></span>getInitialWhileCondition() <span class="overload">[1/2]</span></h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">mlir::Value llzk::dataflow::getInitialWhileCondition </td>
+          <td>(</td>
+          <td class="paramtype">mlir::scf::WhileOp</td>          <td class="paramname"><span class="paramname"><em>loop</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Return the condition tested on entry, tracing a directly forwarded before argument to its init. </p>
+
+</div>
+</div>
+<a id="ac05250b9fa8279f3e06151be247eff58" name="ac05250b9fa8279f3e06151be247eff58"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ac05250b9fa8279f3e06151be247eff58">&#9670;&#160;</a></span>getInitialWhileCondition() <span class="overload">[2/2]</span></h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">Value llzk::dataflow::getInitialWhileCondition </td>
+          <td>(</td>
+          <td class="paramtype">scf::WhileOp</td>          <td class="paramname"><span class="paramname"><em>loop</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p class="definition">Definition at line <a class="el" href="AnalysisUtil_8cpp_source.html#l00060">60</a> of file <a class="el" href="AnalysisUtil_8cpp_source.html">AnalysisUtil.cpp</a>.</p>
+
+</div>
+</div>
+<a id="a520d5d3bbcf4b0a7ddffa9847336ac50" name="a520d5d3bbcf4b0a7ddffa9847336ac50"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a520d5d3bbcf4b0a7ddffa9847336ac50">&#9670;&#160;</a></span>isInMaybeSkippedScfRegion() <span class="overload">[1/2]</span></h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool llzk::dataflow::isInMaybeSkippedScfRegion </td>
+          <td>(</td>
+          <td class="paramtype">mlir::Operation *</td>          <td class="paramname"><span class="paramname"><em>op</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Return whether enclosing SCF control flow can skip this operation within its function. </p>
+<p>Storage analyses use this to retain prior contents across a conditional write. </p>
+
+</div>
+</div>
+<a id="a083637f2b68a0e408416f73d3011ef8b" name="a083637f2b68a0e408416f73d3011ef8b"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a083637f2b68a0e408416f73d3011ef8b">&#9670;&#160;</a></span>isInMaybeSkippedScfRegion() <span class="overload">[2/2]</span></h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool llzk::dataflow::isInMaybeSkippedScfRegion </td>
+          <td>(</td>
+          <td class="paramtype">Operation *</td>          <td class="paramname"><span class="paramname"><em>op</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p class="definition">Definition at line <a class="el" href="AnalysisUtil_8cpp_source.html#l00046">46</a> of file <a class="el" href="AnalysisUtil_8cpp_source.html">AnalysisUtil.cpp</a>.</p>
+
+</div>
+</div>
 <a id="affda3a18ae6f5d8f4d75752c6b2ad2ab" name="affda3a18ae6f5d8f4d75752c6b2ad2ab"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#affda3a18ae6f5d8f4d75752c6b2ad2ab">&#9670;&#160;</a></span>isOperationLive() <span class="overload">[1/2]</span></h2>
 
@@ -203,7 +286,7 @@ Functions</h2></td></tr>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="AnalysisUtil_8cpp_source.html#l00032">32</a> of file <a class="el" href="AnalysisUtil_8cpp_source.html">AnalysisUtil.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="AnalysisUtil_8cpp_source.html#l00035">35</a> of file <a class="el" href="AnalysisUtil_8cpp_source.html">AnalysisUtil.cpp</a>.</p>
 
 </div>
 </div>
@@ -250,7 +333,7 @@ Functions</h2></td></tr>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="AnalysisUtil_8cpp_source.html#l00027">27</a> of file <a class="el" href="AnalysisUtil_8cpp_source.html">AnalysisUtil.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="AnalysisUtil_8cpp_source.html#l00030">30</a> of file <a class="el" href="AnalysisUtil_8cpp_source.html">AnalysisUtil.cpp</a>.</p>
 
 </div>
 </div>
@@ -304,7 +387,7 @@ Functions</h2></td></tr>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="AnalysisUtil_8cpp_source.html#l00022">22</a> of file <a class="el" href="AnalysisUtil_8cpp_source.html">AnalysisUtil.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="AnalysisUtil_8cpp_source.html#l00025">25</a> of file <a class="el" href="AnalysisUtil_8cpp_source.html">AnalysisUtil.cpp</a>.</p>
 
 </div>
 </div>

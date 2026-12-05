@@ -1,5 +1,10 @@
 var NAVTREEINDEX77 =
 {
+"structllvm_1_1GraphTraits_3_01Inverse_3_01const_01llzk_1_1SymbolUseGraph_01_5_01_4_01_4.html#abe35e39e19f7529636b7888d12ff6d4f":[13,0,0,22,0],
+"structllvm_1_1GraphTraits_3_01const_01llzk_1_1CallGraphNode_01_5_01_4.html":[11,0,2,17],
+"structllvm_1_1GraphTraits_3_01const_01llzk_1_1CallGraphNode_01_5_01_4.html":[13,0,0,17],
+"structllvm_1_1GraphTraits_3_01const_01llzk_1_1CallGraphNode_01_5_01_4.html#a07eb6b43ee1560ff977f332a0efdffab":[11,0,2,17,1],
+"structllvm_1_1GraphTraits_3_01const_01llzk_1_1CallGraphNode_01_5_01_4.html#a07eb6b43ee1560ff977f332a0efdffab":[13,0,0,17,1],
 "structllvm_1_1GraphTraits_3_01const_01llzk_1_1CallGraphNode_01_5_01_4.html#aeecc588a5355acffa8906bdea1ad2fff":[11,0,2,17,0],
 "structllvm_1_1GraphTraits_3_01const_01llzk_1_1CallGraphNode_01_5_01_4.html#aeecc588a5355acffa8906bdea1ad2fff":[13,0,0,17,0],
 "structllvm_1_1GraphTraits_3_01const_01llzk_1_1CallGraph_01_5_01_4.html":[11,0,2,16],
@@ -244,10 +249,5 @@ var NAVTREEINDEX77 =
 "structllzk_1_1NamedOpLocationLess.html":[13,0,1,74],
 "structllzk_1_1NamedOpLocationLess.html#adc662f2d7220e9a62f345e78242fc4a5":[11,0,3,78,0],
 "structllzk_1_1NamedOpLocationLess.html#adc662f2d7220e9a62f345e78242fc4a5":[13,0,1,74,0],
-"structllzk_1_1NestedPassOptions.html":[11,0,3,79],
-"structllzk_1_1NestedPassOptions.html":[13,0,1,75],
-"structllzk_1_1NestedPassOptions.html#ac580f32e30c8a3e815e103956537fa52":[11,0,3,79,0],
-"structllzk_1_1NestedPassOptions.html#ac580f32e30c8a3e815e103956537fa52":[13,0,1,75,0],
-"structllzk_1_1NestedPipelineOptions.html":[11,0,3,80],
-"structllzk_1_1NestedPipelineOptions.html":[13,0,1,76]
+"structllzk_1_1NestedPassOptions.html":[11,0,3,79]
 };

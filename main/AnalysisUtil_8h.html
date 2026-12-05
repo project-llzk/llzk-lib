@@ -149,6 +149,8 @@ This graph shows which files directly or indirectly include this file:</div>
 <table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-namespaces" class="groupheader"><a id="namespaces" name="namespaces"></a>
 Namespaces</h2></td></tr>
+<tr class="memitem:mlir" id="r_mlir"><td class="memItemLeft">namespace &#160;</td><td class="memItemRight"><a class="el" href="namespacemlir.html">mlir</a></td></tr>
+<tr class="memitem:mlir_3A_3Ascf" id="r_mlir_3A_3Ascf"><td class="memItemLeft">namespace &#160;</td><td class="memItemRight"><a class="el" href="namespacemlir_1_1scf.html">mlir::scf</a></td></tr>
 <tr class="memitem:llzk" id="r_llzk"><td class="memItemLeft">namespace &#160;</td><td class="memItemRight"><a class="el" href="namespacellzk.html">llzk</a></td></tr>
 <tr class="memitem:llzk_3A_3Adataflow" id="r_llzk_3A_3Adataflow"><td class="memItemLeft">namespace &#160;</td><td class="memItemRight"><a class="el" href="namespacellzk_1_1dataflow.html">llzk::dataflow</a></td></tr>
 </table><table class="memberdecls">
@@ -160,6 +162,10 @@ Functions</h2></td></tr>
 <tr class="memdesc:a808826ef495ea3f34b187d7c36de37c3"><td class="mdescLeft">&#160;</td><td class="mdescRight">Loads and runs analyses required to initialize the <a class="el" href="AnalysisUtil_8cpp.html#a5dd3d913c9830d74c21442c269cba8c2">Executable</a> and PredecessorState analysis states, which are required for the MLIR Dataflow analyses to properly traverse the LLZK IR.  <br /></td></tr>
 <tr class="memitem:a04e43ac87fdb11c64ede8a6d6253f782" id="r_a04e43ac87fdb11c64ede8a6d6253f782"><td class="memItemLeft">bool&#160;</td><td class="memItemRight"><a class="el" href="namespacellzk_1_1dataflow.html#a04e43ac87fdb11c64ede8a6d6253f782">llzk::dataflow::isOperationLive</a> (mlir::DataFlowSolver &amp;solver, mlir::Operation *op)</td></tr>
 <tr class="memdesc:a04e43ac87fdb11c64ede8a6d6253f782"><td class="mdescLeft">&#160;</td><td class="mdescRight">Returns whether the operation's containing block is live according to the solver's dead-code analysis state.  <br /></td></tr>
+<tr class="memitem:a520d5d3bbcf4b0a7ddffa9847336ac50" id="r_a520d5d3bbcf4b0a7ddffa9847336ac50"><td class="memItemLeft">bool&#160;</td><td class="memItemRight"><a class="el" href="namespacellzk_1_1dataflow.html#a520d5d3bbcf4b0a7ddffa9847336ac50">llzk::dataflow::isInMaybeSkippedScfRegion</a> (mlir::Operation *op)</td></tr>
+<tr class="memdesc:a520d5d3bbcf4b0a7ddffa9847336ac50"><td class="mdescLeft">&#160;</td><td class="mdescRight">Return whether enclosing SCF control flow can skip this operation within its function.  <br /></td></tr>
+<tr class="memitem:aa5521a64abbb7b2b9779bd09a111f8b9" id="r_aa5521a64abbb7b2b9779bd09a111f8b9"><td class="memItemLeft">mlir::Value&#160;</td><td class="memItemRight"><a class="el" href="namespacellzk_1_1dataflow.html#aa5521a64abbb7b2b9779bd09a111f8b9">llzk::dataflow::getInitialWhileCondition</a> (mlir::scf::WhileOp loop)</td></tr>
+<tr class="memdesc:aa5521a64abbb7b2b9779bd09a111f8b9"><td class="mdescLeft">&#160;</td><td class="mdescRight">Return the condition tested on entry, tracing a directly forwarded before argument to its init.  <br /></td></tr>
 </table>
 </div><!-- contents -->
 </div><!-- doc-content -->

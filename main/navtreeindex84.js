@@ -1,5 +1,10 @@
 var NAVTREEINDEX84 =
 {
+"tools.html#transformation-passes":[3,0,0,1],
+"tools.html#validation-passes":[3,0,0,2],
+"zklean-backend.html":[8,3],
+"zklean-backend.html#attributes-40":[8,3,2,0,0,0],
+"zklean-backend.html#attributes-41":[8,3,2,0,1,0],
 "zklean-backend.html#attributes-42":[8,3,2,0,2,0],
 "zklean-backend.html#attributes-43":[8,3,2,0,3,0],
 "zklean-backend.html#composedlookuptabletype":[8,3,0,1,0],

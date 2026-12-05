@@ -1,5 +1,10 @@
 var NAVTREEINDEX76 =
 {
+"structLlzkAffineMapOperandsBuilder.html#afbfd4188e7558cd34bc8e13b2d83ed95":[13,0,68,0],
+"structLlzkRecordValue.html":[13,0,72],
+"structLlzkRecordValue.html#a2306629b223fbbbaf90946480defcac7":[13,0,72,1],
+"structLlzkRecordValue.html#af682339187b5051e487a1472508257a0":[13,0,72,0],
+"structLlzkSymbolLookupResult.html":[13,0,73],
 "structLlzkSymbolLookupResult.html#a273a91e68e4e5fbad225d3cf0fc8ebe5":[13,0,73,0],
 "structLoadOpBuildFuncHelper.html":[13,0,74],
 "structLoadOpBuildFuncHelper.html#a19f6ab76dddba52930d04c916bf772dc":[13,0,74,0],
@@ -244,10 +249,5 @@ var NAVTREEINDEX76 =
 "structllvm_1_1GraphTraits_3_01Inverse_3_01const_01llzk_1_1SymbolUseGraph_01_5_01_4_01_4.html":[13,0,0,22],
 "structllvm_1_1GraphTraits_3_01Inverse_3_01const_01llzk_1_1SymbolUseGraph_01_5_01_4_01_4.html#a5cd23a3353275faebcdb1e1fc0b775f5":[11,0,2,22,1],
 "structllvm_1_1GraphTraits_3_01Inverse_3_01const_01llzk_1_1SymbolUseGraph_01_5_01_4_01_4.html#a5cd23a3353275faebcdb1e1fc0b775f5":[13,0,0,22,1],
-"structllvm_1_1GraphTraits_3_01Inverse_3_01const_01llzk_1_1SymbolUseGraph_01_5_01_4_01_4.html#abe35e39e19f7529636b7888d12ff6d4f":[11,0,2,22,0],
-"structllvm_1_1GraphTraits_3_01Inverse_3_01const_01llzk_1_1SymbolUseGraph_01_5_01_4_01_4.html#abe35e39e19f7529636b7888d12ff6d4f":[13,0,0,22,0],
-"structllvm_1_1GraphTraits_3_01const_01llzk_1_1CallGraphNode_01_5_01_4.html":[11,0,2,17],
-"structllvm_1_1GraphTraits_3_01const_01llzk_1_1CallGraphNode_01_5_01_4.html":[13,0,0,17],
-"structllvm_1_1GraphTraits_3_01const_01llzk_1_1CallGraphNode_01_5_01_4.html#a07eb6b43ee1560ff977f332a0efdffab":[11,0,2,17,1],
-"structllvm_1_1GraphTraits_3_01const_01llzk_1_1CallGraphNode_01_5_01_4.html#a07eb6b43ee1560ff977f332a0efdffab":[13,0,0,17,1]
+"structllvm_1_1GraphTraits_3_01Inverse_3_01const_01llzk_1_1SymbolUseGraph_01_5_01_4_01_4.html#abe35e39e19f7529636b7888d12ff6d4f":[11,0,2,22,0]
 };
