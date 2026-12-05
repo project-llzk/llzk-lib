@@ -9,15 +9,23 @@ module attributes {llzk.lang} {
 
   function.def private @external() -> !felt.type
 
-  // Each call creates a witness and forwards the scalar supplied by its caller.
+  // Each call has its own witness and induction variable, and forwards its caller's scalar.
   function.def @make(%arg: !felt.type) -> (!felt.type, !felt.type) {
     %witness = llzk.nondet : !felt.type
-    function.return %witness, %arg : !felt.type, !felt.type
+    %zero = arith.constant 0 : index
+    %one = arith.constant 1 : index
+    %two = arith.constant 2 : index
+    %sum = scf.for %iv = %zero to %two step %one iter_args(%acc = %witness) -> (!felt.type) {
+      %term = cast.tofelt %iv : index
+      %next = felt.add %acc, %term
+      scf.yield %next : !felt.type
+    }
+    function.return %sum, %arg : !felt.type, !felt.type
   }
 
   function.def @forward(%arg: !felt.type) -> (!felt.type, !felt.type) {
-    %witness, %same = function.call @make(%arg) : (!felt.type) -> (!felt.type, !felt.type)
-    function.return %witness, %same : !felt.type, !felt.type
+    %sum, %same = function.call @make(%arg) : (!felt.type) -> (!felt.type, !felt.type)
+    function.return %sum, %same : !felt.type, !felt.type
   }
 
   struct.def @ScalarCallReturns {
@@ -47,8 +55,8 @@ module attributes {llzk.lang} {
 }
 
 // CHECK-LABEL: @ScalarCallReturns ConstraintDependencyGraph {
+// CHECK-DAG:       { <call @forward #2>::<call @make #0>::%arg0, b, <call @forward #2>::<call @make #0>::<%[[WITNESS:[0-9a-zA-Z_.-]+]] = llzk.nondet : !felt.type> },
+// CHECK-DAG:       { <call @forward #3>::<call @make #0>::%arg0, c, <call @forward #3>::<call @make #0>::<%[[WITNESS]] = llzk.nondet : !felt.type> },
 // CHECK-NEXT:      { a, <felt.const: 5> },
-// CHECK-NEXT:      { b, <call @forward #2>::<call @make #0>::<%[[WITNESS:[0-9a-zA-Z_.-]+]] = llzk.nondet : !felt.type> },
-// CHECK-NEXT:      { c, <call @forward #3>::<call @make #0>::<%[[WITNESS]] = llzk.nondet : !felt.type> },
 // CHECK-NEXT:      { d, e, <call @external %{{[0-9a-zA-Z_.-]+}}> }
 // CHECK-NEXT:  }
