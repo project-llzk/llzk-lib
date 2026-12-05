@@ -57,11 +57,11 @@ static std::pair<SourceRefLatticeValue, ChangeResult> translateCallReference(
 ) {
   auto [translated, changed] = SourceRefLatticeValue(ref).replacePrefixes(arguments);
   auto root = ref.getRoot();
-  if (changed == ChangeResult::NoChange && succeeded(root) && root->getDefiningOp() &&
+  if (changed == ChangeResult::NoChange && succeeded(root) &&
       !llvm::isa<ArrayType, PodType>(ref.getType()) && !ref.isImmutableGlobal()) {
     // A nested result belongs to the function containing its outermost call site.
-    Operation *origin =
-        ref.getCallContext().empty() ? root->getDefiningOp() : ref.getCallContext().back();
+    Region *origin = ref.getCallContext().empty() ? root->getParentRegion()
+                                                  : ref.getCallContext().back()->getParentRegion();
     if (origin->getParentOfType<FuncDefOp>() == callee) {
       translated = SourceRefLatticeValue(ref.inCallContext(call));
     }
