@@ -189,6 +189,11 @@ static bool haveCorrespondingArrayIndices(Operation *emitOp, DataFlowSolver &sol
   return true;
 }
 
+/// Whether a translated endpoint has a signal that its caller can query.
+static bool hasSignal(const SourceRefSet &refs) {
+  return llvm::any_of(refs, [](const SourceRef &ref) { return !ref.isConstant(); });
+}
+
 /// A path through child-internal signals, with the endpoint selections it connects.
 struct DependencyPath {
   SourceRef source, target;
@@ -688,6 +693,13 @@ void ConstraintDependencyGraph::buildQueryIndex() {
       index->insert(source);
     }
   }
+  for (const auto *entry : equalityAliases) {
+    const SourceRef &source = entry->getData();
+    if (!dependencyEdges.contains(source) && !conditionalDependencyEdges.contains(source) &&
+        !constantSets.contains(source) && !booleanEqualities.contains(source)) {
+      index->insert(source);
+    }
+  }
   for (auto &[_, root] : index->roots) {
     root.finalize();
   }
@@ -1094,6 +1106,44 @@ void ConstraintDependencyGraph::walkConstrainOp(mlir::DataFlowSolver &solver, Op
   }
 }
 
+SourceRefSet ConstraintDependencyGraph::translateInternalSubobject(
+    const SourceRef &ref, const SourceRefRemappings &translation
+) const {
+  SourceRefSet result;
+  SourceRefSet seen = {ref};
+  SmallVector<SourceRef> pending = {ref};
+  while (!pending.empty()) {
+    SourceRef selection = pending.pop_back_val();
+    for (auto prefix = selection.getParentPrefix(); succeeded(prefix);
+         prefix = prefix->getParentPrefix()) {
+      auto suffix = selection.getPath().drop_front(prefix->getPath().size());
+      forEachQuerySource(*prefix, /*includeDescendants=*/false, [&](const SourceRef &source) {
+        if (!equalityAliases.contains(source) || !containsSelection(source, *prefix)) {
+          return;
+        }
+        const bool whole = containsSelection(*prefix, source);
+        for (auto it = equalityAliases.findLeader(source); it != equalityAliases.member_end();
+             ++it) {
+          auto alias =
+              whole ? std::optional(*it) : it->intersectElementwiseIndices(source, *prefix);
+          if (!alias) {
+            continue;
+          }
+          auto equivalent = alias->withSuffix(suffix);
+          if (seen.insert(equivalent).second) {
+            auto translated = translateRef(equivalent, translation);
+            if (!hasSignal(translated)) {
+              pending.push_back(std::move(equivalent));
+            }
+            result.join(translated);
+          }
+        }
+      });
+    }
+  }
+  return result;
+}
+
 ConstraintDependencyGraph
 ConstraintDependencyGraph::translate(SourceRefRemappings translation) const {
   return translate(translation, translation);
@@ -1191,6 +1241,23 @@ ConstraintDependencyGraph ConstraintDependencyGraph::translate(
     }
   }
 
+  // Keep contracting paths through internal subobjects even when an equal aggregate also
+  // gives them a caller-visible name. Each substitution preserves the selected suffix.
+  std::unordered_map<SourceRef, SourceRefSet, SourceRef::Hash> translatedSubobjects;
+  auto translateEndpoint = [&](const SourceRef &ref) {
+    auto mapped = translateRef(ref, translation);
+    const bool internal = !hasSignal(mapped);
+    if (internal && !conditionalDependencyEdges.empty() && !equalityAliases.empty() &&
+        !ref.getPath().empty()) {
+      auto [cached, inserted] = translatedSubobjects.try_emplace(ref);
+      if (inserted) {
+        cached->second = translateInternalSubobject(ref, translation);
+      }
+      mapped.join(cached->second);
+    }
+    return std::pair(std::move(mapped), internal);
+  };
+
   // Keep the caller-visible members of a wide constraint in one group. Follow unmapped and
   // constant-valued members separately for paths to other constraints. One-to-many mappings
   // require individual edges to keep alternatives of the same operand distinct.
@@ -1200,14 +1267,15 @@ ConstraintDependencyGraph ConstraintDependencyGraph::translate(
     llvm::SmallSetVector<SourceRef, 4> mappedSignals;
     bool canProject = true;
     for (const SourceRef &member : members) {
-      auto mapped = translateRef(member, translation);
+      auto [mapped, internal] = translateEndpoint(member);
       if (mapped.size() > 1) {
         canProject = false;
         break;
       }
-      if (mapped.empty() || mapped.begin()->isConstant()) {
+      if (internal) {
         groupBridges[id].push_back(member);
-      } else {
+      }
+      if (hasSignal(mapped)) {
         mappedSignals.insert(*mapped.begin());
       }
     }
@@ -1242,11 +1310,8 @@ ConstraintDependencyGraph ConstraintDependencyGraph::translate(
     // The projected group already connects its visible members. Only bridges need traversal.
     return projectedGroups.test(id) ? ArrayRef<SourceRef>(groupBridges[id]) : dependencyGroups[id];
   };
-  auto hasSignal = [](const SourceRefSet &refs) {
-    return llvm::any_of(refs, [](const SourceRef &ref) { return !ref.isConstant(); });
-  };
   auto translateEdgesFrom = [&](const SourceRef &source, ArrayRef<unsigned> sourceGroups) {
-    auto translatedSources = translateRef(source, translation);
+    auto translatedSources = translateEndpoint(source).first;
     if (!hasSignal(translatedSources)) {
       return;
     }
@@ -1265,8 +1330,8 @@ ConstraintDependencyGraph ConstraintDependencyGraph::translate(
         // Returning to one child operand does not connect alternatives in its caller mapping.
         continue;
       }
-      auto translatedTargets = translateRef(path.target, translation);
-      if (!hasSignal(translatedTargets)) {
+      auto [translatedTargets, internal] = translateEndpoint(path.target);
+      if (internal) {
         if (!visitedInternal.emplace(path, conditional).second) {
           continue;
         }
@@ -1290,11 +1355,13 @@ ConstraintDependencyGraph ConstraintDependencyGraph::translate(
           );
         }
         );
-        continue;
+        if (!hasSignal(translatedTargets)) {
+          continue;
+        }
       }
       std::optional<SourceRefSet> narrowedSources;
       if (path.source != source) {
-        narrowedSources = translateRef(path.source, translation);
+        narrowedSources = translateEndpoint(path.source).first;
       }
       const auto &sources = narrowedSources ? *narrowedSources : translatedSources;
       for (const SourceRef &translatedSource : sources) {
