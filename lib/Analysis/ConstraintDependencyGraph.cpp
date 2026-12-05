@@ -9,6 +9,7 @@
 
 #include "llzk/Analysis/ConstraintDependencyGraph.h"
 
+#include "llzk/Analysis/AnalysisUtil.h"
 #include "llzk/Analysis/SourceRefLattice.h"
 #include "llzk/Dialect/Array/IR/Ops.h"
 #include "llzk/Dialect/Array/Util/ArrayTypeHelper.h"
@@ -21,20 +22,26 @@
 #include "llzk/Util/SymbolHelper.h"
 #include "llzk/Util/TypeHelper.h"
 
+#include <mlir/Analysis/DataFlow/ConstantPropagationAnalysis.h>
 #include <mlir/Analysis/DataFlow/DeadCodeAnalysis.h>
 #include <mlir/Analysis/DataFlow/DenseAnalysis.h>
+#include <mlir/Analysis/SliceWalk.h>
+#include <mlir/Dialect/Arith/IR/Arith.h>
 #include <mlir/Dialect/SCF/IR/SCF.h>
 #include <mlir/Dialect/Utils/IndexingUtils.h>
+#include <mlir/IR/Matchers.h>
 #include <mlir/IR/Value.h>
+#include <mlir/Interfaces/ControlFlowInterfaces.h>
 
 #include <llvm/ADT/STLExtras.h>
 #include <llvm/ADT/SetVector.h>
 #include <llvm/ADT/SmallBitVector.h>
+#include <llvm/ADT/SmallPtrSet.h>
 #include <llvm/Support/Debug.h>
 
+#include <algorithm>
 #include <map>
 #include <numeric>
-#include <unordered_set>
 
 #define DEBUG_TYPE "llzk-cdg"
 
@@ -50,6 +57,68 @@ using namespace pod;
 
 namespace {
 
+/// Return the function whose storage effects can influence this operation.
+/// Operations outside functions share the top-level storage scope.
+static Operation *getStorageScope(Operation *op) {
+  if (auto function = op->getParentOfType<FuncDefOp>()) {
+    return function.getOperation();
+  }
+  while (op->getParentOp() != nullptr) {
+    op = op->getParentOp();
+  }
+  return op;
+}
+
+/// Return whether `address` is rooted at storage allocated anew within `loop`.
+/// Such storage cannot carry a write from a previous iteration to the current one.
+static bool isAllocatedWithinLoop(const SourceRef &address, Operation *loop) {
+  auto root = address.getRoot();
+  if (failed(root)) {
+    return false;
+  }
+  auto result = llvm::dyn_cast<OpResult>(*root);
+  return result && loop->isAncestor(result.getOwner()) &&
+         (llvm::isa<CreateArrayOp, NewPodOp, CallOp>(result.getOwner()) ||
+          SourceRefLattice::isCopiedAggregateRead(result));
+}
+
+/// Mutable aggregates are observed at their use; scalar SSA values retain their definition.
+static bool isAggregateType(Type type) { return llvm::isa<ArrayType, StructType, PodType>(type); }
+
+/// Return the storage operands reachable through this select at the current solver state.
+static OperandRange getSelectDataOperands(
+    arith::SelectOp select, const mlir::dataflow::Lattice<mlir::dataflow::ConstantValue> *condition
+) {
+  if (condition && !condition->getValue().isUninitialized()) {
+    if (auto folded =
+            llvm::dyn_cast_if_present<IntegerAttr>(condition->getValue().getConstantValue())) {
+      return select->getOperands().slice(folded.getValue().isZero() ? 2 : 1, 1);
+    }
+  }
+  return select->getOperands().drop_front();
+}
+
+/// Return whether a value can carry shared component identity, including through value aggregates.
+static bool containsComponentHandle(Type type) {
+  // An unresolved type variable may be instantiated with a component handle or an aggregate
+  // containing one, so its storage effects must also be treated conservatively.
+  if (llvm::isa<StructType, polymorphic::TypeVarType>(type)) {
+    return true;
+  }
+  if (auto array = llvm::dyn_cast<ArrayType>(type)) {
+    return containsComponentHandle(array.getElementType());
+  }
+  if (auto pod = llvm::dyn_cast<PodType>(type)) {
+    return llvm::any_of(pod.getRecords(), [](auto record) {
+      return containsComponentHandle(record.getType());
+    });
+  }
+  return false;
+}
+
+/// PODs and arrays carry independently mutable payload; component values are identity handles.
+static bool isMutableAggregateType(Type type) { return llvm::isa<ArrayType, PodType>(type); }
+
 /// Substitute caller arguments and qualify callee-local origins by this invocation.
 /// The change result describes the prefix substitution alone.
 static std::pair<SourceRefLatticeValue, ChangeResult> translateCallReference(
@@ -58,7 +127,7 @@ static std::pair<SourceRefLatticeValue, ChangeResult> translateCallReference(
   auto [translated, changed] = SourceRefLatticeValue(ref).replacePrefixes(arguments);
   auto root = ref.getRoot();
   if (changed == ChangeResult::NoChange && succeeded(root) &&
-      !llvm::isa<ArrayType, PodType>(ref.getType()) && !ref.isImmutableGlobal()) {
+      !isMutableAggregateType(ref.getType()) && !ref.isImmutableGlobal()) {
     // A nested result belongs to the function containing its outermost call site.
     Region *origin = ref.getCallContext().empty() ? root->getParentRegion()
                                                   : ref.getCallContext().back()->getParentRegion();
@@ -67,6 +136,110 @@ static std::pair<SourceRefLatticeValue, ChangeResult> translateCallReference(
     }
   }
   return {std::move(translated), changed};
+}
+
+static inline bool hasRangeIndex(const SourceRef &ref) {
+  return llvm::any_of(ref.getPath(), [](const SourceRefIndex &index) {
+    return index.isIndexRange();
+  });
+}
+
+/// Return `ref` with one path component replaced, preserving the suffix after it.
+static FailureOr<SourceRef>
+replacePathIndex(const SourceRef &ref, size_t index, const SourceRefIndex &replacement) {
+  ensure(index < ref.getPath().size(), "SourceRef path index is out of bounds");
+  SourceRef result = ref;
+  for (size_t i = index; i < ref.getPath().size(); ++i) {
+    auto parent = result.getParentPrefix();
+    ensure(succeeded(parent), "could not get SourceRef parent while replacing path index");
+    result = *parent;
+  }
+  auto child = result.createChild(replacement);
+  ensure(succeeded(child), "could not create SourceRef replacement path index");
+  result = *child;
+  for (const SourceRefIndex &suffix : ref.getPath().drop_front(index + 1)) {
+    child = result.createChild(suffix);
+    ensure(succeeded(child), "could not restore SourceRef suffix after replacing path index");
+    result = *child;
+  }
+  return result;
+}
+
+/// Intersect two overlapping selections, retaining a concrete index when either is concrete.
+static SourceRefIndex intersectIndex(const SourceRefIndex &lhs, const SourceRefIndex &rhs) {
+  ensure(lhs.overlaps(rhs), "index intersection requires overlapping selections");
+  if (!lhs.isIndexRange()) {
+    return lhs;
+  }
+  if (!rhs.isIndexRange()) {
+    return rhs;
+  }
+  auto [lhsLow, lhsHigh] = lhs.getIndexRange();
+  auto [rhsLow, rhsHigh] = rhs.getIndexRange();
+  auto high = lhs.hasUnboundedUpperBound()   ? rhsHigh
+              : rhs.hasUnboundedUpperBound() ? lhsHigh
+                                             : std::min(lhsHigh, rhsHigh);
+  return SourceRefIndex(std::max(lhsLow, rhsLow), high);
+}
+
+/// Return disjoint slabs of `rangeAddress` outside an overlapping point or rectangle.
+/// Earlier dimensions are restricted to the intersection before splitting the next dimension.
+static SmallVector<SourceRef>
+subtractAddress(const SourceRef &rangeAddress, const SourceRef &removedAddress) {
+  ensure(rangeAddress.overlaps(removedAddress), "addresses must overlap before subtraction");
+
+  SmallVector<SourceRef> result;
+  const auto rangePath = rangeAddress.getPath();
+  const auto removedPath = removedAddress.getPath();
+  SourceRef intersection = rangeAddress;
+  for (auto [index, rangeIndex] : llvm::enumerate(rangePath)) {
+    if (!rangeIndex.isIndexRange()) {
+      continue;
+    }
+    SourceRefIndex common = intersectIndex(rangeIndex, removedPath[index]);
+    const auto [low, high] = rangeIndex.getIndexRange();
+    auto [commonLow, commonHigh] = common.isIndexRange()
+                                       ? common.getIndexRange()
+                                       : std::make_pair(common.getIndex(), common.getIndex() + 1);
+    if (low < commonLow) {
+      result.push_back(*replacePathIndex(intersection, index, SourceRefIndex(low, commonLow)));
+    }
+    if (!common.hasUnboundedUpperBound() &&
+        (rangeIndex.hasUnboundedUpperBound() || commonHigh < high)) {
+      result.push_back(*replacePathIndex(intersection, index, SourceRefIndex(commonHigh, high)));
+    }
+    intersection = *replacePathIndex(intersection, index, common);
+  }
+  return result;
+}
+
+static bool isNonSingletonArrayWriteTarget(const SourceRefLatticeValue &writeTargets) {
+  if (writeTargets.isArray()) {
+    return llvm::any_of(
+        llvm::seq<size_t>(0, writeTargets.getArraySize()), [&writeTargets](size_t i) {
+      return isNonSingletonArrayWriteTarget(writeTargets.getElemFlatIdx(i));
+    }
+    );
+  }
+  return !writeTargets.isSingleValue() ||
+         llvm::any_of(writeTargets.getScalarValue(), hasRangeIndex);
+}
+
+/// Return the point address of a statically shaped array element at `flatIndex`.
+static SourceRef getArrayElementAddress(const SourceRef &root, size_t flatIndex) {
+  auto arrayType = llvm::dyn_cast<ArrayType>(root.getType());
+  ensure(arrayType && arrayType.hasStaticShape(), "array element address requires static shape");
+  ArrayIndexGen indexGen = ArrayIndexGen::from(arrayType);
+  auto indices = indexGen.delinearize(checkedCast<int64_t>(flatIndex), root.getType().getContext());
+  ensure(indices.has_value(), "could not delinearize array element address");
+  SourceRef address = root;
+  for (Attribute attr : *indices) {
+    auto child =
+        address.createChild(SourceRefIndex(DynamicAPInt(llvm::cast<IntegerAttr>(attr).getValue())));
+    ensure(succeeded(child), "could not create array element address");
+    address = *child;
+  }
+  return address;
 }
 
 /// Return the aggregate selected by a storage read.
@@ -108,10 +281,6 @@ static SmallVector<SourceRefIndex> getReferenceArrayIndices(const SourceRef &ref
     return index.isIndex() || index.isIndexRange();
   });
   return indices;
-}
-
-static bool hasIndexRange(const SourceRef &ref) {
-  return llvm::any_of(ref.getPath(), [](const SourceRefIndex &i) { return i.isIndexRange(); });
 }
 
 /// Match a descendant's prefix by overlap, allowing concrete indices inside queried ranges.
@@ -156,27 +325,87 @@ static Value getReadOnlyInitializer(ReadArrayOp read) {
   return index ? array.getElements()[checkedCast<size_t>(*index)] : Value();
 }
 
+/// Follow an unmodified array or POD copy to the storage selected at its definition.
+static std::optional<SourceRef> getReadOnlyCopySource(DataFlowSolver &solver, Value copy) {
+  auto readOnly = [](Value value) {
+    return llvm::all_of(value.getUsers(), [](Operation *use) {
+      return isa<ReadArrayOp, ExtractArrayOp, ReadPodOp, EmitEqualityOp, EmitContainmentOp>(use);
+    });
+  };
+  if (!SourceRefLattice::isCopiedAggregateRead(copy) || !readOnly(copy)) {
+    return std::nullopt;
+  }
+  SourceRefLatticeValue source;
+  if (auto member = copy.getDefiningOp<MemberReadOp>()) {
+    SymbolTableCollection tables;
+    auto field = member.getMemberDefOp(tables);
+    auto owner = SourceRefAnalysis::getDependencyState(solver, member.getComponent());
+    if (failed(field) || !owner.isSingleValue()) {
+      return std::nullopt;
+    }
+    return owner.getSingleValue().withSuffix({SourceRefIndex(*field)});
+  }
+  if (auto record = copy.getDefiningOp<ReadPodOp>()) {
+    if (!readOnly(record.getPodRef())) {
+      return std::nullopt;
+    }
+    auto parent = SourceRefAnalysis::getValueState(solver, record.getPodRef());
+    auto selected = parent.referencePodRecord(record.getRecordNameAttr());
+    if (succeeded(selected)) {
+      source = std::move(selected->first);
+    }
+  } else if (auto access = copy.getDefiningOp<ArrayAccessOpInterface>()) {
+    if (!access.isRead() || !readOnly(access.getArrRef())) {
+      return std::nullopt;
+    }
+    auto indices = getArrayAccessIndices(access, [&](Value index) {
+      return SourceRefAnalysis::getValueState(solver, index).getConstantValue();
+    }, getStaticLoopIndexRange);
+    auto parent = SourceRefAnalysis::getValueState(solver, access.getArrRef());
+    auto selected = parent.extract(indices);
+    if (succeeded(selected)) {
+      source = std::move(selected->first);
+    }
+  }
+  return source.isSingleValue() ? std::optional(source.getSingleValue()) : std::nullopt;
+}
+
 /// Return the literal or storage location named by an operand. A calculation may have a
 /// single source too (for example x + x), so trace only direct reads back to that source.
 static std::optional<SourceRef> getDirectReference(DataFlowSolver &solver, Value value) {
+  while (auto read = value.getDefiningOp<ReadArrayOp>()) {
+    Value initializer = getReadOnlyInitializer(read);
+    if (!initializer) {
+      break;
+    }
+    value = initializer;
+  }
   auto state = SourceRefAnalysis::getValueState(solver, value);
   if (!state.isSingleValue()) {
     return std::nullopt;
   }
-  const SourceRef &ref = state.getSingleValue();
+  SourceRef ref = state.getSingleValue();
   Value root = ref.isConstant() ? *ref.getConstant() : *ref.getRoot();
   while (value != root) {
     auto *read = value.getDefiningOp();
-    if (auto arrayRead = llvm::dyn_cast_if_present<ReadArrayOp>(read)) {
-      if (Value initializer = getReadOnlyInitializer(arrayRead)) {
-        value = initializer;
-        continue;
-      }
-    }
     if (!llvm::isa_and_present<MemberReadOp, ReadPodOp, ReadArrayOp, ExtractArrayOp>(read)) {
       return std::nullopt;
     }
     value = read->getOperand(0);
+  }
+  // Keep the complete logical selection even when nested copies materialize their cells.
+  llvm::SmallPtrSet<Value, 4> visitedCopies;
+  while (ref.isRooted()) {
+    Value copy = *ref.getRoot();
+    auto source = getReadOnlyCopySource(solver, copy);
+    if (!source) {
+      break;
+    }
+    if (!visitedCopies.insert(copy).second) {
+      // A loop-carried aggregate can feed a snapshot back to its own source.
+      return state.getSingleValue();
+    }
+    ref = ref.translateSuffix(ref.getPath(), *source);
   }
   return ref;
 }
@@ -240,6 +469,48 @@ static bool haveCorrespondingArrayIndices(Operation *emitOp, DataFlowSolver &sol
   return true;
 }
 
+/// An equality between arrays compares corresponding cells. Keep concrete dependencies separate
+/// only when the contents at the constraint still name those same cells on both operands.
+static SmallVector<std::pair<SourceRef, SourceRef>> getMaterializedEqualityPairs(
+    DataFlowSolver &solver, EmitEqualityOp eq, const SourceRef &lhs, const SourceRef &rhs,
+    size_t numSignals
+) {
+  auto type = llvm::dyn_cast<ArrayType>(eq.getLhs().getType());
+  if (!type || !type.hasStaticShape() || eq.getRhs().getType() != type || numSignals <= 2 ||
+      type.getNumElements() != checkedCast<int64_t>(numSignals / 2) || numSignals % 2 != 0) {
+    return {};
+  }
+  auto strides = mlir::computeStrides(type.getShape());
+  SmallVector<std::pair<SourceRef, SourceRef>> pairs;
+  for (int64_t i = 0; i < type.getNumElements(); ++i) {
+    auto coordinates = mlir::delinearize(i, strides);
+    SourceRef::Path suffix(coordinates.begin(), coordinates.end());
+    pairs.emplace_back(lhs.withSuffix(suffix), rhs.withSuffix(suffix));
+  }
+  for (auto [side, operand] : llvm::enumerate(eq->getOperands())) {
+    auto storage = SourceRefAnalysis::getValueState(solver, operand);
+    if (!storage.isSingleValue()) {
+      return {};
+    }
+    const SourceRef &root = side == 0 ? lhs : rhs;
+    SourceRefLatticeValue addresses(type.getShape());
+    for (auto [i, pair] : llvm::enumerate(pairs)) {
+      const SourceRef &cell = side == 0 ? pair.first : pair.second;
+      auto suffix = cell.getPath().drop_front(root.getPath().size());
+      (void)addresses.getElemFlatIdx(i).insert(storage.getSingleValue().withSuffix(suffix));
+    }
+    auto observed = SourceRefAnalysis::getDependencyState(solver, addresses, eq);
+    for (auto [i, pair] : llvm::enumerate(pairs)) {
+      const auto &cell = observed.getElemFlatIdx(i);
+      if (!cell.isSingleValue() ||
+          cell.getSingleValue() != (side == 0 ? pair.first : pair.second)) {
+        return {};
+      }
+    }
+  }
+  return pairs;
+}
+
 /// Whether a translated endpoint has a signal that its caller can query.
 static bool hasSignal(const SourceRefSet &refs) {
   return llvm::any_of(refs, [](const SourceRef &ref) { return !ref.isConstant(); });
@@ -281,6 +552,381 @@ struct DependencyPath {
 // SourceRefAnalysis
 //===----------------------------------------------------------------------===//
 
+/// Solver-owned state for aggregate storage dependencies discovered by `SourceRefAnalysis`.
+///
+/// The ordinary `SourceRefLattice` records the storage addresses represented by each SSA value.
+/// This state separately records copied values written to those addresses and aliases for
+/// identity-bearing component handles. It is anchored before the top-level operation so
+/// static dependency queries can retrieve it from the solver without retaining a pointer to the
+/// analysis instance. The state is created lazily when the analysis first records a storage write.
+class SourceRefAnalysis::StorageState : public AnalysisState {
+public:
+  MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(StorageState)
+
+  using AnalysisState::AnalysisState;
+
+  /// Notification state for a storage query or a function's caller-visible effects.
+  /// Its revision changes only when a recorded write or alias actually changes.
+  class ScopeState : public AnalysisState {
+  public:
+    MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(ScopeState)
+    using AnalysisState::AnalysisState;
+
+    void advance() { ++revision; }
+
+    /// A query needs only one pending visit; it will observe the latest storage revision.
+    void consume() {
+      coalesce = true;
+      pending = false;
+    }
+
+    void print(raw_ostream &os) const override { os << "storage revision " << revision; }
+
+  protected:
+    void onUpdate(DataFlowSolver *dataflowSolver) const override {
+      if (coalesce && pending) {
+        return;
+      }
+      pending = coalesce;
+      AnalysisState::onUpdate(dataflowSolver);
+    }
+
+  private:
+    size_t revision = 0;
+    bool coalesce = false;
+    mutable bool pending = false;
+  };
+
+  /// Associate this state with the top-level operation whose writes it models.
+  void setTop(Operation *op, DataFlowSolver &dataflowSolver) {
+    solver = &dataflowSolver;
+    ensure(top == nullptr || top == op, "storage state cannot span top-level operations");
+    if (top == nullptr) {
+      op->walk([this](Operation *nested) {
+        operationOrder.try_emplace(nested, operations.size());
+        operations.push_back(nested);
+        auto scope = nested->getParentOfType<FuncDefOp>();
+        scopeBegins.try_emplace(scope.getOperation(), operationOrder.lookup(nested));
+      });
+    }
+    top = op;
+  }
+
+  /// Track operations whose snapshots must be refreshed when earlier effects change.
+  void registerConsumer(Operation *op) { consumers[getStorageScope(op)].insert(op); }
+
+  /// Resolve known storage writes transitively, preserving unwritten and cyclic addresses.
+  SourceRefLatticeValue
+  resolveDependencies(const SourceRefLatticeValue &addresses, Operation *before) const;
+
+  /// Follow component-handle assignments without substituting the component's member values.
+  SourceRefLatticeValue
+  resolveHandles(const SourceRefLatticeValue &handles, Operation *before) const;
+
+  /// Translate callee dependencies using the caller's contents at entry to the call.
+  SourceRefLatticeValue translateCallDependencies(
+      const SourceRefLatticeValue &value, const TranslationMap &translation, Operation *call
+  ) const;
+
+  /// Record a storage write for later dependency queries.
+  void recordStorageWrite(
+      Operation *op, size_t writeIndex, const SourceRefLatticeValue &addresses,
+      const SourceRefLatticeValue &value, Type valueType, bool mayBeSkipped = false,
+      bool seedUnwrittenAlternative = false
+  );
+
+  /// Rebase an identity-bearing component handle to the storage receiving it.
+  void recordAggregateAlias(
+      Operation *op, size_t aliasIndex, const SourceRefLatticeValue &source,
+      const SourceRefLatticeValue &target, bool mayBeSkipped = false
+  );
+
+  /// Record writes through shared component handles; array/POD arguments are independent copies.
+  void recordCalleeStorageWrites(
+      CallOpInterface call, FuncDefOp callee, const TranslationMap &translation
+  );
+
+  /// Give returned arrays/PODs independent storage, including returned arguments and slices.
+  /// Component handles inside the returned value retain their identity.
+  SourceRefLatticeValue recordReturnedAggregate(
+      OpResult result, ArrayRef<std::pair<Operation *, SourceRefLatticeValue>> returnValues,
+      const TranslationMap &translation
+  );
+
+  void print(raw_ostream &os) const override { os << "SourceRefAnalysis::StorageState"; }
+
+private:
+  /// A call translation applied after resolving a copied leaf in its original scope.
+  struct CopyTranslation {
+    TranslationMap arguments;
+    Operation *call;
+    std::optional<std::pair<SourceRef, SourceRef>> rebase;
+
+    bool operator==(const CopyTranslation &rhs) const {
+      return call == rhs.call && rebase == rhs.rebase && arguments.size() == rhs.arguments.size() &&
+             llvm::all_of(arguments, [&](const auto &entry) {
+        return llvm::is_contained(rhs.arguments, entry);
+      });
+    }
+  };
+
+  /// An elementwise copy whose last `depth` path components correspond to the destination's
+  /// last `depth` components. Prefix selections (including a selected matrix row) stay fixed.
+  /// `before` names the source observation point, never the state of a later destination read.
+  struct DeferredCopy {
+    SourceRef source;
+    Operation *before;
+    size_t depth;
+    SmallVector<CopyTranslation, 0> translations;
+
+    bool operator==(const DeferredCopy &) const = default;
+  };
+
+  /// Resolved dependencies and delayed elementwise alternatives at a storage location.
+  struct StorageValue {
+    SourceRefLatticeValue dependencies;
+    SmallVector<DeferredCopy, 0> copies;
+
+    StorageValue() = default;
+    StorageValue(SourceRefLatticeValue value) : dependencies(std::move(value)) {}
+
+    /// Join alternatives without resolving or duplicating a deferred copy.
+    void update(const StorageValue &rhs) {
+      (void)dependencies.update(rhs.dependencies);
+      for (const DeferredCopy &copy : rhs.copies) {
+        if (!llvm::is_contained(copies, copy)) {
+          copies.push_back(copy);
+        }
+      }
+    }
+
+    bool operator==(const StorageValue &) const = default;
+  };
+
+  // libstdc++'s variant move path calls std::get after emplacing the same alternative.
+  // The generated move assignment cannot reach the reported bad_variant_access.
+  // NOLINTNEXTLINE(bugprone-exception-escape)
+  struct StorageWrite {
+    SourceRefLatticeValue addresses;
+    StorageValue value;
+    bool mayBeSkipped;
+    bool seedUnwrittenAlternative;
+    /// All ranged dimensions belong to the copied payload, not an unknown destination index.
+    bool coversRange = false;
+
+    bool operator==(const StorageWrite &) const = default;
+  };
+
+  // As above, the variant move path's std::get follows a matching emplace.
+  // NOLINTNEXTLINE(bugprone-exception-escape)
+  struct AggregateAlias {
+    SourceRefLatticeValue source;
+    SourceRefLatticeValue target;
+    bool mayBeSkipped;
+
+    bool operator==(const AggregateAlias &) const = default;
+  };
+
+  // NOLINTNEXTLINE(bugprone-exception-escape)
+  struct MaterializedStorage {
+    DenseMap<SourceRef, StorageValue> values;
+    DenseSet<SourceRef> skippedFirstWrites;
+    /// Ranges whose every element has contents, including conditional alternatives.
+    DenseSet<SourceRef> coveredRanges;
+
+    void materializeOperation(
+        const StorageState &state, Operation *op, TranslationMap &aliases, bool forceMayBeSkipped,
+        Operation *replayedLoop = nullptr
+    );
+
+  private:
+    void eraseValue(const SourceRef &address);
+
+    /// Remove the portion of earlier writes superseded by a definite point or range write.
+    void invalidateOverlappingWrites(const SourceRef &address);
+
+    void applyWrite(
+        const SourceRef &address, const StorageValue &value, bool maySkip,
+        bool seedUnwrittenAlternative, bool coversRange
+    );
+
+    void materializeWrite(
+        const SourceRef &address, const StorageValue &value, bool maySkip,
+        bool seedUnwrittenAlternative, bool resolveSelfReference, const TranslationMap &aliases,
+        bool coversRange = false
+    );
+
+    void materializeAddressedWrite(
+        const SourceRefLatticeValue &addresses, const StorageValue &value, bool maySkip,
+        bool seedUnwrittenAlternative, const TranslationMap &aliases, Operation *replayedLoop,
+        bool coversRange
+    );
+  };
+
+  /// Storage and alias state immediately before an operation in preorder.
+  ///
+  /// Snapshots contain only the ordinary program-order replay. Loop backedge
+  /// effects are query-specific and are applied after retrieving a snapshot.
+  struct MaterializedSnapshot {
+    TranslationMap aliases;
+    MaterializedStorage storage;
+  };
+
+  /// Recursion guards qualified by source observation point.
+  struct ResolutionState {
+    DenseSet<std::pair<Operation *, SourceRef>> active;
+  };
+
+  /// Apply all known aggregate-storage aliases to a lattice value.
+  static SourceRefLatticeValue
+  canonicalize(const SourceRefLatticeValue &value, const TranslationMap &aliases);
+
+  /// Apply aggregate aliases recorded for `op` to `aliases`.
+  void applyAggregateAliases(
+      Operation *op, TranslationMap &aliases, bool forceMayBeSkipped = false
+  ) const;
+
+  /// Materialize storage and aliases at `before` by replaying earlier operations.
+  MaterializedSnapshot materializeSnapshot(Operation *before) const;
+
+  static SourceRefLatticeValue projectChild(
+      const SourceRefLatticeValue &value, const SourceRef &storedAddress,
+      const SourceRef &readAddress
+  );
+
+  SourceRefLatticeValue resolve(
+      const SourceRefLatticeValue &input, const TranslationMap &aliases,
+      const MaterializedStorage &storage, Operation *before, ResolutionState &state,
+      bool handlesOnly = false
+  ) const;
+
+  /// Resolve a selection at its observation point, sharing recursion guards across copies and
+  /// calls.
+  SourceRefLatticeValue resolveAt(
+      const SourceRefLatticeValue &input, Operation *before, ResolutionState &state,
+      bool handlesOnly = false
+  ) const;
+
+  /// Project a destination selection into a deferred copy before observing its source.
+  SourceRefLatticeValue resolveCopy(
+      const DeferredCopy &copy, const SourceRef &storedAddress, const SourceRef &readAddress,
+      ResolutionState &state
+  ) const;
+
+  SourceRefLatticeValue translateCallDependencies(
+      const SourceRefLatticeValue &value, const TranslationMap &translation, Operation *call,
+      ResolutionState &state
+  ) const;
+
+  /// Translate resolved values now and attach call translations to delayed alternatives.
+  StorageValue translateCopyValue(
+      const StorageValue &value, const TranslationMap &translation, Operation *call,
+      std::optional<std::pair<SourceRef, SourceRef>> rebase = std::nullopt
+  );
+
+  /// Select writes to component members, resolving handles stored in copied arrays/PODs.
+  /// Replacing a handle slot itself is a local value write, not a write to its component.
+  SourceRefLatticeValue
+  getSharedWriteTargets(const SourceRefLatticeValue &addresses, Operation *before) const;
+
+  void recordCalleeStorageWritesImpl(
+      Operation *op, const TranslationMap &translation, const TranslationMap &calleeAliases,
+      SmallVectorImpl<StorageWrite> &translatedWrites, bool callMayBeSkipped, Operation *callSite
+  );
+
+  /// Translate caller-visible aggregate aliases from a callee operation.
+  void recordCalleeAggregateAliasesImpl(
+      Operation *op, const TranslationMap &translation,
+      SmallVectorImpl<AggregateAlias> &translatedAliases, bool callMayBeSkipped
+  ) const;
+
+  /// Expand a mutable copy into independent leaf snapshots, preserving component handles.
+  void appendStorageCopy(
+      Operation *op, const SourceRefLatticeValue &addresses, const SourceRefLatticeValue &value,
+      Type type, bool mayBeSkipped, bool seedUnwrittenAlternative,
+      const MaterializedSnapshot &snapshot, SmallVectorImpl<StorageWrite> &writes, size_t depth = 0,
+      bool hasCopiedRange = false
+  ) const;
+
+  /// Revisit storage consumers and callers when this operation's effects change.
+  void notifyChanged(Operation *op) {
+    DenseSet<Operation *> notified;
+    notifyChanged(op, notified);
+  }
+
+  /// Propagate capture invalidation through callers even when their copy descriptors agree.
+  void notifyChanged(Operation *op, DenseSet<Operation *> &notified) {
+    if (!notified.insert(op).second) {
+      return;
+    }
+    auto notify = [&](Operation *anchorOp) {
+      auto *state = solver->getOrCreateState<ScopeState>(solver->getProgramPointBefore(anchorOp));
+      state->advance();
+      solver->propagateIfChanged(state, ChangeResult::Change);
+    };
+    Operation *scope = getStorageScope(op);
+    notify(scope);
+    for (Operation *consumer : consumers[scope]) {
+      bool affected = operationOrder.lookup(op) < operationOrder.lookup(consumer);
+      // Earlier observations can still see this write on a subsequent loop iteration.
+      for (Operation *parent = op->getParentOp(); !affected && parent && parent != scope;
+           parent = parent->getParentOp()) {
+        if (!llvm::isa<LoopLikeOpInterface>(parent) || !parent->isAncestor(consumer)) {
+          continue;
+        }
+        // A fresh allocation or copied read cannot carry its own contents into the
+        // previous iteration. Only writes to persistent storage need a backward revisit.
+        for (const auto &[index, writes] : storageWrites[op]) {
+          affected |= llvm::any_of(writes, [&](const StorageWrite &write) {
+            return llvm::any_of(write.addresses.foldToScalar(), [&](const SourceRef &address) {
+              return !isAllocatedWithinLoop(address, parent);
+            });
+          });
+        }
+        affected |= !aggregateAliases[op].empty();
+      }
+      if (affected) {
+        notify(consumer);
+      }
+    }
+    if (auto callers = deferredCallers.find(scope); callers != deferredCallers.end()) {
+      for (Operation *caller : callers->second) {
+        notifyChanged(caller, notified);
+      }
+    }
+  }
+
+  /// Call sites whose delayed values observe storage in the keyed function scope.
+  DenseMap<Operation *, llvm::SetVector<Operation *>> deferredCallers;
+
+  /// Operations to revisit when storage effects change, grouped by `getStorageScope`.
+  DenseMap<Operation *, llvm::SetVector<Operation *>> consumers;
+
+  /// Owning solver used to propagate storage changes through `ScopeState` notifications.
+  DataFlowSolver *solver = nullptr;
+
+  /// Top-level operation whose storage effects and operation traversal this state models.
+  Operation *top = nullptr;
+
+  /// Storage writes grouped by source operation and stable initializer index.
+  /// Grouping preserves initializer indices when a mutable copy expands into leaf writes.
+  DenseMap<Operation *, std::map<size_t, SmallVector<StorageWrite>>> storageWrites;
+
+  /// Component-handle alias events in replay order for each source operation.
+  DenseMap<Operation *, SmallVector<AggregateAlias>> aggregateAliases;
+
+  /// Operation-to-index lookup for the traversal recorded in `operations` by `setTop`.
+  /// Used to order storage effects and identify affected consumers.
+  DenseMap<Operation *, size_t> operationOrder;
+
+  /// Operations in the traversal order recorded by `setTop`, used for storage replay.
+  SmallVector<Operation *> operations;
+
+  /// First traversal index for each enclosing function, or nullptr for operations outside one.
+  /// Bounds the initial replay needed to materialize that scope's snapshots.
+  DenseMap<Operation *, size_t> scopeBegins;
+};
+
 const SourceRefAnalysis::Lattice *SourceRefAnalysis::getLattice(DataFlowSolver &solver, Value val) {
   return solver.lookupState<Lattice>(val);
 }
@@ -290,6 +936,1222 @@ SourceRefLatticeValue SourceRefAnalysis::getValueState(DataFlowSolver &solver, V
     return state->getValue();
   }
   return SourceRefLattice::getDefaultValue(val);
+}
+
+/// Retain the initial component at an unresolved aggregate path as a value, not a live slot.
+static SourceRefLatticeValue captureComponentHandles(const SourceRefLatticeValue &value) {
+  if (value.isArray()) {
+    SourceRefLatticeValue captured(value.getArrayShape());
+    for (size_t i = 0; i < value.getArraySize(); ++i) {
+      (void)captured.getElemFlatIdx(i).setValue(captureComponentHandles(value.getElemFlatIdx(i)));
+    }
+    return captured;
+  }
+  SourceRefLatticeValue captured;
+  for (const SourceRef &ref : value.getScalarValue()) {
+    (void)captured.insert(llvm::isa<StructType>(ref.getType()) ? ref.captureComponent() : ref);
+  }
+  return captured;
+}
+
+/// Resolve mutable aggregate contents at their use and all other values at their definitions.
+static SourceRefLatticeValue getObservedDependenciesAt(
+    DataFlowSolver &solver, Value val, Operation *before,
+    llvm::SmallPtrSetImpl<Value> &activeLoopValues
+);
+
+/// Return the executable incoming operands of a forwarded scf.for or scf.while scalar.
+static std::optional<SmallVector<Value, 2>>
+getLoopScalarInputs(DataFlowSolver &solver, Value value) {
+  auto arg = llvm::dyn_cast<BlockArgument>(value);
+  Operation *op = arg ? arg.getOwner()->getParentOp() : value.getDefiningOp();
+  if (!llvm::isa_and_present<scf::ForOp, scf::WhileOp>(op)) {
+    return std::nullopt;
+  }
+  auto loop = llvm::cast<RegionBranchOpInterface>(op);
+  RegionSuccessor successor = arg ? RegionSuccessor(arg.getParentRegion()) : RegionSuccessor(op);
+  ValueRange forwarded = loop.getSuccessorInputs(successor);
+  auto position = llvm::find(forwarded, value);
+  if (position == forwarded.end()) {
+    return std::nullopt; // The scf.for induction variable is produced by the loop.
+  }
+  auto index = position - forwarded.begin();
+  auto *point =
+      arg ? solver.getProgramPointBefore(arg.getOwner()) : solver.getProgramPointAfter(op);
+  const auto *predecessors = solver.lookupState<mlir::dataflow::PredecessorState>(point);
+  SmallVector<Value, 2> inputs;
+  if (predecessors) {
+    // The while condition forwards its payload to the body and results. Its predicate
+    // is a control input and is excluded by getSuccessorOperands.
+    for (Operation *pred : predecessors->getKnownPredecessors()) {
+      OperandRange operands =
+          pred == op
+              ? loop.getEntrySuccessorOperands(successor)
+              : llvm::cast<RegionBranchTerminatorOpInterface>(pred).getSuccessorOperands(successor);
+      inputs.push_back(operands[index]);
+    }
+  }
+  return inputs;
+}
+
+/// Resolve one SSA dependency expression at each operand's observation point.
+static SourceRefLatticeValue getObservedDependencies(
+    DataFlowSolver &solver, Value val, llvm::SmallPtrSetImpl<Value> &activeLoopValues
+) {
+  auto compute = [&]() -> SourceRefLatticeValue {
+    Operation *def = val.getDefiningOp();
+    if (!isAggregateType(val.getType())) {
+      if (auto inputs = getLoopScalarInputs(solver, val)) {
+        // The init and backedge carry SSA observations, even when their raw lattices
+        // still name storage. A recurrence can lead back to an argument already in this query.
+        SourceRefLatticeValue dependencies;
+        if (activeLoopValues.insert(val).second) {
+          for (Value input : *inputs) {
+            (void)dependencies.update(getObservedDependencies(solver, input, activeLoopValues));
+          }
+          activeLoopValues.erase(val);
+        }
+        return dependencies;
+      }
+      // Calls already translate scalar dependencies from their return sites. Resolving that
+      // snapshot again could replace an unwritten source with a later write in the caller.
+      if (llvm::isa_and_present<CallOpInterface>(def)) {
+        return SourceRefAnalysis::getValueState(solver, val);
+      }
+      // The raw lattice deliberately erases intermediate arithmetic operations. Follow their
+      // SSA operands here so a read used after an overwrite keeps its original observation point.
+      if (def && def->getNumRegions() == 0 &&
+          !llvm::isa<ArrayAccessOpInterface, PodAccessOpInterface, MemberRefOpInterface>(def) &&
+          failed(SourceRefLattice::getSourceRef(val))) {
+        SourceRefLatticeValue dependencies;
+        for (Value operand : def->getOperands()) {
+          (void)dependencies.update(getObservedDependencies(solver, operand, activeLoopValues));
+        }
+        return dependencies;
+      }
+    }
+    // Region-branch result lattices merge the references carried by their exiting regions, but a
+    // storage-backed yielded value must be resolved at the region terminator rather than before
+    // the enclosing operation. Resolving it before the region branch would omit writes performed
+    // earlier in the region.
+    if (auto result = llvm::dyn_cast<OpResult>(val)) {
+      auto regionBranch = llvm::dyn_cast<RegionBranchOpInterface>(result.getOwner());
+      if (regionBranch && !regionBranch.hasLoop()) {
+        SourceRefLatticeValue yieldedDependencies;
+        bool foundYield = false;
+        const unsigned resultNumber = result.getResultNumber();
+        for (Region &region : regionBranch->getRegions()) {
+          SmallVector<RegionSuccessor> successors;
+          regionBranch.getSuccessorRegions(region, successors);
+          const bool exitsToParent = llvm::any_of(successors, [](const RegionSuccessor &successor) {
+            return successor.isOperation();
+          });
+          if (!exitsToParent) {
+            continue;
+          }
+          for (Block &block : region) {
+            Operation *terminator = block.getTerminator();
+            // Follow the executable state used by sparse propagation so a dead region's
+            // yield cannot reintroduce dependencies excluded from the result lattice.
+            if (terminator == nullptr || !dataflow::isOperationLive(solver, terminator)) {
+              continue;
+            }
+            auto resolveYieldedOperand = [&](ValueRange yieldedOperands) {
+              if (resultNumber >= yieldedOperands.size()) {
+                return;
+              }
+              (void)yieldedDependencies.update(getObservedDependenciesAt(
+                  solver, yieldedOperands[resultNumber], terminator, activeLoopValues
+              ));
+              foundYield = true;
+            };
+            if (auto branch = llvm::dyn_cast<RegionBranchTerminatorOpInterface>(terminator)) {
+              resolveYieldedOperand(
+                  branch.getSuccessorOperands(RegionSuccessor(regionBranch.getOperation()))
+              );
+            } else if (terminator->hasTrait<OpTrait::ReturnLike>()) {
+              resolveYieldedOperand(terminator->getOperands());
+            }
+          }
+        }
+        if (foundYield) {
+          return yieldedDependencies;
+        }
+      }
+    }
+
+    Operation *before = def;
+    if (before == nullptr) {
+      before = val.getParentBlock()->getParentOp();
+    } else if (isMutableAggregateType(val.getType()) && before->getNextNode()) {
+      // Allocation and call-result contents become available after their defining operation.
+      before = before->getNextNode();
+    }
+    if (isMutableAggregateType(val.getType())) {
+      return getObservedDependenciesAt(solver, val, before, activeLoopValues);
+    }
+    return SourceRefAnalysis::getDependencyState(
+        solver, SourceRefAnalysis::getValueState(solver, val), before
+    );
+  };
+  SourceRefLatticeValue result = compute();
+  if (llvm::isa<StructType>(val.getType())) {
+    result = captureComponentHandles(result);
+  }
+  return result;
+}
+
+SourceRefLatticeValue SourceRefAnalysis::getDependencyState(DataFlowSolver &solver, Value val) {
+  llvm::SmallPtrSet<Value, 4> activeLoopValues;
+  return getObservedDependencies(solver, val, activeLoopValues);
+}
+
+static SourceRefLatticeValue getObservedDependenciesAt(
+    DataFlowSolver &solver, Value val, Operation *before,
+    llvm::SmallPtrSetImpl<Value> &activeLoopValues
+) {
+  if (!isMutableAggregateType(val.getType())) {
+    return getObservedDependencies(solver, val, activeLoopValues);
+  }
+  auto dependencies = SourceRefAnalysis::getDependencyState(
+      solver, SourceRefAnalysis::getValueState(solver, val), before
+  );
+  if (val.getDefiningOp<arith::SelectOp>()) {
+    // Storage references exclude select predicates, but the selected value depends on every
+    // unresolved predicate along a live data arm. Observe those scalar inputs at definition.
+    walkSlice(val, [&](Value value) {
+      auto select = value.getDefiningOp<arith::SelectOp>();
+      if (!select) {
+        return WalkContinuation::skip();
+      }
+      const auto *condition =
+          solver.lookupState<mlir::dataflow::Lattice<mlir::dataflow::ConstantValue>>(
+              select.getCondition()
+          );
+      OperandRange inputs = getSelectDataOperands(select, condition);
+      if (inputs.size() == 2) {
+        (void)dependencies.update(
+            getObservedDependencies(solver, select.getCondition(), activeLoopValues)
+        );
+      }
+      return WalkContinuation::advanceTo(inputs);
+    });
+  }
+  return dependencies;
+}
+
+SourceRefLatticeValue
+SourceRefAnalysis::getDependencyState(DataFlowSolver &solver, Value val, Operation *before) {
+  llvm::SmallPtrSet<Value, 4> activeLoopValues;
+  return getObservedDependenciesAt(solver, val, before, activeLoopValues);
+}
+
+SourceRefLatticeValue SourceRefAnalysis::getDependencyState(
+    DataFlowSolver &solver, const SourceRefLatticeValue &refs, Operation *before
+) {
+  Operation *top = before;
+  while (top->getParentOp() != nullptr) {
+    top = top->getParentOp();
+  }
+  if (const auto *state = solver.lookupState<StorageState>(solver.getProgramPointBefore(top))) {
+    return state->resolveDependencies(refs, before);
+  }
+  return refs;
+}
+
+SourceRefLatticeValue SourceRefAnalysis::getStoredValue(Value value) {
+  // Component handles, like scalars, retain the value observed at their SSA definition.
+  return isMutableAggregateType(value.getType()) ? getValueState(dataflowSolver_, value)
+                                                 : getDependencyState(dataflowSolver_, value);
+}
+
+SourceRefLatticeValue
+SourceRefAnalysis::recordReadCopy(Operation *op, const SourceRefLatticeValue &source) {
+  SourceRefLatticeValue target(SourceRef(op->getResult(0)));
+  getStorageState(op)->recordStorageWrite(
+      op, 0, target, source, op->getResult(0).getType(), dataflow::isInMaybeSkippedScfRegion(op)
+  );
+  return target;
+}
+
+SourceRefAnalysis::StorageState *SourceRefAnalysis::getStorageState(Operation *op) {
+  // Snapshots consumed by writes and copies must be recomputed when an earlier call's
+  // effects become available, even when their raw SSA address lattices do not change.
+  auto *query = getOrCreate<StorageState::ScopeState>(getProgramPointBefore(op));
+  query->consume();
+  addDependency(query, getProgramPointAfter(op));
+  Operation *top = op;
+  while (top->getParentOp() != nullptr) {
+    top = top->getParentOp();
+  }
+  auto *state = getOrCreate<StorageState>(getProgramPointBefore(top));
+  state->setTop(top, dataflowSolver_);
+  state->registerConsumer(op);
+  return state;
+}
+
+SourceRefLatticeValue SourceRefAnalysis::StorageState::canonicalize(
+    const SourceRefLatticeValue &value, const TranslationMap &aliases
+) {
+  SourceRefLatticeValue canonical = value;
+  for (size_t i = 0; i < aliases.size(); ++i) {
+    auto [next, changed] = canonical.replacePrefixes(aliases, /*preserveCaptures=*/true);
+    canonical = std::move(next);
+    if (changed == ChangeResult::NoChange) {
+      break;
+    }
+  }
+  return canonical;
+}
+
+SourceRefLatticeValue SourceRefAnalysis::StorageState::projectChild(
+    const SourceRefLatticeValue &value, const SourceRef &storedAddress, const SourceRef &readAddress
+) {
+  if (!readAddress.isValidPrefix(storedAddress) && !readAddress.overlaps(storedAddress)) {
+    return value;
+  }
+  if (value.isArray()) {
+    SourceRefLatticeValue result(value.getArrayShape());
+    for (size_t i = 0; i < value.getArraySize(); ++i) {
+      (void)result.getElemFlatIdx(i).setValue(
+          projectChild(value.getElemFlatIdx(i), storedAddress, readAddress)
+      );
+    }
+    return result;
+  }
+
+  SourceRefLatticeValue result;
+  for (const SourceRef &ref : value.getScalarValue()) {
+    if (ref == storedAddress && hasRangeIndex(ref)) {
+      (void)result.insert(ref.narrowRanges(readAddress));
+    } else if (auto translated = readAddress.translate(storedAddress, ref); succeeded(translated)) {
+      (void)result.insert(*translated);
+    } else {
+      (void)result.insert(ref);
+    }
+  }
+  return result;
+}
+
+SourceRefLatticeValue SourceRefAnalysis::StorageState::resolve(
+    const SourceRefLatticeValue &input, const TranslationMap &aliases,
+    const MaterializedStorage &storage, Operation *before, ResolutionState &state, bool handlesOnly
+) const {
+  SourceRefLatticeValue addressValue = canonicalize(input, aliases);
+  if (addressValue.isArray()) {
+    SourceRefLatticeValue result(addressValue.getArrayShape());
+    for (size_t i = 0; i < addressValue.getArraySize(); ++i) {
+      (void)result.getElemFlatIdx(i).setValue(
+          resolve(addressValue.getElemFlatIdx(i), aliases, storage, before, state, handlesOnly)
+      );
+    }
+    return result;
+  }
+
+  SourceRefLatticeValue result;
+  for (const SourceRef &address : addressValue.getScalarValue()) {
+    if (!state.active.insert({before, address}).second) {
+      if (addressValue.isSingleValue() || storage.skippedFirstWrites.contains(address)) {
+        // A skipped first write includes its destination as the unwritten alternative. Preserve
+        // that alternative even when the write value contributes other dependencies.
+        (void)result.insert(address);
+      }
+      continue;
+    }
+
+    bool foundWrite = false;
+    bool preservesAddress = false;
+    SourceRefLatticeValue writtenValues;
+    // Point writes and elementwise copies establish coverage. An unknown-index scalar write
+    // only selects one runtime element and cannot cover a whole range.
+    SmallVector<SourceRef> uncoveredRanges;
+    if (hasRangeIndex(address)) {
+      uncoveredRanges.push_back(address);
+    }
+    auto addressRoot = address.getRoot();
+    if (succeeded(addressRoot)) {
+      for (const auto &[storedAddress, storedValue] : storage.values) {
+        auto storedRoot = storedAddress.getRoot();
+        if (failed(storedRoot) || *storedRoot != *addressRoot) {
+          continue;
+        }
+        if (address.protectsCapturedComponent(storedAddress)) {
+          continue;
+        }
+        if (handlesOnly && !llvm::isa<StructType>(storedAddress.getType())) {
+          continue;
+        }
+        if (!storedAddress.overlaps(address) && !address.isValidPrefix(storedAddress)) {
+          continue;
+        }
+        foundWrite = true;
+        SourceRefLatticeValue projectedValue =
+            projectChild(storedValue.dependencies, storedAddress, address);
+        for (const DeferredCopy &copy : storedValue.copies) {
+          (void)projectedValue.update(resolveCopy(copy, storedAddress, address, state));
+        }
+        if (hasRangeIndex(storedAddress) && storedAddress.overlaps(address)) {
+          preservesAddress |= projectedValue.remove(address) == ChangeResult::Change;
+        }
+        if (llvm::isa<StructType>(storedAddress.getType())) {
+          (void)writtenValues.update(projectedValue);
+        } else {
+          // Copied scalar dependencies are snapshots. They must not be re-read after a
+          // later mutation, even if an unwritten source is represented by its address.
+          (void)result.update(projectedValue);
+        }
+
+        if (!hasRangeIndex(storedAddress) || storage.coveredRanges.contains(storedAddress)) {
+          SmallVector<SourceRef> nextUncoveredRanges;
+          for (const SourceRef &uncovered : uncoveredRanges) {
+            if (!storedAddress.overlaps(uncovered)) {
+              nextUncoveredRanges.push_back(uncovered);
+              continue;
+            }
+            auto residuals = subtractAddress(uncovered, storedAddress);
+            nextUncoveredRanges.append(residuals);
+          }
+          uncoveredRanges = std::move(nextUncoveredRanges);
+        }
+      }
+    }
+    preservesAddress |= !uncoveredRanges.empty();
+    if (foundWrite) {
+      SourceRefLatticeValue resolvedValues =
+          resolve(writtenValues, aliases, storage, before, state, handlesOnly);
+      (void)result.update(resolvedValues);
+      if (preservesAddress) {
+        (void)result.insert(address);
+      }
+    }
+    if (!foundWrite) {
+      (void)result.insert(address);
+    }
+    state.active.erase({before, address});
+  }
+  return handlesOnly ? captureComponentHandles(result) : result;
+}
+
+SourceRefLatticeValue SourceRefAnalysis::StorageState::resolveDependencies(
+    const SourceRefLatticeValue &addresses, Operation *before
+) const {
+  ResolutionState state;
+  SymbolTableCollection queryTables;
+  auto module = before->getParentOfType<ModuleOp>();
+  // Value aggregates expose their scalar contents at this observation point. Component handles
+  // remain identities: expanding them would lose the captured instance used by later member reads.
+  std::function<SourceRefLatticeValue(const SourceRefLatticeValue &)> expand =
+      [&](const SourceRefLatticeValue &input) {
+    if (input.isArray()) {
+      SourceRefLatticeValue result(input.getArrayShape());
+      for (size_t i = 0; i < input.getArraySize(); ++i) {
+        (void)result.getElemFlatIdx(i).setValue(expand(input.getElemFlatIdx(i)));
+      }
+      return result;
+    }
+    SourceRefLatticeValue result;
+    for (const SourceRef &address : input.getScalarValue()) {
+      if (!isMutableAggregateType(address.getType())) {
+        (void)result.insert(address);
+        continue;
+      }
+      SourceRefLatticeValue children;
+      if (auto arrayType = llvm::dyn_cast<ArrayType>(address.getType());
+          arrayType && (!arrayType.hasStaticShape() || arrayType.getNumElements() > 64)) {
+        // Keep large and symbolic arrays compact while still selecting their scalar leaves.
+        auto child =
+            address.createChild(SourceRefIndex::forArrayDimension(arrayType.getDimSize(0)));
+        ensure(succeeded(child), "could not select aggregate dependency range");
+        (void)children.insert(*child);
+        (void)result.update(expand(children));
+        continue;
+      }
+      for (const SourceRef &child : address.getAllChildren(queryTables, module)) {
+        (void)children.insert(child);
+      }
+      (void)result.update(expand(children));
+    }
+    return result;
+  };
+  return resolveAt(expand(addresses), before, state);
+}
+
+SourceRefLatticeValue SourceRefAnalysis::StorageState::resolveHandles(
+    const SourceRefLatticeValue &handles, Operation *before
+) const {
+  ResolutionState state;
+  return resolveAt(handles, before, state, /*handlesOnly=*/true);
+}
+
+SourceRefLatticeValue SourceRefAnalysis::StorageState::resolveAt(
+    const SourceRefLatticeValue &input, Operation *before, ResolutionState &state, bool handlesOnly
+) const {
+  const MaterializedSnapshot snapshot = materializeSnapshot(before);
+  return resolve(input, snapshot.aliases, snapshot.storage, before, state, handlesOnly);
+}
+
+SourceRefLatticeValue SourceRefAnalysis::StorageState::resolveCopy(
+    const DeferredCopy &copy, const SourceRef &storedAddress, const SourceRef &readAddress,
+    ResolutionState &state
+) const {
+  SourceRef source = copy.source;
+  if (source.isRooted()) {
+    ensure(
+        copy.depth <= source.getPath().size() && copy.depth <= storedAddress.getPath().size(),
+        "copied suffix must fit both storage paths"
+    );
+    size_t sourceBegin = source.getPath().size() - copy.depth;
+    size_t targetBegin = storedAddress.getPath().size() - copy.depth;
+    for (size_t i = 0; i < copy.depth; ++i) {
+      const SourceRefIndex &sourceIndex = source.getPath()[sourceBegin + i];
+      if (!sourceIndex.isIndexRange()) {
+        continue;
+      }
+      SourceRefIndex selected = intersectIndex(
+          storedAddress.getPath()[targetBegin + i], readAddress.getPath()[targetBegin + i]
+      );
+      source = *replacePathIndex(source, sourceBegin + i, intersectIndex(sourceIndex, selected));
+    }
+  }
+  auto value = resolveAt(
+      SourceRefLatticeValue(source), copy.before, state,
+      /*handlesOnly=*/llvm::isa<StructType>(source.getType())
+  );
+  for (const CopyTranslation &translation : copy.translations) {
+    value = translateCallDependencies(value, translation.arguments, translation.call, state);
+    if (translation.rebase) {
+      const auto &[from, to] = *translation.rebase;
+      value = value.replacePrefixes(TranslationMap {{from, SourceRefLatticeValue(to)}}).first;
+    }
+  }
+  return value;
+}
+
+SourceRefLatticeValue SourceRefAnalysis::StorageState::getSharedWriteTargets(
+    const SourceRefLatticeValue &addresses, Operation *before
+) const {
+  SourceRefLatticeValue targets;
+  for (const SourceRef &address : addresses.foldToScalar()) {
+    for (auto parent = address.getParentPrefix(); succeeded(parent);
+         parent = parent->getParentPrefix()) {
+      if (!llvm::isa<StructType>(parent->getType())) {
+        continue;
+      }
+      auto handles = resolveHandles(SourceRefLatticeValue(*parent), before);
+      auto suffix = address.getSuffix(*parent);
+      ensure(succeeded(suffix), "component must be a prefix of its member address");
+      for (const SourceRef &handle : handles.foldToScalar()) {
+        (void)targets.insert(handle.withSuffix(*suffix));
+      }
+      break;
+    }
+  }
+  return targets;
+}
+
+SourceRefLatticeValue SourceRefAnalysis::StorageState::translateCallDependencies(
+    const SourceRefLatticeValue &value, const TranslationMap &translation, Operation *call
+) const {
+  ResolutionState state;
+  return translateCallDependencies(value, translation, call, state);
+}
+
+SourceRefLatticeValue SourceRefAnalysis::StorageState::translateCallDependencies(
+    const SourceRefLatticeValue &value, const TranslationMap &translation, Operation *call,
+    ResolutionState &state
+) const {
+  SourceRefLatticeValue result;
+  Operation *callee = llvm::cast<CallOpInterface>(call).resolveCallable();
+  for (const SourceRef &ref : value.foldToScalar()) {
+    auto [translated, changed] = translateCallReference(ref, translation, callee, call);
+    auto root = ref.getRoot();
+    if (changed == ChangeResult::Change && succeeded(root) && isAggregateType(root->getType())) {
+      if (isMutableAggregateType(root->getType())) {
+        // A callee's initial aggregate payload is observed at entry to this call. Rebind its
+        // capture against the caller snapshot; captures in actual struct arguments stay frozen.
+        translated =
+            SourceRefLatticeValue(ref.withoutComponentCapture()).replacePrefixes(translation).first;
+      }
+      translated = resolveAt(translated, call, state, llvm::isa<StructType>(ref.getType()));
+    }
+    (void)result.update(translated);
+  }
+  return result;
+}
+
+SourceRefAnalysis::StorageState::StorageValue SourceRefAnalysis::StorageState::translateCopyValue(
+    const StorageValue &value, const TranslationMap &translation, Operation *call,
+    std::optional<std::pair<SourceRef, SourceRef>> rebase
+) {
+  StorageValue result(translateCallDependencies(value.dependencies, translation, call));
+  if (rebase) {
+    const auto &[from, to] = *rebase;
+    result.dependencies =
+        result.dependencies.replacePrefixes(
+                               TranslationMap {{from, SourceRefLatticeValue(to)}}
+        ).first;
+  }
+  for (DeferredCopy copy : value.copies) {
+    deferredCallers[getStorageScope(copy.before)].insert(call);
+    for (const CopyTranslation &step : copy.translations) {
+      deferredCallers[getStorageScope(step.call)].insert(call);
+    }
+    copy.translations.push_back({translation, call, rebase});
+    result.copies.push_back(std::move(copy));
+  }
+  return result;
+}
+
+void SourceRefAnalysis::StorageState::appendStorageCopy(
+    Operation *op, const SourceRefLatticeValue &addresses, const SourceRefLatticeValue &value,
+    Type type, bool mayBeSkipped, bool seedUnwrittenAlternative,
+    const MaterializedSnapshot &snapshot, SmallVectorImpl<StorageWrite> &writes, size_t depth,
+    bool hasCopiedRange
+) const {
+  if (auto podType = llvm::dyn_cast<PodType>(type)) {
+    for (auto record : podType.getRecords()) {
+      auto targets = addresses.referencePodRecord(record.getName());
+      auto sources = value.referencePodRecord(record.getName());
+      ensure(succeeded(targets) && succeeded(sources), "could not select copied POD record");
+      appendStorageCopy(
+          op, targets->first, sources->first, record.getType(), mayBeSkipped,
+          seedUnwrittenAlternative, snapshot, writes, depth + 1, hasCopiedRange
+      );
+    }
+    return;
+  }
+  if (auto arrayType = llvm::dyn_cast<ArrayType>(type)) {
+    SmallVector<SourceRefIndex> indices;
+    std::function<void(unsigned)> copyDimension = [&](unsigned dim) {
+      if (dim == arrayType.getRank()) {
+        auto targets = addresses.extract(indices);
+        auto sources = value.extract(indices);
+        ensure(succeeded(targets) && succeeded(sources), "could not select copied array element");
+        appendStorageCopy(
+            op, targets->first, sources->first, arrayType.getElementType(), mayBeSkipped,
+            seedUnwrittenAlternative, snapshot, writes, depth + arrayType.getRank(),
+            hasCopiedRange || !arrayType.hasStaticShape()
+        );
+        return;
+      }
+      int64_t size = arrayType.getDimSize(dim);
+      if (ShapedType::isDynamic(size)) {
+        indices.push_back(SourceRefIndex::forArrayDimension(size));
+        copyDimension(dim + 1);
+        indices.pop_back();
+      } else {
+        for (int64_t i = 0; i < size; ++i) {
+          indices.emplace_back(i);
+          copyDimension(dim + 1);
+          indices.pop_back();
+        }
+      }
+    };
+    copyDimension(0);
+    return;
+  }
+  if (hasCopiedRange) {
+    StorageValue copied;
+    for (const SourceRef &source : value.foldToScalar()) {
+      copied.copies.push_back({source, op, depth, {}});
+    }
+    for (const SourceRef &target : addresses.foldToScalar()) {
+      bool coversRange = !llvm::any_of(target.getPath().drop_back(depth), [](const auto &index) {
+        return index.isIndexRange();
+      });
+      bool ambiguousTarget = !addresses.isSingleValue();
+      writes.push_back(
+          {SourceRefLatticeValue(target), copied, mayBeSkipped || ambiguousTarget,
+           seedUnwrittenAlternative || ambiguousTarget, coversRange}
+      );
+    }
+    return;
+  }
+  // Scalar leaves capture the source contents at the copy operation. Struct leaves remain
+  // handles, so following a member through the copied handle still reaches the same instance.
+  ResolutionState state;
+  writes.push_back(
+      {addresses,
+       resolve(value, snapshot.aliases, snapshot.storage, op, state, llvm::isa<StructType>(type)),
+       mayBeSkipped, seedUnwrittenAlternative}
+  );
+}
+
+void SourceRefAnalysis::StorageState::recordStorageWrite(
+    Operation *op, size_t writeIndex, const SourceRefLatticeValue &addresses,
+    const SourceRefLatticeValue &value, Type valueType, bool mayBeSkipped,
+    bool seedUnwrittenAlternative
+) {
+  SmallVector<StorageWrite> writes;
+  if (isMutableAggregateType(valueType)) {
+    // All leaves observe the same pre-copy state; materialize it once for large arrays.
+    MaterializedSnapshot snapshot = materializeSnapshot(op);
+    appendStorageCopy(
+        op, addresses, value, valueType, mayBeSkipped, seedUnwrittenAlternative, snapshot, writes
+    );
+  } else {
+    // Scalar RHS values have already been observed at their SSA definition.
+    writes.push_back({addresses, value, mayBeSkipped, seedUnwrittenAlternative});
+  }
+  auto &recorded = storageWrites[op][writeIndex];
+  if (recorded != writes) {
+    recorded = std::move(writes);
+    notifyChanged(op);
+  }
+}
+
+void SourceRefAnalysis::StorageState::recordCalleeStorageWritesImpl(
+    Operation *op, const TranslationMap &translation, const TranslationMap &calleeAliases,
+    SmallVectorImpl<StorageWrite> &translatedWrites, bool callMayBeSkipped, Operation *callSite
+) {
+  auto writes = storageWrites.find(op);
+  if (writes == storageWrites.end()) {
+    return;
+  }
+  for (const auto &[index, group] : writes->second) {
+    for (const StorageWrite &write : group) {
+      // A local component handle may have been assigned to a callee argument before this
+      // write. Canonicalize through aliases already active at the write point so
+      // the resulting caller-visible write is retained instead of being dropped
+      // with the callee-local address.
+      SourceRefLatticeValue canonicalAddresses =
+          getSharedWriteTargets(canonicalize(write.addresses, calleeAliases), op);
+      auto [addresses, addressChange] = canonicalAddresses.translate(translation);
+      if (addressChange == ChangeResult::NoChange || addresses.foldToScalar().empty()) {
+        continue;
+      }
+      addresses = getSharedWriteTargets(addresses, callSite);
+      // Resolve storage-backed values at the callee write point before translating its arguments.
+      // For example, a value read from a locally-created POD is initially rooted in that POD, but
+      // resolves to the argument used to initialize the record. `replacePrefixes` alone cannot
+      // translate that callee-local root.
+      const bool aggregateWrite = llvm::any_of(write.addresses.foldToScalar(), [](const auto &ref) {
+        return isAggregateType(ref.getType());
+      });
+      StorageValue resolvedValue = write.value;
+      if (aggregateWrite) {
+        resolvedValue.dependencies = resolveDependencies(resolvedValue.dependencies, op);
+      }
+      // Unlike addresses, values may legitimately include constants. Keep such
+      // sources while replacing every reference rooted in a callee argument.
+      StorageValue value = translateCopyValue(resolvedValue, translation, callSite);
+      const bool translatedWriteMayBeSkipped =
+          callMayBeSkipped || (write.coversRange ? !addresses.isSingleValue()
+                                                 : isNonSingletonArrayWriteTarget(addresses));
+      translatedWrites.push_back({
+          std::move(addresses),
+          std::move(value),
+          write.mayBeSkipped || translatedWriteMayBeSkipped,
+          write.seedUnwrittenAlternative || translatedWriteMayBeSkipped,
+          write.coversRange,
+      });
+    }
+  }
+}
+
+void SourceRefAnalysis::StorageState::recordCalleeAggregateAliasesImpl(
+    Operation *op, const TranslationMap &translation,
+    SmallVectorImpl<AggregateAlias> &translatedAliases, bool callMayBeSkipped
+) const {
+  auto aliases = aggregateAliases.find(op);
+  if (aliases == aggregateAliases.end()) {
+    return;
+  }
+  for (const AggregateAlias &alias : aliases->second) {
+    // Both sides must be visible to the caller. An alias rooted in callee-local
+    // storage only models the callee's temporary state and cannot observe a
+    // later caller write through its source.
+    auto [source, sourceChange] = alias.source.translate(translation);
+    auto [target, targetChange] = getSharedWriteTargets(alias.target, op).translate(translation);
+    if (sourceChange == ChangeResult::NoChange || targetChange == ChangeResult::NoChange ||
+        source.foldToScalar().empty() || target.foldToScalar().empty()) {
+      continue;
+    }
+    translatedAliases.push_back({
+        std::move(source),
+        std::move(target),
+        alias.mayBeSkipped || callMayBeSkipped,
+    });
+  }
+}
+
+void SourceRefAnalysis::StorageState::recordCalleeStorageWrites(
+    CallOpInterface call, FuncDefOp callee, const TranslationMap &translation
+) {
+  SmallVector<StorageWrite> translatedWrites;
+  SmallVector<AggregateAlias> translatedAliases;
+  if (Region *callableRegion = callee.getCallableRegion()) {
+    const bool callMayBeSkipped = dataflow::isInMaybeSkippedScfRegion(call.getOperation());
+    TranslationMap calleeAliases;
+    // Region walking is preorder, matching the storage state's program-order
+    // replay. This includes writes nested in control-flow regions, whose
+    // `mayBeSkipped` flags preserve their conditional semantics.
+    callableRegion->walk([&](Operation *op) {
+      recordCalleeStorageWritesImpl(
+          op, translation, calleeAliases, translatedWrites, callMayBeSkipped, call.getOperation()
+      );
+      recordCalleeAggregateAliasesImpl(op, translation, translatedAliases, callMayBeSkipped);
+      applyAggregateAliases(op, calleeAliases, callMayBeSkipped);
+    });
+  }
+
+  // Recompute the complete summary on every solver revisit. This prevents
+  // duplicate events and lets operand lattice refinements update the call-site
+  // translation without changing its position in program order.
+  auto &recordedWrites = storageWrites[call.getOperation()][0];
+  auto &recordedAliases = aggregateAliases[call.getOperation()];
+  if (recordedWrites != translatedWrites || recordedAliases != translatedAliases) {
+    recordedWrites = std::move(translatedWrites);
+    recordedAliases = std::move(translatedAliases);
+    notifyChanged(call.getOperation());
+  }
+}
+
+SourceRefLatticeValue SourceRefAnalysis::StorageState::recordReturnedAggregate(
+    OpResult result, ArrayRef<std::pair<Operation *, SourceRefLatticeValue>> returnValues,
+    const TranslationMap &translation
+) {
+  Operation *call = result.getOwner();
+  SmallVector<StorageWrite> initializers;
+  SourceRef root(result);
+  auto arrayType = llvm::dyn_cast<ArrayType>(result.getType());
+  SourceRefLatticeValue references;
+  if (arrayType && arrayType.hasStaticShape()) {
+    references = SourceRefLatticeValue(arrayType.getShape());
+  }
+
+  for (const auto &[returnSite, returned] : returnValues) {
+    MaterializedSnapshot snapshot = materializeSnapshot(returnSite);
+    auto translateLeaf = [&](const SourceRefLatticeValue &sources, const SourceRef &target) {
+      SourceRefLatticeValue leafReferences;
+      for (const SourceRef &source : sources.foldToScalar()) {
+        (void)leafReferences.insert(target);
+        SmallVector<StorageWrite> copied;
+        appendStorageCopy(
+            returnSite, SourceRefLatticeValue(target), SourceRefLatticeValue(source),
+            target.getType(), /*mayBeSkipped=*/true, /*seedUnwrittenAlternative=*/false, snapshot,
+            copied
+        );
+        for (StorageWrite &write : copied) {
+          // An uninitialized callee allocation becomes this call's allocation. Keep that
+          // identity distinct across calls, even when their initializer dependencies agree.
+          write.value = translateCopyValue(write.value, translation, call, {{source, target}});
+          initializers.push_back(std::move(write));
+        }
+      }
+      return leafReferences;
+    };
+    if (arrayType && arrayType.hasStaticShape()) {
+      ArrayIndexGen indexGen = ArrayIndexGen::from(arrayType);
+      for (size_t i = 0; i < references.getArraySize(); ++i) {
+        auto indices = indexGen.delinearize(checkedCast<int64_t>(i), result.getContext());
+        ensure(indices.has_value(), "could not delinearize returned array element");
+        SmallVector<SourceRefIndex> path;
+        for (Attribute attr : *indices) {
+          path.emplace_back(DynamicAPInt(llvm::cast<IntegerAttr>(attr).getValue()));
+        }
+        auto selected = returned.extract(path);
+        ensure(succeeded(selected), "could not select returned array storage");
+        (void)references.getElemFlatIdx(i).update(
+            translateLeaf(selected->first, getArrayElementAddress(root, i))
+        );
+      }
+    } else {
+      (void)references.update(translateLeaf(returned, root));
+    }
+  }
+  // Group zero contains argument side effects. Each result owns a separate initializer group.
+  auto &recorded = storageWrites[call][result.getResultNumber() + 1];
+  if (recorded != initializers) {
+    recorded = std::move(initializers);
+    notifyChanged(call);
+  }
+  return references;
+}
+
+/// Only repeatable loop bodies can feed their writes back to an earlier observation.
+static bool canReplayLoopBackedge(Operation *op) {
+  if (auto loop = llvm::dyn_cast<scf::ForOp>(op)) {
+    auto trips = loop.getStaticTripCount();
+    return !trips || trips->ugt(1);
+  }
+  if (auto loop = llvm::dyn_cast<scf::WhileOp>(op)) {
+    return !matchPattern(dataflow::getInitialWhileCondition(loop), m_Zero());
+  }
+  return false;
+}
+
+SourceRefAnalysis::StorageState::MaterializedSnapshot
+SourceRefAnalysis::StorageState::materializeSnapshot(Operation *before) const {
+  ensure(top != nullptr, "storage state must be associated with a top-level operation");
+
+  auto target = operationOrder.find(before);
+  ensure(target != operationOrder.end(), "snapshot operation must belong to storage state");
+
+  MaterializedSnapshot snapshot;
+  Operation *scopeOp = before->getParentOfType<FuncDefOp>().getOperation();
+  // Only an observation nested in a non-first region can follow a sibling in traversal order.
+  Region *armWithEarlierSiblings = before->getParentRegion();
+  while (armWithEarlierSiblings && armWithEarlierSiblings->getRegionNumber() == 0) {
+    armWithEarlierSiblings = armWithEarlierSiblings->getParentRegion();
+  }
+  for (size_t i = scopeBegins.lookup(scopeOp); i < target->second; ++i) {
+    Operation *earlier = operations[i];
+    // A sibling arm cannot reach this observation in the same invocation. A surrounding
+    // loop can revisit the branch, so keep its backedge replay independent of this filter.
+    if (earlier->getParentOfType<FuncDefOp>().getOperation() == scopeOp &&
+        (!armWithEarlierSiblings || !insideMutuallyExclusiveRegions(before, earlier))) {
+      snapshot.storage.materializeOperation(
+          *this, earlier, snapshot.aliases, /*forceMayBeSkipped=*/false
+      );
+    }
+  }
+
+  // Add writes that can reach a later iteration, including writes from a sibling arm
+  // of the current branch. A single-trip loop has no backedge.
+  for (Operation *ancestor = before->getParentOp(); ancestor; ancestor = ancestor->getParentOp()) {
+    if (!canReplayLoopBackedge(ancestor)) {
+      continue;
+    }
+    (void)ancestor->walk([&ancestor, &snapshot, this](Operation *op) {
+      if (op != ancestor) {
+        snapshot.storage.materializeOperation(
+            *this, op, snapshot.aliases, /*forceMayBeSkipped=*/true, ancestor
+        );
+      }
+    });
+  }
+  return snapshot;
+}
+
+void SourceRefAnalysis::StorageState::MaterializedStorage::eraseValue(const SourceRef &address) {
+  values.erase(address);
+  skippedFirstWrites.erase(address);
+  coveredRanges.erase(address);
+}
+
+void SourceRefAnalysis::StorageState::MaterializedStorage::invalidateOverlappingWrites(
+    const SourceRef &address
+) {
+  // A definite point write or whole-range copy supersedes earlier writes in its intersection.
+  // Preserve the residual slabs and the original source coordinates of delayed copies.
+  // SourceRef's generated move uses the same guarded libstdc++ variant move path.
+  // NOLINTNEXTLINE(bugprone-exception-escape)
+  struct RangeReplacement {
+    SourceRef address;
+    StorageValue value;
+    bool wasSkippedFirstWrite;
+    bool coveredRange;
+  };
+
+  SmallVector<RangeReplacement> replacements;
+  SmallVector<SourceRef> erasedAddresses;
+  for (const auto &[storedAddress, storedValue] : values) {
+    if ((!hasRangeIndex(storedAddress) && !hasRangeIndex(address)) ||
+        !storedAddress.overlaps(address)) {
+      continue;
+    }
+    erasedAddresses.push_back(storedAddress);
+    for (const SourceRef &residual : subtractAddress(storedAddress, address)) {
+      // A weak write may carry its destination as the unwritten alternative. Rebase that
+      // alternative to the residual range too; otherwise a later read would retain the
+      // original, still-overlapping range through the value rather than the map key.
+      StorageValue residualValue = storedValue;
+      residualValue.dependencies =
+          storedValue.dependencies
+              .replacePrefixes(TranslationMap {{storedAddress, SourceRefLatticeValue(residual)}})
+              .first;
+      replacements.push_back(
+          {residual, std::move(residualValue), skippedFirstWrites.contains(storedAddress),
+           coveredRanges.contains(storedAddress)}
+      );
+    }
+  }
+  for (const SourceRef &erasedAddress : erasedAddresses) {
+    eraseValue(erasedAddress);
+  }
+  for (const RangeReplacement &replacement : replacements) {
+    auto [it, inserted] = values.try_emplace(replacement.address, replacement.value);
+    if (!inserted) {
+      it->second.update(replacement.value);
+    }
+    if (replacement.wasSkippedFirstWrite) {
+      skippedFirstWrites.insert(replacement.address);
+    }
+    if (replacement.coveredRange) {
+      coveredRanges.insert(replacement.address);
+    }
+  }
+}
+
+void SourceRefAnalysis::StorageState::MaterializedStorage::applyWrite(
+    const SourceRef &address, const StorageValue &value, bool maySkip,
+    bool seedUnwrittenAlternative, bool coversRange
+) {
+  if (seedUnwrittenAlternative) {
+    // A first entry at this exact key can still have prior contents through a covering copy.
+    // In particular, a loop's weak point write must not invent an uninitialized copied slot.
+    SmallVector<SourceRef> uncovered {address};
+    for (const SourceRef &covered : coveredRanges) {
+      SmallVector<SourceRef> remaining;
+      for (const SourceRef &part : uncovered) {
+        if (part.overlaps(covered)) {
+          remaining.append(subtractAddress(part, covered));
+        } else {
+          remaining.push_back(part);
+        }
+      }
+      uncovered = std::move(remaining);
+      if (uncovered.empty()) {
+        break;
+      }
+    }
+    seedUnwrittenAlternative = !uncovered.empty();
+  }
+  // A skipped first write can leave the storage unwritten. Seed the stored state with both
+  // alternatives so reads retain the address dependency along that path.
+  StorageValue initialValue = value;
+  if (seedUnwrittenAlternative) {
+    (void)initialValue.dependencies.insert(address);
+  }
+  auto [it, inserted] = values.try_emplace(address, std::move(initialValue));
+  if (inserted && seedUnwrittenAlternative) {
+    skippedFirstWrites.insert(address);
+  }
+  if (!inserted) {
+    if (maySkip) {
+      it->second.update(value);
+    } else {
+      it->second = value;
+    }
+  }
+  if (coversRange && (!maySkip || !seedUnwrittenAlternative)) {
+    coveredRanges.insert(address);
+  }
+}
+
+void SourceRefAnalysis::StorageState::MaterializedStorage::materializeWrite(
+    const SourceRef &address, const StorageValue &value, bool maySkip,
+    bool seedUnwrittenAlternative, bool resolveSelfReference, const TranslationMap &aliases,
+    bool coversRange
+) {
+  StorageValue canonicalValue = value;
+  canonicalValue.dependencies = StorageState::canonicalize(value.dependencies, aliases);
+  auto &dependencies = canonicalValue.dependencies;
+  auto arrayType = llvm::dyn_cast<ArrayType>(address.getType());
+  if (dependencies.isArray() && arrayType && arrayType.hasStaticShape() &&
+      std::cmp_equal(dependencies.getArraySize(), arrayType.getNumElements())) {
+    ensure(value.copies.empty(), "deferred copies must already select scalar leaves");
+    for (size_t i = 0; i < dependencies.getArraySize(); ++i) {
+      materializeWrite(
+          getArrayElementAddress(address, i), dependencies.getElemFlatIdx(i), maySkip,
+          seedUnwrittenAlternative, resolveSelfReference, aliases
+      );
+    }
+    return;
+  }
+  if (llvm::isa<StructType>(address.getType()) && dependencies.isScalar() &&
+      dependencies.getScalarValue().contains(address)) {
+    if (auto preWrite = values.find(address); resolveSelfReference && preWrite != values.end()) {
+      // The self-reference denotes the value read before this write. Substitute the
+      // materialized pre-write contents so a read-modify-write retains those dependencies.
+      (void)dependencies.getScalarValue().erase(address);
+      canonicalValue.update(preWrite->second);
+    } else {
+      const bool hasPriorContents = llvm::any_of(values, [&address](const auto &entry) {
+        return entry.first.isValidPrefix(address);
+      });
+      if (hasPriorContents || dependencies.isSingleValue()) {
+        (void)dependencies.getScalarValue().erase(address);
+        if (dependencies.getScalarValue().empty() && canonicalValue.copies.empty()) {
+          return;
+        }
+      }
+    }
+  }
+  if (!maySkip && (!hasRangeIndex(address) || coversRange)) {
+    invalidateOverlappingWrites(address);
+  }
+  applyWrite(address, canonicalValue, maySkip, seedUnwrittenAlternative, coversRange);
+}
+
+void SourceRefAnalysis::StorageState::MaterializedStorage::materializeAddressedWrite(
+    const SourceRefLatticeValue &addresses, const StorageValue &value, bool maySkip,
+    bool seedUnwrittenAlternative, const TranslationMap &aliases, Operation *replayedLoop,
+    bool coversRange
+) {
+  SourceRefLatticeValue canonicalAddresses = StorageState::canonicalize(addresses, aliases);
+  if (canonicalAddresses.isArray() && value.dependencies.isArray() &&
+      canonicalAddresses.getArraySize() == value.dependencies.getArraySize()) {
+    ensure(value.copies.empty(), "deferred copies must already select scalar leaves");
+    for (size_t i = 0; i < canonicalAddresses.getArraySize(); ++i) {
+      materializeAddressedWrite(
+          canonicalAddresses.getElemFlatIdx(i), value.dependencies.getElemFlatIdx(i), maySkip,
+          seedUnwrittenAlternative, aliases, replayedLoop, coversRange
+      );
+    }
+    return;
+  }
+  for (const SourceRef &address : canonicalAddresses.foldToScalar()) {
+    if (replayedLoop && isAllocatedWithinLoop(address, replayedLoop)) {
+      continue;
+    }
+    // Canonicalization can expand one write address into several possible alias targets. Each
+    // target must retain its old contents because the write affects only one at runtime.
+    const bool expandedAliasTargets = !canonicalAddresses.isSingleValue();
+    const bool unknownPrefix = coversRange && !value.copies.empty() &&
+                               llvm::any_of(
+                                   address.getPath().drop_back(value.copies.front().depth),
+                                   [](const auto &index) { return index.isIndexRange(); }
+                               );
+    materializeWrite(
+        address, value, maySkip || expandedAliasTargets || unknownPrefix,
+        seedUnwrittenAlternative || expandedAliasTargets || unknownPrefix,
+        /*resolveSelfReference=*/true, aliases, coversRange && !unknownPrefix
+    );
+  }
+}
+
+void SourceRefAnalysis::StorageState::MaterializedStorage::materializeOperation(
+    const StorageState &state, Operation *op, TranslationMap &aliases, bool forceMayBeSkipped,
+    Operation *replayedLoop
+) {
+  DenseSet<SourceRef> priorAliasSources;
+  for (const auto &[source, _] : aliases) {
+    priorAliasSources.insert(source);
+  }
+  state.applyAggregateAliases(op, aliases, forceMayBeSkipped);
+
+  // A component-handle assignment gives the same instance another storage location. Rebase only
+  // aliases introduced by this operation: applying the complete alias map here would incorrectly
+  // move older writes in response to later assignments.
+  SmallVector<std::pair<SourceRef, SourceRefLatticeValue>> newAliases;
+  for (const auto &[source, targets] : aliases) {
+    if (!priorAliasSources.contains(source)) {
+      newAliases.emplace_back(source, targets);
+    }
+  }
+  for (const auto &[source, targets] : newAliases) {
+    const bool mayBeSkipped =
+        forceMayBeSkipped || (targets.isScalar() && targets.getScalarValue().contains(source));
+    SmallVector<std::pair<SourceRef, StorageValue>> sourceContents;
+    for (const auto &[address, value] : values) {
+      if (address.isValidPrefix(source)) {
+        sourceContents.emplace_back(address, value);
+      }
+    }
+    for (const auto &[address, value] : sourceContents) {
+      for (const SourceRef &target : targets.foldToScalar()) {
+        if (replayedLoop && isAllocatedWithinLoop(target, replayedLoop)) {
+          continue;
+        }
+        auto rebasedAddress = address.translate(source, target);
+        if (succeeded(rebasedAddress)) {
+          materializeWrite(
+              *rebasedAddress, value, mayBeSkipped,
+              /*seedUnwrittenAlternative=*/false,
+              /*resolveSelfReference=*/false, aliases, coveredRanges.contains(address)
+          );
+        }
+      }
+    }
+  }
+
+  auto writes = state.storageWrites.find(op);
+  if (writes == state.storageWrites.end()) {
+    return;
+  }
+  for (const auto &[index, group] : writes->second) {
+    for (const StorageWrite &write : group) {
+      materializeAddressedWrite(
+          write.addresses, write.value, forceMayBeSkipped || write.mayBeSkipped,
+          forceMayBeSkipped || write.seedUnwrittenAlternative, aliases, replayedLoop,
+          write.coversRange
+      );
+    }
+  }
+}
+
+void SourceRefAnalysis::StorageState::recordAggregateAlias(
+    Operation *op, size_t aliasIndex, const SourceRefLatticeValue &source,
+    const SourceRefLatticeValue &target, bool mayBeSkipped
+) {
+  auto &aliases = aggregateAliases[op];
+  AggregateAlias alias {source, target, mayBeSkipped};
+  if (aliasIndex == aliases.size()) {
+    aliases.push_back(std::move(alias));
+    notifyChanged(op);
+    return;
+  }
+  ensure(aliasIndex < aliases.size(), "aggregate aliases must use stable operation order");
+  if (aliases[aliasIndex] != alias) {
+    aliases[aliasIndex] = std::move(alias);
+    notifyChanged(op);
+  }
+}
+
+void SourceRefAnalysis::StorageState::applyAggregateAliases(
+    Operation *op, TranslationMap &aliases, bool forceMayBeSkipped
+) const {
+  std::function<void(const SourceRefLatticeValue &, const SourceRefLatticeValue &, bool)> addAlias =
+      [&](const SourceRefLatticeValue &source, const SourceRefLatticeValue &target,
+          bool mayBeSkipped) {
+    SourceRefLatticeValue canonicalSource = canonicalize(source, aliases);
+    SourceRefLatticeValue canonicalTarget = canonicalize(target, aliases);
+    if (canonicalSource.isArray() && canonicalTarget.isSingleValue()) {
+      const SourceRef &targetRoot = canonicalTarget.getSingleValue();
+      auto targetType = llvm::dyn_cast<ArrayType>(targetRoot.getType());
+      if (!targetType || !targetType.hasStaticShape() ||
+          !std::cmp_equal(canonicalSource.getArraySize(), targetType.getNumElements())) {
+        return;
+      }
+      for (size_t i = 0; i < canonicalSource.getArraySize(); ++i) {
+        addAlias(
+            canonicalSource.getElemFlatIdx(i),
+            SourceRefLatticeValue(getArrayElementAddress(targetRoot, i)), mayBeSkipped
+        );
+      }
+      return;
+    }
+    if (!canonicalSource.isScalar() || !canonicalTarget.isSingleValue()) {
+      return;
+    }
+
+    const SourceRef &targetRef = canonicalTarget.getSingleValue();
+    for (const SourceRef &sourceRef : canonicalSource.getScalarValue()) {
+      if (sourceRef == targetRef || !sourceRef.isRooted() ||
+          !llvm::isa<StructType>(sourceRef.getType())) {
+        continue;
+      }
+      auto sourceRoot = sourceRef.getRoot();
+      if (failed(sourceRoot)) {
+        continue;
+      }
+      // An SSA handle or captured initial component identifies an instance independently
+      // of every slot holding it. Rebasing it onto a replaceable array/POD slot would
+      // make an already captured handle follow a later assignment to that slot.
+      if (llvm::isa<StructType>(sourceRoot->getType()) ||
+          sourceRef.protectsCapturedComponent(sourceRef)) {
+        continue;
+      }
+      Operation *defOp = sourceRoot->getDefiningOp();
+      if (defOp == nullptr || !llvm::isa<CallOp, NewPodOp, CreateArrayOp, NonDetOp>(defOp)) {
+        continue;
+      }
+      SourceRefLatticeValue aliasTargets = canonicalTarget;
+      if (mayBeSkipped) {
+        (void)aliasTargets.insert(sourceRef);
+      }
+      aliases.insert_or_assign(sourceRef, std::move(aliasTargets));
+    }
+  };
+
+  auto events = aggregateAliases.find(op);
+  if (events != aggregateAliases.end()) {
+    for (const AggregateAlias &event : events->second) {
+      addAlias(event.source, event.target, forceMayBeSkipped || event.mayBeSkipped);
+    }
+  }
 }
 
 FailureOr<SourceRefLatticeValue>
@@ -356,11 +2218,12 @@ void SourceRefAnalysis::setToEntryState(Lattice *lattice) {
           llvm::isa<ArrayType, StructType, PodType>(value.getType())) {
         // Region-branch arguments are aliases of their incoming aggregate storage. Giving them a
         // fresh root would make loop-carried writes unstable and would discard that identity.
-        (void)lattice->setValue(SourceRefLatticeValue());
+        propagateIfChanged(lattice, lattice->setValue(SourceRefLatticeValue()));
         return;
       }
     }
-    (void)lattice->setValue(SourceRefLattice::getDefaultValue(value));
+    // Forward-defined callees may already have callers waiting on their argument state.
+    propagateIfChanged(lattice, lattice->setValue(SourceRefLattice::getDefaultValue(value)));
   }
 }
 
@@ -368,21 +2231,59 @@ LogicalResult SourceRefAnalysis::visitOperation(
     Operation *op, ArrayRef<const Lattice *> operands, ArrayRef<Lattice *> results
 ) {
   LLVM_DEBUG(llvm::dbgs() << "SourceRefAnalysis::visitOperation: " << *op << '\n');
-
   DenseMap<Value, const Lattice *> operandVals;
   for (auto [operand, lattice] : llvm::zip(op->getOperands(), operands)) {
     operandVals[operand] = lattice;
   }
-
+  if (auto select = llvm::dyn_cast<arith::SelectOp>(op);
+      select && isAggregateType(select.getType())) {
+    // The predicate chooses an allocation; only the data operands can supply its storage.
+    const auto *condition = getOrCreateFor<mlir::dataflow::Lattice<mlir::dataflow::ConstantValue>>(
+        getProgramPointAfter(op), select.getCondition()
+    );
+    // Join at the result type so an array root contributes its matching element to each
+    // explicitly shaped alternative. Recompute when the condition narrows the live operands.
+    SourceRefLattice selected(select.getResult());
+    for (Value input : getSelectDataOperands(select, condition)) {
+      (void)selected.join(*operandVals.at(input));
+    }
+    propagateIfChanged(results.front(), results.front()->setValue(selected.getValue()));
+    return success();
+  }
   if (auto memberRefOp = llvm::dyn_cast<MemberRefOpInterface>(op)) {
     auto memberOpRes = memberRefOp.getMemberDefOp(tables);
     ensure(succeeded(memberOpRes), "could not find member read");
+    // A copied struct handle keeps the component observed when it was read, even
+    // if its former array/POD slot is overwritten before this member access.
+    // Subscribe to storage updates so late callee summaries also refresh that identity.
+    (void)getStorageState(op);
     auto memberValsRes =
-        operandVals.at(memberRefOp.getComponent())->getValue().referenceMember(memberOpRes.value());
+        getStoredValue(memberRefOp.getComponent()).referenceMember(memberOpRes.value());
     ensure(succeeded(memberValsRes), "could not create SourceRef child for member reference");
     if (memberRefOp.isRead()) {
       auto [memberVals, _] = *memberValsRes;
+      if (SourceRefLattice::isCopiedAggregateRead(op->getResult(0))) {
+        memberVals = recordReadCopy(op, memberVals);
+      }
       propagateIfChanged(results.front(), results.front()->setValue(memberVals));
+    } else {
+      auto [memberVals, _] = *memberValsRes;
+      auto writeOp = llvm::cast<MemberWriteOp>(op);
+      SourceRefLatticeValue writeValue = getStoredValue(writeOp.getVal());
+      if (llvm::isa<ArrayType, StructType, PodType>(writeOp.getVal().getType())) {
+        // A component value that merges multiple storage roots selects exactly
+        // one root at runtime. Model the write as weak for every candidate so
+        // the unselected roots retain their pre-write contents.
+        const bool mayBeSkipped =
+            dataflow::isInMaybeSkippedScfRegion(op) || !memberVals.isSingleValue();
+        getStorageState(op)->recordStorageWrite(
+            op, /*writeIndex=*/0, memberVals, writeValue, writeOp.getVal().getType(), mayBeSkipped,
+            /*seedUnwrittenAlternative=*/mayBeSkipped
+        );
+        getStorageState(op)->recordAggregateAlias(
+            op, /*aliasIndex=*/0, writeValue, memberVals, mayBeSkipped
+        );
+      }
     }
     return success();
   }
@@ -394,14 +2295,53 @@ LogicalResult SourceRefAnalysis::visitOperation(
     ensure(succeeded(podValsRes), "could not create SourceRef child for pod reference");
     if (podAccessOp.isRead()) {
       auto [podVals, _] = *podValsRes;
+      if (SourceRefLattice::isCopiedAggregateRead(op->getResult(0))) {
+        podVals = recordReadCopy(op, podVals);
+      }
       propagateIfChanged(results.front(), results.front()->setValue(podVals));
+    } else {
+      auto [podVals, _] = *podValsRes;
+      auto writeOp = llvm::cast<WritePodOp>(op);
+      SourceRefLatticeValue writeValue = getStoredValue(writeOp.getValue());
+      // A POD value that merges multiple storage roots selects exactly one root at runtime.
+      // Model the write as weak for every candidate so the unselected roots retain their
+      // pre-write contents.
+      const bool mayBeSkipped = dataflow::isInMaybeSkippedScfRegion(op) || !podVals.isSingleValue();
+      getStorageState(op)->recordStorageWrite(
+          op, /*writeIndex=*/0, podVals, writeValue, writeOp.getValue().getType(), mayBeSkipped,
+          /*seedUnwrittenAlternative=*/mayBeSkipped
+      );
+      if (llvm::isa<ArrayType, StructType, PodType>(writeOp.getValue().getType())) {
+        getStorageState(op)->recordAggregateAlias(
+            op, /*aliasIndex=*/0, writeValue, podVals, mayBeSkipped
+        );
+      }
     }
     return success();
   }
 
   if (auto arrayAccessOp = llvm::dyn_cast<ArrayAccessOpInterface>(op)) {
+    if (llvm::isa<WriteArrayOp, InsertArrayOp>(arrayAccessOp)) {
+      SourceRefLatticeValue writeTargets = arraySubdivisionOpUpdate(arrayAccessOp, operandVals);
+      Value rvalue = op->getOperands().back();
+      SourceRefLatticeValue writeValue = getStoredValue(rvalue);
+      const bool mayBeSkipped =
+          dataflow::isInMaybeSkippedScfRegion(op) || isNonSingletonArrayWriteTarget(writeTargets);
+      getStorageState(op)->recordStorageWrite(
+          op, /*writeIndex=*/0, writeTargets, writeValue, rvalue.getType(), mayBeSkipped,
+          /*seedUnwrittenAlternative=*/mayBeSkipped
+      );
+      if (llvm::isa<ArrayType, StructType, PodType>(rvalue.getType())) {
+        getStorageState(op)->recordAggregateAlias(
+            op, /*aliasIndex=*/0, writeValue, writeTargets, mayBeSkipped
+        );
+      }
+    }
     if (!results.empty()) {
       auto newVals = arraySubdivisionOpUpdate(arrayAccessOp, operandVals);
+      if (SourceRefLattice::isCopiedAggregateRead(op->getResult(0))) {
+        newVals = recordReadCopy(op, newVals);
+      }
       propagateIfChanged(results.front(), results.front()->setValue(newVals));
     }
     return success();
@@ -409,26 +2349,68 @@ LogicalResult SourceRefAnalysis::visitOperation(
 
   if (auto createArray = llvm::dyn_cast<CreateArrayOp>(op)) {
     auto createArrayRes = createArray.getResult();
+    SourceRef arrayRoot(llvm::cast<OpResult>(createArrayRes));
+    auto arrayType = createArray.getType();
+
+    if (arrayType.hasStaticShape()) {
+      SourceRefLatticeValue newArrayValue(arrayType.getShape());
+      for (size_t i = 0; i < newArrayValue.getArraySize(); ++i) {
+        (void)newArrayValue.getElemFlatIdx(i).setValue(
+            SourceRefLatticeValue(getArrayElementAddress(arrayRoot, i))
+        );
+      }
+      propagateIfChanged(results.front(), results.front()->setValue(newArrayValue));
+    } else {
+      SourceRefLatticeValue newArrayValue(arrayRoot);
+      propagateIfChanged(results.front(), results.front()->setValue(newArrayValue));
+    }
+
     const auto &elements = createArray.getElements();
     if (elements.empty()) {
-      propagateIfChanged(
-          results.front(),
-          results.front()->setValue(SourceRef(llvm::cast<OpResult>(createArrayRes)))
-      );
       return success();
     }
 
-    SourceRefLatticeValue newArrayVal(createArray.getType().getShape());
+    const bool mayBeSkipped = dataflow::isInMaybeSkippedScfRegion(op);
+    StorageState *state = getStorageState(op);
+    size_t aggregateAliasIndex = 0;
     for (auto [i, element] : llvm::enumerate(elements)) {
-      (void)newArrayVal.getElemFlatIdx(i).setValue(operandVals.at(element)->getValue());
+      SourceRef elementAddress = getArrayElementAddress(arrayRoot, i);
+      SourceRefLatticeValue elementAddressValue(elementAddress);
+      SourceRefLatticeValue elementValue = getStoredValue(element);
+      state->recordStorageWrite(
+          op, i, elementAddressValue, elementValue, element.getType(), mayBeSkipped
+      );
+      if (llvm::isa<ArrayType, StructType, PodType>(element.getType())) {
+        state->recordAggregateAlias(
+            op, aggregateAliasIndex++, elementValue, elementAddressValue, mayBeSkipped
+        );
+      }
     }
-    propagateIfChanged(results.front(), results.front()->setValue(newArrayVal));
     return success();
   }
 
   if (auto newPod = llvm::dyn_cast<NewPodOp>(op)) {
     auto newPodValue = SourceRefLattice::getDefaultValue(newPod.getResult());
     propagateIfChanged(results.front(), results.front()->setValue(newPodValue));
+    SourceRef podRoot(llvm::cast<OpResult>(newPod.getResult()));
+    size_t aggregateAliasIndex = 0;
+    for (auto [idx, record] : llvm::enumerate(newPod.getInitializedRecordValues())) {
+      auto recordRef =
+          podRoot.createChild(SourceRefIndex(StringAttr::get(op->getContext(), record.name)));
+      ensure(succeeded(recordRef), "could not create initialized POD record SourceRef");
+      SourceRefLatticeValue recordValue = getStoredValue(record.value);
+      StorageState *state = getStorageState(op);
+      SourceRefLatticeValue recordAddress(*recordRef);
+      const bool mayBeSkipped = dataflow::isInMaybeSkippedScfRegion(op);
+      state->recordStorageWrite(
+          op, idx, recordAddress, recordValue, record.value.getType(), mayBeSkipped
+      );
+      if (llvm::isa<ArrayType, StructType, PodType>(record.value.getType())) {
+        state->recordAggregateAlias(
+            op, aggregateAliasIndex++, recordValue, recordAddress, mayBeSkipped
+        );
+      }
+    }
     return success();
   }
 
@@ -443,24 +2425,6 @@ LogicalResult SourceRefAnalysis::visitOperation(
     propagateIfChanged(result, updated);
   }
   return success();
-}
-
-/// Return whether a value can carry shared component identity, including through value aggregates.
-static bool containsComponentHandle(Type type) {
-  // An unresolved type variable may be instantiated with a component handle or an aggregate
-  // containing one, so its storage effects must also be treated conservatively.
-  if (llvm::isa<StructType, polymorphic::TypeVarType>(type)) {
-    return true;
-  }
-  if (auto array = llvm::dyn_cast<ArrayType>(type)) {
-    return containsComponentHandle(array.getElementType());
-  }
-  if (auto pod = llvm::dyn_cast<PodType>(type)) {
-    return llvm::any_of(pod.getRecords(), [](auto record) {
-      return containsComponentHandle(record.getType());
-    });
-  }
-  return false;
 }
 
 LogicalResult SourceRefAnalysis::validateInput(ModuleOp module) {
@@ -491,21 +2455,97 @@ void SourceRefAnalysis::visitExternalCall(
     for (auto [result, lattice] : llvm::zip(call->getResults(), resultLattices)) {
       auto resultRef = SourceRefLattice::getSourceRef(result);
       ensure(succeeded(resultRef), "could not create external call SourceRef");
-      propagateIfChanged(lattice, lattice->setValue(*resultRef));
+      SourceRefLatticeValue resultValue(*resultRef);
+      propagateIfChanged(lattice, lattice->setValue(resultValue));
     }
-    return;
-  }
-  if (resultLattices.empty()) {
-    // `verif.include` and other no-result call-like ops still need to be
-    // treated as valid callable edges, but there are no results to
-    // translate back to the caller.
     return;
   }
   // Call is to a defined function with a body, but it's treated as external so we
   // can translate the results based on the arguments.
   auto funcOpRes = resolveCallable<FuncDefOp>(tables, call);
-  ensure(succeeded(funcOpRes), "could not lookup called function");
-  auto funcOp = funcOpRes->get();
+  if (failed(funcOpRes) || !*funcOpRes) {
+    // Other callable operations, such as verif.contract, can have a body
+    // without defining function storage effects to translate. In particular,
+    // resultless calls have no value lattice to update either.
+    return;
+  }
+
+  TranslationMap storageTranslation;
+  FuncDefOp funcOp = funcOpRes->get();
+  // Storage effects are independent of return-value lattices, especially for void calls.
+  // Subscribe before copying the summary so forward definitions and nested calls converge.
+  (void)getOrCreateFor<StorageState::ScopeState>(
+      getProgramPointAfter(call.getOperation()), getProgramPointBefore(funcOp.getOperation())
+  );
+  for (unsigned i = 0; i < funcOp.getNumArguments(); i++) {
+    SourceRefLatticeValue argumentValue =
+        static_cast<const Lattice *>(operandLattices[i])->getValue();
+    const bool isAggregate =
+        llvm::isa<ArrayType, StructType, PodType>(call->getOperand(i).getType());
+    if (!isAggregate) {
+      argumentValue = getDependencyState(dataflowSolver_, call->getOperand(i));
+    }
+    SourceRef argumentRef(funcOp.getArgument(i));
+    // Aggregate value lattices are shaped by their elements. Storage effects,
+    // however, need the aggregate root so a callee selection is appended only
+    // once (e.g. `%arg[0]`, never `%arg[0][0]`).
+    if (llvm::isa<StructType>(call->getOperand(i).getType())) {
+      storageTranslation.insert_or_assign(
+          argumentRef, getDependencyState(dataflowSolver_, call->getOperand(i))
+      );
+    } else if (isAggregate) {
+      auto blockArgument = llvm::dyn_cast<BlockArgument>(call->getOperand(i));
+      const bool isRegionArgument =
+          blockArgument &&
+          llvm::isa_and_present<RegionBranchOpInterface>(blockArgument.getOwner()->getParentOp());
+      auto storageArgumentRef = SourceRefLattice::getSourceRef(call->getOperand(i));
+      // Region arguments inherit storage from incoming values, as in setToEntryState.
+      // A fresh block-argument root would discard those contents at the call boundary.
+      if (!isRegionArgument && succeeded(storageArgumentRef)) {
+        storageTranslation.insert_or_assign(
+            argumentRef, SourceRefLatticeValue(*storageArgumentRef)
+        );
+      } else if (argumentValue.isScalar()) {
+        // Scalar lattices name the selected aggregate, including every incoming
+        // storage alternative for a region argument.
+        storageTranslation.insert_or_assign(argumentRef, argumentValue);
+      } else if (auto arrayType = llvm::dyn_cast<ArrayType>(call->getOperand(i).getType())) {
+        // Propagated arrays and array.extract values have one lattice element per
+        // selected leaf. Recover the selected subarray address by removing the
+        // dimensions belonging to the argument type from every leaf. This keeps
+        // the extract path while avoiding a duplicated callee index during
+        // translation (e.g. `%matrix[1]` + callee `[0]`, not `%matrix[1][0][0]`).
+        SourceRefLatticeValue storageArgumentValue;
+        for (const SourceRef &leaf : argumentValue.foldToScalar()) {
+          SourceRef selectedAggregate = leaf;
+          bool recovered = true;
+          for (int64_t dim = 0; dim < arrayType.getRank(); ++dim) {
+            auto parent = selectedAggregate.getParentPrefix();
+            if (failed(parent)) {
+              recovered = false;
+              break;
+            }
+            selectedAggregate = *parent;
+          }
+          if (recovered) {
+            (void)storageArgumentValue.insert(selectedAggregate);
+          }
+        }
+        if (!storageArgumentValue.foldToScalar().empty()) {
+          storageTranslation.insert_or_assign(argumentRef, std::move(storageArgumentValue));
+        }
+      }
+    } else {
+      storageTranslation.insert_or_assign(argumentRef, argumentValue);
+    }
+  }
+  getStorageState(call.getOperation())->recordCalleeStorageWrites(call, funcOp, storageTranslation);
+
+  if (resultLattices.empty()) {
+    // Any shared component effects have been recorded above. Array/POD writes
+    // remain local, and there are no result values to translate back to the caller.
+    return;
+  }
 
   const auto *predecessors = getOrCreateFor<mlir::dataflow::PredecessorState>(
       getProgramPointAfter(call), getProgramPointAfter(call)
@@ -518,26 +2558,37 @@ void SourceRefAnalysis::visitExternalCall(
   }
   const auto returnSites = predecessors->getKnownPredecessors();
 
-  TranslationMap translation;
-  for (auto [arg, lattice] : llvm::zip_equal(funcOp.getArguments(), operandLattices)) {
-    translation[SourceRef(arg)] = lattice->getValue();
-  }
-
   for (auto [result, resultLattice] : llvm::zip(call->getResults(), resultLattices)) {
+    if (isMutableAggregateType(result.getType())) {
+      SmallVector<std::pair<Operation *, SourceRefLatticeValue>> returnValues;
+      for (Operation *returnSite : returnSites) {
+        const auto *returned = getLatticeElementFor(
+            getProgramPointAfter(call.getOperation()),
+            returnSite->getOperand(result.getResultNumber())
+        );
+        returnValues.emplace_back(returnSite, returned->getValue());
+      }
+      SourceRefLatticeValue references =
+          getStorageState(call.getOperation())
+              ->recordReturnedAggregate(result, returnValues, storageTranslation);
+      propagateIfChanged(resultLattice, resultLattice->setValue(references));
+      continue;
+    }
     SourceRefLatticeValue combined;
     unsigned resultNum = result.getResultNumber();
-    const bool isAggregate = llvm::isa<ArrayType, StructType, PodType>(result.getType());
     for (Operation *returnSite : returnSites) {
-      const auto *returned =
-          getLatticeElementFor(getProgramPointAfter(call), returnSite->getOperand(resultNum));
-      const auto &retVal = returned->getValue();
-      if (isAggregate) {
-        (void)combined.update(retVal.translate(translation).first);
-        continue;
-      }
-      for (const SourceRef &ref : retVal.foldToScalar()) {
-        (void)combined.update(translateCallReference(ref, translation, funcOp, call).first);
-      }
+      (void)getLatticeElementFor(
+          getProgramPointAfter(call.getOperation()), returnSite->getOperand(resultNum)
+      );
+      // Struct handles and scalars both retain the observation at their SSA definition.
+      // Re-reading an unresolved handle's slot at the return would follow later overwrites.
+      SourceRefLatticeValue returnDependencies =
+          getDependencyState(dataflowSolver_, returnSite->getOperand(resultNum));
+      auto translatedVal = getStorageState(call.getOperation())
+                               ->translateCallDependencies(
+                                   returnDependencies, storageTranslation, call.getOperation()
+                               );
+      (void)combined.update(translatedVal);
     }
     propagateIfChanged(resultLattice, resultLattice->setValue(combined));
   }
@@ -615,6 +2666,14 @@ struct ConstraintDependencyGraph::QuerySourceIndex {
         }
       }
       return *entry.maxEnd;
+    }
+
+    void insert(ArrayRef<SourceRefIndex> path, const SourceRef &source) {
+      Node *node = this;
+      for (const SourceRefIndex &index : path) {
+        node = index.isIndex() ? &node->elements[index.getIndex()] : &node->fieldsAndRanges[index];
+      }
+      node->sources.push_back(source);
     }
 
     void finalize() {
@@ -717,11 +2776,7 @@ struct ConstraintDependencyGraph::QuerySourceIndex {
   DenseMap<llvm::PointerUnion<Value, Operation *>, Node> roots;
 
   void insert(const SourceRef &source) {
-    Node *node = &roots[source.getOverlapRoot()];
-    for (const SourceRefIndex &index : source.getPath()) {
-      node = index.isIndex() ? &node->elements[index.getIndex()] : &node->fieldsAndRanges[index];
-    }
-    node->sources.push_back(source);
+    roots[source.getOverlapRoot()].insert(source.getPath(), source);
   }
 };
 
@@ -855,15 +2910,21 @@ ConstraintDependencyGraph::computeConstraints(DataFlowSolver &solver, AnalysisMa
     }
 
     for (Value operand : op->getOperands()) {
-      auto operandRefs = SourceRefAnalysis::getValueState(solver, operand).foldToScalar();
-      for (const SourceRef &ref : operandRefs) {
-        ref2Val[ref].insert(operand);
+      for (const SourceRefLatticeValue &state :
+           {SourceRefAnalysis::getValueState(solver, operand),
+            SourceRefAnalysis::getDependencyState(solver, operand)}) {
+        for (const SourceRef &ref : state.foldToScalar()) {
+          ref2Val[ref].insert(operand);
+        }
       }
     }
     for (Value result : op->getResults()) {
-      auto resultRefs = SourceRefAnalysis::getValueState(solver, result).foldToScalar();
-      for (const SourceRef &ref : resultRefs) {
-        ref2Val[ref].insert(result);
+      for (const SourceRefLatticeValue &state :
+           {SourceRefAnalysis::getValueState(solver, result),
+            SourceRefAnalysis::getDependencyState(solver, result)}) {
+        for (const SourceRef &ref : state.foldToScalar()) {
+          ref2Val[ref].insert(result);
+        }
       }
     }
     auto writeTargetState = SourceRefAnalysis::getWriteTargetState(solver, op);
@@ -877,118 +2938,146 @@ ConstraintDependencyGraph::computeConstraints(DataFlowSolver &solver, AnalysisMa
     }
   });
 
-  /**
-   * Step two of the analysis is to traverse all of the constrain calls.
-   * This is the nested analysis, basically.
-   * Constrain functions don't return, so we don't need to compute "values" from
-   * the call. We just need to see what constraints are generated here, and
-   * add them to the transitive closures.
-   */
-  SymbolTableCollection tables;
-  auto fnCallWalker = [this, &solver, &am, &tables](CallOp fnCall) mutable {
-    if (!dataflow::isOperationLive(solver, fnCall.getOperation())) {
-      return;
-    }
-    auto res = resolveCallable<FuncDefOp>(tables, fnCall);
-    ensure(succeeded(res), "could not resolve constrain call");
-
-    auto fn = res->get();
-    if (!fn.isStructConstrain()) {
-      return;
-    }
-    // Nested
-    auto calledStruct = fn.getOperation()->getParentOfType<StructDefOp>();
-    SourceRefRemappings translations, booleanIdentities, storageIdentities;
-
-    // Map fn parameters to args in the call op
-    for (auto [arg, operand] : llvm::zip_equal(fn.getArguments(), fnCall.getArgOperands())) {
-      translations.emplace_back(SourceRef(arg), SourceRefAnalysis::getValueState(solver, operand));
-      mapDirectCallOperand(solver, arg, operand, booleanIdentities);
-      if (preservesSourceIdentity(operand, translations.back().second)) {
-        storageIdentities.push_back(translations.back());
-      }
-    }
-    auto &childAnalysis =
-        am.getChildAnalysis<ConstraintDependencyGraphStructAnalysis>(calledStruct);
-    if (!childAnalysis.constructed(ctx)) {
-      ensure(
-          succeeded(childAnalysis.runAnalysis(solver, am, {.runIntraprocedural = false})),
-          "could not construct CDG for child struct"
-      );
-    }
-    const auto &childGraph = childAnalysis.getResult(ctx);
-    auto translatedCDG =
-        childGraph.translateWithIdentities(translations, booleanIdentities, storageIdentities);
-    // Update the refMap with the translation
-    const auto &translatedRef2Val = translatedCDG.getRef2Val();
-    ref2Val.insert(translatedRef2Val.begin(), translatedRef2Val.end());
-
-    // Now, union sets based on the translation
-    // We should be able to just merge what is in the translatedCDG to the current CDG
-    auto &tSets = translatedCDG.signalSets;
-    for (const auto *entry : tSets) {
-      if (!entry->isLeader()) {
-        continue;
-      }
-      auto leader = entry->getData();
-      for (const SourceRef &member : tSets.members(*entry)) {
-        signalSets.unionSets(leader, member);
-      }
-    }
-    for (const auto &[source, targets] : translatedCDG.dependencyEdges) {
-      for (const auto &[target, elementwise] : targets.pairs) {
-        addDependencyEdge(source, target, elementwise);
-      }
-    }
-    for (const auto &group : translatedCDG.dependencyGroups) {
-      addDependencyGroup(group);
-    }
-    for (const auto &[source, targets] : translatedCDG.conditionalDependencyEdges) {
-      conditionalDependencyEdges[source].insert(targets.begin(), targets.end());
-    }
-    for (const auto *entry : translatedCDG.equalityAliases) {
-      if (entry->isLeader()) {
-        for (const SourceRef &member : translatedCDG.equalityAliases.members(*entry)) {
-          equalityAliases.unionSets(entry->getData(), member);
-        }
-      }
-    }
-    for (const auto &[ref, literals] : translatedCDG.booleanEqualities) {
-      booleanEqualities[ref] |= literals;
-    }
-    // A ranged equality applies to each covered initializer, even though its path does
-    // not exactly match the concrete index used in the identity translation.
-    for (const auto &[element, replacement] : booleanIdentities) {
-      const SourceRef &initializer = replacement.getSingleValue();
-      if (element.getPath().empty() || !initializer.isRooted()) {
-        continue;
-      }
-      childGraph.forEachQuerySource(
-          element, /*includeDescendants=*/true, [&](const SourceRef &source) {
-        auto it = childGraph.booleanEqualities.find(source);
-        if (it != childGraph.booleanEqualities.end() && !source.isValidPrefix(element)) {
-          auto suffix = source.getPath().drop_front(element.getPath().size());
-          booleanEqualities[initializer.withSuffix(suffix)] |= it->second;
-        }
-      }
-      );
-    }
-    auto &translatedAliases = translatedCDG.directAliases;
-    for (const auto *leaderIt : translatedAliases) {
-      if (!leaderIt->isLeader()) {
-        continue;
-      }
-      const SourceRef &leader = leaderIt->getData();
-      for (const SourceRef &member : translatedAliases.members(*leaderIt)) {
-        directAliases.unionSets(leader, member);
-      }
-    }
-    // And update the constant sets
-    for (auto &[ref, constSet] : translatedCDG.constantSets) {
-      constantSets[ref].insert(constSet.begin(), constSet.end());
-    }
-  };
   if (!ctx.runIntraproceduralAnalysis()) {
+    /**
+     * Step two of the analysis is to traverse all of the constrain calls.
+     * This is the nested analysis, basically.
+     * Constrain functions don't return, so we don't need to compute "values" from
+     * the call. We just need to see what constraints are generated here, and
+     * add them to the transitive closures.
+     */
+    SymbolTableCollection tables;
+    auto fnCallWalker = [this, &solver, &am, &tables](CallOp fnCall) mutable {
+      if (!dataflow::isOperationLive(solver, fnCall.getOperation())) {
+        return;
+      }
+      auto res = resolveCallable<FuncDefOp>(tables, fnCall);
+      ensure(succeeded(res), "could not resolve constrain call");
+
+      auto fn = res->get();
+      if (!fn.isStructConstrain()) {
+        return;
+      }
+      // Nested
+      auto calledStruct = fn.getOperation()->getParentOfType<StructDefOp>();
+      SourceRefRemappings translations, booleanIdentities, storageIdentities;
+
+      // Map fn parameters to args in the call op
+      for (unsigned i = 0; i < fn.getNumArguments(); i++) {
+        SourceRef prefix(fn.getArgument(i));
+        Value operand = fnCall.getOperand(i);
+        SourceRefLatticeValue val;
+        if (isMutableAggregateType(operand.getType())) {
+          // Keep the storage address until the complete child path is translated.
+          // Resolving array elements here and again below would re-read captured
+          // scalar dependencies after subsequent writes to their original slots.
+          val = SourceRefAnalysis::getValueState(solver, operand);
+        } else {
+          // Scalars and struct handles retain their original SSA observation.
+          val = SourceRefAnalysis::getDependencyState(solver, operand);
+        }
+        translations.emplace_back(prefix, val);
+        mapDirectCallOperand(solver, fn.getArgument(i), operand, booleanIdentities);
+        auto storage = SourceRefAnalysis::getValueState(solver, operand);
+        if (preservesSourceIdentity(operand, storage)) {
+          // A component argument denotes the handle already captured at its read.
+          auto &identity = llvm::isa<StructType>(operand.getType()) ? val : storage;
+          storageIdentities.emplace_back(prefix, std::move(identity));
+        }
+      }
+      auto &childAnalysis =
+          am.getChildAnalysis<ConstraintDependencyGraphStructAnalysis>(calledStruct);
+      if (!childAnalysis.constructed(ctx)) {
+        ensure(
+            succeeded(childAnalysis.runAnalysis(solver, am, {.runIntraprocedural = false})),
+            "could not construct CDG for child struct"
+        );
+      }
+      const auto &childGraph = childAnalysis.getResult(ctx);
+      auto translatedCDG = childGraph.translateWithIdentities(
+          translations, booleanIdentities, storageIdentities,
+          [&solver, call = fnCall.getOperation()](const SourceRef &prefix, const SourceRef &ref) {
+        // Only aggregate arguments expose storage paths to resolve at the call.
+        // Scalar mappings already contain the dependencies of their captured value.
+        if (isAggregateType(prefix.getType())) {
+          const SourceRef entryRef =
+              isMutableAggregateType(prefix.getType()) ? ref.withoutComponentCapture() : ref;
+          return SourceRefAnalysis::getDependencyState(
+              solver, SourceRefLatticeValue(entryRef), call
+          );
+        }
+        return SourceRefLatticeValue(ref);
+      }
+      );
+      // Update the refMap with the translation
+      const auto &translatedRef2Val = translatedCDG.getRef2Val();
+      ref2Val.insert(translatedRef2Val.begin(), translatedRef2Val.end());
+
+      // Now, union sets based on the translation
+      // We should be able to just merge what is in the translatedCDG to the current CDG
+      auto &tSets = translatedCDG.signalSets;
+      for (const auto *entry : tSets) {
+        if (!entry->isLeader()) {
+          continue;
+        }
+        auto leader = entry->getData();
+        for (const SourceRef &member : tSets.members(*entry)) {
+          signalSets.unionSets(leader, member);
+        }
+      }
+      for (const auto &[source, targets] : translatedCDG.dependencyEdges) {
+        for (const auto &[target, elementwise] : targets.pairs) {
+          addDependencyEdge(source, target, elementwise);
+        }
+      }
+      for (const auto &group : translatedCDG.dependencyGroups) {
+        addDependencyGroup(group);
+      }
+      for (const auto &[source, targets] : translatedCDG.conditionalDependencyEdges) {
+        conditionalDependencyEdges[source].insert(targets.begin(), targets.end());
+      }
+      for (const auto *entry : translatedCDG.equalityAliases) {
+        if (entry->isLeader()) {
+          for (const SourceRef &member : translatedCDG.equalityAliases.members(*entry)) {
+            equalityAliases.unionSets(entry->getData(), member);
+          }
+        }
+      }
+      for (const auto &[ref, literals] : translatedCDG.booleanEqualities) {
+        booleanEqualities[ref] |= literals;
+      }
+      // A ranged equality applies to each covered initializer, even though its path does
+      // not exactly match the concrete index used in the identity translation.
+      for (const auto &[element, replacement] : booleanIdentities) {
+        const SourceRef &initializer = replacement.getSingleValue();
+        if (element.getPath().empty() || !initializer.isRooted()) {
+          continue;
+        }
+        childGraph.forEachQuerySource(
+            element, /*includeDescendants=*/true, [&](const SourceRef &source) {
+          auto it = childGraph.booleanEqualities.find(source);
+          if (it != childGraph.booleanEqualities.end() && !source.isValidPrefix(element)) {
+            auto suffix = source.getPath().drop_front(element.getPath().size());
+            booleanEqualities[initializer.withSuffix(suffix)] |= it->second;
+          }
+        }
+        );
+      }
+      auto &translatedAliases = translatedCDG.directAliases;
+      for (const auto *leaderIt : translatedAliases) {
+        if (!leaderIt->isLeader()) {
+          continue;
+        }
+        const SourceRef &leader = leaderIt->getData();
+        for (const SourceRef &member : translatedAliases.members(*leaderIt)) {
+          directAliases.unionSets(leader, member);
+        }
+      }
+      // And update the constant sets
+      for (auto &[ref, constSet] : translatedCDG.constantSets) {
+        constantSets[ref].insert(constSet.begin(), constSet.end());
+      }
+    };
     constrainFnOp.walk(fnCallWalker);
   }
 
@@ -1005,7 +3094,7 @@ void ConstraintDependencyGraph::propagateBooleanEqualities(BooleanEqualities &eq
     const SourceRef &alias = entry->getData();
     if (!getReferenceArrayIndices(alias).empty()) {
       indexedAliases.push_back(&alias);
-      if (hasIndexRange(alias)) {
+      if (hasRangeIndex(alias)) {
         rangedAliases.push_back(&alias);
       }
     }
@@ -1049,7 +3138,7 @@ void ConstraintDependencyGraph::propagateBooleanEqualities(BooleanEqualities &eq
       }
       // A point can intersect a ranged alias, and a range can cover point aliases.
       if (!getReferenceArrayIndices(*prefix).empty()) {
-        for (const SourceRef *source : hasIndexRange(*prefix) ? indexedAliases : rangedAliases) {
+        for (const SourceRef *source : hasRangeIndex(*prefix) ? indexedAliases : rangedAliases) {
           if (*source != *prefix && source->overlaps(*prefix)) {
             propagateClass(*source, *prefix);
           }
@@ -1077,7 +3166,23 @@ void ConstraintDependencyGraph::addDependencyGroup(ArrayRef<SourceRef> signals, 
     addDependencyEdge(signals[1], signals[0], elementwise);
     return;
   }
-  assert(!elementwise && "only a pair of single-source reads can prove corresponding indices");
+  if (elementwise) {
+    // Materialized cells from corresponding reads may outnumber the two physical operands.
+    // Index their dimension selections so disjoint cells never form a dependency edge.
+    QuerySourceIndex::Node indexedCells;
+    for (const SourceRef &signal : signals) {
+      indexedCells.insert(getReferenceArrayIndices(signal), signal);
+    }
+    indexedCells.finalize();
+    for (const SourceRef &signal : signals) {
+      indexedCells.visit(getReferenceArrayIndices(signal), false, [&](const SourceRef &target) {
+        if (signal != target) {
+          addDependencyEdge(signal, target, true);
+        }
+      });
+    }
+    return;
+  }
   unsigned id = dependencyGroups.size();
   dependencyGroups.emplace_back(signals);
   for (const SourceRef &signal : signals) {
@@ -1134,37 +3239,60 @@ void ConstraintDependencyGraph::walkConstrainOp(mlir::DataFlowSolver &solver, Op
       continue;
     }
     for (const SourceRef &conditionRef :
-         SourceRefAnalysis::getValueState(solver, ifOp.getCondition()).foldToScalar()) {
+         SourceRefAnalysis::getDependencyState(solver, ifOp.getCondition()).foldToScalar()) {
       if (!conditionRef.isConstant() && !conditionRef.isTemplateConstant()) {
         conditionalUsages.push_back(conditionRef);
       }
     }
   }
 
+  const bool elementwise = haveCorrespondingArrayIndices(emitOp, solver);
+  bool correspondingDependencies = elementwise;
   for (auto operand : emitOp->getOperands()) {
-    auto latticeVal = SourceRefAnalysis::getValueState(solver, operand);
+    std::optional<SourceRef> address;
+    if (correspondingDependencies) {
+      address = getDirectReference(solver, operand);
+      correspondingDependencies = address.has_value();
+    }
+    auto latticeVal = SourceRefAnalysis::getDependencyState(solver, operand, emitOp);
     for (const auto &ref : latticeVal.foldToScalar()) {
       if (ref.isConstant() || ref.isTemplateConstant()) {
         constUsages.push_back(ref);
       } else {
+        // SSA array indices only correlate dependencies which still name those array locations.
+        if (address && (address->getPath().size() != ref.getPath().size() ||
+                        !containsSelection(*address, ref))) {
+          correspondingDependencies = false;
+        }
         signalUsages.insert(ref);
       }
     }
   }
 
-  const bool elementwise = haveCorrespondingArrayIndices(emitOp, solver);
+  std::optional<SourceRef> materializedSelection;
+  SmallVector<std::pair<SourceRef, SourceRef>> materializedPairs;
   if (auto eq = llvm::dyn_cast<EmitEqualityOp>(emitOp)) {
     auto lhs = getDirectReference(solver, eq.getLhs());
     auto rhs = getDirectReference(solver, eq.getRhs());
     if (lhs && rhs && lhs->isConstant() != rhs->isConstant()) {
       const SourceRef &literal = lhs->isConstant() ? *lhs : *rhs;
       const SourceRef &signal = lhs->isConstant() ? *rhs : *lhs;
+      // Cells of a single ranged read are alternatives, not mutually constrained signals.
+      // A marker reached in reverse returns to the full selection that emitted the constraint.
+      if (hasRangeIndex(signal) && signalUsages.size() > 1 &&
+          llvm::all_of(signalUsages, [&](const SourceRef &cell) {
+        return signal.getPath().size() == cell.getPath().size() && containsSelection(signal, cell);
+      })) {
+        materializedSelection = signal;
+      }
       const bool isOne = literal.isConstantLiteral(1);
       if (isOne || literal.isConstantLiteral(0)) {
         booleanEqualities[signal].set(isOne);
       }
     } else if (lhs && rhs && lhs->isRooted() && rhs->isRooted() && *lhs != *rhs) {
-      if (!hasIndexRange(*lhs) && !hasIndexRange(*rhs)) {
+      if (!hasRangeIndex(*lhs) && !hasRangeIndex(*rhs)) {
+        materializedPairs =
+            getMaterializedEqualityPairs(solver, eq, *lhs, *rhs, signalUsages.size());
         equalityAliases.unionSets(*lhs, *rhs);
         // Query normalization uses exact locations named by block arguments or storage reads.
         if (llvm::all_of(eq->getOperands(), [](Value operand) {
@@ -1184,14 +3312,24 @@ void ConstraintDependencyGraph::walkConstrainOp(mlir::DataFlowSolver &solver, Op
 
   // Compute a transitive closure over the signals.
   if (!signalUsages.empty()) {
-    addDependencyGroup(signalUsages.getArrayRef(), elementwise);
+    if (!materializedPairs.empty()) {
+      for (const auto &[left, right] : materializedPairs) {
+        addDependencyEdge(left, right, /*elementwise=*/false);
+        addDependencyEdge(right, left, /*elementwise=*/false);
+      }
+    } else if (!materializedSelection) {
+      addDependencyGroup(signalUsages.getArrayRef(), correspondingDependencies);
+    }
     auto leader = signalSets.getOrInsertLeaderValue(signalUsages.front());
     for (const SourceRef &signal : llvm::drop_begin(signalUsages)) {
       signalSets.unionSets(leader, signal);
     }
   }
+  ArrayRef<SourceRef> markerSignals = materializedSelection
+                                          ? ArrayRef<SourceRef>(*materializedSelection)
+                                          : signalUsages.getArrayRef();
   for (const SourceRef &conditionRef : conditionalUsages) {
-    for (const SourceRef &signalRef : signalUsages) {
+    for (const SourceRef &signalRef : markerSignals) {
       if (conditionRef != signalRef) {
         conditionalDependencyEdges[conditionRef].insert(signalRef);
         conditionalDependencyEdges[signalRef].insert(conditionRef);
@@ -1207,7 +3345,7 @@ void ConstraintDependencyGraph::walkConstrainOp(mlir::DataFlowSolver &solver, Op
 }
 
 SourceRefSet ConstraintDependencyGraph::translateInternalSubobject(
-    const SourceRef &ref, const SourceRefRemappings &translation
+    const SourceRef &ref, llvm::function_ref<SourceRefSet(const SourceRef &)> translate
 ) const {
   SourceRefSet result;
   SourceRefSet seen = {ref};
@@ -1231,7 +3369,7 @@ SourceRefSet ConstraintDependencyGraph::translateInternalSubobject(
           }
           auto equivalent = alias->withSuffix(suffix);
           if (seen.insert(equivalent).second) {
-            auto translated = translateRef(equivalent, translation);
+            auto translated = translate(equivalent);
             if (!hasSignal(translated)) {
               pending.push_back(std::move(equivalent));
             }
@@ -1244,9 +3382,11 @@ SourceRefSet ConstraintDependencyGraph::translateInternalSubobject(
   return result;
 }
 
-ConstraintDependencyGraph
-ConstraintDependencyGraph::translate(SourceRefRemappings translation) const {
-  return translateWithIdentities(translation, translation, {});
+ConstraintDependencyGraph ConstraintDependencyGraph::translate(
+    const SourceRefRemappings &translation,
+    const std::function<SourceRefLatticeValue(const SourceRef &, const SourceRef &)> &resolve
+) const {
+  return translateWithIdentities(translation, translation, {}, resolve);
 }
 
 ConstraintDependencyGraph ConstraintDependencyGraph::translate(
@@ -1257,9 +3397,11 @@ ConstraintDependencyGraph ConstraintDependencyGraph::translate(
 
 ConstraintDependencyGraph ConstraintDependencyGraph::translateWithIdentities(
     const SourceRefRemappings &translation, const SourceRefRemappings &booleanIdentities,
-    const SourceRefRemappings &storageIdentities
+    const SourceRefRemappings &storageIdentities,
+    const std::function<SourceRefLatticeValue(const SourceRef &, const SourceRef &)> &resolve
 ) const {
   ConstraintDependencyGraph res(mod, structDef, ctx);
+  auto translate = [&](const SourceRef &ref) { return translateRef(ref, translation, resolve); };
   for (const auto &[source, literals] : booleanEqualities) {
     auto translated = translateRef(source, booleanIdentities);
     if (translated.size() == 1 && translated.begin()->isRooted()) {
@@ -1287,7 +3429,7 @@ ConstraintDependencyGraph ConstraintDependencyGraph::translateWithIdentities(
       aliases.push_back(alias);
       // A literal applies to every selected element. Aliasing two selections also requires
       // that translation preserved their index correspondence.
-      if ((hasIndexRange(member) || hasIndexRange(alias)) &&
+      if ((hasRangeIndex(member) || hasRangeIndex(alias)) &&
           getReferenceArrayIndices(member) != getReferenceArrayIndices(alias)) {
         continue;
       }
@@ -1310,7 +3452,7 @@ ConstraintDependencyGraph ConstraintDependencyGraph::translateWithIdentities(
     // translate everything in this set first
     std::vector<SourceRef> translatedSignals, translatedConsts;
     for (const SourceRef &member : signalSets.members(*entry)) {
-      auto translated = translateRef(member, translation);
+      auto translated = translate(member);
       if (translated.empty()) {
         continue;
       }
@@ -1352,13 +3494,13 @@ ConstraintDependencyGraph ConstraintDependencyGraph::translateWithIdentities(
   // gives them a caller-visible name. Each substitution preserves the selected suffix.
   std::unordered_map<SourceRef, SourceRefSet, SourceRef::Hash> translatedSubobjects;
   auto translateEndpoint = [&](const SourceRef &ref) {
-    auto mapped = translateRef(ref, translation);
+    auto mapped = translate(ref);
     const bool internal = !hasSignal(mapped);
     if (internal && !conditionalDependencyEdges.empty() && !equalityAliases.empty() &&
         !ref.getPath().empty()) {
       auto [cached, inserted] = translatedSubobjects.try_emplace(ref);
       if (inserted) {
-        cached->second = translateInternalSubobject(ref, translation);
+        cached->second = translateInternalSubobject(ref, translate);
       }
       mapped.join(cached->second);
     }
@@ -1537,7 +3679,7 @@ ConstraintDependencyGraph ConstraintDependencyGraph::translateWithIdentities(
 
   // Translate ref2Val as well
   for (const auto &[ref, vals] : ref2Val) {
-    for (const auto &translatedRef : translateRef(ref, translation)) {
+    for (const auto &translatedRef : translate(ref)) {
       res.ref2Val[translatedRef].insert(vals.begin(), vals.end());
     }
   }
@@ -1798,7 +3940,7 @@ SourceRefSet ConstraintDependencyGraph::getConstrainingValues(const SourceRef &r
   // A strict subset requires two ranges on the same root. Concrete results need no comparison.
   DenseMap<Value, SmallVector<const SourceRef *, 1>> rangesByRoot;
   for (const SourceRef &candidate : normalized) {
-    if (candidate.isRooted() && hasIndexRange(candidate)) {
+    if (candidate.isRooted() && hasRangeIndex(candidate)) {
       rangesByRoot[*candidate.getRoot()].push_back(&candidate);
     }
   }

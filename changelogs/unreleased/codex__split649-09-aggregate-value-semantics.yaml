@@ -1,0 +1,3 @@
+fixed:
+  - Preserve observation-time array and POD contents, shared component handles, and copied interval expressions across storage operations, structured control flow, and calls.
+  - Preserve known array elements and POD fields when a loop carries a conditional array result back to its input.

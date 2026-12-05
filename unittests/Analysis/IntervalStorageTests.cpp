@@ -30,6 +30,7 @@
 #include <llvm/ADT/STLFunctionalExtras.h>
 #include <llvm/Support/raw_ostream.h>
 
+#include <algorithm>
 #include <functional>
 #include <gtest/gtest.h>
 #include <string>
@@ -123,7 +124,7 @@ protected:
   }
 
   /// Check definite and optional writes through arrays yielded by live conditional branches.
-  void checkConditionalArrayMutation(StringRef mutation);
+  void checkConditionalArrayMutation(StringRef mutation, int64_t replacement);
 
   /// Complete references, then initialize interval analysis normally through the solver.
   void
@@ -145,13 +146,18 @@ protected:
   void runObserved(
       ModuleOp mod,
       llvm::function_ref<void(Operation *, IntervalDataFlowAnalysis &, DataFlowSolver &)> observe,
-      llvm::function_ref<void(IntervalDataFlowAnalysis &, DataFlowSolver &)> check
+      llvm::function_ref<void(IntervalDataFlowAnalysis &, DataFlowSolver &)> check,
+      const std::function<void(DataFlowSolver &)> &seedReferences = {}
   ) {
     ASSERT_TRUE(succeeded(verify(mod)));
     auto smt = llvm::CreateZ3Solver();
     DataFlowSolver solver(DataFlowConfig().setInterprocedural(false));
     ASSERT_TRUE(succeeded(llzk::dataflow::loadAndRunRequiredAnalyses(solver, mod)));
-    solver.load<SourceRefAnalysis>();
+    if (seedReferences) {
+      seedReferences(solver);
+    } else {
+      solver.load<SourceRefAnalysis>();
+    }
     ObservedIntervalAnalysis *analysis = nullptr;
     analysis = solver.load<ObservedIntervalAnalysis>(
         smt, field,
@@ -186,7 +192,7 @@ protected:
     bool checkedFirstPass = false;
     runObserved(
         mod, [&](Operation *op, IntervalDataFlowAnalysis &analysis, DataFlowSolver &solver) {
-      if (op == producer) {
+      if (producer->isAncestor(op)) {
         sawProducer = true;
       }
       if (op == endOfConsumers && !checkedFirstPass) {
@@ -575,6 +581,52 @@ module attributes {llzk.lang} {
   }
 }
 
+// Copied unknown fields retain read barriers when their containing aggregate is replaced.
+TEST_F(IntervalStorageTests, CopiedConcreteReadsRespectWriteBarriers) {
+  auto mod = parseModule(R"mlir(
+!P = !pod.type<[@value: !felt.type, @other: !felt.type]>
+!W = !pod.type<[@child: !P]>
+module attributes {llzk.lang} {
+  function.def @test(%parent: !W, %input: !felt.type, %condition: i1) -> (!felt.type, !felt.type, !felt.type, !felt.type) {
+    %first = pod.read %parent[@child] : !W, !P
+    %before = pod.read %first[@value] : !P, !felt.type
+    scf.if %condition {
+      %replacement = pod.new { @value = %input, @other = %input } : !P
+      pod.write %parent[@child] = %replacement : !W, !P
+    }
+    %second = pod.read %parent[@child] : !W, !P
+    %after = pod.read %second[@value] : !P, !felt.type
+    %third = pod.read %parent[@child] : !W, !P
+    %again = pod.read %third[@value] : !P, !felt.type
+    %other = pod.read %third[@other] : !P, !felt.type
+    function.return %before, %after, %again, %other : !felt.type, !felt.type, !felt.type, !felt.type
+  }
+}
+)mlir");
+  ASSERT_TRUE(mod);
+  auto smt = llvm::CreateZ3Solver();
+  DataFlowSolver solver(DataFlowConfig().setInterprocedural(false));
+  llzk::dataflow::loadRequiredAnalyses(solver);
+  solver.load<SourceRefAnalysis>();
+  solver.load<IntervalDataFlowAnalysis>(smt, field, false, true);
+  ASSERT_TRUE(succeeded(solver.initializeAndRun(*mod)));
+  auto fn = *mod->getOps<function::FuncDefOp>().begin();
+  SmallVector<llvm::SMTExprRef> expressions;
+  for (Value value : fn.getBody().front().getTerminator()->getOperands()) {
+    const auto *lattice = solver.lookupState<IntervalAnalysisLattice>(value);
+    ASSERT_NE(lattice, nullptr);
+    const auto &stored = lattice->getValue().getScalarValue();
+    EXPECT_EQ(stored.getInterval(), Interval::Entire(field));
+    ASSERT_NE(stored.getExpr(), nullptr);
+    expressions.push_back(stored.getExpr());
+  }
+  EXPECT_FALSE(*expressions[0] == *expressions[1]);
+  EXPECT_TRUE(*expressions[1] == *expressions[2]);
+  EXPECT_FALSE(*expressions[2] == *expressions[3]);
+  smt->addConstraint(smt->mkNot(smt->mkEqual(expressions[0], expressions[1])));
+  EXPECT_EQ(smt->check(), std::optional<bool>(true));
+}
+
 // POD fields also need separate identities across a conditional overwrite of that field.
 TEST_F(IntervalStorageTests, ConcretePodReadSymbolsRespectWriteBarriers) {
   for (bool sameField : {false, true}) {
@@ -645,12 +697,14 @@ module attributes {llzk.lang} {
 
 // A POD read returns a mutable copy. An overwrite can distinguish its field from a sibling copy.
 TEST_F(IntervalStorageTests, EquivalentPodCopiesRespectFieldWrites) {
-  for (StringRef write : {"none", "other", "value", "conditional"}) {
+  auto check = [&](StringRef write, bool fresh) {
+    SCOPED_TRACE(fresh ? "local array" : "argument array");
     SCOPED_TRACE(write.str());
     auto mod = parseModule(R"mlir(
 !P = !pod.type<[@value: !felt.type, @other: !felt.type]>
 module attributes {llzk.lang} {
   function.def @test(%pods: !array.type<2 x !P>, %cond: i1) -> (!felt.type, !felt.type) {
+    %local = array.new : !array.type<2 x !P>
     %index = arith.constant 0 : index
     %seven = felt.const 7
     %p = array.read %pods[%index] : !array.type<2 x !P>, !P
@@ -666,6 +720,10 @@ module attributes {llzk.lang} {
 )mlir");
     ASSERT_TRUE(mod);
     auto fn = *mod->getOps<function::FuncDefOp>().begin();
+    if (fresh) {
+      auto local = *fn.getOps<array::CreateArrayOp>().begin();
+      fn.getArgument(0).replaceAllUsesWith(local.getResult());
+    }
     auto branch = *fn.getOps<scf::IfOp>().begin();
     auto store = *branch.thenBlock()->getOps<pod::WritePodOp>().begin();
     if (write != "conditional") {
@@ -695,7 +753,138 @@ module attributes {llzk.lang} {
     EXPECT_EQ(sibling.getInterval(), Interval::Entire(field));
     smt->addConstraint(smt->mkNot(smt->mkEqual(written.getExpr(), sibling.getExpr())));
     EXPECT_EQ(smt->check(), std::optional<bool>(write == "value" || write == "conditional"));
+  };
+  for (StringRef write : {"none", "other", "value", "conditional"}) {
+    check(write, false);
+    check(write, true);
   }
+}
+
+// Revisiting a conditional write must update the asserted field expression of its POD copy.
+TEST_F(IntervalStorageTests, ConditionalNestedPodWriteRefreshesAssertedConstraints) {
+  checkReadConstraints(
+      R"mlir(
+!P = !pod.type<[@value: !felt.type]>
+!Outer = !pod.type<[@child: !P]>
+module attributes {llzk.lang} {
+  function.def @test(%outer: !Outer, %cond: i1) -> (!felt.type, !felt.type) {
+    %seven = felt.const 7
+    %nine = felt.const 9
+    %p = pod.read %outer[@child] : !Outer, !P
+    %q = pod.read %outer[@child] : !Outer, !P
+    scf.if %cond {
+      pod.write %p[@value] = %seven : !P, !felt.type
+    }
+    %left = pod.read %p[@value] : !P, !felt.type
+    %right = pod.read %q[@value] : !P, !felt.type
+    // CONSTRAINTS
+    function.return %left, %right : !felt.type, !felt.type
+  }
+}
+)mlir",
+      /*constants=*/true, /*shouldAlias=*/false
+  );
+}
+
+// Writes to the same field of sibling POD copies each reach only their own copy.
+TEST_F(IntervalStorageTests, SiblingPodCopiesRetainIndependentWrites) {
+  auto mod = parseModule(R"mlir(
+!P = !pod.type<[@value: !felt.type]>
+!A = !array.type<2 x !P>
+module attributes {llzk.lang} {
+  function.def @test(%pods: !A) -> (!felt.type, !felt.type) {
+    %zero = arith.constant 0 : index
+    %p = array.read %pods[%zero] : !A, !P
+    %q = array.read %pods[%zero] : !A, !P
+    %seven = felt.const 7
+    %nine = felt.const 9
+    pod.write %p[@value] = %seven : !P, !felt.type
+    pod.write %q[@value] = %nine : !P, !felt.type
+    %left = pod.read %p[@value] : !P, !felt.type
+    %right = pod.read %q[@value] : !P, !felt.type
+    function.return %left, %right : !felt.type, !felt.type
+  }
+}
+)mlir");
+  ASSERT_TRUE(mod);
+  auto fn = *mod->getOps<function::FuncDefOp>().begin();
+  auto values = fn.getBody().front().getTerminator()->getOperands();
+  run(*mod, [&](IntervalDataFlowAnalysis &, DataFlowSolver &solver) {
+    expectValue(solver, values[0], UnreducedInterval(7, 7));
+    expectValue(solver, values[1], UnreducedInterval(9, 9));
+  });
+}
+
+// A runtime index selects the initial POD contents. Each copy owns subsequent field writes.
+TEST_F(IntervalStorageTests, RuntimeIndexPodCopyObservesItsOwnOverwrite) {
+  auto mod = parseModule(R"mlir(
+!P = !pod.type<[@value: !felt.type]>
+!A = !array.type<2 x !P>
+module attributes {llzk.lang} {
+  function.def @test(%i: index) -> (!felt.type, !felt.type, !felt.type) {
+    %three = felt.const 3
+    %nine = felt.const 9
+    %initial = pod.new { @value = %three } : !P
+    %array = array.new %initial, %initial : !A
+    %p = array.read %array[%i] : !A, !P
+    %q = array.read %array[%i] : !A, !P
+    %before = pod.read %q[@value] : !P, !felt.type
+    pod.write %q[@value] = %nine : !P, !felt.type
+    %after = pod.read %q[@value] : !P, !felt.type
+    %sibling = pod.read %p[@value] : !P, !felt.type
+    function.return %before, %after, %sibling : !felt.type, !felt.type, !felt.type
+  }
+}
+)mlir");
+  ASSERT_TRUE(mod);
+  auto fn = *mod->getOps<function::FuncDefOp>().begin();
+  auto values = fn.getBody().front().getTerminator()->getOperands();
+  run(*mod, [&](IntervalDataFlowAnalysis &, DataFlowSolver &solver) {
+    expectValue(solver, values[0], UnreducedInterval(3, 3));
+    expectValue(solver, values[1], UnreducedInterval(9, 9));
+    expectValue(solver, values[2], UnreducedInterval(3, 3));
+  });
+}
+
+// A single-block execute_region completes its write before a following field read.
+TEST_F(IntervalStorageTests, PodCopyObservesExecuteRegionOverwrite) {
+  auto mod = parseModule(R"mlir(
+!P = !pod.type<[@value: !felt.type]>
+!A = !array.type<1 x !P>
+module attributes {llzk.lang} {
+  function.def @test(%cond: i1) -> (!felt.type, !felt.type, !felt.type) {
+    %zero = arith.constant 0 : index
+    %three = felt.const 3
+    %seven = felt.const 7
+    %nine = felt.const 9
+    %initial = pod.new { @value = %three } : !P
+    %array = array.new %initial : !A
+    %copy = array.read %array[%zero] : !A, !P
+    %before = pod.read %copy[@value] : !P, !felt.type
+    scf.execute_region {
+      pod.write %copy[@value] = %nine : !P, !felt.type
+      scf.yield
+    }
+    %after = pod.read %copy[@value] : !P, !felt.type
+    scf.if %cond {
+      scf.execute_region {
+        pod.write %copy[@value] = %seven : !P, !felt.type
+        scf.yield
+      }
+    }
+    %afterIf = pod.read %copy[@value] : !P, !felt.type
+    function.return %before, %after, %afterIf : !felt.type, !felt.type, !felt.type
+  }
+}
+)mlir");
+  ASSERT_TRUE(mod);
+  auto fn = *mod->getOps<function::FuncDefOp>().begin();
+  auto values = fn.getBody().front().getTerminator()->getOperands();
+  run(*mod, [&](IntervalDataFlowAnalysis &, DataFlowSolver &solver) {
+    expectValue(solver, values[0], UnreducedInterval(3, 3));
+    expectValue(solver, values[1], UnreducedInterval(9, 9));
+    expectValue(solver, values[2], UnreducedInterval(7, 9));
+  });
 }
 
 // Refining one concrete read must not constrain a different value read after a write.
@@ -805,7 +994,9 @@ module attributes {llzk.lang} {
     }
     for (unsigned first : {0U, 2U}) {
       EXPECT_FALSE(*expressions[first] == *expressions[first + 1]);
-      EXPECT_EQ(expressions[first], analysis->getOrCreateSymbol(returned[first]));
+      // The direct write to leftPod's private field stores the input for every source index.
+      Value expectedLeft = storedRange && first == 2 ? fn.getArgument(4) : returned[first];
+      EXPECT_EQ(expressions[first], analysis->getOrCreateSymbol(expectedLeft));
       EXPECT_EQ(expressions[first + 1], analysis->getOrCreateSymbol(returned[first + 1]));
       smt->addConstraint(smt->mkEqual(
           expressions[first], smt->mkBitvector(toAPSInt(field.felt(7)), field.bitWidth())
@@ -1567,10 +1758,10 @@ module attributes {llzk.lang} {
     run(*mod, [&](IntervalDataFlowAnalysis &analysis, DataFlowSolver &) {
       auto range = SourceRefIndex::forArrayDimension(2);
       expectStored(analysis, SourceRef(fn.getArgument(0), {range}), Interval::Entire(field));
-      expectStored(
-          analysis, SourceRef(fn.getArgument(1), {range, SourceRefIndex(0)}),
-          Interval::Entire(field)
-      );
+      // The two row writes update their independent extracts and leave the parent untouched.
+      EXPECT_FALSE(analysis.getWriteResults().contains(
+          SourceRef(fn.getArgument(1), {range, SourceRefIndex(0)})
+      ));
       for (unsigned arg : {2U, 3U}) {
         expectStored(
             analysis, SourceRef(fn.getArgument(arg), {SourceRefIndex(0)}), Interval::Entire(field)
@@ -1901,6 +2092,7 @@ module attributes {llzk.lang} {
     array.write %source[%i, %j] = %nine : !A, !felt.type
     %old = pod.read %assigned[@values] : !W, !A
     array.write %old[%i, %zero] = %seven : !A, !felt.type
+    pod.write %assigned[@values] = %old : !W, !A
     pod.write %assigned[@values] = %source : !W, !A
     %copied = pod.read %assigned[@values] : !W, !A
     %value = array.read %copied[%i, %zero] : !A, !felt.type
@@ -1922,6 +2114,140 @@ module attributes {llzk.lang} {
     auto read = *fn.getOps<array::ReadArrayOp>().begin();
     expectValue(solver, read.getResult(), UnreducedInterval(field.zero(), field.maxVal()));
   });
+}
+
+// Writes following a region cannot change a row extracted or inserted inside it.
+TEST_F(IntervalStorageTests, NestedSubarrayCopiesExcludeLaterWrites) {
+  auto mod = parseModule(R"mlir(
+!M = !array.type<2,1 x !felt.type>
+!R = !array.type<1 x !felt.type>
+module attributes {llzk.lang} {
+  function.def @test() {
+    %zero = arith.constant 0 : index
+    %one = arith.constant 1 : index
+    %five = felt.const 5
+    %seven = felt.const 7
+    %nine = felt.const 9
+    %matrix = array.new : !M
+    %row = array.new %seven : !R
+    array.write %row[%zero] = %five : !R, !felt.type
+    %target = array.new : !M
+    scf.execute_region {
+      %copy = array.extract %matrix[%one] : !M
+      array.insert %target[%one] = %row : !M, !R
+      %element = array.read %copy[%zero] : !R, !felt.type
+      scf.yield
+    }
+    array.write %matrix[%one, %zero] = %nine : !M, !felt.type
+    array.write %row[%zero] = %nine : !R, !felt.type
+    %inserted = array.read %target[%one, %zero] : !M, !felt.type
+    function.return
+  }
+}
+)mlir");
+  ASSERT_TRUE(mod);
+  auto fn = *mod->getOps<function::FuncDefOp>().begin();
+  auto region = *fn.getOps<scf::ExecuteRegionOp>().begin();
+  auto extracted = *region.getRegion().front().getOps<array::ReadArrayOp>().begin();
+  auto inserted = *fn.getOps<array::ReadArrayOp>().begin();
+  run(*mod, [&](IntervalDataFlowAnalysis &, DataFlowSolver &solver) {
+    expectValue(solver, extracted.getResult(), Interval::Entire(field).firstUnreduced());
+    expectValue(solver, inserted.getResult(), UnreducedInterval(5, 5));
+  });
+}
+
+// Only storage carried into the next iteration can expose a later write to an extract.
+TEST_F(IntervalStorageTests, NestedExtractDistinguishesLoopCarriedStorage) {
+  auto mod = parseModule(R"mlir(
+!M = !array.type<1,1 x !felt.type>
+!R = !array.type<1 x !felt.type>
+module attributes {llzk.lang} {
+  function.def @test(%limit: index) {
+    %zero = arith.constant 0 : index
+    %one = arith.constant 1 : index
+    %five = felt.const 5
+    %seven = felt.const 7
+    %nine = felt.const 9
+    %matrix = array.new %five : !M
+    scf.for %i = %zero to %limit step %one {
+      %local = array.new %five : !M
+      scf.execute_region {
+        %row = array.extract %matrix[%zero] : !M
+        %element = array.read %row[%zero] : !R, !felt.type
+        %localRow = array.extract %local[%zero] : !M
+        %localElement = array.read %localRow[%zero] : !R, !felt.type
+        scf.yield
+      }
+      array.write %matrix[%zero, %zero] = %seven : !M, !felt.type
+      array.write %local[%zero, %zero] = %seven : !M, !felt.type
+    }
+    array.write %matrix[%zero, %zero] = %nine : !M, !felt.type
+    function.return
+  }
+}
+)mlir");
+  ASSERT_TRUE(mod);
+  run(*mod, [&](IntervalDataFlowAnalysis &, DataFlowSolver &solver) {
+    auto fn = *mod->getOps<function::FuncDefOp>().begin();
+    auto loop = *fn.getOps<scf::ForOp>().begin();
+    auto region = *loop.getBody()->getOps<scf::ExecuteRegionOp>().begin();
+    auto reads = llvm::to_vector(region.getRegion().front().getOps<array::ReadArrayOp>());
+    ASSERT_EQ(reads.size(), 2u);
+    expectValue(solver, reads[0].getResult(), UnreducedInterval(5, 7));
+    expectValue(solver, reads[1].getResult(), UnreducedInterval(5, 5));
+  });
+}
+
+// A CFG backedge can expose a later write on subsequent entries to the copy's block.
+TEST_F(IntervalStorageTests, SubarraySnapshotsAcrossBlockBackedges) {
+  ctx.getOrLoadDialect<cf::ControlFlowDialect>();
+  for (bool backedge : {false, true}) {
+    SCOPED_TRACE(backedge);
+    std::string source = R"mlir(
+!M = !array.type<1,2 x !felt.type>
+!R = !array.type<2 x !felt.type>
+module attributes {llzk.lang} {
+  function.def @test(%repeat: i1) {
+    %zero = arith.constant 0 : index
+    %one = arith.constant 1 : index
+    %five = felt.const 5
+    %nine = felt.const 9
+    %matrix = array.new : !M
+    array.write %matrix[%zero, %zero] = %five : !M, !felt.type
+    scf.execute_region {
+      cf.br ^body
+    ^body:
+      %row = array.extract %matrix[%zero] : !M
+      %known = array.read %row[%zero] : !R, !felt.type
+      %unknown = array.read %row[%one] : !R, !felt.type
+      array.write %matrix[%zero, %zero] = %nine : !M, !felt.type
+      cf.br ^write
+    ^write:
+      array.write %matrix[%zero, %one] = %nine : !M, !felt.type
+      // BRANCH
+    ^done:
+      scf.yield
+    }
+    function.return
+  }
+}
+)mlir";
+    source.replace(
+        source.find("// BRANCH"), StringRef("// BRANCH").size(),
+        backedge ? "cf.cond_br %repeat, ^body, ^done" : "cf.br ^done"
+    );
+    auto mod = parseModule(source);
+    ASSERT_TRUE(mod);
+    auto fn = *mod->getOps<function::FuncDefOp>().begin();
+    auto region = *fn.getOps<scf::ExecuteRegionOp>().begin();
+    auto &body = *std::next(region.getRegion().begin());
+    auto reads = llvm::to_vector(body.getOps<array::ReadArrayOp>());
+    ASSERT_EQ(reads.size(), 2u);
+    run(*mod, [&](IntervalDataFlowAnalysis &, DataFlowSolver &solver) {
+      expectValue(solver, reads[0].getResult(), UnreducedInterval(5, backedge ? 9 : 5));
+      expectValue(solver, reads[1].getResult(), Interval::Entire(field).firstUnreduced());
+    });
+  }
 }
 
 // Only written indices need storage entries when a conditional array is copied into a POD.
@@ -1967,8 +2293,15 @@ module attributes {llzk.lang} {
     expectValue(solver, values[1], UnreducedInterval(0, 1));
     expectValue(solver, values[2], UnreducedInterval(0, 1));
     expectValue(solver, values[3], UnreducedInterval(0, 1));
-    // Four written backing cells, two materialized result cells and three destination cells.
-    EXPECT_LE(analysis.getWriteResults().size(), 9u);
+    // The pod.read owns a copy of at most the three materialized destination cells.
+    auto read = *fn.getOps<pod::ReadPodOp>().begin();
+    SourceRef copy(read->getResult(0));
+    const auto &writes = analysis.getWriteResults();
+    auto copiedCells =
+        llvm::count_if(writes, [&](const auto &entry) { return entry.first.isValidPrefix(copy); });
+    EXPECT_LE(copiedCells, 3);
+    // Four written backing cells, two conditional result cells and three POD cells.
+    EXPECT_LE(writes.size() - copiedCells, 9u);
   });
 }
 
@@ -2021,16 +2354,15 @@ module attributes {llzk.lang} {
   ^insert:
     array.write %row[%zero] = %nine : !R, !felt.type
     array.insert %matrix[%one] = %row : !M, !R
-    %written = array.read %view[%one, %zero] : !M, !felt.type
-    %unwritten = array.read %view[%one, %one] : !M, !felt.type
-    %disjoint = array.read %view[%zero, %one] : !M, !felt.type
+    %written = array.read %matrix[%one, %zero] : !M, !felt.type
+    %unwritten = array.read %matrix[%one, %one] : !M, !felt.type
+    %disjoint = array.read %matrix[%zero, %one] : !M, !felt.type
     function.return %written, %unwritten, %disjoint : !felt.type, !felt.type, !felt.type
   ^init:
     array.write %matrix[%zero, %zero] = %seven : !M, !felt.type
     array.write %matrix[%zero, %one] = %seven : !M, !felt.type
     array.write %matrix[%one, %zero] = %seven : !M, !felt.type
     array.write %matrix[%one, %one] = %seven : !M, !felt.type
-    %view = array.extract %matrix[] : !M
     cf.br ^insert
   }
 }
@@ -2129,7 +2461,7 @@ constexpr StringLiteral conditionalAggregateSelections[] = {
     })mlir",
 };
 
-void IntervalStorageTests::checkConditionalArrayMutation(StringRef mutation) {
+void IntervalStorageTests::checkConditionalArrayMutation(StringRef mutation, int64_t replacement) {
   ctx.getOrLoadDialect<cf::ControlFlowDialect>();
   for (StringRef selection : conditionalAggregateSelections) {
     SCOPED_TRACE(selection.str());
@@ -2144,7 +2476,7 @@ module attributes {llzk.lang} {
     %one = arith.constant 1 : index
     %five = felt.const 5
     %seven = felt.const 7
-    %nine = felt.const 9
+    %replacement = felt.const REPLACEMENT
     %eleven = felt.const 11
     %lhs = array.new : !T
     %rhs = array.new : !T
@@ -2163,6 +2495,9 @@ module attributes {llzk.lang} {
   }
 }
 )mlir";
+      source.replace(
+          source.find("REPLACEMENT"), StringRef("REPLACEMENT").size(), std::to_string(replacement)
+      );
       source.replace(source.find("// SELECT"), StringRef("// SELECT").size(), selection.str());
       source.replace(source.find("// MUTATE"), StringRef("// MUTATE").size(), mutation.str());
       source.replace(source.find("OTHER"), StringRef("OTHER").size(), sameMatrix ? "%lhs" : "%rhs");
@@ -2172,12 +2507,23 @@ module attributes {llzk.lang} {
       auto reads = llvm::to_vector(fn.getOps<array::ReadArrayOp>());
       ASSERT_EQ(reads.size(), 6u);
       run(*mod, [&](IntervalDataFlowAnalysis &, DataFlowSolver &solver) {
-        expectValue(solver, reads[0].getResult(), UnreducedInterval(5, sameMatrix ? 9 : 11));
-        expectValue(solver, reads[1].getResult(), UnreducedInterval(5, 9));
-        expectValue(solver, reads[2].getResult(), UnreducedInterval(sameMatrix ? 11 : 9, 11));
+        const int64_t rightInitial = 11;
+        auto [rightMin, rightMax] = std::minmax(rightInitial, replacement);
+        expectValue(
+            solver, reads[0].getResult(), UnreducedInterval(5, sameMatrix ? replacement : rightMax)
+        );
+        expectValue(solver, reads[1].getResult(), UnreducedInterval(5, replacement));
+        expectValue(
+            solver, reads[2].getResult(),
+            sameMatrix ? UnreducedInterval(rightInitial, rightInitial)
+                       : UnreducedInterval(rightMin, rightMax)
+        );
         // Only a unique target is guaranteed to initialize its previously unwritten element.
         auto unknown = Interval::Entire(field).firstUnreduced();
-        expectValue(solver, reads[3].getResult(), sameMatrix ? UnreducedInterval(9, 9) : unknown);
+        expectValue(
+            solver, reads[3].getResult(),
+            sameMatrix ? UnreducedInterval(replacement, replacement) : unknown
+        );
         expectValue(solver, reads[4].getResult(), unknown);
         expectValue(solver, reads[5].getResult(), UnreducedInterval(7, 7));
       });
@@ -2186,17 +2532,40 @@ module attributes {llzk.lang} {
 }
 
 TEST_F(IntervalStorageTests, InsertThroughConditionalArrayUpdatesYieldedAllocations) {
-  checkConditionalArrayMutation(R"mlir(
-    %row = array.new %nine, %nine : !R
-    array.insert %selected[%zero] = %row : !T, !R
-)mlir");
+  constexpr StringLiteral inserts[] = {
+      "array.insert %selected",
+      R"mlir(%forwarded = scf.for %i = %zero to %one step %one
+        iter_args(%carry = %selected) -> (!T) {
+      scf.yield %carry : !T
+    }
+    array.insert %forwarded)mlir",
+      R"mlir(%forwarded = scf.while (%carry = %selected, %again = %condition)
+        : (!T, i1) -> (!T) {
+      scf.condition(%again) %carry : !T
+    } do {
+    ^bb0(%current: !T):
+      %stop = arith.constant false
+      scf.yield %current, %stop : !T, i1
+    }
+    array.insert %forwarded)mlir",
+  };
+  for (StringRef insert : inserts) {
+    SCOPED_TRACE(insert.str());
+    std::string mutation = "%row = array.new %replacement, %replacement : !R\n    ";
+    mutation += insert.str();
+    mutation += "[%zero] = %row : !T, !R";
+    checkConditionalArrayMutation(mutation, 13);
+  }
 }
 
 TEST_F(IntervalStorageTests, ScalarWriteThroughConditionalArrayUpdatesYieldedAllocations) {
-  checkConditionalArrayMutation(R"mlir(
-    array.write %selected[%zero, %zero] = %nine : !T, !felt.type
-    array.write %selected[%zero, %one] = %nine : !T, !felt.type
-)mlir");
+  checkConditionalArrayMutation(
+      R"mlir(
+    array.write %selected[%zero, %zero] = %replacement : !T, !felt.type
+    array.write %selected[%zero, %one] = %replacement : !T, !felt.type
+)mlir",
+      9
+  );
 }
 
 TEST_F(IntervalStorageTests, PodWriteThroughConditionalResultUpdatesYieldedObjects) {
@@ -2255,11 +2624,81 @@ module attributes {llzk.lang} {
         // A unique backing definitely receives the write to its previously unwritten field.
         expectValue(solver, reads[3], samePod ? UnreducedInterval(9, 9) : unknown);
         expectValue(solver, reads[4], unknown);
-        expectValue(solver, reads[5], updated);
+        // The later read copies the new child if both arms selected the left POD.
+        expectValue(solver, reads[5], samePod ? UnreducedInterval(9, 9) : updated);
         expectValue(solver, reads[6], right);
         expectValue(solver, reads[7], UnreducedInterval(9, 9));
       });
     }
+  }
+}
+
+TEST_F(IntervalStorageTests, InsertsThroughLoopArraysUpdateTheirBackingAllocations) {
+  for (bool useWhile : {false, true}) {
+    SCOPED_TRACE(useWhile ? "scf.while" : "scf.for");
+    std::string source = R"mlir(
+!M = !array.type<3,1 x !felt.type>
+!R = !array.type<1 x !felt.type>
+module attributes {llzk.lang} {
+  function.def @test(%count: index, %enter: i1) {
+    %zero = arith.constant 0 : index
+    %one = arith.constant 1 : index
+    %two = arith.constant 2 : index
+    %five = felt.const 5
+    %seven = felt.const 7
+    %nine = felt.const 9
+    %eleven = felt.const 11
+    %thirteen = felt.const 13
+    %first = array.new %five, %seven, %five : !M
+    %second = array.new %eleven, %seven, %eleven : !M
+    %alternate = array.new %five, %seven, %thirteen : !M
+    %bodyRow = array.new %nine : !R
+    %resultRow = array.new %thirteen : !R
+    // LOOP
+    array.insert %result[%zero] = %resultRow : !M, !R
+    // The third result is the second matrix on zero trips and the alternate otherwise.
+    array.insert %candidate[%two] = %bodyRow : !M, !R
+    %bodyWrite = array.read %first[%zero, %zero] : !M, !felt.type
+    %bodyDisjoint = array.read %first[%one, %zero] : !M, !felt.type
+    %resultWrite = array.read %second[%zero, %zero] : !M, !felt.type
+    %resultDisjoint = array.read %second[%one, %zero] : !M, !felt.type
+    %zeroTrips = array.read %second[%two, %zero] : !M, !felt.type
+    %nonzeroTrips = array.read %alternate[%two, %zero] : !M, !felt.type
+    function.return
+  }
+}
+)mlir";
+    source.replace(
+        source.find("// LOOP"), StringRef("// LOOP").size(),
+        useWhile ? R"mlir(%no = arith.constant false
+    %fromBody, %result, %candidate = scf.while
+        (%c = %second, %a = %first, %b = %second, %more = %enter)
+        : (!M, !M, !M, i1) -> (!M, !M, !M) {
+      scf.condition(%more) %a, %b, %c : !M, !M, !M
+    } do {
+    ^bb0(%left: !M, %right: !M, %previous: !M):
+      array.insert %left[%zero] = %bodyRow : !M, !R
+      scf.yield %alternate, %left, %right, %no : !M, !M, !M, i1
+    })mlir"
+                 : R"mlir(%fromBody, %result, %candidate = scf.for %i = %zero to %count step %one
+        iter_args(%left = %first, %right = %second, %previous = %second) -> (!M, !M, !M) {
+      array.insert %left[%zero] = %bodyRow : !M, !R
+      scf.yield %left, %right, %alternate : !M, !M, !M
+    })mlir"
+    );
+    auto mod = parseModule(source);
+    ASSERT_TRUE(mod);
+    auto fn = *mod->getOps<function::FuncDefOp>().begin();
+    auto reads = llvm::to_vector(fn.getOps<array::ReadArrayOp>());
+    ASSERT_EQ(reads.size(), 6u);
+    run(*mod, [&](IntervalDataFlowAnalysis &, DataFlowSolver &solver) {
+      expectValue(solver, reads[0].getResult(), UnreducedInterval(5, 9));
+      expectValue(solver, reads[1].getResult(), UnreducedInterval(7, 7));
+      expectValue(solver, reads[2].getResult(), UnreducedInterval(11, 13));
+      expectValue(solver, reads[3].getResult(), UnreducedInterval(7, 7));
+      expectValue(solver, reads[4].getResult(), UnreducedInterval(9, 11));
+      expectValue(solver, reads[5].getResult(), UnreducedInterval(9, 13));
+    });
   }
 }
 
@@ -2269,34 +2708,31 @@ TEST_F(IntervalStorageTests, IndexedWritesNotifyOverlappingReaders) {
   for (bool rangedWrite : {false, true}) {
     SCOPED_TRACE(rangedWrite ? "ranged write" : "concrete write");
     auto mod = parseModule(R"mlir(
-!P = !pod.type<[@value: !felt.type, @other: !felt.type]>
+!A = !array.type<2,2 x !felt.type>
 module attributes {llzk.lang} {
-  function.def @test(%array: !array.type<2 x !P>, %unrelated: !P, %index: index) {
+  function.def @test(%array: !A, %unrelated: !A, %index: index) {
     %zero = arith.constant 0 : index
     %one = arith.constant 1 : index
     %seven = felt.const 7
     %nine = felt.const 9
     %eleven = felt.const 11
-    %left = array.read %array[%zero] : !array.type<2 x !P>, !P
-    %right = array.read %array[%one] : !array.type<2 x !P>, !P
-    %selected = array.read %array[%index] : !array.type<2 x !P>, !P
-    pod.write %left[@value] = %seven : !P, !felt.type
-    pod.write %right[@value] = %seven : !P, !felt.type
-    pod.write %left[@other] = %eleven : !P, !felt.type
-    pod.write %unrelated[@value] = %eleven : !P, !felt.type
+    array.write %array[%zero, %zero] = %seven : !A, !felt.type
+    array.write %array[%one, %zero] = %seven : !A, !felt.type
+    array.write %array[%zero, %one] = %eleven : !A, !felt.type
+    array.write %unrelated[%zero, %zero] = %eleven : !A, !felt.type
     // Execute the writer before the readers, but list the readers first for analysis.
     scf.execute_region {
       cf.br ^write
     ^read:
-      %first = pod.read %left[@value] : !P, !felt.type
-      %second = pod.read %right[@value] : !P, !felt.type
-      %dynamic = pod.read %selected[@value] : !P, !felt.type
-      %duplicate = pod.read %left[@value] : !P, !felt.type
-      %other = pod.read %left[@other] : !P, !felt.type
-      %independent = pod.read %unrelated[@value] : !P, !felt.type
+      %first = array.read %array[%zero, %zero] : !A, !felt.type
+      %second = array.read %array[%one, %zero] : !A, !felt.type
+      %dynamic = array.read %array[%index, %zero] : !A, !felt.type
+      %duplicate = array.read %array[%zero, %zero] : !A, !felt.type
+      %other = array.read %array[%zero, %one] : !A, !felt.type
+      %independent = array.read %unrelated[%zero, %zero] : !A, !felt.type
       scf.yield
     ^write:
-      pod.write %selected[@value] = %nine : !P, !felt.type
+      array.write %array[%index, %zero] = %nine : !A, !felt.type
       cf.br ^read
     }
     function.return
@@ -2306,18 +2742,17 @@ module attributes {llzk.lang} {
     ASSERT_TRUE(mod);
     auto fn = *mod->getOps<function::FuncDefOp>().begin();
     auto region = *fn.getOps<scf::ExecuteRegionOp>().begin();
-    auto lateWrite = *region.getRegion().getOps<pod::WritePodOp>().begin();
+    auto lateWrite = *region.getRegion().getOps<array::WriteArrayOp>().begin();
     if (!rangedWrite) {
-      auto left = *fn.getOps<array::ReadArrayOp>().begin();
-      lateWrite.setOperand(0, left.getResult());
+      lateWrite.setOperand(1, lateWrite.getIndices()[1]);
     }
-    auto reads = llvm::to_vector(region.getRegion().getOps<pod::ReadPodOp>());
+    auto reads = llvm::to_vector(region.getRegion().getOps<array::ReadArrayOp>());
     llvm::DenseSet<Operation *> initialReaders, notifiedReaders;
     bool sawWrite = false;
     runObserved(*mod, [&](Operation *op, IntervalDataFlowAnalysis &, DataFlowSolver &) {
       if (op == lateWrite.getOperation()) {
         sawWrite = true;
-      } else if (isa<pod::ReadPodOp>(op)) {
+      } else if (isa<array::ReadArrayOp>(op)) {
         (sawWrite ? notifiedReaders : initialReaders).insert(op);
       }
     }, [&](IntervalDataFlowAnalysis &, DataFlowSolver &solver) {
@@ -2347,8 +2782,8 @@ TEST_F(IntervalStorageTests, IndexedWritesNotifyAggregatePrefixesAcrossRoots) {
     llvm::raw_string_ostream os(source);
     os << R"mlir(
 !P = !pod.type<[@value: !felt.type]>
-!A = !array.type<2 x !P>
-!W = !pod.type<[@child: !P]>
+!A = !array.type<2,1 x !felt.type>
+!W = !pod.type<[@child: !array.type<1 x !felt.type>]>
 module attributes {llzk.lang} {
   function.def @test(%index: index)mlir";
     for (unsigned i = 0; i < count; i += 2) {
@@ -2367,28 +2802,29 @@ module attributes {llzk.lang} {
         os << "    %root" << i << " = array.new : !A\n";
       }
       os << "    %value" << i << " = felt.const " << i + 7 << "\n";
-      for (auto [name, index] :
-           {std::pair {"left", "%zero"}, {"right", "%one"}, {"dynamic", "%index"}}) {
-        os << "    %" << name << i << " = array.read %root" << i << "[" << index << "] : !A, !P\n";
-      }
     }
     // The copies subscribe before the solver visits the initializer block. The addition
     // then propagates the independent input's widening after those copies have caught up.
     os << "    scf.execute_region {\n      cf.br ^initialize\n    ^copies:\n";
+    os << "      %read = pod.read %input[@value] : !P, !felt.type\n"
+          "      %updated = felt.add %read, %zeroFelt\n"
+          "      array.write %root0["
+       << (rangedWrite ? "%index" : "%zero") << ", %zero] = %updated : !A, !felt.type\n";
     for (unsigned i = 0; i < count; ++i) {
+      for (auto [name, index] :
+           {std::pair {"left", "%zero"}, {"right", "%one"}, {"dynamic", "%index"}}) {
+        os << "    %" << name << i << " = array.extract %root" << i << "[" << index << "] : !A\n";
+      }
       for (StringRef name : {"left", "right", "dynamic"}) {
         os << "      %" << name << "Copy" << i << " = pod.new { @child = %" << name << i
            << " } : !W\n";
       }
     }
-    os << "      %read = pod.read %input[@value] : !P, !felt.type\n"
-          "      %updated = felt.add %read, %zeroFelt\n"
-          "      pod.write %"
-       << (rangedWrite ? "dynamic" : "left")
-       << "0[@value] = %updated : !P, !felt.type\n      scf.yield\n    ^initialize:\n";
+    os << "      scf.yield\n    ^initialize:\n";
     for (unsigned i = 0; i < count; ++i) {
-      for (StringRef name : {"left", "right"}) {
-        os << "      pod.write %" << name << i << "[@value] = %value" << i << " : !P, !felt.type\n";
+      for (StringRef index : {"%zero", "%one"}) {
+        os << "      array.write %root" << i << "[" << index << ", %zero] = %value" << i
+           << " : !A, !felt.type\n";
       }
     }
     os << R"mlir(      pod.write %input[@value] = %nine : !P, !felt.type
@@ -2404,12 +2840,12 @@ module attributes {llzk.lang} {
     auto region = *fn.getOps<scf::ExecuteRegionOp>().begin();
     Block *initialize = region.getRegion().front().getTerminator()->getSuccessor(0);
     Block *consumers = initialize->getTerminator()->getSuccessor(0);
-    auto firstWrite = *initialize->getOps<pod::WritePodOp>().begin();
-    auto update = *consumers->getOps<pod::WritePodOp>().begin();
+    auto firstWrite = *initialize->getOps<array::WriteArrayOp>().begin();
+    auto update = *consumers->getOps<array::WriteArrayOp>().begin();
     auto copies = llvm::to_vector(consumers->getOps<pod::NewPodOp>());
     ASSERT_EQ(copies.size(), 3U * count);
     SourceRefIndex child(StringAttr::get(&ctx, "child"));
-    SourceRefIndex value(StringAttr::get(&ctx, "value"));
+    SourceRefIndex value(0);
     llvm::DenseMap<Operation *, unsigned> visits, initialVisits;
     bool sawFirstWrite = false;
     runObserved(
@@ -2420,7 +2856,7 @@ module attributes {llzk.lang} {
         sawFirstWrite = true;
         EXPECT_EQ(visits.size(), copies.size());
       } else if (op == update && initialVisits.empty()) {
-        const auto *rhs = solver.lookupState<IntervalAnalysisLattice>(update.getValue());
+        const auto *rhs = solver.lookupState<IntervalAnalysisLattice>(update.getRvalue());
         ASSERT_NE(rhs, nullptr);
         if (rhs->getValue().getScalarValue().getInterval() !=
             UnreducedInterval(7, 9).reduce(field)) {
@@ -2492,7 +2928,8 @@ module attributes {llzk.lang} {
     %last = array.read %copied[%lateIndex] : !A, !felt.type
     function.return %first, %last : !felt.type, !felt.type
   ^late:
-    %nine = felt.add %sum, %zero
+    %partial = felt.add %sum, %zero
+    %nine = felt.add %partial, %zero
     array.write %array[%lateIndex] = %nine : !A, !felt.type
     cf.br ^consumer
   }
@@ -2561,35 +2998,37 @@ module attributes {llzk.lang} {
 
 // Large copies and concrete writes must avoid scanning every stored write or reader per leaf.
 TEST_F(IntervalStorageTests, LargeConcreteAggregateCopies) {
-  constexpr unsigned count = 65536;
-  std::string source;
-  llvm::raw_string_ostream os(source);
-  os << "!A = !array.type<" << count << R"mlir( x !felt.type>
+  constexpr unsigned stressCount = 65536;
+  for (unsigned count : {64U, stressCount}) {
+    SCOPED_TRACE(count);
+    std::string source;
+    llvm::raw_string_ostream os(source);
+    os << "!A = !array.type<" << count << R"mlir( x !felt.type>
 !W = !pod.type<[@array: !A]>
 module attributes {llzk.lang} {
   function.def @test(%array: !A) -> (!felt.type, !felt.type) {
     %seven = felt.const 7
     %nine = felt.const 9
 )mlir";
-  for (unsigned i = 0; i < count; ++i) {
-    os << "    %c" << i << " = arith.constant " << i << " : index\n";
-  }
-  // The writes dominate every read through the whole-array view. Listing the reader block
-  // first makes every source cell subscribe before the solver processes any write.
-  os << R"mlir(
+    for (unsigned i = 0; i < count; ++i) {
+      os << "    %c" << i << " = arith.constant " << i << " : index\n";
+    }
+    // The writes dominate every read through the whole-array view. Listing the reader block
+    // first makes every source cell subscribe before the solver processes any write.
+    os << R"mlir(
     scf.execute_region {
       cf.br ^write
     ^read:
 )mlir";
-  for (unsigned i = 0; i < count; ++i) {
-    os << "      %read" << i << " = array.read %view[%c" << i << "] : !A, !felt.type\n";
-  }
-  os << "      scf.yield\n    ^write:\n";
-  for (unsigned i = 0; i < count; ++i) {
-    os << "      array.write %array[%c" << i << "] = " << (i % 2 == 0 ? "%seven" : "%nine")
-       << " : !A, !felt.type\n";
-  }
-  os << R"mlir(
+    for (unsigned i = 0; i < count; ++i) {
+      os << "      %read" << i << " = array.read %view[%c" << i << "] : !A, !felt.type\n";
+    }
+    os << "      scf.yield\n    ^write:\n";
+    for (unsigned i = 0; i < count; ++i) {
+      os << "      array.write %array[%c" << i << "] = " << (i % 2 == 0 ? "%seven" : "%nine")
+         << " : !A, !felt.type\n";
+    }
+    os << R"mlir(
       %view = array.extract %array[] : !A
       cf.br ^read
     }
@@ -2597,44 +3036,65 @@ module attributes {llzk.lang} {
     %copied = pod.read %copy[@array] : !W, !A
     %first = array.read %copied[%c0] : !A, !felt.type
     %last = array.read %copied[%c)mlir"
-     << count - 1 << R"mlir(] : !A, !felt.type
+       << count - 1 << R"mlir(] : !A, !felt.type
     function.return %first, %last : !felt.type, !felt.type
   }
 }
 )mlir";
-  ctx.getOrLoadDialect<cf::ControlFlowDialect>();
-  auto mod = parseModule(source);
-  ASSERT_TRUE(mod);
-  auto fn = *mod->getOps<function::FuncDefOp>().begin();
-  auto copy = *fn.getOps<pod::NewPodOp>().begin();
-  SourceRefIndex array(StringAttr::get(&ctx, "array"));
-  auto region = *fn.getOps<scf::ExecuteRegionOp>().begin();
-  auto reads = llvm::to_vector(region.getRegion().getOps<array::ReadArrayOp>());
-  ASSERT_EQ(reads.size(), count);
-  llvm::DenseSet<Operation *> initialReaders, notifiedReaders;
-  bool sawWrite = false;
-  runObserved(*mod, [&](Operation *op, IntervalDataFlowAnalysis &, DataFlowSolver &) {
-    if (isa<array::WriteArrayOp>(op)) {
-      sawWrite = true;
-    } else if (op->getParentOp() == region.getOperation() && isa<array::ReadArrayOp>(op)) {
-      (sawWrite ? notifiedReaders : initialReaders).insert(op);
+    ctx.getOrLoadDialect<cf::ControlFlowDialect>();
+    auto mod = parseModule(source);
+    ASSERT_TRUE(mod);
+    auto fn = *mod->getOps<function::FuncDefOp>().begin();
+    auto copy = *fn.getOps<pod::NewPodOp>().begin();
+    SourceRefIndex array(StringAttr::get(&ctx, "array"));
+    auto region = *fn.getOps<scf::ExecuteRegionOp>().begin();
+    auto reads = llvm::to_vector(region.getRegion().getOps<array::ReadArrayOp>());
+    ASSERT_EQ(reads.size(), count);
+    // Exercise source-reference analysis on the small case. At full scale the two mutable
+    // aggregate reads own their storage and the scalar reads use literal indices.
+    std::function<void(DataFlowSolver &)> seedReferences;
+    if (count == stressCount) {
+      seedReferences = [&](DataFlowSolver &solver) {
+        auto view = *region.getRegion().getOps<array::ExtractArrayOp>().begin();
+        auto copied = *fn.getOps<pod::ReadPodOp>().begin();
+        for (auto result : {view->getResult(0), copied->getResult(0)}) {
+          (void)solver.getOrCreateState<SourceRefLattice>(result)->setValue(SourceRef(result));
+        }
+        fn.walk([&](array::ReadArrayOp read) {
+          auto index = read.getIndices().front().getDefiningOp<arith::ConstantIndexOp>();
+          ASSERT_TRUE(index);
+          auto root = llvm::cast<OpResult>(read.getArrRef());
+          ASSERT_TRUE(root == view->getResult(0) || root == copied->getResult(0));
+          (void)solver.getOrCreateState<SourceRefLattice>(read.getResult())
+              ->setValue(SourceRef(root, {SourceRefIndex(index.value())}));
+        });
+      };
     }
-  }, [&](IntervalDataFlowAnalysis &analysis, DataFlowSolver &solver) {
-    EXPECT_EQ(initialReaders.size(), count);
-    EXPECT_EQ(notifiedReaders.size(), count);
-    for (unsigned i = 0; i < count; ++i) {
-      SCOPED_TRACE(i);
-      ASSERT_NO_FATAL_FAILURE(expectStored(
-          analysis, SourceRef(copy->getResult(0), {array, SourceRefIndex(i)}),
-          Interval::Degenerate(field, field.felt(i % 2 == 0 ? 7 : 9))
-      ));
-      const int expected = i % 2 == 0 ? 7 : 9;
-      expectValue(solver, reads[i].getResult(), UnreducedInterval(expected, expected));
-    }
-    auto returned = fn.getBody().front().getTerminator()->getOperands();
-    expectValue(solver, returned[0], UnreducedInterval(7, 7));
-    expectValue(solver, returned[1], UnreducedInterval(9, 9));
-  });
+    llvm::DenseSet<Operation *> initialReaders, notifiedReaders;
+    bool sawWrite = false;
+    runObserved(*mod, [&](Operation *op, IntervalDataFlowAnalysis &, DataFlowSolver &) {
+      if (isa<array::WriteArrayOp>(op)) {
+        sawWrite = true;
+      } else if (op->getParentOp() == region.getOperation() && isa<array::ReadArrayOp>(op)) {
+        (sawWrite ? notifiedReaders : initialReaders).insert(op);
+      }
+    }, [&](IntervalDataFlowAnalysis &analysis, DataFlowSolver &solver) {
+      EXPECT_EQ(initialReaders.size(), count);
+      EXPECT_EQ(notifiedReaders.size(), count);
+      for (unsigned i = 0; i < count; ++i) {
+        SCOPED_TRACE(i);
+        ASSERT_NO_FATAL_FAILURE(expectStored(
+            analysis, SourceRef(copy->getResult(0), {array, SourceRefIndex(i)}),
+            Interval::Degenerate(field, field.felt(i % 2 == 0 ? 7 : 9))
+        ));
+        const int expected = i % 2 == 0 ? 7 : 9;
+        expectValue(solver, reads[i].getResult(), UnreducedInterval(expected, expected));
+      }
+      auto returned = fn.getBody().front().getTerminator()->getOperands();
+      expectValue(solver, returned[0], UnreducedInterval(7, 7));
+      expectValue(solver, returned[1], UnreducedInterval(9, 9));
+    }, seedReferences);
+  }
 }
 
 // Ranged copies should inspect only overlapping writes for each named POD field.
@@ -2650,19 +3110,19 @@ TEST_F(IntervalStorageTests, LargeRangedAggregateCopies) {
 !A = !array.type<2 x !P>
 !W = !pod.type<[@pod: !P]>
 module attributes {llzk.lang} {
-  function.def @test(%array: !A, %index: index) -> (!felt.type, !felt.type) {
+  function.def @test(%array: !A, %index: index, %left: !P, %right: !P) -> (!felt.type, !felt.type) {
     %seven = felt.const 7
     %nine = felt.const 9
     %zero = arith.constant 0 : index
     %one = arith.constant 1 : index
-    %left = array.read %array[%zero] : !A, !P
-    %right = array.read %array[%one] : !A, !P
 )mlir";
   for (unsigned i = 0; i < count; ++i) {
     os << "    pod.write %left[@field" << i << "] = %seven : !P, !felt.type\n"
        << "    pod.write %right[@field" << i << "] = %nine : !P, !felt.type\n";
   }
   os << R"mlir(
+    array.write %array[%zero] = %left : !A, !P
+    array.write %array[%one] = %right : !A, !P
     %selected = array.read %array[%index] : !A, !P
     %copy = pod.new { @pod = %selected } : !W
     %copied = pod.read %copy[@pod] : !W, !P
@@ -2749,6 +3209,7 @@ module attributes {llzk.lang} {
     %seed = array.read %array[%zero] : !array.type<2 x !P>, !P
     pod.write %seed[@value] = %input : !P, !felt.type
     pod.write %seed[@other] = %input : !P, !felt.type
+    array.write %array[%zero] = %seed : !array.type<2 x !P>, !P
     %left = array.read %array[%i] : !array.type<2 x !P>, !P
     %right = array.read %array[%i] : !array.type<2 x !P>, !P
     %leftCopy = pod.new { @child = %left, @duplicate = %left, @ready = %early } : !W
@@ -2839,7 +3300,9 @@ module attributes {llzk.lang} {
           ASSERT_NE(otherExpr, nullptr);
           EXPECT_FALSE(*expr == *otherExpr);
         }
-        const bool sameValue = selection < 2;
+        // In case 4 the two row reads captured the same value. Mutating the first row
+        // after copying it leaves both the earlier copy and the independent second row intact.
+        const bool sameValue = selection < 2 || selection == 4;
         EXPECT_EQ(*expressions[0] == *expressions[1], sameValue);
       });
     }
@@ -2967,7 +3430,9 @@ module attributes {llzk.lang} {
     %source = pod.new { @value = %seven } : !P
     %copy = pod.new { @child = %source } : !W
     %alias = pod.read %copy[@child] : !W, !P
-    pod.write %alias[@value] = %nine : !P, !felt.type
+    scf.if %condition {
+      pod.write %alias[@value] = %nine : !P, !felt.type
+    }
     %array = array.new %alias : !array.type<1 x !P>
     %element = array.read %array[%zero] : !array.type<1 x !P>, !P
     %read = pod.read %element[@value] : !P, !felt.type
@@ -2981,7 +3446,7 @@ module attributes {llzk.lang} {
 )mlir");
     ASSERT_TRUE(mod);
     auto fn = *mod->getOps<function::FuncDefOp>().begin();
-    auto write = *fn.getOps<pod::WritePodOp>().begin();
+    auto conditional = *fn.getOps<scf::IfOp>().begin();
     auto pods = llvm::to_vector(fn.getOps<pod::NewPodOp>());
     auto array = *fn.getOps<array::CreateArrayOp>().begin();
     auto read = llvm::to_vector(fn.getOps<pod::ReadPodOp>()).back();
@@ -2996,7 +3461,11 @@ module attributes {llzk.lang} {
           analysis, SourceRef(pods.front()->getResult(0), {value}),
           Interval::Degenerate(field, field.felt(7))
       );
-      expectStored(analysis, SourceRef(pods[1]->getResult(0), {child, value}), stored);
+      // Reading a POD copies its value; writes to the read do not mutate the source copy.
+      expectStored(
+          analysis, SourceRef(pods[1]->getResult(0), {child, value}),
+          Interval::Degenerate(field, field.felt(7))
+      );
       expectStored(analysis, SourceRef(array->getResult(0), {SourceRefIndex(0), value}), stored);
       expectValue(solver, read.getResult(), UnreducedInterval(7, high));
       expectValue(solver, sum.getResult(), UnreducedInterval(8, high + 1));
@@ -3008,7 +3477,7 @@ module attributes {llzk.lang} {
       );
     };
     runWithProducerOrder(
-        *mod, write, late, [&](IntervalDataFlowAnalysis &analysis, DataFlowSolver &solver) {
+        *mod, conditional, late, [&](IntervalDataFlowAnalysis &analysis, DataFlowSolver &solver) {
       checkValues(analysis, solver, late ? 7 : 9);
     }, [&](IntervalDataFlowAnalysis &analysis, DataFlowSolver &solver) {
       checkValues(analysis, solver, 9);
@@ -3036,6 +3505,7 @@ module attributes {llzk.lang} {
     %alias = pod.read %copy[@child] : !W, !P
     scf.if %condition {
       pod.write %alias[@value] = %nine : !P, !felt.type
+      pod.write %copy[@child] = %alias : !W, !P
     }
     %out = pod.new { @child = %alias } : !W
     function.return
@@ -3183,12 +3653,15 @@ module attributes {llzk.lang} {
     %nine = felt.const 9
     %first = array.read %array[%zero] : !array.type<2 x !P>, !P
     %second = array.read %array[%one] : !array.type<2 x !P>, !P
-    %dynamic = array.read %array[%i] : !array.type<2 x !P>, !P
     pod.write %first[@value] = %seven : !P, !felt.type
     pod.write %second[@value] = %seven : !P, !felt.type
     pod.write %first[@other] = %seven : !P, !felt.type
     pod.write %second[@other] = %seven : !P, !felt.type
+    array.write %array[%zero] = %first : !array.type<2 x !P>, !P
+    array.write %array[%one] = %second : !array.type<2 x !P>, !P
     pod.write %second[@value] = %nine : !P, !felt.type
+    array.write %array[%one] = %second : !array.type<2 x !P>, !P
+    %dynamic = array.read %array[%i] : !array.type<2 x !P>, !P
     %copy = pod.new { @child = %dynamic } : !W
     %alias = pod.read %copy[@child] : !W, !P
     %out = pod.new { @child = %alias } : !W
@@ -3199,13 +3672,13 @@ module attributes {llzk.lang} {
     ASSERT_TRUE(mod);
     auto fn = *mod->getOps<function::FuncDefOp>().begin();
     auto reads = llvm::to_vector(fn.getOps<array::ReadArrayOp>());
-    auto lateWrite = llvm::to_vector(fn.getOps<pod::WritePodOp>()).back();
+    auto lateWrite = llvm::to_vector(fn.getOps<array::WriteArrayOp>()).back();
     auto copies = llvm::to_vector(fn.getOps<pod::NewPodOp>());
     if (selection != 0) {
-      copies.front()->setOperand(0, reads.front().getResult());
+      reads.back()->setOperand(1, reads.front().getIndices().front());
     }
     if (selection == 1) {
-      lateWrite->setOperand(0, reads.back().getResult());
+      lateWrite->setOperand(1, fn.getArgument(1));
     }
     SourceRefIndex child(StringAttr::get(&ctx, "child"));
     SourceRefIndex value(StringAttr::get(&ctx, "value"));
@@ -3373,11 +3846,12 @@ module attributes {llzk.lang} {
     EXPECT_TRUE(visited.contains(memberWrites.front()));
     EXPECT_TRUE(visited.contains(copy));
     EXPECT_TRUE(visited.contains(lastRead));
-    for (auto read : assign->getOps<component::MemberReadOp>()) {
-      EXPECT_FALSE(visited.contains(read));
-    }
-    for (auto read : llvm::drop_end(podReads)) {
-      EXPECT_FALSE(visited.contains(read));
+    auto members = llvm::to_vector(assign->getOps<component::MemberReadOp>());
+    EXPECT_TRUE(visited.contains(members.front()));
+    EXPECT_FALSE(visited.contains(members.back()));
+    // Mutable aggregate reads materialize their own copy of the changed storage.
+    for (auto read : llvm::drop_begin(podReads, 2)) {
+      EXPECT_TRUE(visited.contains(read));
     }
     EXPECT_FALSE(visited.contains(memberWrites.back()));
     EXPECT_FALSE(visited.contains(siblingCopy));
