@@ -583,7 +583,8 @@ SourceRef
 SourceRef::translateSuffix(ArrayRef<SourceRefIndex> suffix, const SourceRef &other) const {
   SourceRef translated = other.withSuffix(suffix);
   size_t prefixSize = path.size() - suffix.size();
-  if (capturedComponentDepth != 0 && capturedComponentDepth >= prefixSize) {
+  if (translated.isRooted() && capturedComponentDepth != 0 &&
+      capturedComponentDepth >= prefixSize) {
     translated.capturedComponentDepth = std::max(
         translated.capturedComponentDepth, other.path.size() + capturedComponentDepth - prefixSize
     );
