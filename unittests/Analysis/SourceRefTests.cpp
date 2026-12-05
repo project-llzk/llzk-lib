@@ -3332,3 +3332,203 @@ module attributes {llzk.lang} {
   EXPECT_EQ(graph.getConstrainingValues(value1), SourceRefSet({element, range}));
   EXPECT_TRUE(graph.getConstrainingValues(value2).empty());
 }
+
+TEST_F(SourceRefTests, ZeroTripSumDependsOnlyOnItsInitializer) {
+  static constexpr auto source = R"mlir(
+module attributes {llzk.lang} {
+  struct.def @ZeroTripSum {
+    function.def @compute(%out: !felt.type, %in: !felt.type) -> !struct.type<@ZeroTripSum> {
+      %self = struct.new : !struct.type<@ZeroTripSum>
+      function.return %self : !struct.type<@ZeroTripSum>
+    }
+    function.def @constrain(%self: !struct.type<@ZeroTripSum>, %out: !felt.type, %in: !felt.type)
+        attributes {function.allow_constraint, function.allow_non_native_field_ops} {
+      %zero = felt.const 0
+      %false = arith.constant false
+      %sum = scf.while (%acc = %zero) : (!felt.type) -> !felt.type {
+        scf.condition(%false) %acc : !felt.type
+      } do {
+      ^bb0(%acc: !felt.type):
+        %next = felt.add %acc, %in : !felt.type, !felt.type
+        scf.yield %next : !felt.type
+      }
+      constrain.eq %out, %sum : !felt.type
+      function.return
+    }
+  }
+}
+)mlir";
+  auto mod = parseSourceString<ModuleOp>(source, ParserConfig(&ctx));
+  ASSERT_TRUE(mod);
+  auto structDef = *mod->getOps<StructDefOp>().begin();
+  auto fn = structDef.getConstrainFuncOp();
+  auto loop = *fn.getOps<scf::WhileOp>().begin();
+  auto zero = *fn.getOps<felt::FeltConstantOp>().begin();
+  ModuleAnalysisManager mam(*mod, nullptr);
+  AnalysisManager am = mam;
+  ConstraintDependencyGraphModuleAnalysis analysis(mod->getOperation());
+  ASSERT_TRUE(succeeded(analysis.ensureAnalysisRun(am)));
+
+  const SourceRefSet expected {SourceRef(zero)};
+  EXPECT_EQ(
+      SourceRefAnalysis::getDependencyState(analysis.getSolver(), loop.getResult(0)).foldToScalar(),
+      expected
+  );
+  const auto &graph = analysis.getResult(structDef);
+  EXPECT_EQ(graph.getConstrainingValues(SourceRef(fn.getArgument(1))), expected);
+}
+
+TEST_F(SourceRefTests, CompleteCopyOfArraySlicePreservesUnknownRow) {
+  static constexpr auto source = R"mlir(
+!F = !felt.type<"babybear">
+!R = !array.type<2 x !F>
+!M = !array.type<2,2 x !F>
+module attributes {llzk.lang} {
+  struct.def @SliceCopy {
+    function.def @compute(%input: !M, %row: index) -> !struct.type<@SliceCopy>
+        attributes {function.allow_non_native_field_ops} {
+      %self = struct.new : !struct.type<@SliceCopy>
+      %slice = array.extract %input[%row] : !M
+      %storage = llzk.nondet : !R
+      %zero = felt.const 0 : !F
+      %one = felt.const 1 : !F
+      %upper = felt.const 2 : !F
+      %column = arith.constant 1 : index
+      array.write %storage[%column] = %zero : !R, !F
+      %loop:2 = scf.while (%array = %storage, %index = %zero) : (!R, !F) -> (!R, !F) {
+        %condition = bool.cmp lt(%index, %upper) : !F, !F
+        scf.condition(%condition) %array, %index : !R, !F
+      } do {
+      ^bb0(%array: !R, %index: !F):
+        %i = cast.toindex %index : !F
+        %element = array.read %slice[%i] : !R, !F
+        array.write %array[%i] = %element : !R, !F
+        %next = felt.add %index, %one : !F, !F
+        scf.yield %array, %next : !R, !F
+      }
+      %observed = array.read %loop#0[%column] : !R, !F
+      function.return %self : !struct.type<@SliceCopy>
+    }
+    function.def @constrain(%self: !struct.type<@SliceCopy>, %input: !M, %row: index) {
+      function.return
+    }
+  }
+}
+)mlir";
+  auto mod = parseSourceString<ModuleOp>(source, ParserConfig(&ctx));
+  ASSERT_TRUE(mod);
+  auto fn = mod->lookupSymbol<StructDefOp>("SliceCopy").getComputeFuncOp();
+  auto observed = *fn.getOps<array::ReadArrayOp>().begin();
+  ModuleAnalysisManager mam(*mod, nullptr);
+  AnalysisManager am = mam;
+  ConstraintDependencyGraphModuleAnalysis analysis(mod->getOperation());
+  ASSERT_TRUE(succeeded(analysis.ensureAnalysisRun(am)));
+  auto deps = SourceRefAnalysis::getDependencyState(analysis.getSolver(), observed.getResult())
+                  .foldToScalar();
+  SourceRef possibleRows(
+      fn.getArgument(0), {SourceRefIndex::forArrayDimension(2), SourceRefIndex(1)}
+  );
+  EXPECT_TRUE(deps.contains(possibleRows)) << buildStringViaInsertionOp(deps);
+}
+
+TEST_F(SourceRefTests, DependencyStateDropsFullyOverwrittenLoopArrayZeros) {
+  auto runCase = [&](bool completeCopy, bool resolvedField) {
+    std::string source = R"mlir(
+module attributes {llzk.lang} {
+  struct.def @LoopArray {
+    function.def @compute(%in: !array.type<2 x !felt.type<"babybear">>) -> !struct.type<@LoopArray>
+        attributes {function.allow_non_native_field_ops} {
+      %self = struct.new : !struct.type<@LoopArray>
+      %storage = llzk.nondet : !array.type<2 x !felt.type<"babybear">>
+      %zero0 = felt.const 0 : !felt.type<"babybear">
+      %index0 = arith.constant 0 : index
+      array.write %storage[%index0] = %zero0 : !array.type<2 x !felt.type<"babybear">>, !felt.type<"babybear">
+      %zero1 = felt.const 0 : !felt.type<"babybear">
+      %index1 = arith.constant 1 : index
+      array.write %storage[%index1] = %zero1 : !array.type<2 x !felt.type<"babybear">>, !felt.type<"babybear">
+      %lower = felt.const 0 : !felt.type<"babybear">
+      %loop:2 = scf.while (%array = %storage, %index = %lower)
+          : (!array.type<2 x !felt.type<"babybear">>, !felt.type<"babybear">)
+          -> (!array.type<2 x !felt.type<"babybear">>, !felt.type<"babybear">) {
+        %upper = felt.const 2 : !felt.type<"babybear">
+        %condition = bool.cmp lt(%index, %upper) : !felt.type<"babybear">, !felt.type<"babybear">
+        scf.condition(%condition) %array, %index
+            : !array.type<2 x !felt.type<"babybear">>, !felt.type<"babybear">
+      } do {
+      ^bb0(%array: !array.type<2 x !felt.type<"babybear">>, %index: !felt.type<"babybear">):
+        %arrayIndex = cast.toindex %index : !felt.type<"babybear">
+        %value = array.read %in[%arrayIndex] : !array.type<2 x !felt.type<"babybear">>, !felt.type<"babybear">
+        array.write %array[%arrayIndex] = %value : !array.type<2 x !felt.type<"babybear">>, !felt.type<"babybear">
+        %one = felt.const 1 : !felt.type<"babybear">
+        %next = felt.add %index, %one : !felt.type<"babybear">, !felt.type<"babybear">
+        scf.yield %array, %next : !array.type<2 x !felt.type<"babybear">>, !felt.type<"babybear">
+      }
+      %readIndex = arith.constant 0 : index
+      %value = array.read %loop#0[%readIndex] : !array.type<2 x !felt.type<"babybear">>, !felt.type<"babybear">
+      array.write %loop#0[%index0] = %zero0 : !array.type<2 x !felt.type<"babybear">>, !felt.type<"babybear">
+      %afterWrite = array.read %loop#0[%index0] : !array.type<2 x !felt.type<"babybear">>, !felt.type<"babybear">
+      function.return %self : !struct.type<@LoopArray>
+    }
+    function.def @constrain(
+        %self: !struct.type<@LoopArray>, %in: !array.type<2 x !felt.type<"babybear">>) {
+      function.return
+    }
+  }
+}
+)mlir";
+
+    if (!completeCopy) {
+      // A stride of two leaves element one at its initialized value.
+      source.replace(
+          source.find("%one = felt.const 1"), std::string("%one = felt.const 1").size(),
+          "%one = felt.const 2"
+      );
+      source.replace(
+          source.find("%readIndex = arith.constant 0"),
+          std::string("%readIndex = arith.constant 0").size(), "%readIndex = arith.constant 1"
+      );
+    }
+    if (!resolvedField) {
+      // An unresolved upper bound cannot prove the loop overwrites every element.
+      const std::string fieldName = "<\"babybear\">";
+      for (size_t pos = source.find(fieldName); pos != std::string::npos;
+           pos = source.find(fieldName, pos)) {
+        source.erase(pos, fieldName.size());
+      }
+    }
+    auto mod = parseSourceString<ModuleOp>(source, ParserConfig(&ctx));
+    ASSERT_TRUE(mod);
+    auto structDef = *mod->getOps<StructDefOp>().begin();
+    auto computeFn = structDef.getComputeFuncOp();
+    llvm::SmallVector<array::ReadArrayOp> reads;
+    computeFn.walk([&](array::ReadArrayOp op) { reads.push_back(op); });
+    ASSERT_EQ(reads.size(), 3U);
+
+    ModuleAnalysisManager mam(*mod, nullptr);
+    AnalysisManager am = mam;
+    ConstraintDependencyGraphModuleAnalysis analysis(mod->getOperation());
+    ASSERT_TRUE(succeeded(analysis.ensureAnalysisRun(am)));
+    SourceRefSet dependencies =
+        SourceRefAnalysis::getDependencyState(analysis.getSolver(), reads[1].getResult())
+            .foldToScalar();
+
+    if (completeCopy && resolvedField) {
+      EXPECT_TRUE(dependencies.contains(
+          SourceRef(computeFn.getArgument(0), {SourceRefIndex(DynamicAPInt(0))})
+      )) << buildStringViaInsertionOp(dependencies);
+    }
+    bool hasZero = llvm::any_of(dependencies, [](const SourceRef &dependency) {
+      auto constant = dependency.getConstantValue(Field::getField("babybear"));
+      return succeeded(constant) && *constant == 0;
+    });
+    EXPECT_EQ(hasZero, !completeCopy || !resolvedField) << buildStringViaInsertionOp(dependencies);
+
+    SourceRef zero0(*computeFn.getOps<felt::FeltConstantOp>().begin());
+    auto afterWrite =
+        SourceRefAnalysis::getDependencyState(analysis.getSolver(), reads.back().getResult());
+    EXPECT_EQ(afterWrite.foldToScalar(), SourceRefSet({zero0}));
+  };
+  runCase(/*completeCopy=*/true, /*resolvedField=*/true);
+  runCase(/*completeCopy=*/false, /*resolvedField=*/true);
+  runCase(/*completeCopy=*/true, /*resolvedField=*/false);
+}
