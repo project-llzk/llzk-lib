@@ -102,7 +102,7 @@ public:
 
   /// @brief Replace matching SourceRef prefixes and leave unmatched references unchanged.
   std::pair<SourceRefLatticeValue, mlir::ChangeResult>
-  replacePrefixes(const TranslationMap &translation) const;
+  replacePrefixes(const TranslationMap &translation, bool preserveCaptures = false) const;
 
   /// @brief Update the element or subarray selected by `indices`.
   ///
@@ -135,7 +135,9 @@ public:
   extract(llvm::ArrayRef<SourceRefIndex> indices) const;
 
   /// Select the indexed array elements, then apply any remaining path to their source references.
-  SourceRefSet resolvePath(llvm::ArrayRef<SourceRefIndex> path) const;
+  /// A source reference preserves captured-component boundaries while its suffix is translated.
+  SourceRefSet
+  resolvePath(llvm::ArrayRef<SourceRefIndex> path, const SourceRef *source = nullptr) const;
 
 protected:
   /// @brief Translate this value using the translation map, assuming this value
@@ -143,7 +145,8 @@ protected:
   mlir::ChangeResult translateScalar(const TranslationMap &translation);
 
   /// @brief Replace matching prefixes in a scalar value without dropping unmatched references.
-  mlir::ChangeResult replacePrefixesScalar(const TranslationMap &translation);
+  mlir::ChangeResult
+  replacePrefixesScalar(const TranslationMap &translation, bool preserveCaptures);
 
   /// @brief Perform a recursive transformation over all elements of this value and
   /// return a new value with the modifications.
