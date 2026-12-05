@@ -492,6 +492,12 @@ private:
 
   /// Revisit scalar reads when any of their possible storage locations changes.
   llvm::DenseMap<SourceRef, llvm::DenseSet<mlir::Operation *>> storageReaders;
+
+  /// Earlier observations of the selected member, grouped by array initializer.
+  /// Only the IR relationships are cached; intervals are read from the live lattices.
+  llvm::DenseMap<mlir::Value, llvm::SmallVector<llvm::SmallVector<mlir::Value, 1>>>
+      selectedMemberReads;
+
   /// Forward-computed bounds before constraint refinement, used to detect expansion.
   llvm::DenseMap<Lattice *, Interval> computedIntervals;
   /// Pre-refinement input bounds. Derived bounds are invalidated and recomputed on expansion.
@@ -702,6 +708,14 @@ private:
 
   /// Resolve a scalar value and subscribe reads to changes in the selected storage.
   ExpressionValue getRefValue(const SourceRef &ref, mlir::Value val);
+
+  /// Collect observations that still describe each possible component at the selected read.
+  llvm::SmallVector<llvm::SmallVector<mlir::Value, 1>> collectSelectedMemberReads(
+      component::MemberReadOp read, array::ReadArrayOp selection, array::CreateArrayOp array
+  );
+
+  /// Refine a selected member using earlier reads of every possible component.
+  ExpressionValue refineSelectedMember(component::MemberReadOp read, ExpressionValue stored);
 
   /// Use the destination symbol for a concrete leaf. Ranged copies can share a symbol
   /// only when the source selections are equal and the copy sites observe the same value.
