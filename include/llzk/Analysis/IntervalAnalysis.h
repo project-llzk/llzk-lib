@@ -647,10 +647,8 @@ private:
   /// @brief Recursively applies the new interval to the val's lattice value and to that value's
   /// operands, if possible. For example, if we know that X*Y is non-zero, then we know X and Y are
   /// non-zero, and can update X and Y's intervals accordingly.
-  /// @param after The current lattice state. Assumes that this has already been joined with the
-  /// `before` lattice in `visitOperation`, so lookups and updates can be performed on the `after`
-  /// lattice alone.
-  void applyInterval(mlir::Operation *originalOp, mlir::Value val, Interval newInterval);
+  /// @param valUser The operation that caused the interval refinement.
+  void applyInterval(mlir::Operation *valUser, mlir::Value val, Interval newInterval);
 
   /// @brief Special handling for generalized (s - c0) * (s - c1) * ... * (s - cN) = 0 patterns.
   /// Factors must reuse one SSA value or reads proven equal across intervening operations.
@@ -673,7 +671,7 @@ private:
 
   /// @brief Convert an array access op's indices into SourceRef path components.
   /// Use static loop bounds or exact constants when available, and the whole dimension otherwise.
-  std::vector<SourceRefIndex> getArrayAccessIndices(array::ArrayAccessOpInterface arrayAccessOp);
+  SourceRef::Path getArrayAccessIndices(array::ArrayAccessOpInterface arrayAccessOp);
 
   /// @brief Build the SourceRef addressed by an array access op when its base is a
   /// block argument or rooted SSA value.

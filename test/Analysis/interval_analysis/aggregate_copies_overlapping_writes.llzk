@@ -7,7 +7,9 @@
 module attributes {llzk.lang} {
   struct.def @ConcreteElementCopies {
     struct.member @stored : !P
-    function.def @compute(%array: !array.type<2 x !P>, %i: index) -> !struct.type<@ConcreteElementCopies> {
+
+    function.def @compute(%array: !array.type<2 x !P>, %i: index)
+        -> !struct.type<@ConcreteElementCopies> {
       %self = struct.new : !struct.type<@ConcreteElementCopies>
       %zero = arith.constant 0 : index
       %one = arith.constant 1 : index
@@ -44,14 +46,23 @@ module attributes {llzk.lang} {
       %storedMemberOther = pod.read %storedMember[@other] : !P, !felt.type
       function.return %self : !struct.type<@ConcreteElementCopies>
     }
-    function.def @constrain(%self: !struct.type<@ConcreteElementCopies>, %array: !array.type<2 x !P>, %i: index) {
+
+    function.def @constrain(
+        %self: !struct.type<@ConcreteElementCopies>,
+        %array: !array.type<2 x !P>, %i: index) {
       function.return
     }
   }
 }
 
 // CHECK-LABEL: @ConcreteElementCopies SSAIntervals {
-// CHECK:          %[[POD_VALUE:[0-9a-zA-Z_.-]+]] [pod.read] in TypeA:[ 7, 9 ] ( unreduced: Unreduced:[ 7, 9 ] )
+// CHECK-NEXT:      compute {
+// CHECK-NEXT:          %[[VAL_0:[0-9a-zA-Z_.-]+]] in Entire ( unreduced: Unreduced:[ 0, 2013265920 ] )
+// CHECK-NEXT:          %[[VAL_1:[0-9a-zA-Z_.-]+]] [arith.constant] in Degenerate(0) ( unreduced: Unreduced:[ 0, 0 ] )
+// CHECK-NEXT:          %[[VAL_2:[0-9a-zA-Z_.-]+]] [arith.constant] in Degenerate(1) ( unreduced: Unreduced:[ 1, 1 ] )
+// CHECK-NEXT:          %[[VAL_3:[0-9a-zA-Z_.-]+]] [felt.const] in Degenerate(7) ( unreduced: Unreduced:[ 7, 7 ] )
+// CHECK-NEXT:          %[[VAL_4:[0-9a-zA-Z_.-]+]] [felt.const] in Degenerate(9) ( unreduced: Unreduced:[ 9, 9 ] )
+// CHECK-NEXT:          %[[POD_VALUE:[0-9a-zA-Z_.-]+]] [pod.read] in TypeA:[ 7, 9 ] ( unreduced: Unreduced:[ 7, 9 ] )
 // CHECK-NEXT:          %[[POD_OTHER:[0-9a-zA-Z_.-]+]] [pod.read] in Degenerate(7) ( unreduced: Unreduced:[ 7, 7 ] )
 // CHECK-NEXT:          %[[ARRAY_VALUE:[0-9a-zA-Z_.-]+]] [pod.read] in TypeA:[ 7, 9 ] ( unreduced: Unreduced:[ 7, 9 ] )
 // CHECK-NEXT:          %[[ARRAY_OTHER:[0-9a-zA-Z_.-]+]] [pod.read] in Degenerate(7) ( unreduced: Unreduced:[ 7, 7 ] )
@@ -59,6 +70,11 @@ module attributes {llzk.lang} {
 // CHECK-NEXT:          %[[ASSIGNED_OTHER:[0-9a-zA-Z_.-]+]] [pod.read] in Degenerate(7) ( unreduced: Unreduced:[ 7, 7 ] )
 // CHECK-NEXT:          %[[MEMBER_VALUE:[0-9a-zA-Z_.-]+]] [pod.read] in TypeA:[ 7, 9 ] ( unreduced: Unreduced:[ 7, 9 ] )
 // CHECK-NEXT:          %[[MEMBER_OTHER:[0-9a-zA-Z_.-]+]] [pod.read] in Degenerate(7) ( unreduced: Unreduced:[ 7, 7 ] )
+// CHECK-NEXT:      }
+// CHECK-NEXT:      constrain {
+// CHECK-NEXT:          %[[VAL_13:[0-9a-zA-Z_.-]+]] in Entire
+// CHECK-NEXT:      }
+// CHECK-NEXT:  }
 
 // -----
 
@@ -69,7 +85,9 @@ module attributes {llzk.lang} {
 module attributes {llzk.lang} {
   struct.def @DynamicElementCopies {
     struct.member @stored : !P
-    function.def @compute(%array: !array.type<2 x !P>, %i: index, %j: index) -> !struct.type<@DynamicElementCopies> {
+
+    function.def @compute(%array: !array.type<2 x !P>, %i: index, %j: index)
+        -> !struct.type<@DynamicElementCopies> {
       %self = struct.new : !struct.type<@DynamicElementCopies>
       %zero = arith.constant 0 : index
       %one = arith.constant 1 : index
@@ -106,14 +124,24 @@ module attributes {llzk.lang} {
       %storedMemberOther = pod.read %storedMember[@other] : !P, !felt.type
       function.return %self : !struct.type<@DynamicElementCopies>
     }
-    function.def @constrain(%self: !struct.type<@DynamicElementCopies>, %array: !array.type<2 x !P>, %i: index, %j: index) {
+
+    function.def @constrain(
+        %self: !struct.type<@DynamicElementCopies>,
+        %array: !array.type<2 x !P>, %i: index, %j: index) {
       function.return
     }
   }
 }
 
 // CHECK-LABEL: @DynamicElementCopies SSAIntervals {
-// CHECK:          %[[POD_VALUE:[0-9a-zA-Z_.-]+]] [pod.read] in TypeA:[ 7, 9 ] ( unreduced: Unreduced:[ 7, 9 ] )
+// CHECK-NEXT:      compute {
+// CHECK-NEXT:          %[[VAL_0:[0-9a-zA-Z_.-]+]] in Entire ( unreduced: Unreduced:[ 0, 2013265920 ] )
+// CHECK-NEXT:          %[[VAL_1:[0-9a-zA-Z_.-]+]] in Entire ( unreduced: Unreduced:[ 0, 2013265920 ] )
+// CHECK-NEXT:          %[[VAL_2:[0-9a-zA-Z_.-]+]] [arith.constant] in Degenerate(0) ( unreduced: Unreduced:[ 0, 0 ] )
+// CHECK-NEXT:          %[[VAL_3:[0-9a-zA-Z_.-]+]] [arith.constant] in Degenerate(1) ( unreduced: Unreduced:[ 1, 1 ] )
+// CHECK-NEXT:          %[[VAL_4:[0-9a-zA-Z_.-]+]] [felt.const] in Degenerate(7) ( unreduced: Unreduced:[ 7, 7 ] )
+// CHECK-NEXT:          %[[VAL_5:[0-9a-zA-Z_.-]+]] [felt.const] in Degenerate(9) ( unreduced: Unreduced:[ 9, 9 ] )
+// CHECK-NEXT:          %[[POD_VALUE:[0-9a-zA-Z_.-]+]] [pod.read] in TypeA:[ 7, 9 ] ( unreduced: Unreduced:[ 7, 9 ] )
 // CHECK-NEXT:          %[[POD_OTHER:[0-9a-zA-Z_.-]+]] [pod.read] in Degenerate(7) ( unreduced: Unreduced:[ 7, 7 ] )
 // CHECK-NEXT:          %[[ARRAY_VALUE:[0-9a-zA-Z_.-]+]] [pod.read] in TypeA:[ 7, 9 ] ( unreduced: Unreduced:[ 7, 9 ] )
 // CHECK-NEXT:          %[[ARRAY_OTHER:[0-9a-zA-Z_.-]+]] [pod.read] in Degenerate(7) ( unreduced: Unreduced:[ 7, 7 ] )
@@ -121,3 +149,9 @@ module attributes {llzk.lang} {
 // CHECK-NEXT:          %[[ASSIGNED_OTHER:[0-9a-zA-Z_.-]+]] [pod.read] in Degenerate(7) ( unreduced: Unreduced:[ 7, 7 ] )
 // CHECK-NEXT:          %[[MEMBER_VALUE:[0-9a-zA-Z_.-]+]] [pod.read] in TypeA:[ 7, 9 ] ( unreduced: Unreduced:[ 7, 9 ] )
 // CHECK-NEXT:          %[[MEMBER_OTHER:[0-9a-zA-Z_.-]+]] [pod.read] in Degenerate(7) ( unreduced: Unreduced:[ 7, 7 ] )
+// CHECK-NEXT:      }
+// CHECK-NEXT:      constrain {
+// CHECK-NEXT:          %[[VAL_14:[0-9a-zA-Z_.-]+]] in Entire
+// CHECK-NEXT:          %[[VAL_15:[0-9a-zA-Z_.-]+]] in Entire
+// CHECK-NEXT:      }
+// CHECK-NEXT:  }

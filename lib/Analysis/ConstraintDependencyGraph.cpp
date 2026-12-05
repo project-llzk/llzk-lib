@@ -56,7 +56,7 @@ SourceRefLatticeValue SourceRefAnalysis::getValueState(DataFlowSolver &solver, V
   return SourceRefLattice::getDefaultValue(val);
 }
 
-mlir::FailureOr<SourceRefLatticeValue>
+FailureOr<SourceRefLatticeValue>
 SourceRefAnalysis::getWriteTargetState(DataFlowSolver &solver, Operation *op) {
   llvm::SmallDenseMap<Value, SourceRefLatticeValue, 4> operandVals;
   for (Value operand : op->getOperands()) {
@@ -109,7 +109,7 @@ SourceRefAnalysis::getWriteTargetState(DataFlowSolver &solver, Operation *op) {
     }
   }
 
-  return mlir::failure();
+  return failure();
 }
 
 void SourceRefAnalysis::setToEntryState(Lattice *lattice) {
@@ -350,7 +350,7 @@ FailureOr<ConstraintDependencyGraph> ConstraintDependencyGraph::compute(
 ) {
   ConstraintDependencyGraph cdg(m, s, ctx);
   if (cdg.computeConstraints(solver, am).failed()) {
-    return mlir::failure();
+    return failure();
   }
   return cdg;
 }
@@ -401,14 +401,13 @@ void ConstraintDependencyGraph::print(llvm::raw_ostream &os) const {
   os << "}\n";
 }
 
-mlir::LogicalResult ConstraintDependencyGraph::computeConstraints(
-    mlir::DataFlowSolver &solver, mlir::AnalysisManager &am
-) {
+LogicalResult
+ConstraintDependencyGraph::computeConstraints(DataFlowSolver &solver, AnalysisManager &am) {
   // Fetch the constrain function. This is a required feature for all LLZK structs.
   FuncDefOp constrainFnOp = structDef.getConstrainFuncOp();
   ensure(
       constrainFnOp,
-      "malformed struct " + mlir::Twine(structDef.getName()) + " must define a constrain function"
+      "malformed struct " + Twine(structDef.getName()) + " must define a constrain function"
   );
 
   /**
@@ -459,7 +458,7 @@ mlir::LogicalResult ConstraintDependencyGraph::computeConstraints(
       return;
     }
     auto res = resolveCallable<FuncDefOp>(tables, fnCall);
-    ensure(mlir::succeeded(res), "could not resolve constrain call");
+    ensure(succeeded(res), "could not resolve constrain call");
 
     auto fn = res->get();
     if (!fn.isStructConstrain()) {
@@ -477,7 +476,7 @@ mlir::LogicalResult ConstraintDependencyGraph::computeConstraints(
         am.getChildAnalysis<ConstraintDependencyGraphStructAnalysis>(calledStruct);
     if (!childAnalysis.constructed(ctx)) {
       ensure(
-          mlir::succeeded(childAnalysis.runAnalysis(solver, am, {.runIntraprocedural = false})),
+          succeeded(childAnalysis.runAnalysis(solver, am, {.runIntraprocedural = false})),
           "could not construct CDG for child struct"
       );
     }
@@ -507,12 +506,10 @@ mlir::LogicalResult ConstraintDependencyGraph::computeConstraints(
     constrainFnOp.walk(fnCallWalker);
   }
 
-  return mlir::success();
+  return success();
 }
 
-void ConstraintDependencyGraph::walkConstrainOp(
-    mlir::DataFlowSolver &solver, mlir::Operation *emitOp
-) {
+void ConstraintDependencyGraph::walkConstrainOp(mlir::DataFlowSolver &solver, Operation *emitOp) {
   std::vector<SourceRef> signalUsages, constUsages;
 
   for (auto operand : emitOp->getOperands()) {
@@ -597,8 +594,8 @@ ConstraintDependencyGraph::translate(SourceRefRemappings translation) const {
 
 SourceRefSet ConstraintDependencyGraph::getConstrainingValues(const SourceRef &ref) const {
   SourceRefSet res;
-  auto currRef = mlir::FailureOr<SourceRef>(ref);
-  while (mlir::succeeded(currRef)) {
+  auto currRef = FailureOr<SourceRef>(ref);
+  while (succeeded(currRef)) {
     // A dynamic access is represented by a half-open range. Match every concrete element and
     // range that overlaps the queried path, as well as exact references.
     for (const auto *candidate : signalSets) {
@@ -646,18 +643,17 @@ LogicalResult ConstraintDependencyGraphModuleAnalysis::validateInput(ModuleOp mo
 // ConstraintDependencyGraphStructAnalysis
 //===----------------------------------------------------------------------===//
 
-mlir::LogicalResult ConstraintDependencyGraphStructAnalysis::runAnalysis(
-    mlir::DataFlowSolver &solver, mlir::AnalysisManager &moduleAnalysisManager,
-    const CDGAnalysisContext &ctx
+LogicalResult ConstraintDependencyGraphStructAnalysis::runAnalysis(
+    DataFlowSolver &solver, AnalysisManager &moduleAnalysisManager, const CDGAnalysisContext &ctx
 ) {
   auto result = ConstraintDependencyGraph::compute(
       getModule(), getStruct(), solver, moduleAnalysisManager, ctx
   );
-  if (mlir::failed(result)) {
-    return mlir::failure();
+  if (failed(result)) {
+    return failure();
   }
   setResult(ctx, std::move(*result));
-  return mlir::success();
+  return success();
 }
 
 } // namespace llzk

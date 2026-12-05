@@ -1113,7 +1113,7 @@ module attributes {llzk.lang} {
 TEST_F(IntervalAnalysisAPITests, RangedWritesUpdateConcreteAggregateSubscribers) {
   for (bool delayedWrite : {false, true}) {
     for (bool aggregateWrite : {false, true}) {
-      SCOPED_TRACE(delayedWrite ? "write after copies" : "write before copies");
+      SCOPED_TRACE(delayedWrite ? "visit write after copies" : "visit write before copies");
       SCOPED_TRACE(aggregateWrite ? "aggregate write" : "scalar write");
       std::string source = R"mlir(
 module attributes {llzk.lang} {
@@ -2413,6 +2413,7 @@ TEST_F(IntervalTests, HashIgnoresIntegerRepresentation) {
   EXPECT_EQ(x, y);
   EXPECT_EQ(Interval::Hash {}(x), Interval::Hash {}(y));
 }
+
 // Reads must bound both reduced and unreduced intervals even while storage summaries are broad.
 TEST_F(IntervalAnalysisAPITests, BooleanStorageReadsBoundBroadSummaries) {
   auto mod = parseModule(R"mlir(

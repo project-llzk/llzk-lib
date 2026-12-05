@@ -33,14 +33,45 @@ module attributes {llzk.lang} {
       function.return %self : !struct.type<@ConditionalPodCopyWrite>
     }
   }
+
+  // Copies of uninitialized local fields preserve the alternative a definite write can fill.
+  struct.def @UnwrittenCopy {
+    function.def @product(%choice: i1) -> !struct.type<@UnwrittenCopy> {
+      %self = struct.new : !struct.type<@UnwrittenCopy>
+      %nine = felt.const 9
+      %empty = pod.new : !P
+      %alsoEmpty = pod.new : !P
+      %outer = pod.new { @child = %empty } : !Outer
+      %copy = pod.read %outer[@child] : !Outer, !P
+      %outer2 = pod.new { @child = %copy } : !Outer
+      %copy2 = pod.read %outer2[@child] : !Outer, !P
+      %selected = scf.if %choice -> (!P) {
+        scf.yield %copy2 : !P
+      } else {
+        scf.yield %alsoEmpty : !P
+      }
+      %before = pod.read %selected[@v] : !P, !felt.type
+      pod.write %selected[@v] = %nine : !P, !felt.type
+      %after = pod.read %selected[@v] : !P, !felt.type
+      function.return %self : !struct.type<@UnwrittenCopy>
+    }
+  }
 }
 
-// SSAIntervals prints the two scalar reads only (i.e. %sourceValue and %originalValue, in that order).
 // CHECK-LABEL: @ConditionalPodCopyWrite SSAIntervals {
 // CHECK-NEXT:      product {
-// CHECK-NEXT:          %{{[0-9a-zA-Z_.-]+}} [felt.const] in Degenerate(9) ( unreduced: Unreduced:[ 9, 9 ] )
-// CHECK-NEXT:          %{{[0-9a-zA-Z_.-]+}} [arith.constant] in Degenerate(1) ( unreduced: Unreduced:[ 1, 1 ] )
-// CHECK-NEXT:          %{{[0-9a-zA-Z_.-]+}} [pod.read] in Entire ( unreduced: Unreduced:[ 0, 2013265920 ] )
-// CHECK-NEXT:          %{{[0-9a-zA-Z_.-]+}} [pod.read] in Degenerate(9) ( unreduced: Unreduced:[ 9, 9 ] )
+// CHECK-NEXT:          %[[VAL_0:[0-9a-zA-Z_.-]+]] [felt.const] in Degenerate(9) ( unreduced: Unreduced:[ 9, 9 ] )
+// CHECK-NEXT:          %[[VAL_1:[0-9a-zA-Z_.-]+]] [arith.constant] in Degenerate(1) ( unreduced: Unreduced:[ 1, 1 ] )
+// CHECK-NEXT:          %[[SOURCE_VALUE:[0-9a-zA-Z_.-]+]] [pod.read] in Entire ( unreduced: Unreduced:[ 0, 2013265920 ] )
+// CHECK-NEXT:          %[[ORIGINAL_VALUE:[0-9a-zA-Z_.-]+]] [pod.read] in Degenerate(9) ( unreduced: Unreduced:[ 9, 9 ] )
+// CHECK-NEXT:      }
+// CHECK-NEXT:  }
+
+// CHECK-LABEL: @UnwrittenCopy SSAIntervals {
+// CHECK-NEXT:      product {
+// CHECK-NEXT:          %[[VAL_0:[0-9a-zA-Z_.-]+]] in Entire
+// CHECK-NEXT:          %[[VAL_1:[0-9a-zA-Z_.-]+]] [felt.const] in Degenerate(9) ( unreduced: Unreduced:[ 9, 9 ] )
+// CHECK-NEXT:          %[[BEFORE:[0-9a-zA-Z_.-]+]] [pod.read] in Entire ( unreduced: Unreduced:[ 0, 2013265920 ] )
+// CHECK-NEXT:          %[[AFTER:[0-9a-zA-Z_.-]+]] [pod.read] in Degenerate(9) ( unreduced: Unreduced:[ 9, 9 ] )
 // CHECK-NEXT:      }
 // CHECK-NEXT:  }
