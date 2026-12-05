@@ -3272,18 +3272,26 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
       expr = boolToFelt(smtSolver, expr, field.get().bitWidth());
     }
     propagateIfChanged(results[0], results[0]->setValue(expr));
-  } else if (auto yieldOp = dyn_cast<scf::YieldOp>(op)) {
+  } else if (isa<scf::YieldOp, scf::ConditionOp>(op)) {
     Operation *parent = op->getParentOp();
-    ensure(parent, "yield operation must have parent operation");
+    OperandRange forwarded = op->getOperands();
+    if (auto condition = dyn_cast<scf::ConditionOp>(op)) {
+      forwarded = condition.getArgs();
+    } else if (isa<scf::WhileOp>(parent)) {
+      // A while yield feeds the next iteration. Only scf.condition forwards loop results,
+      // which can have a different arity and order from the backedge operands.
+      return success();
+    }
+    auto forwardedVals = ArrayRef(operandVals).take_back(forwarded.size());
 
     // Bind scalar yielded values to the corresponding parent results.
-    for (unsigned idx = 0; idx < yieldOp.getResults().size(); ++idx) {
+    for (unsigned idx = 0; idx < forwarded.size(); ++idx) {
       Value parentRes = parent->getResult(idx);
       Lattice *resLattice = getLatticeElement(parentRes);
       // Merge with the existing value, if present (e.g., another branch)
       // has possible value that must be merged.
       ExpressionValue exprVal = resLattice->getValue().getScalarValue();
-      ExpressionValue newResVal = operandVals[idx].getScalarValue();
+      ExpressionValue newResVal = forwardedVals[idx].getScalarValue();
       if (auto loopOp = llvm::dyn_cast<LoopLikeOpInterface>(parent)) {
         // We overapproximate for loops because we aren't going to try to track trip count.
         newResVal = ExpressionValue(getOrCreateSymbol(parentRes), Interval::Entire(field.get()));
@@ -3304,19 +3312,19 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
     }
 
     if (hasConditionalAggregateYields(parent)) {
-      recordConditionalAggregateYields(yieldOp);
+      recordConditionalAggregateYields(op);
       return success();
     }
 
     // Aggregate intervals are tracked in `writeResults`, so remap writes
     // rooted at each yielded aggregate onto the corresponding result.
-    for (unsigned idx = 0; idx < yieldOp.getNumOperands(); ++idx) {
+    for (unsigned idx = 0; idx < forwarded.size(); ++idx) {
       Value parentRes = parent->getResult(idx);
       if (!llvm::isa<ArrayType, StructType, pod::PodType>(parentRes.getType())) {
         continue;
       }
 
-      SmallVector<Value, 2> sources {yieldOp.getOperand(idx)};
+      SmallVector<Value, 2> sources {forwarded[idx]};
       auto loop = getFreshAggregateLoop(parentRes);
       if (loop) {
         auto trips = loop.getStaticTripCount();
