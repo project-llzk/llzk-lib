@@ -2189,6 +2189,19 @@ TEST_F(SourceRefTests, CapturedComponentBoundariesSurviveTranslation) {
   EXPECT_EQ(*translated->getParentPrefix(), translatedSlot->captureComponent());
   EXPECT_EQ(*translated->getParentPrefix()->getParentPrefix(), *row);
 
+  OpBuilder builder(&ctx);
+  builder.setInsertionPointToEnd(&block);
+  SourceRef indexConstant(arith::ConstantIndexOp::create(builder, loc, 0));
+  SourceRef templateConstant(
+      polymorphic::ConstReadOp::create(builder, loc, builder.getIndexType(), "N")
+  );
+  for (const SourceRef &constant : {indexConstant, templateConstant}) {
+    auto result = member->translate(root, constant);
+    ASSERT_TRUE(succeeded(result));
+    EXPECT_EQ(*result, constant);
+    EXPECT_EQ(*result <=> constant, std::strong_ordering::equal);
+  }
+
   TranslationMap aliases {{*slot, SourceRefLatticeValue(SourceRef(self))}};
   auto [preserved, unchanged] =
       SourceRefLatticeValue(*member).replacePrefixes(aliases, /*preserveCaptures=*/true);
