@@ -286,6 +286,10 @@ public:
 
   mlir::ChangeResult addSolverConstraint(const ExpressionValue &e);
 
+  /// Replace the current formula from this assertion site, preserving independent constraints.
+  /// Calls without a site replace the previous site-less assertion.
+  void setAssertedCondition(const ExpressionValue &condition, mlir::Operation *site = nullptr);
+
   friend mlir::raw_ostream &operator<<(mlir::raw_ostream &os, const IntervalAnalysisLattice &l) {
     l.print(os);
     return os;
@@ -307,14 +311,13 @@ private:
   };
   std::shared_ptr<ReadRefinements> readRefinements;
 
-  /// The active formulas for guarded assertions can change as branch conditions resolve.
+  /// Assertion formulas can change as guard conditions or assertion operands resolve.
   /// Keep independent constraints even when an assertion contributed the same formula.
-  struct GuardedAssertions {
+  struct AssertedConditions {
     llvm::SmallDenseMap<mlir::Operation *, ExpressionValue, 1> bySite;
     llvm::DenseSet<ExpressionValue> independent;
   };
-  std::unique_ptr<GuardedAssertions> guardedAssertions;
-  void setGuardedAssertion(mlir::Operation *site, const ExpressionValue &condition);
+  std::unique_ptr<AssertedConditions> assertedConditions;
 
   LatticeValue val;
   ConstraintSet constraints;
