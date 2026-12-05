@@ -18,7 +18,9 @@
 #include <mlir/Pass/AnalysisManager.h>
 
 #include <llvm/ADT/EquivalenceClasses.h>
+#include <llvm/ADT/SmallVector.h>
 
+#include <bitset>
 #include <memory>
 
 namespace mlir {
@@ -219,9 +221,18 @@ private:
   // A constraint with three or more distinct signals connects all of them independently
   // of array index. Store its members once instead of creating an edge for every pair.
   std::vector<llvm::SmallVector<SourceRef>> dependencyGroups;
+  // Dependencies recovered from empty conditional markers are weaker than emitted constraints.
+  // Queries use them only when the selected output is itself constrained to both boolean values.
+  std::unordered_map<SourceRef, SourceRefSet, SourceRef::Hash> conditionalDependencyEdges;
   // A simple set mapping of constants, as we do not want to compute a transitive closure over
   // constants.
   std::unordered_map<SourceRef, SourceRefSet, SourceRef::Hash> constantSets;
+
+  // Bits 0 and 1 record equality to the corresponding literal, including through aliases.
+  using BooleanEqualities = std::unordered_map<SourceRef, std::bitset<2>, SourceRef::Hash>;
+  BooleanEqualities booleanEqualities;
+  // Equalities between individual locations or corresponding array elements.
+  llvm::EquivalenceClasses<SourceRef> equalityAliases;
 
   // Maps references to the values where they are found.
   SourceRefLattice::Ref2Val ref2Val;
@@ -252,8 +263,23 @@ private:
   /// @return mlir::success() if no issues were encountered, mlir::failure() otherwise
   mlir::LogicalResult computeConstraints(mlir::DataFlowSolver &solver, mlir::AnalysisManager &am);
 
+  /// Translate boolean equalities only through call operands that identify a single reference.
+  ConstraintDependencyGraph translate(
+      const SourceRefRemappings &translation, const SourceRefRemappings &identityTranslation
+  ) const;
+
   /// Merge an edge, retaining index correspondence only if all occurrences prove it.
   void addDependencyEdge(const SourceRef &source, const SourceRef &target, bool elementwise);
+
+  /// Translate an internal subobject through equal aggregates that cover its full selection.
+  SourceRefSet
+  translateInternalSubobject(const SourceRef &ref, const SourceRefRemappings &translation) const;
+
+  /// Apply emitted literal equalities to the same locations named through other references.
+  void propagateBooleanEqualities(BooleanEqualities &equalities) const;
+
+  /// Find query locations constrained by both boolean literals and their equivalent locations.
+  llvm::SmallVector<SourceRef> getBooleanConstrainedSelections(const SourceRef &query) const;
 
   /// Record the distinct signals of an emitted or translated constraint.
   void addDependencyGroup(llvm::ArrayRef<SourceRef> signals, bool elementwise = false);

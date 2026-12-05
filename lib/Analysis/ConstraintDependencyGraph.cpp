@@ -11,16 +11,20 @@
 
 #include "llzk/Analysis/SourceRefLattice.h"
 #include "llzk/Dialect/Array/IR/Ops.h"
+#include "llzk/Dialect/Array/Util/ArrayTypeHelper.h"
 #include "llzk/Dialect/Constrain/IR/Ops.h"
 #include "llzk/Dialect/Function/IR/Ops.h"
 #include "llzk/Dialect/POD/IR/Ops.h"
 #include "llzk/Dialect/Polymorphic/IR/Types.h"
+#include "llzk/Util/Compare.h"
 #include "llzk/Util/Hash.h"
 #include "llzk/Util/SymbolHelper.h"
 #include "llzk/Util/TypeHelper.h"
 
 #include <mlir/Analysis/DataFlow/DeadCodeAnalysis.h>
 #include <mlir/Analysis/DataFlow/DenseAnalysis.h>
+#include <mlir/Dialect/SCF/IR/SCF.h>
+#include <mlir/Dialect/Utils/IndexingUtils.h>
 #include <mlir/IR/Value.h>
 
 #include <llvm/ADT/STLExtras.h>
@@ -55,6 +59,10 @@ static SmallVector<SourceRefIndex> getReferenceArrayIndices(const SourceRef &ref
   return indices;
 }
 
+static bool hasIndexRange(const SourceRef &ref) {
+  return llvm::any_of(ref.getPath(), [](const SourceRefIndex &i) { return i.isIndexRange(); });
+}
+
 /// Match a descendant's prefix by overlap, allowing concrete indices inside queried ranges.
 static bool hasOverlappingPrefix(const SourceRef &candidate, const SourceRef &prefix) {
   auto ancestor = FailureOr<SourceRef>(candidate);
@@ -85,6 +93,76 @@ static bool containsSelection(const SourceRef &outer, const SourceRef &inner) {
   });
 }
 
+/// A constant-index read of a fresh array with only read uses still names its initializer.
+static Value getReadOnlyInitializer(ReadArrayOp read) {
+  auto array = read.getArrRef().getDefiningOp<CreateArrayOp>();
+  if (!array || array.getElements().empty() || !array.getType().hasStaticShape() ||
+      !llvm::all_of(array->getUsers(), [](Operation *user) { return isa<ReadArrayOp>(user); })) {
+    return {};
+  }
+  auto indices = llvm::to_vector(read.getIndices());
+  auto index = ArrayIndexGen::from(array.getType()).linearize(ArrayRef<Value>(indices));
+  return index ? array.getElements()[checkedCast<size_t>(*index)] : Value();
+}
+
+/// Return the literal or storage location named by an operand. A calculation may have a
+/// single source too (for example x + x), so trace only direct reads back to that source.
+static std::optional<SourceRef> getDirectReference(DataFlowSolver &solver, Value value) {
+  auto state = SourceRefAnalysis::getValueState(solver, value);
+  if (!state.isSingleValue()) {
+    return std::nullopt;
+  }
+  const SourceRef &ref = state.getSingleValue();
+  Value root = ref.isConstant() ? *ref.getConstant() : *ref.getRoot();
+  while (value != root) {
+    auto *read = value.getDefiningOp();
+    if (auto arrayRead = llvm::dyn_cast_if_present<ReadArrayOp>(read)) {
+      if (Value initializer = getReadOnlyInitializer(arrayRead)) {
+        value = initializer;
+        continue;
+      }
+    }
+    if (!llvm::isa_and_present<MemberReadOp, ReadPodOp, ReadArrayOp, ExtractArrayOp>(read)) {
+      return std::nullopt;
+    }
+    value = read->getOperand(0);
+  }
+  return ref;
+}
+
+/// Map exact child locations to the values they denote at this call.
+static void mapDirectCallOperand(
+    DataFlowSolver &solver, BlockArgument arg, Value operand, SourceRefRemappings &identities
+) {
+  if (auto ref = getDirectReference(solver, operand)) {
+    identities.emplace_back(SourceRef(arg), SourceRefLatticeValue(*ref));
+    return;
+  }
+  auto array = operand.getDefiningOp<CreateArrayOp>();
+  if (!array || array.getElements().empty() || !array.getType().hasStaticShape()) {
+    return;
+  }
+  auto isRead = [](Operation *user) {
+    return isa<ReadArrayOp, ArrayLengthOp, EmitEqualityOp, EmitContainmentOp>(user);
+  };
+  // Extracts and calls copy the caller's array. The callee must read its own copy directly.
+  if (!llvm::all_of(
+          array->getUsers(),
+          [&](Operation *user) { return isRead(user) || isa<ExtractArrayOp, CallOp>(user); }
+      ) ||
+      !llvm::all_of(arg.getUsers(), isRead)) {
+    return;
+  }
+  auto strides = mlir::computeStrides(array.getType().getShape());
+  for (auto [i, element] : llvm::enumerate(array.getElements())) {
+    if (auto ref = getDirectReference(solver, element)) {
+      auto indices = mlir::delinearize(checkedCast<int64_t>(i), strides);
+      SourceRef::Path path(indices.begin(), indices.end());
+      identities.emplace_back(SourceRef(arg, std::move(path)), SourceRefLatticeValue(*ref));
+    }
+  }
+}
+
 /// Prove correspondence only for single-source reads of the same SSA indices. Matching ranges
 /// alone do not prove correspondence: independent loop variables can have identical bounds.
 static bool haveCorrespondingArrayIndices(Operation *emitOp, DataFlowSolver &solver) {
@@ -109,6 +187,11 @@ static bool haveCorrespondingArrayIndices(Operation *emitOp, DataFlowSolver &sol
     }
   }
   return true;
+}
+
+/// Whether a translated endpoint has a signal that its caller can query.
+static bool hasSignal(const SourceRefSet &refs) {
+  return llvm::any_of(refs, [](const SourceRef &ref) { return !ref.isConstant(); });
 }
 
 /// A path through child-internal signals, with the endpoint selections it connects.
@@ -593,8 +676,27 @@ void ConstraintDependencyGraph::buildQueryIndex() {
   for (const auto &[source, _] : dependencyEdges) {
     index->insert(source);
   }
+  for (const auto &[source, _] : conditionalDependencyEdges) {
+    if (!dependencyEdges.contains(source)) {
+      index->insert(source);
+    }
+  }
   for (const auto &[source, constants] : constantSets) {
-    if (!constants.empty() && !dependencyEdges.contains(source)) {
+    if (!constants.empty() && !dependencyEdges.contains(source) &&
+        !conditionalDependencyEdges.contains(source)) {
+      index->insert(source);
+    }
+  }
+  for (const auto &[source, _] : booleanEqualities) {
+    if (!dependencyEdges.contains(source) && !conditionalDependencyEdges.contains(source) &&
+        !constantSets.contains(source)) {
+      index->insert(source);
+    }
+  }
+  for (const auto *entry : equalityAliases) {
+    const SourceRef &source = entry->getData();
+    if (!dependencyEdges.contains(source) && !conditionalDependencyEdges.contains(source) &&
+        !constantSets.contains(source) && !booleanEqualities.contains(source)) {
       index->insert(source);
     }
   }
@@ -737,11 +839,12 @@ ConstraintDependencyGraph::computeConstraints(DataFlowSolver &solver, AnalysisMa
     }
     // Nested
     auto calledStruct = fn.getOperation()->getParentOfType<StructDefOp>();
-    SourceRefRemappings translations;
+    SourceRefRemappings translations, identityTranslations;
 
     // Map fn parameters to args in the call op
     for (auto [arg, operand] : llvm::zip_equal(fn.getArguments(), fnCall.getArgOperands())) {
       translations.emplace_back(SourceRef(arg), SourceRefAnalysis::getValueState(solver, operand));
+      mapDirectCallOperand(solver, arg, operand, identityTranslations);
     }
     auto &childAnalysis =
         am.getChildAnalysis<ConstraintDependencyGraphStructAnalysis>(calledStruct);
@@ -751,7 +854,8 @@ ConstraintDependencyGraph::computeConstraints(DataFlowSolver &solver, AnalysisMa
           "could not construct CDG for child struct"
       );
     }
-    auto translatedCDG = childAnalysis.getResult(ctx).translate(translations);
+    const auto &childGraph = childAnalysis.getResult(ctx);
+    auto translatedCDG = childGraph.translate(translations, identityTranslations);
     // Update the refMap with the translation
     const auto &translatedRef2Val = translatedCDG.getRef2Val();
     ref2Val.insert(translatedRef2Val.begin(), translatedRef2Val.end());
@@ -776,6 +880,36 @@ ConstraintDependencyGraph::computeConstraints(DataFlowSolver &solver, AnalysisMa
     for (const auto &group : translatedCDG.dependencyGroups) {
       addDependencyGroup(group);
     }
+    for (const auto &[source, targets] : translatedCDG.conditionalDependencyEdges) {
+      conditionalDependencyEdges[source].insert(targets.begin(), targets.end());
+    }
+    for (const auto *entry : translatedCDG.equalityAliases) {
+      if (entry->isLeader()) {
+        for (const SourceRef &member : translatedCDG.equalityAliases.members(*entry)) {
+          equalityAliases.unionSets(entry->getData(), member);
+        }
+      }
+    }
+    for (const auto &[ref, literals] : translatedCDG.booleanEqualities) {
+      booleanEqualities[ref] |= literals;
+    }
+    // A ranged equality applies to each covered initializer, even though its path does
+    // not exactly match the concrete index used in the identity translation.
+    for (const auto &[element, replacement] : identityTranslations) {
+      const SourceRef &initializer = replacement.getSingleValue();
+      if (element.getPath().empty() || !initializer.isRooted()) {
+        continue;
+      }
+      childGraph.forEachQuerySource(
+          element, /*includeDescendants=*/true, [&](const SourceRef &source) {
+        auto it = childGraph.booleanEqualities.find(source);
+        if (it != childGraph.booleanEqualities.end() && !source.isValidPrefix(element)) {
+          auto suffix = source.getPath().drop_front(element.getPath().size());
+          booleanEqualities[initializer.withSuffix(suffix)] |= it->second;
+        }
+      }
+      );
+    }
     // And update the constant sets
     for (auto &[ref, constSet] : translatedCDG.constantSets) {
       constantSets[ref].insert(constSet.begin(), constSet.end());
@@ -785,7 +919,71 @@ ConstraintDependencyGraph::computeConstraints(DataFlowSolver &solver, AnalysisMa
     constrainFnOp.walk(fnCallWalker);
   }
 
+  propagateBooleanEqualities(booleanEqualities);
   return success();
+}
+
+void ConstraintDependencyGraph::propagateBooleanEqualities(BooleanEqualities &equalities) const {
+  if (equalityAliases.empty() || equalities.empty()) {
+    return;
+  }
+  SmallVector<const SourceRef *> indexedAliases, rangedAliases;
+  for (const auto *entry : equalityAliases) {
+    const SourceRef &alias = entry->getData();
+    if (!getReferenceArrayIndices(alias).empty()) {
+      indexedAliases.push_back(&alias);
+      if (hasIndexRange(alias)) {
+        rangedAliases.push_back(&alias);
+      }
+    }
+  }
+  SmallVector<SourceRef> pending;
+  for (const auto &[ref, _] : equalities) {
+    pending.push_back(ref);
+  }
+  BooleanEqualities propagatedClasses;
+  while (!pending.empty()) {
+    SourceRef selected = pending.pop_back_val();
+    const auto literals = equalities.at(selected);
+    auto propagateClass = [&](const SourceRef &source, const SourceRef &prefix) {
+      auto leader = equalityAliases.findLeader(source);
+      auto suffix = selected.getPath().drop_front(prefix.getPath().size());
+      const bool whole = containsSelection(prefix, source);
+      if (whole && suffix.empty()) {
+        auto &seen = propagatedClasses[*leader];
+        if ((literals & ~seen).none()) {
+          return;
+        }
+        seen |= literals;
+      }
+      for (auto it = leader; it != equalityAliases.member_end(); ++it) {
+        auto alias = whole ? std::optional(*it) : it->intersectElementwiseIndices(source, prefix);
+        if (alias) {
+          SourceRef equivalent = alias->withSuffix(suffix);
+          auto &known = equalities[equivalent];
+          if ((literals & ~known).any()) {
+            known |= literals;
+            pending.push_back(std::move(equivalent));
+          }
+        }
+      }
+    };
+    // Equal aggregates have equal subobjects at the same suffix.
+    for (auto prefix = FailureOr<SourceRef>(selected); succeeded(prefix);
+         prefix = prefix->getParentPrefix()) {
+      if (equalityAliases.contains(*prefix)) {
+        propagateClass(*prefix, *prefix);
+      }
+      // A point can intersect a ranged alias, and a range can cover point aliases.
+      if (!getReferenceArrayIndices(*prefix).empty()) {
+        for (const SourceRef *source : hasIndexRange(*prefix) ? indexedAliases : rangedAliases) {
+          if (*source != *prefix && source->overlaps(*prefix)) {
+            propagateClass(*source, *prefix);
+          }
+        }
+      }
+    }
+  }
 }
 
 void ConstraintDependencyGraph::addDependencyEdge(
@@ -840,11 +1038,37 @@ void ConstraintDependencyGraph::finalizeDependencyGroups() {
 void ConstraintDependencyGraph::walkConstrainOp(mlir::DataFlowSolver &solver, Operation *emitOp) {
   llvm::SmallSetVector<SourceRef, 4> signalUsages;
   SmallVector<SourceRef> constUsages;
+  std::vector<SourceRef> conditionalUsages;
+
+  // Some frontends preserve a witness-only conditional in @constrain as an empty scf.if marker.
+  // Associate that marker's condition with the next emitted constraint in the block.
+  for (Operation *previous = emitOp->getPrevNode(); previous != nullptr;
+       previous = previous->getPrevNode()) {
+    if (llvm::isa<EmitEqualityOp, EmitContainmentOp>(previous)) {
+      break;
+    }
+    auto ifOp = llvm::dyn_cast<scf::IfOp>(previous);
+    if (!ifOp) {
+      continue;
+    }
+    auto hasOnlyTerminator = [](Region &region) {
+      return region.hasOneBlock() && region.front().without_terminator().empty();
+    };
+    if (!hasOnlyTerminator(ifOp.getThenRegion()) || !hasOnlyTerminator(ifOp.getElseRegion())) {
+      continue;
+    }
+    for (const SourceRef &conditionRef :
+         SourceRefAnalysis::getValueState(solver, ifOp.getCondition()).foldToScalar()) {
+      if (!conditionRef.isConstant() && !conditionRef.isTemplateConstant()) {
+        conditionalUsages.push_back(conditionRef);
+      }
+    }
+  }
 
   for (auto operand : emitOp->getOperands()) {
     auto latticeVal = SourceRefAnalysis::getValueState(solver, operand);
     for (const auto &ref : latticeVal.foldToScalar()) {
-      if (ref.isConstant()) {
+      if (ref.isConstant() || ref.isTemplateConstant()) {
         constUsages.push_back(ref);
       } else {
         signalUsages.insert(ref);
@@ -852,12 +1076,44 @@ void ConstraintDependencyGraph::walkConstrainOp(mlir::DataFlowSolver &solver, Op
     }
   }
 
+  const bool elementwise = haveCorrespondingArrayIndices(emitOp, solver);
+  if (auto eq = llvm::dyn_cast<EmitEqualityOp>(emitOp)) {
+    auto lhs = getDirectReference(solver, eq.getLhs());
+    auto rhs = getDirectReference(solver, eq.getRhs());
+    if (lhs && rhs && lhs->isConstant() != rhs->isConstant()) {
+      const SourceRef &literal = lhs->isConstant() ? *lhs : *rhs;
+      const SourceRef &signal = lhs->isConstant() ? *rhs : *lhs;
+      const bool isOne = literal.isConstantLiteral(1);
+      if (isOne || literal.isConstantLiteral(0)) {
+        booleanEqualities[signal].set(isOne);
+      }
+    } else if (lhs && rhs && lhs->isRooted() && rhs->isRooted() && *lhs != *rhs) {
+      if (!hasIndexRange(*lhs) && !hasIndexRange(*rhs)) {
+        equalityAliases.unionSets(*lhs, *rhs);
+      } else if (elementwise) {
+        // Both accesses use the same indices. Equate only the part covered by both operands.
+        auto left = lhs->intersectElementwiseIndices(*rhs, *lhs);
+        if (left) {
+          equalityAliases.unionSets(*left, *rhs->intersectElementwiseIndices(*lhs, *rhs));
+        }
+      }
+    }
+  }
+
   // Compute a transitive closure over the signals.
   if (!signalUsages.empty()) {
-    addDependencyGroup(signalUsages.getArrayRef(), haveCorrespondingArrayIndices(emitOp, solver));
+    addDependencyGroup(signalUsages.getArrayRef(), elementwise);
     auto leader = signalSets.getOrInsertLeaderValue(signalUsages.front());
     for (const SourceRef &signal : llvm::drop_begin(signalUsages)) {
       signalSets.unionSets(leader, signal);
+    }
+  }
+  for (const SourceRef &conditionRef : conditionalUsages) {
+    for (const SourceRef &signalRef : signalUsages) {
+      if (conditionRef != signalRef) {
+        conditionalDependencyEdges[conditionRef].insert(signalRef);
+        conditionalDependencyEdges[signalRef].insert(conditionRef);
+      }
     }
   }
   // Also update constant references for each value.
@@ -868,9 +1124,96 @@ void ConstraintDependencyGraph::walkConstrainOp(mlir::DataFlowSolver &solver, Op
   }
 }
 
+SourceRefSet ConstraintDependencyGraph::translateInternalSubobject(
+    const SourceRef &ref, const SourceRefRemappings &translation
+) const {
+  SourceRefSet result;
+  SourceRefSet seen = {ref};
+  SmallVector<SourceRef> pending = {ref};
+  while (!pending.empty()) {
+    SourceRef selection = pending.pop_back_val();
+    for (auto prefix = selection.getParentPrefix(); succeeded(prefix);
+         prefix = prefix->getParentPrefix()) {
+      auto suffix = selection.getPath().drop_front(prefix->getPath().size());
+      forEachQuerySource(*prefix, /*includeDescendants=*/false, [&](const SourceRef &source) {
+        if (!equalityAliases.contains(source) || !containsSelection(source, *prefix)) {
+          return;
+        }
+        const bool whole = containsSelection(*prefix, source);
+        for (auto it = equalityAliases.findLeader(source); it != equalityAliases.member_end();
+             ++it) {
+          auto alias =
+              whole ? std::optional(*it) : it->intersectElementwiseIndices(source, *prefix);
+          if (!alias) {
+            continue;
+          }
+          auto equivalent = alias->withSuffix(suffix);
+          if (seen.insert(equivalent).second) {
+            auto translated = translateRef(equivalent, translation);
+            if (!hasSignal(translated)) {
+              pending.push_back(std::move(equivalent));
+            }
+            result.join(translated);
+          }
+        }
+      });
+    }
+  }
+  return result;
+}
+
 ConstraintDependencyGraph
 ConstraintDependencyGraph::translate(SourceRefRemappings translation) const {
+  return translate(translation, translation);
+}
+
+ConstraintDependencyGraph ConstraintDependencyGraph::translate(
+    const SourceRefRemappings &translation, const SourceRefRemappings &identityTranslation
+) const {
   ConstraintDependencyGraph res(mod, structDef, ctx);
+  for (const auto &[source, literals] : booleanEqualities) {
+    auto translated = translateRef(source, identityTranslation);
+    if (translated.size() == 1 && translated.begin()->isRooted()) {
+      res.booleanEqualities[*translated.begin()] |= literals;
+    }
+  }
+  for (const auto *entry : equalityAliases) {
+    if (!entry->isLeader()) {
+      continue;
+    }
+    SmallVector<SourceRef> aliases;
+    std::optional<SourceRef> leader;
+    std::bitset<2> literals;
+    for (const SourceRef &member : equalityAliases.members(*entry)) {
+      auto translated = translateRef(member, identityTranslation);
+      if (translated.size() != 1) {
+        continue;
+      }
+      const SourceRef &alias = *translated.begin();
+      if (alias.isConstant()) {
+        literals[0] = literals[0] || alias.isConstantLiteral(0);
+        literals[1] = literals[1] || alias.isConstantLiteral(1);
+        continue;
+      }
+      aliases.push_back(alias);
+      // A literal applies to every selected element. Aliasing two selections also requires
+      // that translation preserved their index correspondence.
+      if ((hasIndexRange(member) || hasIndexRange(alias)) &&
+          getReferenceArrayIndices(member) != getReferenceArrayIndices(alias)) {
+        continue;
+      }
+      if (leader) {
+        res.equalityAliases.unionSets(*leader, alias);
+      } else {
+        leader = alias;
+      }
+    }
+    if (literals.any()) {
+      for (const SourceRef &alias : aliases) {
+        res.booleanEqualities[alias] |= literals;
+      }
+    }
+  }
   for (const auto *entry : signalSets) {
     if (!entry->isLeader()) {
       continue;
@@ -916,6 +1259,23 @@ ConstraintDependencyGraph::translate(SourceRefRemappings translation) const {
     }
   }
 
+  // Keep contracting paths through internal subobjects even when an equal aggregate also
+  // gives them a caller-visible name. Each substitution preserves the selected suffix.
+  std::unordered_map<SourceRef, SourceRefSet, SourceRef::Hash> translatedSubobjects;
+  auto translateEndpoint = [&](const SourceRef &ref) {
+    auto mapped = translateRef(ref, translation);
+    const bool internal = !hasSignal(mapped);
+    if (internal && !conditionalDependencyEdges.empty() && !equalityAliases.empty() &&
+        !ref.getPath().empty()) {
+      auto [cached, inserted] = translatedSubobjects.try_emplace(ref);
+      if (inserted) {
+        cached->second = translateInternalSubobject(ref, translation);
+      }
+      mapped.join(cached->second);
+    }
+    return std::pair(std::move(mapped), internal);
+  };
+
   // Keep the caller-visible members of a wide constraint in one group. Follow unmapped and
   // constant-valued members separately for paths to other constraints. One-to-many mappings
   // require individual edges to keep alternatives of the same operand distinct.
@@ -925,14 +1285,15 @@ ConstraintDependencyGraph::translate(SourceRefRemappings translation) const {
     llvm::SmallSetVector<SourceRef, 4> mappedSignals;
     bool canProject = true;
     for (const SourceRef &member : members) {
-      auto mapped = translateRef(member, translation);
+      auto [mapped, internal] = translateEndpoint(member);
       if (mapped.size() > 1) {
         canProject = false;
         break;
       }
-      if (mapped.empty() || mapped.begin()->isConstant()) {
+      if (internal) {
         groupBridges[id].push_back(member);
-      } else {
+      }
+      if (hasSignal(mapped)) {
         mappedSignals.insert(*mapped.begin());
       }
     }
@@ -942,16 +1303,23 @@ ConstraintDependencyGraph::translate(SourceRefRemappings translation) const {
     }
   }
 
-  auto visitTargets = [&](const SourceRef &source, const DependencyTargets &targets,
-                          auto &&groupTargets, auto &&visit) {
-    for (const auto &[target, elementwise] : targets.pairs) {
-      visit(target, elementwise);
-    }
-    for (unsigned id : targets.groups) {
-      for (const SourceRef &target : groupTargets(id)) {
-        if (source != target) {
-          visit(target, false);
+  // Contract vertices without a caller signal, keeping paths crossing a marker distinct.
+  auto visitTargets = [&](const SourceRef &source, auto &&groupTargets, auto &&visit) {
+    if (auto it = dependencyEdges.find(source); it != dependencyEdges.end()) {
+      for (const auto &[target, elementwise] : it->second.pairs) {
+        visit(target, elementwise, /*conditional=*/false);
+      }
+      for (unsigned id : it->second.groups) {
+        for (const SourceRef &target : groupTargets(id)) {
+          if (source != target) {
+            visit(target, /*elementwise=*/false, /*conditional=*/false);
+          }
         }
+      }
+    }
+    if (auto it = conditionalDependencyEdges.find(source); it != conditionalDependencyEdges.end()) {
+      for (const SourceRef &target : it->second) {
+        visit(target, /*elementwise=*/false, /*conditional=*/true);
       }
     }
   };
@@ -960,73 +1328,69 @@ ConstraintDependencyGraph::translate(SourceRefRemappings translation) const {
     // The projected group already connects its visible members. Only bridges need traversal.
     return projectedGroups.test(id) ? ArrayRef<SourceRef>(groupBridges[id]) : dependencyGroups[id];
   };
-  auto hasSignal = [](const SourceRefSet &refs) {
-    return llvm::any_of(refs, [](const SourceRef &ref) { return !ref.isConstant(); });
-  };
-  // Contract vertices without a caller signal using their original identities in the child.
-  for (const auto &[source, targets] : dependencyEdges) {
-    if (targets.pairs.empty() && llvm::all_of(targets.groups, [&](unsigned id) {
-      return initialGroupTargets(id).empty();
-    })) {
-      continue;
-    }
-    auto translatedSources = translateRef(source, translation);
+  auto translateEdgesFrom = [&](const SourceRef &source, ArrayRef<unsigned> sourceGroups) {
+    auto translatedSources = translateEndpoint(source).first;
     if (!hasSignal(translatedSources)) {
-      continue;
+      return;
     }
-    std::set<DependencyPath> visitedInternal;
-    SmallVector<DependencyPath> pending;
+    using GatedPath = std::pair<DependencyPath, bool>;
+    std::set<GatedPath> visitedInternal;
+    SmallVector<GatedPath> pending;
     visitTargets(
-        source, targets, initialGroupTargets, [&](const SourceRef &target, bool elementwise) {
-      pending.push_back({source, target, elementwise});
+        source, initialGroupTargets,
+        [&](const SourceRef &target, bool elementwise, bool conditional) {
+      pending.emplace_back(DependencyPath {source, target, elementwise}, conditional);
     }
     );
     while (!pending.empty()) {
-      auto path = pending.pop_back_val();
+      auto [path, conditional] = pending.pop_back_val();
       if (path.source == path.target) {
         // Returning to one child operand does not connect alternatives in its caller mapping.
         continue;
       }
-      auto translatedTargets = translateRef(path.target, translation);
-      if (!hasSignal(translatedTargets)) {
-        if (!visitedInternal.insert(path).second) {
+      auto [translatedTargets, internal] = translateEndpoint(path.target);
+      if (internal) {
+        if (!visitedInternal.emplace(path, conditional).second) {
           continue;
         }
         auto remainingGroupTargets = [&](unsigned id) -> ArrayRef<SourceRef> {
           if (projectedGroups.test(id) && !path.elementwise && path.source == source &&
-              llvm::binary_search(targets.groups, id)) {
-            // The initial visit reached all bridges of this projected group.
+              llvm::binary_search(sourceGroups, id)) {
+            // The initial ordinary visit reached all bridges of this projected group.
             return {};
           }
           return dependencyGroups[id];
         };
         forEachQuerySource(
             path.target, /*includeDescendants=*/false, [&](const SourceRef &nextSource) {
-          auto it = dependencyEdges.find(nextSource);
-          if (it == dependencyEdges.end()) {
-            return;
-          }
           visitTargets(
-              nextSource, it->second, remainingGroupTargets,
-              [&](const SourceRef &nextTarget, bool nextElementwise) {
+              nextSource, remainingGroupTargets,
+              [&](const SourceRef &nextTarget, bool nextElementwise, bool nextConditional) {
             if (auto next = path.extend(nextSource, nextTarget, nextElementwise)) {
-              pending.push_back(std::move(*next));
+              pending.emplace_back(std::move(*next), conditional || nextConditional);
             }
           }
           );
         }
         );
-        continue;
+        if (!hasSignal(translatedTargets)) {
+          continue;
+        }
       }
       std::optional<SourceRefSet> narrowedSources;
       if (path.source != source) {
-        narrowedSources = translateRef(path.source, translation);
+        narrowedSources = translateEndpoint(path.source).first;
       }
       const auto &sources = narrowedSources ? *narrowedSources : translatedSources;
       for (const SourceRef &translatedSource : sources) {
         for (const SourceRef &translatedTarget : translatedTargets) {
-          if (!translatedSource.isConstant() && !translatedTarget.isConstant() &&
-              translatedSource != translatedTarget) {
+          if (translatedSource.isConstant() || translatedTarget.isConstant() ||
+              translatedSource == translatedTarget) {
+            continue;
+          }
+          if (conditional) {
+            res.conditionalDependencyEdges[translatedSource].insert(translatedTarget);
+          } else {
             // Prefix translation may add or remove array dimensions. Preserve the proof
             // only when both endpoints retain their original array selections.
             res.addDependencyEdge(
@@ -1041,6 +1405,20 @@ ConstraintDependencyGraph::translate(SourceRefRemappings translation) const {
         }
       }
     }
+  };
+  for (const auto &[source, targets] : dependencyEdges) {
+    if (targets.pairs.empty() && !conditionalDependencyEdges.contains(source) &&
+        llvm::all_of(targets.groups, [&](unsigned id) {
+      return initialGroupTargets(id).empty();
+    })) {
+      continue;
+    }
+    translateEdgesFrom(source, targets.groups);
+  }
+  for (const auto &[source, _] : conditionalDependencyEdges) {
+    if (!dependencyEdges.contains(source)) {
+      translateEdgesFrom(source, {});
+    }
   }
 
   // Translate ref2Val as well
@@ -1054,30 +1432,113 @@ ConstraintDependencyGraph::translate(SourceRefRemappings translation) const {
   return res;
 }
 
+SmallVector<SourceRef>
+ConstraintDependencyGraph::getBooleanConstrainedSelections(const SourceRef &query) const {
+  SmallVector<SourceRef> selections;
+  if (conditionalDependencyEdges.empty()) {
+    return selections;
+  }
+  // Exact paths on the query root already share a booleanEqualities entry. Among distinct keys,
+  // only ranges or aliases of that root can constrain the same location.
+  auto canOverlapDistinctKey = [&](const SourceRef &source) {
+    return *source.getRoot() != *query.getRoot() ||
+           llvm::any_of(source.getPath(), [](const SourceRefIndex &i) { return i.isIndexRange(); });
+  };
+  SmallVector<const SourceRef *> zeroOnly, oneOnly, rangedOrAliasedOnes;
+  forEachQuerySource(query, /*includeDescendants=*/true, [&](const SourceRef &source) {
+    auto evidence = booleanEqualities.find(source);
+    if (evidence == booleanEqualities.end()) {
+      return;
+    }
+    const auto &literals = evidence->second;
+    if (literals.all()) {
+      if (auto selected = source.intersectElementwiseIndices(source, query)) {
+        selections.push_back(*selected);
+      }
+    } else if (literals[0]) {
+      zeroOnly.push_back(&source);
+    } else if (literals[1]) {
+      oneOnly.push_back(&source);
+      if (canOverlapDistinctKey(source)) {
+        rangedOrAliasedOnes.push_back(&source);
+      }
+    }
+  });
+  // Separate constraints can cover different ranges. Only their intersection has both literals.
+  for (const SourceRef *zero : zeroOnly) {
+    for (const SourceRef *one : canOverlapDistinctKey(*zero) ? oneOnly : rangedOrAliasedOnes) {
+      if (zero->overlaps(*one)) {
+        if (auto common = zero->intersectElementwiseIndices(*one, query)) {
+          selections.push_back(*common);
+        }
+      }
+    }
+  }
+  if (!selections.empty() && !equalityAliases.empty()) {
+    // A reverse edge must respect the original element selection even across a change of name.
+    BooleanEqualities aliases;
+    for (const SourceRef &selection : selections) {
+      aliases[selection].set();
+    }
+    propagateBooleanEqualities(aliases);
+    selections.clear();
+    for (const auto &[alias, _] : aliases) {
+      selections.push_back(alias);
+    }
+  }
+  return selections;
+}
+
 SourceRefSet ConstraintDependencyGraph::getConstrainingValues(const SourceRef &ref) const {
   SourceRefSet res;
-  SourceRefSet visited = {ref};
-  // Remember the first group member until a different source reaches its reverse edge.
-  DenseMap<unsigned, const SourceRef *> expandedGroups;
-  SmallVector<SourceRef> worklist = {ref};
-
-  auto visitTarget = [&](const SourceRef &target, const SourceRef &selectedTarget) {
-    if (visited.insert(selectedTarget).second) {
-      worklist.push_back(selectedTarget);
-    }
-    if (!containsSelection(ref, selectedTarget) && !containsSelection(selectedTarget, ref)) {
-      res.insert(selectedTarget);
-    }
-    if (auto it = constantSets.find(target); it != constantSets.end()) {
-      res.insert(it->second.begin(), it->second.end());
+  const auto booleanSelections = getBooleanConstrainedSelections(ref);
+  SourceRefSet ordinarySeen = {ref};
+  SourceRefSet gatedSeen;
+  SmallVector<SourceRef> ordinaryWorklist = {ref};
+  SmallVector<SourceRef> conditionalWorklist;
+  // A path found first without the gate can still be promoted before ordinary visits begin.
+  auto enqueue = [&](const SourceRef &target, bool gated) {
+    if (gated) {
+      if (gatedSeen.insert(target).second) {
+        conditionalWorklist.push_back(target);
+      }
+    } else if (!gatedSeen.contains(target) && ordinarySeen.insert(target).second) {
+      ordinaryWorklist.push_back(target);
     }
   };
+  for (const SourceRef &selection : booleanSelections) {
+    enqueue(selection, true);
+  }
+  auto preservesGate = [&](const SourceRef &target) {
+    // A step back to a containing range or aggregate must not enable sibling markers.
+    return llvm::none_of(booleanSelections, [&](const SourceRef &selection) {
+      return hasOverlappingPrefix(selection, target) && !containsSelection(selection, target);
+    });
+  };
+  // Each traversal mode must reach every member, even when the other mode already expanded it.
+  DenseMap<unsigned, const SourceRef *> ordinaryGroups, gatedGroups;
 
   // Overlapping aggregate ranges can bridge otherwise distinct equivalence sets. Follow those
   // bridges transitively so that, for example, `out[2] == child.out[2]` and a child constraint on
   // `child.out[0:N]` connect `out[2]` to the child's inputs.
-  while (!worklist.empty()) {
+  while (!conditionalWorklist.empty() || !ordinaryWorklist.empty()) {
+    const bool gated = !conditionalWorklist.empty();
+    auto &worklist = gated ? conditionalWorklist : ordinaryWorklist;
     const SourceRef selection = worklist.pop_back_val();
+    if (!gated && gatedSeen.contains(selection)) {
+      continue;
+    }
+    auto &expandedGroups = gated ? gatedGroups : ordinaryGroups;
+    auto visitTarget = [&](const SourceRef &target, const SourceRef &selectedTarget) {
+      enqueue(selectedTarget, gated && preservesGate(selectedTarget));
+      if (!containsSelection(ref, selectedTarget) && !containsSelection(selectedTarget, ref)) {
+        res.insert(selectedTarget);
+      }
+      if (auto it = constantSets.find(target); it != constantSets.end()) {
+        res.insert(it->second.begin(), it->second.end());
+      }
+    };
+
     const bool includeDescendants = llvm::isa<ArrayType, StructType, PodType>(selection.getType());
     auto currRef = FailureOr<SourceRef>(selection);
     while (succeeded(currRef)) {
@@ -1088,6 +1549,18 @@ SourceRefSet ConstraintDependencyGraph::getConstrainingValues(const SourceRef &r
       forEachQuerySource(*currRef, expandDescendants, [&](const SourceRef &source) {
         if (auto constIt = constantSets.find(source); constIt != constantSets.end()) {
           res.insert(constIt->second.begin(), constIt->second.end());
+        }
+        if (gated) {
+          if (auto it = conditionalDependencyEdges.find(source);
+              it != conditionalDependencyEdges.end()) {
+            for (const SourceRef &target : it->second) {
+              // The marker and the emitted constraint can use independent array indices.
+              enqueue(target, preservesGate(target));
+              if (!containsSelection(ref, target) && !containsSelection(target, ref)) {
+                res.insert(target);
+              }
+            }
+          }
         }
         auto it = dependencyEdges.find(source);
         if (it == dependencyEdges.end()) {
