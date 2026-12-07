@@ -3381,6 +3381,52 @@ TEST_F(ConstraintCallTests, StridedExtractedInitializerOperands) {
   checkInitializerOperands(true, 2);
 }
 
+TEST_F(SourceRefTests, LoopSumPreservesExplicitZeroAddend) {
+  static constexpr auto source = R"mlir(
+module attributes {llzk.lang} {
+  struct.def @ExplicitZero {
+    function.def @compute(%out: !felt.type) -> !struct.type<@ExplicitZero> {
+      %self = struct.new : !struct.type<@ExplicitZero>
+      function.return %self : !struct.type<@ExplicitZero>
+    }
+    function.def @constrain(%self: !struct.type<@ExplicitZero>, %out: !felt.type)
+        attributes {function.allow_constraint, function.allow_non_native_field_ops} {
+      %zero = felt.const 0
+      %true = arith.constant true
+      %false = arith.constant false
+      %sum:2 = scf.while (%acc = %zero, %run = %true) : (!felt.type, i1) -> (!felt.type, i1) {
+        scf.condition(%run) %acc, %run : !felt.type, i1
+      } do {
+      ^bb0(%acc: !felt.type, %run: i1):
+        %next = felt.add %acc, %zero : !felt.type, !felt.type
+        scf.yield %next, %false : !felt.type, i1
+      }
+      constrain.eq %out, %sum#0 : !felt.type
+      function.return
+    }
+  }
+}
+)mlir";
+  auto mod = parseSourceString<ModuleOp>(source, ParserConfig(&ctx));
+  ASSERT_TRUE(mod);
+  auto structDef = *mod->getOps<StructDefOp>().begin();
+  auto fn = structDef.getConstrainFuncOp();
+  auto loop = *fn.getOps<scf::WhileOp>().begin();
+  auto zero = *fn.getOps<felt::FeltConstantOp>().begin();
+  ModuleAnalysisManager mam(*mod, nullptr);
+  AnalysisManager am = mam;
+  ConstraintDependencyGraphModuleAnalysis analysis(mod->getOperation());
+  ASSERT_TRUE(succeeded(analysis.ensureAnalysisRun(am)));
+
+  const SourceRefSet expected {SourceRef(zero)};
+  EXPECT_EQ(
+      SourceRefAnalysis::getDependencyState(analysis.getSolver(), loop.getResult(0)).foldToScalar(),
+      expected
+  );
+  const auto &graph = analysis.getResult(structDef);
+  EXPECT_EQ(graph.getConstrainingValues(SourceRef(fn.getArgument(1))), expected);
+}
+
 TEST_F(SourceRefTests, CompleteCopyOfArraySlicePreservesUnknownRow) {
   static constexpr auto source = R"mlir(
 !F = !felt.type<"babybear">
