@@ -3713,12 +3713,9 @@ void ConstraintDependencyGraph::walkConstrainOp(mlir::DataFlowSolver &solver, Op
       correspondingDependencies = address.has_value();
     }
     auto latticeVal = SourceRefAnalysis::getDependencyState(solver, operand, emitOp);
-    std::optional<SourceRef> neutralInitializer = getNeutralWhileInitializer(solver, operand);
     for (const auto &ref : latticeVal.foldToScalar()) {
       if (ref.isConstant() || ref.isTemplateConstant()) {
-        if (!neutralInitializer || ref != *neutralInitializer) {
-          constUsages.push_back(ref);
-        }
+        constUsages.push_back(ref);
       } else {
         // SSA array indices only correlate dependencies which still name those array locations.
         if (address && (address->getPath().size() != ref.getPath().size() ||
