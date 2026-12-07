@@ -34,6 +34,7 @@
 #include <cstdint>
 #include <gtest/gtest.h>
 #include <set>
+#include <string>
 #include <utility>
 
 using namespace mlir;
@@ -3382,15 +3383,16 @@ TEST_F(ConstraintCallTests, StridedExtractedInitializerOperands) {
   checkInitializerOperands(true, 2);
 }
 
-TEST_F(SourceRefTests, LoopSumPreservesExplicitZeroAddend) {
-  static constexpr auto source = R"mlir(
+/// Check the sum and its constrained output after a single iteration starting at zero.
+static void expectLoopSumDependsOnlyOnZero(MLIRContext &ctx, const std::string &addition) {
+  const std::string source = R"mlir(
 module attributes {llzk.lang} {
-  struct.def @ExplicitZero {
-    function.def @compute(%out: !felt.type) -> !struct.type<@ExplicitZero> {
-      %self = struct.new : !struct.type<@ExplicitZero>
-      function.return %self : !struct.type<@ExplicitZero>
+  struct.def @ZeroSum {
+    function.def @compute(%out: !felt.type) -> !struct.type<@ZeroSum> {
+      %self = struct.new : !struct.type<@ZeroSum>
+      function.return %self : !struct.type<@ZeroSum>
     }
-    function.def @constrain(%self: !struct.type<@ExplicitZero>, %out: !felt.type)
+    function.def @constrain(%self: !struct.type<@ZeroSum>, %out: !felt.type)
         attributes {function.allow_constraint, function.allow_non_native_field_ops} {
       %zero = felt.const 0
       %true = arith.constant true
@@ -3399,7 +3401,8 @@ module attributes {llzk.lang} {
         scf.condition(%run) %acc, %run : !felt.type, i1
       } do {
       ^bb0(%acc: !felt.type, %run: i1):
-        %next = felt.add %acc, %zero : !felt.type, !felt.type
+        %next = )mlir" + addition +
+                             R"mlir( : !felt.type, !felt.type
         scf.yield %next, %false : !felt.type, i1
       }
       constrain.eq %out, %sum#0 : !felt.type
@@ -3426,6 +3429,14 @@ module attributes {llzk.lang} {
   );
   const auto &graph = analysis.getResult(structDef);
   EXPECT_EQ(graph.getConstrainingValues(SourceRef(fn.getArgument(1))), expected);
+}
+
+TEST_F(SourceRefTests, LoopSumPreservesExplicitZeroAddend) {
+  expectLoopSumDependsOnlyOnZero(ctx, "felt.add %acc, %zero");
+}
+
+TEST_F(SourceRefTests, DoubledAccumulatorRetainsZeroInitializer) {
+  expectLoopSumDependsOnlyOnZero(ctx, "felt.add %acc, %acc");
 }
 
 TEST_F(SourceRefTests, CompleteCopyOfArraySlicePreservesUnknownRow) {

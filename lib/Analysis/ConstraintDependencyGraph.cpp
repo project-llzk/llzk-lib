@@ -910,7 +910,8 @@ static std::optional<SourceRef> getNeutralWhileInitializer(DataFlowSolver &solve
   Value carried = whileOp.getAfter().front().getArgument(resultNumber);
   Value yielded = whileOp.getYieldOp().getOperand(resultNumber);
   auto add = yielded.getDefiningOp<felt::AddFeltOp>();
-  if (!add || !llvm::is_contained(add->getOperands(), carried)) {
+  // Doubling the accumulator keeps the result dependent on its zero initializer.
+  if (!add || llvm::count(add->getOperands(), carried) != 1) {
     return std::nullopt;
   }
   return SourceRef(zero);
