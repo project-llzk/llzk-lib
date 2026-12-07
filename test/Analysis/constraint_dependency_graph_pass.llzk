@@ -2312,6 +2312,66 @@ module attributes {llzk.lang} {
 // INTRA-NEXT: @NestedPodOverwritten ConstraintDependencyGraph { }
 // -----
 
+// A child constraining one selected array cell retains live selectors and that cell's
+// candidate sources. Unused arguments and folded-away select arms add no dependencies.
+!A = !array.type<2 x !felt.type>
+!Child = !struct.type<@SelectedArrayChild>
+!Parent = !struct.type<@SelectedArrayParent>
+module attributes {llzk.lang} {
+  struct.def @SelectedArrayChild {
+    function.def @compute(%unused: !A, %row: !A, %witness: !felt.type) -> !Child {
+      %self = struct.new : !Child
+      function.return %self : !Child
+    }
+    function.def @constrain(%self: !Child, %unused: !A,
+        %row: !A {function.arg_name = "row"},
+        %witness: !felt.type {function.arg_name = "witness"}) {
+      %c0 = arith.constant 0 : index
+      %cell = array.read %row[%c0] : !A, !felt.type
+      constrain.eq %cell, %witness : !felt.type
+      function.return
+    }
+  }
+  struct.def @SelectedArrayParent {
+    struct.member @child : !Child
+    function.def @compute(%outer: i1, %inner: i1, %left: !A, %middle: !A, %right: !A,
+                         %unusedFlag: i1, %unusedRow: !A, %witness: !felt.type) -> !Parent {
+      %self = struct.new : !Parent
+      function.return %self : !Parent
+    }
+    function.def @constrain(%self: !Parent,
+        %outer: i1 {function.arg_name = "outer"}, %inner: i1 {function.arg_name = "inner"},
+        %left: !A {function.arg_name = "left"}, %middle: !A {function.arg_name = "middle"},
+        %right: !A {function.arg_name = "right"}, %unusedFlag: i1 {function.arg_name = "unusedFlag"},
+        %unusedRow: !A {function.arg_name = "unusedRow"},
+        %witness: !felt.type {function.arg_name = "witness"}) {
+      %child = struct.readm %self[@child] : !Parent, !Child
+      %nested = arith.select %inner, %left, %middle : !A
+      %selected = arith.select %outer, %nested, %right : !A
+      %unused = arith.select %unusedFlag, %unusedRow, %right : !A
+      %false = arith.constant false
+      %row = arith.select %false, %unused, %selected : !A
+      function.call @SelectedArrayChild::@constrain(%child, %unused, %row, %witness) : (!Child, !A, !A, !felt.type) -> ()
+      function.return
+    }
+  }
+}
+
+// CHECK-LABEL: @SelectedArrayChild ConstraintDependencyGraph {
+// CHECK-NEXT:      { row[0], witness }
+// CHECK-NEXT:  }
+
+// CHECK-LABEL: @SelectedArrayParent ConstraintDependencyGraph {
+// CHECK-NEXT:      { outer, inner, left[0], middle[0], right[0], witness }
+// CHECK-NEXT:  }
+
+// INTRA-LABEL: @SelectedArrayChild ConstraintDependencyGraph {
+// INTRA-NEXT:      { row[0], witness }
+// INTRA-NEXT:  }
+// INTRA-NEXT:  @SelectedArrayParent ConstraintDependencyGraph { }
+
+// -----
+
 // A returned aggregate must be resolved through the callee's local allocation
 // before argument roots are translated at the call site.
 module attributes {llzk.lang} {

@@ -1225,6 +1225,11 @@ SourceRefLatticeValue SourceRefAnalysis::getDependencyState(DataFlowSolver &solv
 }
 
 /// Capture the scalar predicates choosing a copied value, following only reachable select arms.
+SourceRefLatticeValue SourceRefAnalysis::getSelectDependencies(DataFlowSolver &solver, Value val) {
+  llvm::SmallPtrSet<Value, 4> activeLoopValues;
+  return getSelectDependencies(solver, val, activeLoopValues);
+}
+
 SourceRefLatticeValue SourceRefAnalysis::getSelectDependencies(
     DataFlowSolver &solver, Value val, llvm::SmallPtrSetImpl<Value> &activeLoopValues
 ) {
@@ -3279,9 +3284,18 @@ ConstraintDependencyGraph::computeConstraints(DataFlowSolver &solver, AnalysisMa
         if (isAggregateType(prefix.getType())) {
           const SourceRef entryRef =
               isMutableAggregateType(prefix.getType()) ? ref.withoutComponentCapture() : ref;
-          return SourceRefAnalysis::getDependencyState(
-              solver, SourceRefLatticeValue(entryRef), call
-          );
+          auto dependencies =
+              SourceRefAnalysis::getDependencyState(solver, SourceRefLatticeValue(entryRef), call);
+          if (isMutableAggregateType(prefix.getType())) {
+            auto formal = llvm::cast<BlockArgument>(*prefix.getRoot());
+            // Selectors choose the argument value and must not receive the child's storage path.
+            (void)dependencies.update(
+                SourceRefAnalysis::getSelectDependencies(
+                    solver, call->getOperand(formal.getArgNumber())
+                )
+            );
+          }
+          return dependencies;
         }
         return SourceRefLatticeValue(ref);
       }
