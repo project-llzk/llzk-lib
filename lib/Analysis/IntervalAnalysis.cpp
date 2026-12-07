@@ -22,7 +22,6 @@
 #include <mlir/Analysis/DataFlow/ConstantPropagationAnalysis.h>
 #include <mlir/Analysis/DataFlow/DeadCodeAnalysis.h>
 #include <mlir/Analysis/SliceWalk.h>
-#include <mlir/Dialect/ControlFlow/IR/ControlFlowOps.h>
 #include <mlir/Dialect/SCF/IR/SCF.h>
 #include <mlir/Dialect/Utils/StaticValueUtils.h>
 #include <mlir/IR/OperationSupport.h>
@@ -946,25 +945,9 @@ SmallVector<Value> IntervalDataFlowAnalysis::getSelectedAggregateValues(Value va
 }
 
 bool IntervalDataFlowAnalysis::canTakeSuccessor(Operation *terminator, unsigned index) {
-  if (!llvm::isa<cf::CondBranchOp, cf::SwitchOp>(terminator)) {
-    return true;
-  }
-  // The condition or switch flag is the first operand of both operations.
-  auto selector = getFoldedSelector(terminator->getOperand(0));
-  if (!selector) {
-    return true;
-  }
-  if (llvm::isa<cf::CondBranchOp>(terminator)) {
-    return index == (selector.getValue().isZero() ? 1u : 0u);
-  }
-  auto cases = llvm::cast<cf::SwitchOp>(terminator).getCaseValues();
-  if (!cases) {
-    return true;
-  }
-  auto values = cases->getValues<llvm::APInt>();
-  // Successor zero is the default, followed by one successor per case.
-  return index == 0 ? !llvm::is_contained(values, selector.getValue())
-                    : values[index - 1] == selector.getValue();
+  return dataflow::canTakeSuccessor(terminator, index, [this](Value selector) {
+    return getFoldedSelector(selector);
+  });
 }
 
 namespace {
@@ -2376,6 +2359,101 @@ SmallVector<std::pair<SourceRef, ExpressionValue>> IntervalDataFlowAnalysis::get
   return writes;
 }
 
+void IntervalDataFlowAnalysis::recordAggregateRead(OpResult result, const SourceRefSet &sources) {
+  Operation *read = result.getOwner();
+  SourceRef target(result);
+  SourceRefSet storedLeaves;
+  llvm::DenseMap<SourceRef, ExpressionValue> rangedWrites;
+  for (const SourceRef &source : sources) {
+    auto leaves = collectAggregateCopyLeaves(source, target, read, read);
+    for (const SourceRef &selected : leaves.selections) {
+      auto destination = selected.translate(source, target);
+      ensure(succeeded(destination), "could not translate copied interval storage");
+      storedLeaves.insert(*destination);
+      if (auto range = leaves.rangedContributions.find(selected);
+          range != leaves.rangedContributions.end()) {
+        // A retained range contributes only its actual writes. The unwritten alternative
+        // belongs to each uncovered cell and must not widen its initialized neighbors.
+        auto value = range->second.withExpression(
+            getAggregateCopySymbol(selected, *destination, result, read)
+        );
+        auto [it, inserted] = rangedWrites.try_emplace(*destination, value);
+        if (!inserted) {
+          it->second = joinStoredValues(*destination, it->second, value);
+        }
+      }
+    }
+  }
+
+  SourceRefSet destinations = storedLeaves;
+  // Revisit publications from alternatives pruned by a folded select, including dynamic arrays.
+  if (read->getOperand(0).getDefiningOp<arith::SelectOp>()) {
+    for (const SourceRef &prior : getWritesForRoot(target)) {
+      if (writeContributions.at(prior).contains(read)) {
+        destinations.insert(prior);
+      }
+    }
+  }
+  auto module = read->getParentOfType<ModuleOp>();
+  SmallVector<SourceRef> fields {target};
+  while (!fields.empty()) {
+    SourceRef ref = fields.pop_back_val();
+    if (auto array = llvm::dyn_cast<ArrayType>(ref.getType())) {
+      if (sources.size() > 1) {
+        recordImplicitArrayDefault(ref);
+        continue;
+      }
+      if (!array.hasStaticShape() || getImplicitArrayDefault(ref)) {
+        continue;
+      }
+    }
+    if (llvm::isa<ArrayType, pod::PodType>(ref.getType())) {
+      llvm::append_range(fields, ref.getAllChildren(tables, module));
+    } else if (!llvm::isa<StructType>(ref.getType())) {
+      destinations.insert(ref);
+    }
+  }
+
+  for (const SourceRef &destination : destinations) {
+    if (auto it = rangedWrites.find(destination); it != rangedWrites.end()) {
+      recordRefWrite(destination, it->second, read);
+      continue;
+    }
+    const bool storedLeaf = storedLeaves.contains(destination);
+    // A range whose writers follow this read, or whose source was pruned, has no
+    // actual contribution at the observation point.
+    if (hasNonSingletonRange(destination) && (sources.size() > 1 || !storedLeaf)) {
+      if (writeContributions.contains(destination)) {
+        updateRefWrite(destination, nullptr, read, /*mayBeSkipped=*/true);
+      }
+      continue;
+    }
+    std::optional<ExpressionValue> merged;
+    bool mayBeUnwritten = false;
+    for (const SourceRef &source : sources) {
+      auto selected = destination.translate(target, source);
+      ensure(succeeded(selected), "could not select aggregate read alternative");
+      const auto *symbol = storedLeaf ? getAggregateCopySymbol(*selected, destination, result, read)
+                                      : getOrCreateSymbol(destination);
+      auto root = source.getRoot();
+      const bool keepUnwritten =
+          (sources.size() > 1 || !storedLeaf) && succeeded(root) && isFreshStorage(*root);
+      // Each alternative observes this leaf at the read, including overlapping writes
+      // and the type default when another candidate has no value for the leaf.
+      bool unwritten = false;
+      if (auto value = getStoredRefValue(
+              *selected, symbol, read, /*snapshot=*/true, keepUnwritten ? &unwritten : nullptr
+          )) {
+        merged = merged ? joinStoredValues(destination, *merged, *value) : *value;
+      }
+      mayBeUnwritten |= unwritten;
+    }
+    if (merged || writeContributions.contains(destination)) {
+      updateRefWrite(destination, merged ? &*merged : nullptr, read, mayBeUnwritten);
+    }
+  }
+}
+
 std::pair<SourceRefSet, bool>
 IntervalDataFlowAnalysis::getAggregateRoots(Value aggregate, bool observeResult) {
   SourceRefSet roots;
@@ -3228,7 +3306,17 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
     if (llvm::isa<ArrayType, pod::PodType>(resultVal.getType())) {
       // SourceRef gives mutable reads independent storage. Copy the corresponding exact
       // expressions too, so a copied `a + b` is not replaced by a union of operand intervals.
-      SourceRefLatticeValue sources = getSourceRefState(op->getOperand(0), true);
+      Value base = op->getOperand(0);
+      SourceRefLatticeValue sources;
+      if (base.getDefiningOp<arith::SelectOp>()) {
+        // Select the allocation before indexing. An array select's shaped SourceRef
+        // lattice can otherwise describe the individual elements instead of the row.
+        for (Value candidate : getSelectedAggregateValues(base)) {
+          (void)sources.update(SourceRefLatticeValue(getAggregateRoots(candidate, true).first));
+        }
+      } else {
+        sources = getSourceRefState(base, true);
+      }
       if (auto memberRead = llvm::dyn_cast<MemberReadOp>(op)) {
         auto member = memberRead.getMemberDefOp(tables);
         if (succeeded(member)) {
@@ -3248,45 +3336,8 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
           sources = selected->first;
         }
       }
-      if (sources.isSingleValue()) {
-        SourceRef source = sources.getSingleValue();
-        SourceRef target(llvm::cast<OpResult>(resultVal));
-        auto copiedWrites = getAggregateWrites(source, target, resultVal, op);
-        SourceRefSet copied;
-        for (const auto &[destination, value] : copiedWrites) {
-          copied.insert(destination);
-          recordRefWrite(destination, value, op);
-        }
-        auto module = op->getParentOfType<ModuleOp>();
-        auto sourceRoot = source.getRoot();
-        const bool freshSource = succeeded(sourceRoot) && isFreshStorage(*sourceRoot);
-        std::function<void(const SourceRef &)> copyDefaults = [&](const SourceRef &ref) {
-          if (auto arrayType = llvm::dyn_cast<ArrayType>(ref.getType());
-              arrayType && (!arrayType.hasStaticShape() || getImplicitArrayDefault(ref))) {
-            return;
-          }
-          if (llvm::isa<ArrayType, pod::PodType>(ref.getType())) {
-            for (const SourceRef &child : ref.getAllChildren(tables, module)) {
-              copyDefaults(child);
-            }
-          } else if (!llvm::isa<StructType>(ref.getType())) {
-            auto destination = ref.translate(source, target);
-            ensure(succeeded(destination), "could not translate copied interval storage");
-            if (!copied.contains(*destination)) {
-              // A local field may still be unwritten. Keep that alternative separate so a
-              // later definite write can initialize it, even after a conditional merge.
-              bool mayBeUnwritten = false;
-              auto value = getStoredRefValue(
-                  ref, getOrCreateSymbol(*destination), op, /*snapshot=*/true,
-                  freshSource ? &mayBeUnwritten : nullptr
-              );
-              if (value || writeContributions.contains(*destination)) {
-                updateRefWrite(*destination, value ? &*value : nullptr, op, mayBeUnwritten);
-              }
-            }
-          }
-        };
-        copyDefaults(source);
+      if (sources.isScalar() && !sources.getScalarValue().empty()) {
+        recordAggregateRead(llvm::cast<OpResult>(resultVal), sources.getScalarValue());
       }
     }
     if (!llvm::isa<ArrayType, StructType, pod::PodType>(resultVal.getType())) {

@@ -99,15 +99,21 @@ static bool isAllocatedWithinLoop(const SourceRef &address, ReplayedLoop loop) {
 /// Mutable aggregates are observed at their use; scalar SSA values retain their definition.
 static bool isAggregateType(Type type) { return llvm::isa<ArrayType, StructType, PodType>(type); }
 
+using ConstantLattice = mlir::dataflow::Lattice<mlir::dataflow::ConstantValue>;
+
+/// Return the folded integer when constant propagation has resolved a selector.
+static IntegerAttr getFoldedSelector(const ConstantLattice *state) {
+  if (!state || state->getValue().isUninitialized()) {
+    return {};
+  }
+  return llvm::dyn_cast_if_present<IntegerAttr>(state->getValue().getConstantValue());
+}
+
 /// Return the storage operands reachable through this select at the current solver state.
-static OperandRange getSelectDataOperands(
-    arith::SelectOp select, const mlir::dataflow::Lattice<mlir::dataflow::ConstantValue> *condition
-) {
-  if (condition && !condition->getValue().isUninitialized()) {
-    if (auto folded =
-            llvm::dyn_cast_if_present<IntegerAttr>(condition->getValue().getConstantValue())) {
-      return select->getOperands().slice(folded.getValue().isZero() ? 2 : 1, 1);
-    }
+static OperandRange
+getSelectDataOperands(arith::SelectOp select, const ConstantLattice *condition) {
+  if (auto folded = getFoldedSelector(condition)) {
+    return select->getOperands().slice(folded.getValue().isZero() ? 2 : 1, 1);
   }
   return select->getOperands().drop_front();
 }
@@ -1045,10 +1051,29 @@ static SourceRefLatticeValue captureComponentHandles(const SourceRefLatticeValue
   return captured;
 }
 
-/// Return the executable incoming operands of a forwarded scf.for or scf.while scalar.
+/// Return the executable inputs to a scalar forwarded by a CFG edge or structured loop.
+/// A null input denotes an argument produced by a terminator without a known SSA operand.
 static std::optional<SmallVector<Value, 2>>
-getLoopScalarInputs(DataFlowSolver &solver, Value value) {
+getForwardedScalarInputs(DataFlowSolver &solver, Value value) {
   auto arg = llvm::dyn_cast<BlockArgument>(value);
+  SmallVector<Value, 2> inputs;
+  if (arg && !arg.getOwner()->isEntryBlock()) {
+    Block *block = arg.getOwner();
+    for (auto pred = block->pred_begin(); pred != block->pred_end(); ++pred) {
+      auto *edge = solver.getLatticeAnchor<mlir::dataflow::CFGEdge>(std::make_pair(*pred, block));
+      const auto *executable = solver.lookupState<mlir::dataflow::Executable>(edge);
+      Operation *term = (*pred)->getTerminator();
+      unsigned index = pred.getSuccessorIndex();
+      auto fold = [&](Value selector) {
+        return getFoldedSelector(solver.lookupState<ConstantLattice>(selector));
+      };
+      if (executable && executable->isLive() && dataflow::canTakeSuccessor(term, index, fold)) {
+        auto branch = llvm::dyn_cast<BranchOpInterface>(term);
+        inputs.push_back(branch ? branch.getSuccessorOperands(index)[arg.getArgNumber()] : Value());
+      }
+    }
+    return inputs;
+  }
   Operation *op = arg ? arg.getOwner()->getParentOp() : value.getDefiningOp();
   if (!llvm::isa_and_present<scf::ForOp, scf::WhileOp>(op)) {
     return std::nullopt;
@@ -1064,7 +1089,6 @@ getLoopScalarInputs(DataFlowSolver &solver, Value value) {
   auto *point =
       arg ? solver.getProgramPointBefore(arg.getOwner()) : solver.getProgramPointAfter(op);
   const auto *predecessors = solver.lookupState<mlir::dataflow::PredecessorState>(point);
-  SmallVector<Value, 2> inputs;
   if (predecessors) {
     // The while condition forwards its payload to the body and results. Its predicate
     // is a control input and is excluded by getSuccessorOperands.
@@ -1086,13 +1110,16 @@ SourceRefLatticeValue SourceRefAnalysis::getObservedDependencies(
   auto compute = [&]() -> SourceRefLatticeValue {
     Operation *def = val.getDefiningOp();
     if (!isAggregateType(val.getType())) {
-      if (auto inputs = getLoopScalarInputs(solver, val)) {
-        // The init and backedge carry SSA observations, even when their raw lattices
-        // still name storage. A recurrence can lead back to an argument already in this query.
+      if (auto inputs = getForwardedScalarInputs(solver, val)) {
+        // Control flow carries SSA observations, even when their raw lattices still name storage.
+        // A backedge can lead back to an argument already in this query.
         SourceRefLatticeValue dependencies;
         if (activeLoopValues.insert(val).second) {
           for (Value input : *inputs) {
-            (void)dependencies.update(getObservedDependencies(solver, input, activeLoopValues));
+            (void)dependencies.update(
+                input ? getObservedDependencies(solver, input, activeLoopValues)
+                      : SourceRefLattice::getDefaultValue(val)
+            );
           }
           activeLoopValues.erase(val);
         }

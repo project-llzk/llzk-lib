@@ -3271,6 +3271,47 @@ module attributes {llzk.lang} {
   EXPECT_FALSE(logicalDeps.contains(childOut("directChild")));
 }
 
+TEST_F(SourceRefTests, ScalarCFGArgumentsKeepIncomingSSAObservations) {
+  ctx.getOrLoadDialect<cf::ControlFlowDialect>();
+  constexpr auto source = R"mlir(
+!A = !array.type<1 x !felt.type>
+module attributes {llzk.lang} {
+  function.def @forward(%seed: !felt.type, %replacement: !felt.type, %delta: !felt.type) {
+    %result = scf.execute_region -> !felt.type {
+      %zero = arith.constant 0 : index
+      %array = array.new %seed : !A
+      %old = array.read %array[%zero] : !A, !felt.type
+      array.write %array[%zero] = %replacement : !A, !felt.type
+      cf.br ^loop(%old : !felt.type)
+    ^loop(%carried: !felt.type):
+      %again = bool.cmp eq(%carried, %seed) : !felt.type, !felt.type
+      cf.cond_br %again, ^step, ^exit
+    ^step:
+      %next = felt.add %carried, %delta : !felt.type, !felt.type
+      cf.br ^loop(%next : !felt.type)
+    ^exit:
+      %true = arith.constant true
+      cf.cond_br %true, ^done(%carried : !felt.type), ^done(%replacement : !felt.type)
+    ^done(%incoming: !felt.type):
+      scf.yield %incoming : !felt.type
+    }
+    function.return
+  }
+}
+)mlir";
+  auto mod = parseSourceString<ModuleOp>(source, ParserConfig(&ctx));
+  ASSERT_TRUE(mod);
+  DataFlowSolver solver(DataFlowConfig().setInterprocedural(false));
+  ASSERT_TRUE(succeeded(runSourceRefAnalysis(solver, *mod)));
+
+  auto fn = *mod->getOps<function::FuncDefOp>().begin();
+  auto region = *fn.getOps<scf::ExecuteRegionOp>().begin();
+  SourceRefSet expected({SourceRef(fn.getArgument(0)), SourceRef(fn.getArgument(2))});
+  for (Value value : {Value(region.getRegion().back().getArgument(0)), region.getResult(0)}) {
+    EXPECT_EQ(SourceRefAnalysis::getDependencyState(solver, value).foldToScalar(), expected);
+  }
+}
+
 TEST_F(SourceRefTests, StorageReplayFollowsCFGPaths) {
   ctx.getOrLoadDialect<cf::ControlFlowDialect>();
   constexpr auto source = R"mlir(
