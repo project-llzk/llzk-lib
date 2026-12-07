@@ -32,6 +32,7 @@
 #include <llvm/ADT/DenseSet.h>
 
 #include <array>
+#include <cstdint>
 #include <gtest/gtest.h>
 #include <set>
 #include <utility>
@@ -3670,7 +3671,8 @@ module attributes {llzk.lang} {
 }
 
 TEST_F(SourceRefTests, DependencyStateDropsFullyOverwrittenLoopArrayZeros) {
-  auto runCase = [&](bool completeCopy, bool resolvedField) {
+  enum class CopyCase : std::uint8_t { Complete, Partial, UnresolvedField, ConditionWrite };
+  auto runCase = [&](CopyCase testCase) {
     std::string source = R"mlir(
 module attributes {llzk.lang} {
   struct.def @LoopArray {
@@ -3715,7 +3717,16 @@ module attributes {llzk.lang} {
 }
 )mlir";
 
-    if (!completeCopy) {
+    if (testCase == CopyCase::ConditionWrite) {
+      // The final condition writes the original zero to the observed element after the last copy.
+      source.insert(
+          source.find("        %upper ="),
+          R"(        array.write %array[%index0] = %zero0 : )"
+          R"(!array.type<2 x !felt.type<"babybear">>, !felt.type<"babybear">)"
+          "\n"
+      );
+    }
+    if (testCase == CopyCase::Partial) {
       // A stride of two leaves element one at its initialized value.
       source.replace(
           source.find("%one = felt.const 1"), std::string("%one = felt.const 1").size(),
@@ -3726,7 +3737,7 @@ module attributes {llzk.lang} {
           std::string("%readIndex = arith.constant 0").size(), "%readIndex = arith.constant 1"
       );
     }
-    if (!resolvedField) {
+    if (testCase == CopyCase::UnresolvedField) {
       // An unresolved upper bound cannot prove the loop overwrites every element.
       const std::string fieldName = "<\"babybear\">";
       for (size_t pos = source.find(fieldName); pos != std::string::npos;
@@ -3750,7 +3761,7 @@ module attributes {llzk.lang} {
         SourceRefAnalysis::getDependencyState(analysis.getSolver(), reads[1].getResult())
             .foldToScalar();
 
-    if (completeCopy && resolvedField) {
+    if (testCase == CopyCase::Complete) {
       EXPECT_TRUE(dependencies.contains(
           SourceRef(computeFn.getArgument(0), {SourceRefIndex(DynamicAPInt(0))})
       )) << buildStringViaInsertionOp(dependencies);
@@ -3759,16 +3770,17 @@ module attributes {llzk.lang} {
       auto constant = dependency.getConstantValue(Field::getField("babybear"));
       return succeeded(constant) && *constant == 0;
     });
-    EXPECT_EQ(hasZero, !completeCopy || !resolvedField) << buildStringViaInsertionOp(dependencies);
+    EXPECT_EQ(hasZero, testCase != CopyCase::Complete) << buildStringViaInsertionOp(dependencies);
 
     SourceRef zero0(*computeFn.getOps<felt::FeltConstantOp>().begin());
     auto afterWrite =
         SourceRefAnalysis::getDependencyState(analysis.getSolver(), reads.back().getResult());
     EXPECT_EQ(afterWrite.foldToScalar(), SourceRefSet({zero0}));
   };
-  runCase(/*completeCopy=*/true, /*resolvedField=*/true);
-  runCase(/*completeCopy=*/false, /*resolvedField=*/true);
-  runCase(/*completeCopy=*/true, /*resolvedField=*/false);
+  runCase(CopyCase::Complete);
+  runCase(CopyCase::Partial);
+  runCase(CopyCase::UnresolvedField);
+  runCase(CopyCase::ConditionWrite);
 }
 
 TEST_F(SourceRefTests, ZeroTripSumDependsOnlyOnItsInitializer) {
