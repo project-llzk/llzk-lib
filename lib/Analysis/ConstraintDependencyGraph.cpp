@@ -1051,10 +1051,10 @@ static SourceRefLatticeValue captureComponentHandles(const SourceRefLatticeValue
   return captured;
 }
 
-/// Return the executable inputs to a scalar forwarded by a CFG edge or structured loop.
+/// Return the executable operands forwarded to a CFG argument or an SCF argument or result.
 /// A null input denotes an argument produced by a terminator without a known SSA operand.
 static std::optional<SmallVector<Value, 2>>
-getForwardedScalarInputs(DataFlowSolver &solver, Value value) {
+getForwardedInputs(DataFlowSolver &solver, Value value) {
   auto arg = llvm::dyn_cast<BlockArgument>(value);
   SmallVector<Value, 2> inputs;
   if (arg && !arg.getOwner()->isEntryBlock()) {
@@ -1075,12 +1075,13 @@ getForwardedScalarInputs(DataFlowSolver &solver, Value value) {
     return inputs;
   }
   Operation *op = arg ? arg.getOwner()->getParentOp() : value.getDefiningOp();
-  if (!llvm::isa_and_present<scf::ForOp, scf::WhileOp>(op)) {
+  if (!llvm::isa_and_present<
+          scf::ForOp, scf::WhileOp, scf::IfOp, scf::IndexSwitchOp, scf::ExecuteRegionOp>(op)) {
     return std::nullopt;
   }
-  auto loop = llvm::cast<RegionBranchOpInterface>(op);
+  auto branch = llvm::cast<RegionBranchOpInterface>(op);
   RegionSuccessor successor = arg ? RegionSuccessor(arg.getParentRegion()) : RegionSuccessor(op);
-  ValueRange forwarded = loop.getSuccessorInputs(successor);
+  ValueRange forwarded = branch.getSuccessorInputs(successor);
   auto position = llvm::find(forwarded, value);
   if (position == forwarded.end()) {
     return std::nullopt; // The scf.for induction variable is produced by the loop.
@@ -1095,7 +1096,7 @@ getForwardedScalarInputs(DataFlowSolver &solver, Value value) {
     for (Operation *pred : predecessors->getKnownPredecessors()) {
       OperandRange operands =
           pred == op
-              ? loop.getEntrySuccessorOperands(successor)
+              ? branch.getEntrySuccessorOperands(successor)
               : llvm::cast<RegionBranchTerminatorOpInterface>(pred).getSuccessorOperands(successor);
       inputs.push_back(operands[index]);
     }
@@ -1110,7 +1111,7 @@ SourceRefLatticeValue SourceRefAnalysis::getObservedDependencies(
   auto compute = [&]() -> SourceRefLatticeValue {
     Operation *def = val.getDefiningOp();
     if (!isAggregateType(val.getType())) {
-      if (auto inputs = getForwardedScalarInputs(solver, val)) {
+      if (auto inputs = getForwardedInputs(solver, val)) {
         // Control flow carries SSA observations, even when their raw lattices still name storage.
         // A backedge can lead back to an argument already in this query.
         SourceRefLatticeValue dependencies;
@@ -1234,6 +1235,10 @@ SourceRefLatticeValue SourceRefAnalysis::getSelectDependencies(
     DataFlowSolver &solver, Value val, llvm::SmallPtrSetImpl<Value> &activeLoopValues
 ) {
   SourceRefLatticeValue dependencies;
+  // A loop-carried array can supply the scalar predicate that selects its next value.
+  if (!activeLoopValues.insert(val).second) {
+    return dependencies;
+  }
   walkSlice(val, [&](Value value) {
     if (auto select = value.getDefiningOp<arith::SelectOp>()) {
       const auto *condition =
@@ -1248,6 +1253,10 @@ SourceRefLatticeValue SourceRefAnalysis::getSelectDependencies(
       }
       return WalkContinuation::advanceTo(inputs);
     }
+    if (auto inputs = getForwardedInputs(solver, value)) {
+      llvm::erase(*inputs, Value());
+      return WalkContinuation::advanceTo(*inputs);
+    }
     if (llvm::isa<StructType>(value.getType())) {
       if (Value base = getReadBase(value)) {
         Operation *read = value.getDefiningOp();
@@ -1261,6 +1270,7 @@ SourceRefLatticeValue SourceRefAnalysis::getSelectDependencies(
     }
     return WalkContinuation::skip();
   });
+  activeLoopValues.erase(val);
   return dependencies;
 }
 
@@ -1274,11 +1284,9 @@ SourceRefLatticeValue SourceRefAnalysis::getObservedDependenciesAt(
   auto dependencies = SourceRefAnalysis::getDependencyState(
       solver, SourceRefAnalysis::getValueState(solver, val), before
   );
-  if (val.getDefiningOp<arith::SelectOp>()) {
-    auto predicates = getSelectDependencies(solver, val, activeLoopValues);
-    if (!predicates.getScalarValue().empty()) {
-      (void)dependencies.update(predicates);
-    }
+  auto predicates = getSelectDependencies(solver, val, activeLoopValues);
+  if (!predicates.getScalarValue().empty()) {
+    (void)dependencies.update(predicates);
   }
   return dependencies;
 }
@@ -1787,12 +1795,12 @@ void SourceRefAnalysis::StorageState::recordStorageWrite(
   }
   // A read copies from its base into a fresh result. Other writes copy from the RHS itself.
   Value selection = rhs.getDefiningOp() == op ? op->getOperand(0) : rhs;
-  if (isAggregateType(rhs.getType()) &&
-      (selection.getDefiningOp<arith::SelectOp>() || llvm::isa<StructType>(selection.getType()))) {
-    llvm::SmallPtrSet<Value, 4> activeLoopValues;
-    auto predicates = getSelectDependencies(*solver, selection, activeLoopValues);
-    for (StorageWrite &write : writes) {
-      write.addSelectDependencies(predicates);
+  if (isAggregateType(rhs.getType())) {
+    auto predicates = getSelectDependencies(*solver, selection);
+    if (!predicates.getScalarValue().empty()) {
+      for (StorageWrite &write : writes) {
+        write.addSelectDependencies(predicates);
+      }
     }
   }
   auto &recorded = storageWrites[op][writeIndex];

@@ -3312,6 +3312,79 @@ module attributes {llzk.lang} {
   }
 }
 
+TEST_F(SourceRefTests, SelectedArrayCFGArgumentsRetainOnlyLiveSelectorDependencies) {
+  ctx.getOrLoadDialect<cf::ControlFlowDialect>();
+  constexpr auto source = R"mlir(
+!A = !array.type<2 x !felt.type>
+!Child = !struct.type<@Child>
+!Parent = !struct.type<@Parent>
+module attributes {llzk.lang} {
+  struct.def @Child {
+    function.def @compute(%row: !A, %witness: !felt.type) -> !Child {
+      %self = struct.new : !Child
+      function.return %self : !Child
+    }
+    function.def @constrain(%self: !Child, %row: !A, %witness: !felt.type) {
+      %zero = arith.constant 0 : index
+      %cell = array.read %row[%zero] : !A, !felt.type
+      constrain.eq %cell, %witness : !felt.type
+      function.return
+    }
+  }
+  struct.def @Parent {
+    struct.member @child : !Child
+    function.def @compute(%route: i1, %first: i1, %second: i1, %dead: i1, %a: !A, %b: !A,
+                          %c: !A, %witness: !felt.type) -> !Parent {
+      %self = struct.new : !Parent
+      function.return %self : !Parent
+    }
+    function.def @constrain(%self: !Parent, %route: i1, %first: i1, %second: i1, %dead: i1,
+                            %a: !A, %b: !A, %c: !A, %witness: !felt.type) {
+      %left = arith.select %first, %a, %b : !A
+      %right = arith.select %second, %b, %c : !A
+      cf.cond_br %route, ^join(%left : !A), ^join(%right : !A)
+    ^join(%candidate: !A):
+      %unused = arith.select %dead, %a, %c : !A
+      %true = arith.constant true
+      cf.cond_br %true, ^use(%candidate : !A), ^use(%unused : !A)
+    ^use(%row: !A):
+      %one = arith.constant 1 : index
+      %observed = array.read %row[%one] : !A, !felt.type
+      %child = struct.readm %self[@child] : !Parent, !Child
+      function.call @Child::@constrain(%child, %row, %witness) : (!Child, !A, !felt.type) -> ()
+      function.return
+    }
+  }
+}
+)mlir";
+  auto mod = parseSourceString<ModuleOp>(source, ParserConfig(&ctx));
+  ASSERT_TRUE(mod);
+  DataFlowSolver solver(DataFlowConfig().setInterprocedural(false));
+  ASSERT_TRUE(succeeded(runSourceRefAnalysis(solver, *mod)));
+
+  auto parent = mod->lookupSymbol<StructDefOp>("Parent");
+  auto fn = parent.getConstrainFuncOp();
+  auto read = *fn.getBody().back().getOps<array::ReadArrayOp>().begin();
+  auto expected = [&](int index) -> SourceRefSet {
+    return {
+        SourceRef(fn.getArgument(2)), SourceRef(fn.getArgument(3)),
+        SourceRef(fn.getArgument(5), {SourceRefIndex(index)}),
+        SourceRef(fn.getArgument(6), {SourceRefIndex(index)}),
+        SourceRef(fn.getArgument(7), {SourceRefIndex(index)})
+    };
+  };
+  EXPECT_EQ(
+      SourceRefAnalysis::getDependencyState(solver, read.getResult()).foldToScalar(), expected(1)
+  );
+
+  // The module pass requires structured control flow. Exercise child translation directly.
+  ModuleAnalysisManager mam(*mod, nullptr);
+  AnalysisManager am = mam;
+  auto graph = ConstraintDependencyGraph::compute(*mod, parent, solver, am, {});
+  ASSERT_TRUE(succeeded(graph));
+  EXPECT_EQ(graph->getConstrainingValues(SourceRef(fn.getArgument(8))), expected(0));
+}
+
 TEST_F(SourceRefTests, StorageReplayFollowsCFGPaths) {
   ctx.getOrLoadDialect<cf::ControlFlowDialect>();
   constexpr auto source = R"mlir(
