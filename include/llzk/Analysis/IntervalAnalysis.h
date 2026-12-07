@@ -755,6 +755,9 @@ private:
       mlir::Operation *copySite, SourceRefSet *possiblyUnwritten = nullptr
   );
 
+  /// Initialize an independent read result from the snapshots of its possible sources.
+  void recordAggregateRead(mlir::OpResult result, const SourceRefSet &sources);
+
   /// Construct the type default for an alternative that leaves this location unwritten.
   ExpressionValue getUnwrittenValue(const SourceRef &ref);
 
