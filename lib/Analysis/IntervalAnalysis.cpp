@@ -2395,6 +2395,9 @@ void IntervalDataFlowAnalysis::recordAggregateRead(OpResult result, const Source
     }
   }
   auto module = read->getParentOfType<ModuleOp>();
+  auto firstRoot = sources.begin()->getRoot();
+  const bool freshSource =
+      sources.size() == 1 && succeeded(firstRoot) && isFreshStorage(*firstRoot);
   SmallVector<SourceRef> fields {target};
   while (!fields.empty()) {
     SourceRef ref = fields.pop_back_val();
@@ -2403,7 +2406,9 @@ void IntervalDataFlowAnalysis::recordAggregateRead(OpResult result, const Source
         recordImplicitArrayDefault(ref);
         continue;
       }
-      if (!array.hasStaticShape() || getImplicitArrayDefault(ref)) {
+      // Stored leaves already cover writes to fresh storage. Its untouched cells keep
+      // their type default, while external cells can have distinct input symbols.
+      if (freshSource || !array.hasStaticShape() || getImplicitArrayDefault(ref)) {
         continue;
       }
     }

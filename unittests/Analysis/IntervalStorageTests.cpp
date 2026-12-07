@@ -2250,6 +2250,42 @@ module attributes {llzk.lang} {
   }
 }
 
+TEST_F(IntervalStorageTests, ExtractedStaticRowStaysSparse) {
+  auto mod = parseModule(R"mlir(
+!Matrix = !array.type<1,256 x i1>
+!Row = !array.type<256 x i1>
+module attributes {llzk.lang} {
+  function.def @test(%column: index) -> i1 {
+    %zero = arith.constant 0 : index
+    %last = arith.constant 255 : index
+    %true = arith.constant true
+    %matrix = array.new : !Matrix
+    array.write %matrix[%zero, %column] = %true : !Matrix, i1
+    %row = array.extract %matrix[%zero] : !Matrix
+    %cell = array.read %row[%last] : !Row, i1
+    function.return %cell : i1
+  }
+}
+)mlir");
+  ASSERT_TRUE(mod);
+  auto fn = *mod->getOps<function::FuncDefOp>().begin();
+  auto row = *fn.getOps<array::ExtractArrayOp>().begin();
+  auto read = *fn.getOps<array::ReadArrayOp>().begin();
+  auto checkRow = [&](unsigned expectedWrites) {
+    run(*mod, [&](IntervalDataFlowAnalysis &analysis, DataFlowSolver &solver) {
+      SourceRef rowRoot(row->getResult(0));
+      auto copiedCells = llvm::count_if(analysis.getWriteResults(), [&](const auto &entry) {
+        return entry.first.isValidPrefix(rowRoot);
+      });
+      EXPECT_EQ(copiedCells, expectedWrites);
+      expectValue(solver, read.getResult(), UnreducedInterval(0, 1));
+    });
+  };
+  checkRow(1);
+  (*fn.getOps<array::WriteArrayOp>().begin()).erase();
+  checkRow(0);
+}
+
 // Only written indices need storage entries when a conditional array is copied into a POD.
 TEST_F(IntervalStorageTests, ConditionalArrayDefaultsStaySparse) {
   auto mod = parseModule(R"mlir(
