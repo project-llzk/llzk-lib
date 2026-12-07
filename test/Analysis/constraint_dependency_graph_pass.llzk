@@ -2355,6 +2355,32 @@ module attributes {llzk.lang} {
       function.return
     }
   }
+
+  // Reading two distinct cells keeps their independent selectors separate across the region.
+  struct.def @ForwardedArrayParent {
+    struct.member @child : !Child
+    function.def @compute(%readFlag: i1, %callFlag: i1, %left: !A, %right: !A,
+        %direct: !felt.type, %nested: !felt.type) -> !struct.type<@ForwardedArrayParent> {
+      %self = struct.new : !struct.type<@ForwardedArrayParent>
+      function.return %self : !struct.type<@ForwardedArrayParent>
+    }
+    function.def @constrain(%self: !struct.type<@ForwardedArrayParent>,
+        %readFlag: i1 {function.arg_name = "readFlag"}, %callFlag: i1 {function.arg_name = "callFlag"},
+        %left: !A {function.arg_name = "left"}, %right: !A {function.arg_name = "right"},
+        %direct: !felt.type {function.arg_name = "direct"}, %nested: !felt.type {function.arg_name = "nested"}) {
+      %readRow, %callRow = scf.execute_region -> (!A, !A) {
+        %read = arith.select %readFlag, %left, %right : !A
+        %call = arith.select %callFlag, %left, %right : !A
+        scf.yield %read, %call : !A, !A
+      }
+      %one = arith.constant 1 : index
+      %cell = array.read %readRow[%one] : !A, !felt.type
+      constrain.eq %cell, %direct : !felt.type
+      %child = struct.readm %self[@child] : !struct.type<@ForwardedArrayParent>, !Child
+      function.call @SelectedArrayChild::@constrain(%child, %readRow, %callRow, %nested) : (!Child, !A, !A, !felt.type) -> ()
+      function.return
+    }
+  }
 }
 
 // CHECK-LABEL: @SelectedArrayChild ConstraintDependencyGraph {
@@ -2369,6 +2395,14 @@ module attributes {llzk.lang} {
 // INTRA-NEXT:      { row[0], witness }
 // INTRA-NEXT:  }
 // INTRA-NEXT:  @SelectedArrayParent ConstraintDependencyGraph { }
+
+// CHECK-LABEL: @ForwardedArrayParent ConstraintDependencyGraph {
+// CHECK-NEXT:      { readFlag, left[1], right[1], direct },
+// CHECK-NEXT:      { callFlag, left[0], right[0], nested }
+// CHECK-NEXT:  }
+// INTRA-LABEL: @ForwardedArrayParent ConstraintDependencyGraph {
+// INTRA-NEXT:      { readFlag, left[1], right[1], direct }
+// INTRA-NEXT:  }
 
 // -----
 
