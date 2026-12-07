@@ -62,6 +62,19 @@ using namespace pod;
 
 namespace {
 
+/// Mutable aggregates are observed at their use; scalar SSA values retain their definition.
+static inline bool isAggregateType(Type type) {
+  return llvm::isa<ArrayType, StructType, PodType>(type);
+}
+
+/// PODs and arrays carry independently mutable payload; component values are identity handles.
+static inline bool isMutableAggregateType(Type type) { return llvm::isa<ArrayType, PodType>(type); }
+
+/// Return whether any component of `ref`'s access path selects a range of array indices.
+static inline bool hasIndexRange(const SourceRef &ref) {
+  return llvm::any_of(ref.getPath(), [](const SourceRefIndex &i) { return i.isIndexRange(); });
+}
+
 /// Return the function whose storage effects can influence this operation.
 /// Operations outside functions share the top-level storage scope.
 static Operation *getStorageScope(Operation *op) {
@@ -95,9 +108,6 @@ static bool isAllocatedWithinLoop(const SourceRef &address, ReplayedLoop loop) {
   return fresh && (llvm::isa<CreateArrayOp, NewPodOp, CallOp>(result.getOwner()) ||
                    SourceRefLattice::isCopiedAggregateRead(result));
 }
-
-/// Mutable aggregates are observed at their use; scalar SSA values retain their definition.
-static bool isAggregateType(Type type) { return llvm::isa<ArrayType, StructType, PodType>(type); }
 
 using ConstantLattice = mlir::dataflow::Lattice<mlir::dataflow::ConstantValue>;
 
@@ -136,9 +146,6 @@ static bool containsComponentHandle(Type type) {
   return false;
 }
 
-/// PODs and arrays carry independently mutable payload; component values are identity handles.
-static bool isMutableAggregateType(Type type) { return llvm::isa<ArrayType, PodType>(type); }
-
 /// Bound the number of selections when each symbolic dimension uses a single range.
 static bool canEnumerateStaticDimensions(ArrayType type) {
   uint64_t elements = 1;
@@ -167,12 +174,6 @@ static std::pair<SourceRefLatticeValue, ChangeResult> translateCallReference(
     }
   }
   return {std::move(translated), changed};
-}
-
-static inline bool hasRangeIndex(const SourceRef &ref) {
-  return llvm::any_of(ref.getPath(), [](const SourceRefIndex &index) {
-    return index.isIndexRange();
-  });
 }
 
 /// Return `ref` with one path component replaced, preserving the suffix after it.
@@ -253,7 +254,7 @@ static bool isNonSingletonArrayWriteTarget(const SourceRefLatticeValue &writeTar
     );
   }
   return !writeTargets.isSingleValue() ||
-         llvm::any_of(writeTargets.getScalarValue(), hasRangeIndex);
+         llvm::any_of(writeTargets.getScalarValue(), hasIndexRange);
 }
 
 /// Return the point address of a statically shaped array element at `flatIndex`.
@@ -1355,7 +1356,7 @@ SourceRefLatticeValue SourceRefAnalysis::StorageState::projectChild(
 
   SourceRefLatticeValue result;
   for (const SourceRef &ref : value.getScalarValue()) {
-    if (ref == storedAddress && hasRangeIndex(ref)) {
+    if (ref == storedAddress && hasIndexRange(ref)) {
       (void)result.insert(ref.narrowRanges(readAddress));
     } else if (auto translated = readAddress.translate(storedAddress, ref); succeeded(translated)) {
       (void)result.insert(*translated);
@@ -1399,7 +1400,7 @@ SourceRefLatticeValue SourceRefAnalysis::StorageState::resolve(
     // Point writes and elementwise copies establish coverage. An unknown-index scalar write
     // only selects one runtime element and cannot cover a whole range.
     SmallVector<SourceRef> uncoveredRanges;
-    if (hasRangeIndex(address)) {
+    if (hasIndexRange(address)) {
       uncoveredRanges.push_back(address);
     }
     auto addressRoot = address.getRoot();
@@ -1433,7 +1434,7 @@ SourceRefLatticeValue SourceRefAnalysis::StorageState::resolve(
         for (const DeferredCopy &copy : storedValue.copies) {
           (void)projectedValue.update(resolveCopy(copy, storedAddress, address, state, mode));
         }
-        if (hasRangeIndex(storedAddress) && storedAddress.overlaps(address)) {
+        if (hasIndexRange(storedAddress) && storedAddress.overlaps(address)) {
           preservesAddress |= projectedValue.remove(address) == ChangeResult::Change;
         }
         if (llvm::isa<StructType>(storedAddress.getType())) {
@@ -1444,7 +1445,7 @@ SourceRefLatticeValue SourceRefAnalysis::StorageState::resolve(
           (void)result.update(projectedValue);
         }
 
-        if (!hasRangeIndex(storedAddress) || storage.coveredRanges.contains(storedAddress)) {
+        if (!hasIndexRange(storedAddress) || storage.coveredRanges.contains(storedAddress)) {
           SmallVector<SourceRef> nextUncoveredRanges;
           for (const SourceRef &uncovered : uncoveredRanges) {
             if (!storedAddress.overlaps(uncovered)) {
@@ -2127,7 +2128,7 @@ void SourceRefAnalysis::StorageState::MaterializedStorage::invalidateOverlapping
   SmallVector<RangeReplacement> replacements;
   SmallVector<SourceRef> erasedAddresses;
   for (const auto &[storedAddress, storedValue] : values) {
-    if ((!hasRangeIndex(storedAddress) && !hasRangeIndex(address)) ||
+    if ((!hasIndexRange(storedAddress) && !hasIndexRange(address)) ||
         !storedAddress.overlaps(address)) {
       continue;
     }
@@ -2249,7 +2250,7 @@ void SourceRefAnalysis::StorageState::MaterializedStorage::materializeWrite(
       }
     }
   }
-  if (!maySkip && (!hasRangeIndex(address) || coversRange)) {
+  if (!maySkip && (!hasIndexRange(address) || coversRange)) {
     invalidateOverlappingWrites(address);
   }
   applyWrite(address, canonicalValue, maySkip, seedUnwrittenAlternative, coversRange);
@@ -3370,7 +3371,7 @@ void ConstraintDependencyGraph::propagateBooleanEqualities(BooleanEqualities &eq
     const SourceRef &alias = entry->getData();
     if (!getReferenceArrayIndices(alias).empty()) {
       indexedAliases.push_back(&alias);
-      if (hasRangeIndex(alias)) {
+      if (hasIndexRange(alias)) {
         rangedAliases.push_back(&alias);
       }
     }
@@ -3414,7 +3415,7 @@ void ConstraintDependencyGraph::propagateBooleanEqualities(BooleanEqualities &eq
       }
       // A point can intersect a ranged alias, and a range can cover point aliases.
       if (!getReferenceArrayIndices(*prefix).empty()) {
-        for (const SourceRef *source : hasRangeIndex(*prefix) ? indexedAliases : rangedAliases) {
+        for (const SourceRef *source : hasIndexRange(*prefix) ? indexedAliases : rangedAliases) {
           if (*source != *prefix && source->overlaps(*prefix)) {
             propagateClass(*source, *prefix);
           }
@@ -3555,7 +3556,7 @@ void ConstraintDependencyGraph::walkConstrainOp(mlir::DataFlowSolver &solver, Op
       const SourceRef &signal = lhs->isConstant() ? *rhs : *lhs;
       // Cells of a single ranged read are alternatives, not mutually constrained signals.
       // A marker reached in reverse returns to the full selection that emitted the constraint.
-      if (hasRangeIndex(signal) && signalUsages.size() > 1 &&
+      if (hasIndexRange(signal) && signalUsages.size() > 1 &&
           llvm::all_of(signalUsages, [&](const SourceRef &cell) {
         return signal.getPath().size() == cell.getPath().size() && containsSelection(signal, cell);
       })) {
@@ -3566,7 +3567,7 @@ void ConstraintDependencyGraph::walkConstrainOp(mlir::DataFlowSolver &solver, Op
         booleanEqualities[signal].set(isOne);
       }
     } else if (lhs && rhs && lhs->isRooted() && rhs->isRooted() && *lhs != *rhs) {
-      if (!hasRangeIndex(*lhs) && !hasRangeIndex(*rhs)) {
+      if (!hasIndexRange(*lhs) && !hasIndexRange(*rhs)) {
         materializedPairs =
             getMaterializedEqualityPairs(solver, eq, *lhs, *rhs, signalUsages.size());
         equalityAliases.unionSets(*lhs, *rhs);
@@ -3705,7 +3706,7 @@ ConstraintDependencyGraph ConstraintDependencyGraph::translateWithIdentities(
       aliases.push_back(alias);
       // A literal applies to every selected element. Aliasing two selections also requires
       // that translation preserved their index correspondence.
-      if ((hasRangeIndex(member) || hasRangeIndex(alias)) &&
+      if ((hasIndexRange(member) || hasIndexRange(alias)) &&
           getReferenceArrayIndices(member) != getReferenceArrayIndices(alias)) {
         continue;
       }
@@ -4216,7 +4217,7 @@ SourceRefSet ConstraintDependencyGraph::getConstrainingValues(const SourceRef &r
   // A strict subset requires two ranges on the same root. Concrete results need no comparison.
   DenseMap<Value, SmallVector<const SourceRef *, 1>> rangesByRoot;
   for (const SourceRef &candidate : normalized) {
-    if (candidate.isRooted() && hasRangeIndex(candidate)) {
+    if (candidate.isRooted() && hasIndexRange(candidate)) {
       rangesByRoot[*candidate.getRoot()].push_back(&candidate);
     }
   }
