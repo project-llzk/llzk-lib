@@ -77,6 +77,9 @@ public:
       mlir::DataFlowSolver &solver, const SourceRefLatticeValue &refs, mlir::Operation *before
   );
 
+  /// Return dependencies of the live selectors choosing a value, without its storage paths.
+  static SourceRefLatticeValue getSelectDependencies(mlir::DataFlowSolver &solver, mlir::Value val);
+
   static mlir::FailureOr<SourceRefLatticeValue>
   getWriteTargetState(mlir::DataFlowSolver &solver, mlir::Operation *op);
 
