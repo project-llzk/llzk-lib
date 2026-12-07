@@ -3926,8 +3926,12 @@ void IntervalDataFlowAnalysis::applyInterval(Operation *valUser, Value val, Inte
   // not imply equality (for example, a copy of `a + a` still only depends on `a`).
   if (isReadOp(definingOp) && newLatticeVal.getExpr()) {
     auto dependencies = SourceRefAnalysis::getDependencyState(_dataflowSolver, val);
+    const auto *observed = newLatticeVal.getExpr();
+    const auto *sort = smtSolver->getSort(observed);
     for (const SourceRef &ref : dependencies.foldToScalar()) {
-      if (*newLatticeVal.getExpr() == *getOrCreateSymbol(ref)) {
+      // Select predicates can influence a read while having a different sort from its value.
+      const auto *symbol = getOrCreateSymbol(ref);
+      if (*sort == *smtSolver->getSort(symbol) && *observed == *symbol) {
         readResults[ref].insert(valLattice);
       }
     }
