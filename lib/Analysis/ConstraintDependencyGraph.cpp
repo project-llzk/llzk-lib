@@ -795,6 +795,9 @@ private:
     bool operator==(const StorageWrite &) const = default;
   };
 
+  // StorageWrite can exceed LLVM's size limit for the default inline capacity.
+  using StorageWrites = SmallVector<StorageWrite, 0>;
+
   // As above, the variant move path's std::get follows a matching emplace.
   // NOLINTNEXTLINE(bugprone-exception-escape)
   struct AggregateAlias {
@@ -994,7 +997,7 @@ private:
 
   /// Storage writes grouped by source operation and stable initializer index.
   /// Grouping preserves initializer indices when a mutable copy expands into leaf writes.
-  DenseMap<Operation *, std::map<size_t, SmallVector<StorageWrite>>> storageWrites;
+  DenseMap<Operation *, std::map<size_t, StorageWrites>> storageWrites;
 
   /// Component-handle alias events in replay order for each source operation.
   DenseMap<Operation *, SmallVector<AggregateAlias>> aggregateAliases;
@@ -1726,7 +1729,7 @@ void SourceRefAnalysis::StorageState::recordStorageWrite(
     Operation *op, size_t writeIndex, const SourceRefLatticeValue &addresses,
     const SourceRefLatticeValue &value, Value rhs, bool mayBeSkipped, bool seedUnwrittenAlternative
 ) {
-  SmallVector<StorageWrite> writes;
+  StorageWrites writes;
   if (isMutableAggregateType(rhs.getType())) {
     // All leaves observe the same pre-copy state; materialize it once for large arrays.
     MaterializedSnapshot snapshot = materializeSnapshot(op);
@@ -1833,7 +1836,7 @@ void SourceRefAnalysis::StorageState::recordCalleeAggregateAliasesImpl(
 void SourceRefAnalysis::StorageState::recordCalleeStorageWrites(
     CallOpInterface call, FuncDefOp callee, const TranslationMap &translation
 ) {
-  SmallVector<StorageWrite> translatedWrites;
+  StorageWrites translatedWrites;
   SmallVector<AggregateAlias> translatedAliases;
   if (callee.getCallableRegion()) {
     const bool callMayBeSkipped = dataflow::isInMaybeSkippedScfRegion(call.getOperation());
@@ -1881,7 +1884,7 @@ SourceRefLatticeValue SourceRefAnalysis::StorageState::recordReturnedAggregate(
     const TranslationMap &translation
 ) {
   Operation *call = result.getOwner();
-  SmallVector<StorageWrite> initializers;
+  StorageWrites initializers;
   SourceRef root(result);
   auto arrayType = llvm::dyn_cast<ArrayType>(result.getType());
   SourceRefLatticeValue references;
@@ -1906,7 +1909,7 @@ SourceRefLatticeValue SourceRefAnalysis::StorageState::recordReturnedAggregate(
       SourceRefLatticeValue leafReferences;
       for (const SourceRef &source : sources.foldToScalar()) {
         (void)leafReferences.insert(target);
-        SmallVector<StorageWrite> copied;
+        StorageWrites copied;
         appendStorageCopy(
             returnSite, SourceRefLatticeValue(target), SourceRefLatticeValue(source),
             target.getType(), /*mayBeSkipped=*/true, /*seedUnwrittenAlternative=*/false, snapshot,
