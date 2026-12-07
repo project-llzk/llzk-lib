@@ -611,10 +611,17 @@ static WriteArrayOp getFullyOverwrittenLoopArrayWrite(Value value) {
   if (!coveringWrite || hasOtherWrites) {
     return nullptr;
   }
+  auto mayWriteStorage = [](Operation &op) {
+    return !llvm::isa<ReadArrayOp, ExtractArrayOp>(op) &&
+           (op.getNumRegions() || hasUnknownOrNonReadEffect(&op));
+  };
+  // The final condition executes after the last copy and can write the initializer back.
+  if (llvm::any_of(whileOp.getBeforeBody()->without_terminator(), mayWriteStorage)) {
+    return nullptr;
+  }
   // A later write, including through an alias, can reintroduce the same zero initializer.
   for (Operation *op = whileOp->getNextNode(); op != read.getOperation(); op = op->getNextNode()) {
-    if (!llvm::isa<ReadArrayOp, ExtractArrayOp>(op) &&
-        (op->getNumRegions() || hasUnknownOrNonReadEffect(op))) {
+    if (mayWriteStorage(*op)) {
       return nullptr;
     }
   }
