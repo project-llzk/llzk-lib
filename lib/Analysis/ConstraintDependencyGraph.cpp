@@ -1584,7 +1584,9 @@ SourceRefLatticeValue SourceRefAnalysis::StorageState::translateCallDependencies
     ResolutionState &state
 ) const {
   SourceRefLatticeValue result;
-  Operation *callee = llvm::cast<CallOpInterface>(call).resolveCallable();
+  auto callOp = llvm::cast<CallOpInterface>(call);
+  Operation *callee = callOp.resolveCallable();
+  llvm::SmallPtrSet<Value, 4> observedArguments;
   for (const SourceRef &ref : value.foldToScalar()) {
     auto [translated, changed] = translateCallReference(ref, translation, callee, call);
     auto root = ref.getRoot();
@@ -1599,8 +1601,18 @@ SourceRefLatticeValue SourceRefAnalysis::StorageState::translateCallDependencies
           translated, call, state,
           llvm::isa<StructType>(ref.getType()) ? Resolution::Handles : Resolution::Dependencies
       );
+      if (ref.isScalar()) {
+        auto formal = llvm::cast<BlockArgument>(*root);
+        observedArguments.insert(callOp.getArgOperands()[formal.getArgNumber()]);
+      }
     }
     (void)result.update(translated);
+  }
+  // A scalar read depends on the predicates choosing its aggregate argument. Add them after
+  // projecting the callee's access path so only the candidate storage receives that path.
+  llvm::SmallPtrSet<Value, 4> activeLoopValues;
+  for (Value argument : observedArguments) {
+    (void)result.update(getSelectDependencies(*solver, argument, activeLoopValues));
   }
   return result;
 }
