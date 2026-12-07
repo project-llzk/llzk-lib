@@ -460,3 +460,39 @@ module attributes {llzk.lang} {
 // CHECK-LABEL: @ReturnedAggregateSelect ConstraintDependencyGraph {
 // CHECK-NEXT:      { flag, left[1], right[1], witness }
 // CHECK-NEXT:  }
+
+// -----
+
+// A scalar helper reading a selected row depends on its live selectors and the cells at index 1.
+!A = !array.type<2 x !felt.type>
+!S = !struct.type<@ScalarReadOfSelectedArray>
+module attributes {llzk.lang} {
+  function.def @read_cell(%unused: !A, %row: !A) -> !felt.type {
+    %c1 = arith.constant 1 : index
+    %cell = array.read %row[%c1] : !A, !felt.type
+    function.return %cell : !felt.type
+  }
+  struct.def @ScalarReadOfSelectedArray {
+    function.def @compute(%outer: i1, %inner: i1, %left: !A, %middle: !A, %right: !A,
+                          %unusedFlag: i1, %unusedRow: !A, %witness: !felt.type) -> !S {
+      %self = struct.new : !S
+      function.return %self : !S
+    }
+    function.def @constrain(%self: !S,
+        %outer: i1 {function.arg_name = "outer"}, %inner: i1 {function.arg_name = "inner"},
+        %left: !A {function.arg_name = "left"}, %middle: !A {function.arg_name = "middle"},
+        %right: !A {function.arg_name = "right"}, %unusedFlag: i1, %unusedRow: !A,
+        %witness: !felt.type {function.arg_name = "witness"}) {
+      %nested = arith.select %inner, %left, %middle : !A
+      %row = arith.select %outer, %nested, %right : !A
+      %unused = arith.select %unusedFlag, %unusedRow, %right : !A
+      %cell = function.call @read_cell(%unused, %row) : (!A, !A) -> !felt.type
+      constrain.eq %cell, %witness : !felt.type
+      function.return
+    }
+  }
+}
+
+// CHECK-LABEL: @ScalarReadOfSelectedArray ConstraintDependencyGraph {
+// CHECK-NEXT:      { outer, inner, left[1], middle[1], right[1], witness }
+// CHECK-NEXT:  }
