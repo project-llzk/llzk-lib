@@ -352,3 +352,111 @@ module attributes {llzk.lang} {
 // CHECK-LABEL: @AggregateSelect ConstraintDependencyGraph {
 // CHECK-NEXT:      { %arg1, %arg2, %arg3, %arg4 }
 // CHECK-NEXT:  }
+
+// -----
+
+// A copied cell retains each live selector and the corresponding source cells at the insert.
+// Overwriting the selector's storage or the intermediate copy cannot change that observation.
+!A = !array.type<2 x !felt.type>
+!P = !pod.type<[@flag: i1]>
+module attributes {llzk.lang} {
+  struct.def @CopiedAggregateSelect {
+    function.def @compute(%outer: i1, %inner: i1, %left: !A, %middle: !A, %right: !A,
+                          %deadFlag: i1, %dead: !A, %witness: !felt.type)
+        -> !struct.type<@CopiedAggregateSelect> {
+      %self = struct.new : !struct.type<@CopiedAggregateSelect>
+      function.return %self : !struct.type<@CopiedAggregateSelect>
+    }
+    function.def @constrain(%self: !struct.type<@CopiedAggregateSelect>,
+        %outer: i1 {function.arg_name = "outer"}, %inner: i1 {function.arg_name = "inner"},
+        %left: !A {function.arg_name = "left"}, %middle: !A {function.arg_name = "middle"},
+        %right: !A {function.arg_name = "right"}, %deadFlag: i1, %dead: !A,
+        %witness: !felt.type {function.arg_name = "witness"}) {
+      %c1 = arith.constant 1 : index
+      %false = arith.constant false
+      %flags = pod.new { @flag = %outer } : !P
+      %flag = pod.read %flags[@flag] : !P, i1
+      %nested = arith.select %inner, %left, %middle : !A
+      %live = arith.select %flag, %nested, %right : !A
+      %unused = arith.select %deadFlag, %dead, %right : !A
+      %selected = arith.select %false, %unused, %live : !A
+      pod.write %flags[@flag] = %deadFlag : !P, i1
+      %first = array.new : !A
+      array.insert %first[] = %selected : !A, !A
+      %second = array.new : !A
+      array.insert %second[] = %first : !A, !A
+      array.write %first[%c1] = %witness : !A, !felt.type
+      %cell = array.read %second[%c1] : !A, !felt.type
+      constrain.eq %cell, %witness : !felt.type
+      function.return
+    }
+  }
+}
+
+// CHECK-LABEL: @CopiedAggregateSelect ConstraintDependencyGraph {
+// CHECK-NEXT:      { outer, inner, left[1], middle[1], right[1], witness }
+// CHECK-NEXT:  }
+
+// -----
+
+// The predicate chooses the captured component. Only the two component identities supply @out.
+!H = !struct.type<@CopiedSelectedHandle>
+!A = !array.type<1 x !H>
+module attributes {llzk.lang} {
+  struct.def @CopiedSelectedHandle {
+    struct.member @out : !felt.type {llzk.pub}
+    function.def @compute(%flag: i1, %left: !A, %right: !A, %replacement: !H, %witness: !felt.type) -> !H {
+      %self = struct.new : !H
+      function.return %self : !H
+    }
+    function.def @constrain(%self: !H, %flag: i1 {function.arg_name = "flag"},
+        %left: !A {function.arg_name = "left"}, %right: !A {function.arg_name = "right"},
+        %replacement: !H {function.arg_name = "replacement"}, %witness: !felt.type {function.arg_name = "witness"}) {
+      %c0 = arith.constant 0 : index
+      %selected = arith.select %flag, %left, %right : !A
+      %first = array.new : !A
+      array.insert %first[] = %selected : !A, !A
+      %second = array.new : !A
+      array.insert %second[] = %first : !A, !A
+      %handle = array.read %second[%c0] : !A, !H
+      array.write %second[%c0] = %replacement : !A, !H
+      %out = struct.readm %handle[@out] : !H, !felt.type
+      constrain.eq %out, %witness : !felt.type
+      function.return
+    }
+  }
+}
+
+// CHECK-LABEL: @CopiedSelectedHandle ConstraintDependencyGraph {
+// CHECK-NEXT:      { flag, left[0].out, right[0].out, witness }
+// CHECK-NEXT:  }
+
+// -----
+
+// A returned selected row is copied into the caller's storage at the return.
+!A = !array.type<2 x !felt.type>
+module attributes {llzk.lang} {
+  function.def @select_row(%flag: i1, %left: !A, %right: !A) -> !A {
+    %selected = arith.select %flag, %left, %right : !A
+    function.return %selected : !A
+  }
+  struct.def @ReturnedAggregateSelect {
+    function.def @compute(%flag: i1, %left: !A, %right: !A, %witness: !felt.type) -> !struct.type<@ReturnedAggregateSelect> {
+      %self = struct.new : !struct.type<@ReturnedAggregateSelect>
+      function.return %self : !struct.type<@ReturnedAggregateSelect>
+    }
+    function.def @constrain(%self: !struct.type<@ReturnedAggregateSelect>,
+        %flag: i1 {function.arg_name = "flag"}, %left: !A {function.arg_name = "left"},
+        %right: !A {function.arg_name = "right"}, %witness: !felt.type {function.arg_name = "witness"}) {
+      %row = function.call @select_row(%flag, %left, %right) : (i1, !A, !A) -> !A
+      %c1 = arith.constant 1 : index
+      %cell = array.read %row[%c1] : !A, !felt.type
+      constrain.eq %cell, %witness : !felt.type
+      function.return
+    }
+  }
+}
+
+// CHECK-LABEL: @ReturnedAggregateSelect ConstraintDependencyGraph {
+// CHECK-NEXT:      { flag, left[1], right[1], witness }
+// CHECK-NEXT:  }

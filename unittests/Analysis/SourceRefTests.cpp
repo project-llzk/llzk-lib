@@ -24,6 +24,7 @@
 #include "llzk/Util/StreamHelper.h"
 
 #include <mlir/Dialect/Arith/IR/Arith.h>
+#include <mlir/Dialect/ControlFlow/IR/ControlFlowOps.h>
 #include <mlir/Dialect/SCF/IR/SCF.h>
 #include <mlir/Parser/Parser.h>
 
@@ -222,6 +223,120 @@ module attributes {llzk.lang} {
     EXPECT_TRUE(inputs.contains(SourceRef(fn.getArgument(3))));
     EXPECT_FALSE(inputs.contains(SourceRef(fn.getArgument(2))));
   }
+}
+
+TEST_F(SourceRefTests, UninitializedStaticArrayKeepsCompactIndexedReferences) {
+  constexpr auto source = R"mlir(
+!A = !array.type<16,8 x !felt.type>
+module attributes {llzk.lang} {
+  function.def @select_element(%flag: i1, %input: !A, %value: !felt.type) {
+    %local = array.new : !A
+    %emptyRows = array.new : !array.type<0,128 x !felt.type>
+    %emptyColumns = array.new : !array.type<128,0 x !felt.type>
+    %selected = arith.select %flag, %local, %input : !A
+    %zero = arith.constant 0 : index
+    %row = arith.constant 15 : index
+    %col = arith.constant 7 : index
+    array.write %local[%row, %col] = %value : !A, !felt.type
+    %first = array.read %local[%zero, %zero] : !A, !felt.type
+    %last = array.read %local[%row, %col] : !A, !felt.type
+    %joined = array.read %selected[%row, %col] : !A, !felt.type
+    function.return
+  }
+}
+)mlir";
+  auto mod = parseSourceString<ModuleOp>(source, ParserConfig(&ctx));
+  ASSERT_TRUE(mod);
+  DataFlowSolver solver(DataFlowConfig().setInterprocedural(false));
+  ASSERT_TRUE(succeeded(runSourceRefAnalysis(solver, *mod)));
+
+  auto fn = *mod->getOps<function::FuncDefOp>().begin();
+  auto allocation = *fn.getOps<array::CreateArrayOp>().begin();
+  auto local = llvm::cast<OpResult>(allocation.getResult());
+  auto localState = SourceRefAnalysis::getValueState(solver, local);
+  ASSERT_TRUE(localState.isSingleValue());
+  EXPECT_EQ(localState.getSingleValue(), SourceRef(local));
+  for (auto empty : llvm::drop_begin(fn.getOps<array::CreateArrayOp>())) {
+    auto emptyState = SourceRefAnalysis::getValueState(solver, empty.getResult());
+    ASSERT_TRUE(emptyState.isArray());
+    EXPECT_EQ(emptyState.getArraySize(), 0U);
+  }
+
+  auto select = *fn.getOps<arith::SelectOp>().begin();
+  auto selected = SourceRefAnalysis::getValueState(solver, select.getResult());
+  ASSERT_TRUE(selected.isScalar());
+  EXPECT_EQ(
+      selected.getScalarValue(), SourceRefSet({SourceRef(local), SourceRef(fn.getArgument(1))})
+  );
+
+  auto reads = llvm::to_vector(fn.getOps<array::ReadArrayOp>());
+  ASSERT_EQ(reads.size(), 3U);
+  SourceRef first(local, {SourceRefIndex(0), SourceRefIndex(0)});
+  SourceRef last(local, {SourceRefIndex(15), SourceRefIndex(7)});
+  SourceRef inputLast(fn.getArgument(1), {SourceRefIndex(15), SourceRefIndex(7)});
+  EXPECT_EQ(
+      SourceRefAnalysis::getValueState(solver, reads[0].getResult()).foldToScalar(),
+      SourceRefSet({first})
+  );
+  EXPECT_EQ(
+      SourceRefAnalysis::getValueState(solver, reads[1].getResult()).foldToScalar(),
+      SourceRefSet({last})
+  );
+  EXPECT_EQ(
+      SourceRefAnalysis::getValueState(solver, reads[2].getResult()).foldToScalar(),
+      SourceRefSet({last, inputLast})
+  );
+  EXPECT_EQ(
+      SourceRefAnalysis::getDependencyState(solver, reads[0].getResult()).foldToScalar(),
+      SourceRefSet({first})
+  );
+  EXPECT_EQ(
+      SourceRefAnalysis::getDependencyState(solver, reads[1].getResult()).foldToScalar(),
+      SourceRefSet({SourceRef(fn.getArgument(2))})
+  );
+}
+
+TEST_F(SourceRefTests, ReturnedCompactArrayPreservesPointWrites) {
+  constexpr auto source = R"mlir(
+!A = !array.type<128 x !felt.type>
+module attributes {llzk.lang} {
+  function.def @make(%value: !felt.type) -> !A {
+    %local = array.new : !A
+    %end = arith.constant 127 : index
+    array.write %local[%end] = %value : !A, !felt.type
+    function.return %local : !A
+  }
+  function.def @caller(%initial: !felt.type, %replacement: !felt.type) {
+    %array = function.call @make(%initial) : (!felt.type) -> !A
+    %zero = arith.constant 0 : index
+    %end = arith.constant 127 : index
+    array.write %array[%zero] = %replacement : !A, !felt.type
+    %first = array.read %array[%zero] : !A, !felt.type
+    %last = array.read %array[%end] : !A, !felt.type
+    function.return
+  }
+}
+)mlir";
+  auto mod = parseSourceString<ModuleOp>(source, ParserConfig(&ctx));
+  ASSERT_TRUE(mod);
+  DataFlowSolver solver(DataFlowConfig().setInterprocedural(false));
+  ASSERT_TRUE(succeeded(runSourceRefAnalysis(solver, *mod)));
+  auto caller = mod->lookupSymbol<function::FuncDefOp>("caller");
+  auto call = *caller.getOps<function::CallOp>().begin();
+  auto returned = SourceRefAnalysis::getValueState(solver, call.getResult(0));
+  ASSERT_TRUE(returned.isSingleValue());
+  EXPECT_EQ(returned.getSingleValue(), SourceRef(llvm::cast<OpResult>(call.getResult(0))));
+
+  auto reads = llvm::to_vector(caller.getOps<array::ReadArrayOp>());
+  ASSERT_EQ(reads.size(), 2U);
+  EXPECT_EQ(
+      SourceRefAnalysis::getDependencyState(solver, reads[0].getResult()).foldToScalar(),
+      SourceRefSet({SourceRef(caller.getArgument(1))})
+  );
+  EXPECT_EQ(
+      SourceRefAnalysis::getDependencyState(solver, reads[1].getResult()).foldToScalar(),
+      SourceRefSet({SourceRef(caller.getArgument(0))})
+  );
 }
 
 TEST_F(SourceRefTests, ExtractedRowIsFreshEachLoopIteration) {
@@ -3154,6 +3269,67 @@ module attributes {llzk.lang} {
   EXPECT_TRUE(logicalDeps.contains(childOut("elementChild")));
   // The direct child's output is represented by the caller input.
   EXPECT_FALSE(logicalDeps.contains(childOut("directChild")));
+}
+
+TEST_F(SourceRefTests, StorageReplayFollowsCFGPaths) {
+  ctx.getOrLoadDialect<cf::ControlFlowDialect>();
+  constexpr auto source = R"mlir(
+!P = !pod.type<[@value: !felt.type]>
+module attributes {llzk.lang} {
+  function.def @observe(%initial: !felt.type, %seed: !felt.type, %replacement: !felt.type,
+                        %flag: i1) {
+    %pod = pod.new { @value = %initial } : !P
+    scf.execute_region {
+      cf.br ^seed
+    ^write:
+      pod.write %pod[@value] = %replacement : !P, !felt.type
+      %written = pod.read %pod[@value] : !P, !felt.type
+      cf.br ^join
+    ^skip:
+      %skipped = pod.read %pod[@value] : !P, !felt.type
+      cf.br ^join
+    ^join:
+      %joined = pod.read %pod[@value] : !P, !felt.type
+      scf.yield
+    ^seed:
+      pod.write %pod[@value] = %seed : !P, !felt.type
+      cf.cond_br %flag, ^write, ^skip
+    }
+    %after = pod.read %pod[@value] : !P, !felt.type
+    scf.execute_region {
+      cf.br ^header
+    ^header:
+      %carried = pod.read %pod[@value] : !P, !felt.type
+      cf.cond_br %flag, ^body, ^done
+    ^body:
+      pod.write %pod[@value] = %initial : !P, !felt.type
+      cf.br ^header
+    ^done:
+      scf.yield
+    }
+    function.return
+  }
+}
+)mlir";
+  auto mod = parseSourceString<ModuleOp>(source, ParserConfig(&ctx));
+  ASSERT_TRUE(mod);
+  DataFlowSolver solver(DataFlowConfig().setInterprocedural(false));
+  ASSERT_TRUE(succeeded(runSourceRefAnalysis(solver, *mod)));
+
+  auto fn = *mod->getOps<function::FuncDefOp>().begin();
+  SmallVector<SourceRefSet> observations;
+  fn.walk([&](pod::ReadPodOp read) {
+    observations.push_back(
+        SourceRefAnalysis::getDependencyState(solver, read.getResult()).foldToScalar()
+    );
+  });
+  ASSERT_EQ(observations.size(), 5U);
+  SourceRef seed(fn.getArgument(1)), replacement(fn.getArgument(2));
+  EXPECT_EQ(observations[0], SourceRefSet({replacement}));
+  EXPECT_EQ(observations[1], SourceRefSet({seed}));
+  EXPECT_EQ(observations[2], SourceRefSet({seed, replacement}));
+  EXPECT_EQ(observations[3], SourceRefSet({seed, replacement}));
+  EXPECT_EQ(observations[4], SourceRefSet({seed, replacement, SourceRef(fn.getArgument(0))}));
 }
 
 TEST_F(SourceRefTests, SiblingWritesReachOnlyJoinedAndLoopCarriedObservations) {
