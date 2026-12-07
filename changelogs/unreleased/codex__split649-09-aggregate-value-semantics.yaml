@@ -3,5 +3,6 @@ fixed:
   - Preserve known array elements and POD fields when a loop carries a conditional array result back to its input.
   - Preserve dependencies from conditional writes and from predicates selecting an aggregate that is copied into storage or read by a scalar-returning function.
   - Keep large uninitialized static arrays compact during source-reference analysis.
+  - Keep copies of arrays with both symbolic and large static dimensions compact.
   - Preserve a scalar read's original dependencies when a branch forwards it to another block.
   - Join field intervals from all possible sources when an aggregate read creates a copy.

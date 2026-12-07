@@ -139,14 +139,13 @@ static bool containsComponentHandle(Type type) {
 /// PODs and arrays carry independently mutable payload; component values are identity handles.
 static bool isMutableAggregateType(Type type) { return llvm::isa<ArrayType, PodType>(type); }
 
-/// Bound eager enumeration while preserving zero extents even after a large dimension.
-static bool isSmallStaticArray(ArrayType type) {
-  if (!type.hasStaticShape()) {
-    return false;
-  }
+/// Bound the number of selections when each symbolic dimension uses a single range.
+static bool canEnumerateStaticDimensions(ArrayType type) {
   uint64_t elements = 1;
   for (int64_t dim : type.getShape()) {
-    elements = llvm::SaturatingMultiply(elements, static_cast<uint64_t>(dim));
+    if (!ShapedType::isDynamic(dim)) {
+      elements = llvm::SaturatingMultiply(elements, static_cast<uint64_t>(dim));
+    }
   }
   return elements <= 64;
 }
@@ -1504,7 +1503,7 @@ SourceRefLatticeValue SourceRefAnalysis::StorageState::resolveDependencies(
       if (arrayType && llvm::is_contained(arrayType.getShape(), 0)) {
         continue;
       }
-      if (arrayType && !isSmallStaticArray(arrayType)) {
+      if (arrayType && (!arrayType.hasStaticShape() || !canEnumerateStaticDimensions(arrayType))) {
         // Keep large and symbolic arrays compact while still selecting their scalar leaves.
         auto child =
             address.createChild(SourceRefIndex::forArrayDimension(arrayType.getDimSize(0)));
@@ -1698,8 +1697,8 @@ void SourceRefAnalysis::StorageState::appendStorageCopy(
     }
     // Root-backed arrays can use one deferred range copy. Materialized arrays still
     // need individual selections to keep each initializer paired with its destination.
-    const bool copyStaticRanges = addresses.isScalar() && value.isScalar() &&
-                                  arrayType.hasStaticShape() && !isSmallStaticArray(arrayType);
+    const bool copyStaticRanges =
+        addresses.isScalar() && value.isScalar() && !canEnumerateStaticDimensions(arrayType);
     SmallVector<SourceRefIndex> indices;
     std::function<void(unsigned)> copyDimension = [&](unsigned dim) {
       if (dim == arrayType.getRank()) {
@@ -1929,7 +1928,7 @@ SourceRefLatticeValue SourceRefAnalysis::StorageState::recordReturnedAggregate(
   SourceRefLatticeValue references;
   const bool materializeElements =
       arrayType && arrayType.hasStaticShape() &&
-      (isSmallStaticArray(arrayType) ||
+      (canEnumerateStaticDimensions(arrayType) ||
        llvm::any_of(returnValues, [](const auto &entry) { return entry.second.isArray(); }));
   if (materializeElements) {
     references = SourceRefLatticeValue(arrayType.getShape());
@@ -2633,7 +2632,8 @@ LogicalResult SourceRefAnalysis::visitOperation(
     SourceRef arrayRoot(llvm::cast<OpResult>(createArrayRes));
     auto arrayType = createArray.getType();
     const auto elements = createArray.getElements();
-    if (arrayType.hasStaticShape() && (!elements.empty() || isSmallStaticArray(arrayType))) {
+    if (arrayType.hasStaticShape() &&
+        (!elements.empty() || canEnumerateStaticDimensions(arrayType))) {
       SourceRefLatticeValue newArrayValue(arrayType.getShape());
       for (size_t i = 0; i < newArrayValue.getArraySize(); ++i) {
         (void)newArrayValue.getElemFlatIdx(i).setValue(

@@ -1106,6 +1106,43 @@ module attributes {llzk.lang} {
 // -----
 
 
+// A mixed-shape copy keeps static row ranges compact and freezes the source at the copy.
+module attributes {llzk.lang} {
+  poly.template @Arrays {
+    poly.param @N : index
+    struct.def @MixedShapeCopy {
+      function.def @compute(%source: !array.type<32,@N,3 x !felt.type>, %later: !felt.type, %i: index) -> !struct.type<@Arrays::@MixedShapeCopy<[@N]>> {
+        %self = struct.new : !struct.type<@Arrays::@MixedShapeCopy<[@N]>>
+        function.return %self : !struct.type<@Arrays::@MixedShapeCopy<[@N]>>
+      }
+      function.def @constrain(
+          %self: !struct.type<@Arrays::@MixedShapeCopy<[@N]>>,
+          %source: !array.type<32,@N,3 x !felt.type> {function.arg_name = "source"},
+          %later: !felt.type {function.arg_name = "later"},
+          %i: index {function.arg_name = "i"}
+      ) {
+        %c0 = arith.constant 0 : index
+        %c1 = arith.constant 1 : index
+        %c2 = arith.constant 2 : index
+        %holder = pod.new { @saved = %source } : !pod.type<[@saved: !array.type<32,@N,3 x !felt.type>]>
+        array.write %source[%c1, %c0, %c2] = %later : !array.type<32,@N,3 x !felt.type>, !felt.type
+        %copy = pod.read %holder[@saved] : !pod.type<[@saved: !array.type<32,@N,3 x !felt.type>]>, !array.type<32,@N,3 x !felt.type>
+        %element = array.read %copy[%c1, %c0, %c2] : !array.type<32,@N,3 x !felt.type>, !felt.type
+        %rowElement = array.read %copy[%c0, %c1, %i] : !array.type<32,@N,3 x !felt.type>, !felt.type
+        constrain.eq %element, %rowElement : !felt.type
+        function.return
+      }
+    }
+  }
+}
+
+// CHECK-LABEL: @Arrays::@MixedShapeCopy ConstraintDependencyGraph {
+// CHECK-NEXT:      { source[0][1][0:3], source[1][0][2] }
+// CHECK-NEXT:  }
+
+// -----
+
+
 // A copied handle keeps its component despite a later source-slot overwrite.
 module attributes {llzk.lang} {
   struct.def @Cell {
