@@ -1,9 +1,3 @@
 fixed:
-  - Preserve observation-time array and POD contents, shared component handles, and copied interval expressions across storage operations, structured control flow, and calls.
-  - Preserve known array elements and POD fields when a loop carries a conditional array result back to its input.
-  - Preserve dependencies from conditional writes and from predicates selecting an aggregate that is copied into storage or read by a scalar-returning function.
-  - Keep large uninitialized static arrays compact during source-reference analysis.
-  - Keep row extraction from uninitialized static arrays sparse during interval analysis.
-  - Keep copies of arrays with both symbolic and large static dimensions compact.
-  - Preserve a scalar read's original dependencies when a branch forwards it to another block.
-  - Join field intervals from all possible sources when an aggregate read creates a copy.
+  - Preserve array and POD value semantics, shared component handles, and observed dependencies and intervals across storage operations, control flow, and function calls.
+  - Keep large uninitialized arrays and mixed symbolic/static copies compact in source-reference analysis, and avoid expanding fresh array rows in interval analysis.
