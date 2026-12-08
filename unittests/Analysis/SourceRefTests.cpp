@@ -1821,6 +1821,63 @@ module attributes {llzk.lang} {
   }
 }
 
+TEST_F(SourceRefTests, ConditionalMarkersRespectDiagonalMemberSelections) {
+  static constexpr auto source = R"mlir(
+!Matrix = !array.type<2,2 x !felt.type>
+module attributes {llzk.lang} {
+  struct.def @Diagonal {
+    struct.member @out : !Matrix
+    struct.member @helper : !felt.type
+    function.def @compute() -> !struct.type<@Diagonal> {
+      %self = struct.new : !struct.type<@Diagonal>
+      function.return %self : !struct.type<@Diagonal>
+    }
+    function.def @constrain(%self: !struct.type<@Diagonal>)
+        attributes {function.allow_constraint, function.allow_non_native_field_ops} {
+      %out = struct.readm %self[@out] : !struct.type<@Diagonal>, !Matrix
+      %helper = struct.readm %self[@helper] : !struct.type<@Diagonal>, !felt.type
+      %zero = felt.const 0
+      %one = felt.const 1
+      %c0 = arith.constant 0 : index
+      %c1 = arith.constant 1 : index
+      %c2 = arith.constant 2 : index
+      %condition = bool.cmp eq(%helper, %zero)
+      scf.for %i = %c0 to %c2 step %c1 {
+        %diagonal = array.read %out[%i, %i] : !Matrix, !felt.type
+        scf.if %condition { scf.yield }
+        constrain.eq %diagonal, %zero : !felt.type
+        constrain.eq %diagonal, %one : !felt.type
+      }
+      %offDiagonal = array.read %out[%c1, %c0] : !Matrix, !felt.type
+      constrain.eq %offDiagonal, %zero : !felt.type
+      constrain.eq %offDiagonal, %one : !felt.type
+      function.return
+    }
+  }
+}
+)mlir";
+  auto mod = parseSourceString<ModuleOp>(source, ParserConfig(&ctx));
+  ASSERT_TRUE(mod);
+  auto diagonal = mod->lookupSymbol<StructDefOp>("Diagonal");
+  ModuleAnalysisManager mam(*mod, nullptr);
+  AnalysisManager am = mam;
+  ConstraintDependencyGraphModuleAnalysis analysis(mod->getOperation());
+  ASSERT_TRUE(succeeded(analysis.ensureAnalysisRun(am)));
+  const auto &graph = analysis.getResult(diagonal);
+  auto self = diagonal.getConstrainFuncOp().getArgument(0);
+  auto members = llvm::to_vector(diagonal.getOps<MemberDefOp>());
+  SourceRef helper(self, {SourceRefIndex(members[1])});
+  for (int64_t row = 0; row < 2; ++row) {
+    for (int64_t col = 0; col < 2; ++col) {
+      SourceRef element(
+          self, {SourceRefIndex(members[0]), SourceRefIndex(row), SourceRefIndex(col)}
+      );
+      EXPECT_EQ(graph.getConstrainingValues(element).contains(helper), row == col)
+          << "out[" << row << "," << col << "]";
+    }
+  }
+}
+
 TEST_F(SourceRefTests, ConditionalMarkersGateArrayElementsSeparately) {
   static constexpr auto source = R"mlir(
 module attributes {llzk.lang} {

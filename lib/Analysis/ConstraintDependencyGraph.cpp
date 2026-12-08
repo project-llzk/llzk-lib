@@ -28,6 +28,7 @@
 #include <mlir/Dialect/Utils/StaticValueUtils.h>
 #include <mlir/IR/Value.h>
 
+#include <llvm/ADT/DenseSet.h>
 #include <llvm/ADT/STLExtras.h>
 #include <llvm/ADT/SetVector.h>
 #include <llvm/ADT/SmallBitVector.h>
@@ -235,17 +236,19 @@ static void forEachLoopReadInitializer(
   }
 }
 
-/// A strided storage read needs individual locations for boolean gates and marker edges.
+/// Strides and repeated induction variables select only part of the bounding rectangle.
 /// An empty selection denotes a sparse access whose exact coordinates cannot be represented.
 static std::optional<SmallVector<SourceRef>>
-getStridedReadSelections(DataFlowSolver &solver, Operation *emitOp, Value operand) {
+getSparseReadSelections(DataFlowSolver &solver, Operation *emitOp, Value operand) {
   auto read = operand.getDefiningOp<ReadArrayOp>();
   if (!read) {
     return std::nullopt;
   }
+  llvm::SmallDenseSet<Value, 4> unitStepIndices;
   for (Value index : read.getIndices()) {
     auto loop = scf::getForInductionVarOwner(index);
-    if (!loop || getConstantIntValue(loop.getStep()) == 1) {
+    if (!loop ||
+        (getConstantIntValue(loop.getStep()) == 1 && unitStepIndices.insert(index).second)) {
       continue;
     }
     auto base = getDirectReference(solver, read.getArrRef());
@@ -1192,7 +1195,7 @@ void ConstraintDependencyGraph::finalizeDependencyGroups() {
 void ConstraintDependencyGraph::walkConstrainOp(mlir::DataFlowSolver &solver, Operation *emitOp) {
   llvm::SmallSetVector<SourceRef, 4> signalUsages;
   llvm::SmallSetVector<SourceRef, 4> markerSignals;
-  SmallVector<std::optional<SmallVector<SourceRef>>, 2> stridedReads;
+  SmallVector<std::optional<SmallVector<SourceRef>>, 2> sparseReads;
   SmallVector<SourceRef> constUsages;
   std::vector<SourceRef> conditionalUsages;
 
@@ -1223,10 +1226,9 @@ void ConstraintDependencyGraph::walkConstrainOp(mlir::DataFlowSolver &solver, Op
   }
 
   for (auto operand : emitOp->getOperands()) {
-    const auto &strided =
-        stridedReads.emplace_back(getStridedReadSelections(solver, emitOp, operand));
-    if (!conditionalUsages.empty() && strided) {
-      markerSignals.insert(strided->begin(), strided->end());
+    const auto &sparse = sparseReads.emplace_back(getSparseReadSelections(solver, emitOp, operand));
+    if (!conditionalUsages.empty() && sparse) {
+      markerSignals.insert(sparse->begin(), sparse->end());
     }
     auto latticeVal = SourceRefAnalysis::getValueState(solver, operand);
     for (const auto &ref : latticeVal.foldToScalar()) {
@@ -1234,7 +1236,7 @@ void ConstraintDependencyGraph::walkConstrainOp(mlir::DataFlowSolver &solver, Op
         constUsages.push_back(ref);
       } else {
         signalUsages.insert(ref);
-        if (!conditionalUsages.empty() && !strided) {
+        if (!conditionalUsages.empty() && !sparse) {
           markerSignals.insert(ref);
         }
       }
@@ -1253,8 +1255,8 @@ void ConstraintDependencyGraph::walkConstrainOp(mlir::DataFlowSolver &solver, Op
       const bool isOne = literal.isConstantLiteral(1);
       if (isOne || literal.isConstantLiteral(0)) {
         if (signal) {
-          if (const auto &strided = stridedReads[lhsConstant ? 1 : 0]) {
-            for (const auto &selected : *strided) {
+          if (const auto &sparse = sparseReads[lhsConstant ? 1 : 0]) {
+            for (const auto &selected : *sparse) {
               booleanEqualities[selected].set(isOne);
             }
           } else {
@@ -1305,8 +1307,8 @@ void ConstraintDependencyGraph::walkConstrainOp(mlir::DataFlowSolver &solver, Op
             equalityAliases.unionSets(*left, *rhs->intersectElementwiseIndices(*lhs, selected));
           }
         };
-        if (const auto &strided = stridedReads[0] ? stridedReads[0] : stridedReads[1]) {
-          llvm::for_each(*strided, addAlias);
+        if (const auto &sparse = sparseReads[0] ? sparseReads[0] : sparseReads[1]) {
+          llvm::for_each(*sparse, addAlias);
         } else {
           addAlias(*lhs);
         }
