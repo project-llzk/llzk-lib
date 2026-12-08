@@ -166,6 +166,39 @@ static bool hasReadOnlyConstrainUses(BlockArgument arg, SymbolTableCollection &t
   return true;
 }
 
+/// Find the contiguous initializer elements of an array passed directly or through extracts.
+static ValueRange getCallOperandInitializers(Value operand, ArrayType selectedType) {
+  // Extracts and calls copy their arguments. A write to any array on the extraction
+  // path can invalidate the original initializer for the selected element.
+  auto keepsInitializers = [](Operation *user) {
+    return isReadOnlyArrayUse(user) || isa<ExtractArrayOp, CallOp>(user);
+  };
+  int64_t offset = 0;
+  while (llvm::all_of(operand.getUsers(), keepsInitializers)) {
+    if (auto array = operand.getDefiningOp<CreateArrayOp>();
+        array && !array.getElements().empty()) {
+      return array.getElements().slice(
+          checkedCast<size_t>(offset), checkedCast<size_t>(selectedType.getNumElements())
+      );
+    }
+    auto extract = operand.getDefiningOp<ExtractArrayOp>();
+    if (!extract) {
+      break;
+    }
+    auto access = llvm::cast<ArrayAccessOpInterface>(extract.getOperation());
+    auto prefix = access.indexOperandsToAttributeArray();
+    if (!prefix) {
+      break;
+    }
+    auto strides = mlir::computeStrides(access.getArrRefType().getShape());
+    for (auto [index, stride] : llvm::zip(prefix.getAsRange<IntegerAttr>(), strides)) {
+      offset += index.getInt() * stride;
+    }
+    operand = extract.getArrRef();
+  }
+  return {};
+}
+
 /// Map exact child locations to the values they denote at this call.
 static void mapDirectCallOperand(
     DataFlowSolver &solver, SymbolTableCollection &tables, BlockArgument arg, Value operand,
@@ -175,21 +208,16 @@ static void mapDirectCallOperand(
     identities.emplace_back(SourceRef(arg), SourceRefLatticeValue(*ref));
     return;
   }
-  auto array = operand.getDefiningOp<CreateArrayOp>();
-  if (!array || array.getElements().empty() || !array.getType().hasStaticShape()) {
+  auto type = llvm::dyn_cast<ArrayType>(operand.getType());
+  if (!type || !type.hasStaticShape()) {
     return;
   }
-  // Extracts and calls copy the caller's array. Constraints on a forwarded copy must
-  // still refer to the corresponding initializer element.
-  auto keepsInitializers = [](Operation *user) {
-    return isReadOnlyArrayUse(user) || isa<ExtractArrayOp, CallOp>(user);
-  };
-  if (!llvm::all_of(array->getUsers(), keepsInitializers) ||
-      !hasReadOnlyConstrainUses(arg, tables)) {
+  auto elements = getCallOperandInitializers(operand, type);
+  if (elements.empty() || !hasReadOnlyConstrainUses(arg, tables)) {
     return;
   }
-  auto strides = mlir::computeStrides(array.getType().getShape());
-  for (auto [i, element] : llvm::enumerate(array.getElements())) {
+  auto strides = mlir::computeStrides(type.getShape());
+  for (auto [i, element] : llvm::enumerate(elements)) {
     if (auto ref = getDirectReference(solver, element)) {
       auto indices = mlir::delinearize(checkedCast<int64_t>(i), strides);
       SourceRef::Path path(indices.begin(), indices.end());

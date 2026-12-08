@@ -2098,6 +2098,76 @@ module attributes {llzk.lang} {
   }
 }
 
+TEST_F(SourceRefTests, BooleanEqualitiesTranslateThroughExtractedCallOperands) {
+  static constexpr auto source = R"mlir(
+!Matrix = !array.type<2,2 x !felt.type>
+!Row = !array.type<2 x !felt.type>
+module attributes {llzk.lang} {
+  struct.def @Child {
+    struct.member @helper : !felt.type
+    function.def @compute(%row: !Row) -> !struct.type<@Child> {
+      %self = struct.new : !struct.type<@Child>
+      function.return %self : !struct.type<@Child>
+    }
+    function.def @constrain(%self: !struct.type<@Child>, %row: !Row)
+        attributes {function.allow_constraint, function.allow_non_native_field_ops} {
+      %helper = struct.readm %self[@helper] : !struct.type<@Child>, !felt.type
+      %c0 = arith.constant 0 : index
+      %first = array.read %row[%c0] : !Row, !felt.type
+      %zero = felt.const 0
+      %one = felt.const 1
+      %condition = bool.cmp eq(%helper, %zero)
+      scf.if %condition { scf.yield } else { scf.yield }
+      constrain.eq %first, %zero : !felt.type
+      constrain.eq %first, %one : !felt.type
+      function.return
+    }
+  }
+  struct.def @Caller {
+    function.def @compute(%child: !struct.type<@Child>, %out0: !felt.type, %out1: !felt.type,
+                          %otherRow: !felt.type, %original: !felt.type) -> !struct.type<@Caller> {
+      %self = struct.new : !struct.type<@Caller>
+      function.return %self : !struct.type<@Caller>
+    }
+    function.def @constrain(%self: !struct.type<@Caller>, %child: !struct.type<@Child>,
+                            %out0: !felt.type, %out1: !felt.type, %otherRow: !felt.type,
+                            %original: !felt.type)
+        attributes {function.allow_constraint, function.allow_non_native_field_ops} {
+      %c0 = arith.constant 0 : index
+      %c1 = arith.constant 1 : index
+      %matrix = array.new %otherRow, %otherRow, %out0, %out1 : !Matrix
+      %row = array.extract %matrix[%c1] : !Matrix
+      function.call @Child::@constrain(%child, %row) : (!struct.type<@Child>, !Row) -> ()
+      %mutableMatrix = array.new %otherRow, %otherRow, %original, %out1 : !Matrix
+      %overwritten = array.extract %mutableMatrix[%c1] : !Matrix
+      %one = felt.const 1
+      array.write %overwritten[%c0] = %one : !Row, !felt.type
+      function.call @Child::@constrain(%child, %overwritten) : (!struct.type<@Child>, !Row) -> ()
+      function.return
+    }
+  }
+}
+)mlir";
+  auto mod = parseSourceString<ModuleOp>(source, ParserConfig(&ctx));
+  ASSERT_TRUE(mod);
+  auto child = mod->lookupSymbol<StructDefOp>("Child");
+  auto caller = mod->lookupSymbol<StructDefOp>("Caller");
+  ModuleAnalysisManager mam(*mod, nullptr);
+  AnalysisManager am = mam;
+  ConstraintDependencyGraphModuleAnalysis analysis(mod->getOperation());
+  ASSERT_TRUE(succeeded(analysis.ensureAnalysisRun(am)));
+
+  auto fn = caller.getConstrainFuncOp();
+  const auto &graph = analysis.getResult(caller);
+  SourceRef helper(fn.getArgument(1), {SourceRefIndex(*child.getOps<MemberDefOp>().begin())});
+  SourceRef out0(fn.getArgument(2)), out1(fn.getArgument(3));
+  SourceRef otherRow(fn.getArgument(4)), original(fn.getArgument(5));
+  EXPECT_TRUE(graph.getConstrainingValues(out0).contains(helper));
+  EXPECT_FALSE(graph.getConstrainingValues(out1).contains(helper));
+  EXPECT_FALSE(graph.getConstrainingValues(otherRow).contains(helper));
+  EXPECT_FALSE(graph.getConstrainingValues(original).contains(helper));
+}
+
 TEST_F(SourceRefTests, BooleanEqualitiesTranslateThroughForwardedArrayInitializers) {
   auto runCase = [&](StringRef beforeRead, bool expectHelper,
                      StringRef read = "%first = array.read %values[%i, %i] : !Matrix, !felt.type") {
