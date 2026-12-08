@@ -1,0 +1,74 @@
+// RUN: llzk-opt -split-input-file -llzk-print-interval-analysis="field=babybear print-ssa-intervals print-unreduced-intervals" %s -o /dev/null 2>&1 | FileCheck %s --match-full-lines --implicit-check-not=error:
+
+// The dynamic column selects the only cell in row zero, but row one is unwritten.
+// Copying an unknown row must preserve that alternative for both fixed and dynamic reads.
+!M = !array.type<2,1 x !felt.type>
+!A = !array.type<1 x !felt.type>
+!W = !pod.type<[@values: !A]>
+module attributes {llzk.lang} {
+  struct.def @CopiedSingletonRowDefaults {
+    function.def @product(%matrix: !M, %assigned: !W, %i: index, %j: index) -> !struct.type<@CopiedSingletonRowDefaults> {
+      %self = struct.new : !struct.type<@CopiedSingletonRowDefaults>
+      %zero = arith.constant 0 : index
+      %seven = felt.const 7
+      %nine = felt.const 9
+      array.write %matrix[%zero, %j] = %nine : !M, !felt.type
+      %old = pod.read %assigned[@values] : !W, !A
+      array.write %old[%j] = %seven : !A, !felt.type
+      %row = array.extract %matrix[%i] : !M
+      %copy = pod.new { @values = %row } : !W
+      %copied = pod.read %copy[@values] : !W, !A
+      pod.write %assigned[@values] = %row : !W, !A
+      %assignedArray = pod.read %assigned[@values] : !W, !A
+      %first = array.read %copied[%zero] : !A, !felt.type
+      %dynamic = array.read %copied[%j] : !A, !felt.type
+      %assignedFirst = array.read %assignedArray[%zero] : !A, !felt.type
+      %assignedDynamic = array.read %assignedArray[%j] : !A, !felt.type
+      function.return %self : !struct.type<@CopiedSingletonRowDefaults>
+    }
+  }
+}
+
+// CHECK-LABEL: @CopiedSingletonRowDefaults SSAIntervals {
+// CHECK:          %[[COPIED_FIRST:[0-9a-zA-Z_.-]+]] [array.read] in Entire ( unreduced: Unreduced:[ 0, 2013265920 ] )
+// CHECK-NEXT:          %[[COPIED_DYNAMIC:[0-9a-zA-Z_.-]+]] [array.read] in Entire ( unreduced: Unreduced:[ 0, 2013265920 ] )
+// CHECK-NEXT:          %[[ASSIGNED_FIRST:[0-9a-zA-Z_.-]+]] [array.read] in Entire ( unreduced: Unreduced:[ 0, 2013265920 ] )
+// CHECK-NEXT:          %[[ASSIGNED_DYNAMIC:[0-9a-zA-Z_.-]+]] [array.read] in Entire ( unreduced: Unreduced:[ 0, 2013265920 ] )
+
+// -----
+
+// Row zero has both a concrete and a dynamic write. Row one is still unwritten, so
+// a copy of an unknown row must preserve the default even when assigning over an existing value.
+!M = !array.type<2,2 x !felt.type>
+!A = !array.type<2 x !felt.type>
+!W = !pod.type<[@values: !A]>
+module attributes {llzk.lang} {
+  struct.def @CopiedTwoColumnRowDefaults {
+    function.def @product(%matrix: !M, %assigned: !W, %i: index, %j: index) -> !struct.type<@CopiedTwoColumnRowDefaults> {
+      %self = struct.new : !struct.type<@CopiedTwoColumnRowDefaults>
+      %zero = arith.constant 0 : index
+      %seven = felt.const 7
+      %nine = felt.const 9
+      array.write %matrix[%zero, %zero] = %seven : !M, !felt.type
+      array.write %matrix[%zero, %j] = %nine : !M, !felt.type
+      %old = pod.read %assigned[@values] : !W, !A
+      array.write %old[%j] = %seven : !A, !felt.type
+      %row = array.extract %matrix[%i] : !M
+      %copy = pod.new { @values = %row } : !W
+      %copied = pod.read %copy[@values] : !W, !A
+      pod.write %assigned[@values] = %row : !W, !A
+      %assignedArray = pod.read %assigned[@values] : !W, !A
+      %first = array.read %copied[%zero] : !A, !felt.type
+      %dynamic = array.read %copied[%j] : !A, !felt.type
+      %assignedFirst = array.read %assignedArray[%zero] : !A, !felt.type
+      %assignedDynamic = array.read %assignedArray[%j] : !A, !felt.type
+      function.return %self : !struct.type<@CopiedTwoColumnRowDefaults>
+    }
+  }
+}
+
+// CHECK-LABEL: @CopiedTwoColumnRowDefaults SSAIntervals {
+// CHECK:          %[[COPIED_FIRST:[0-9a-zA-Z_.-]+]] [array.read] in Entire ( unreduced: Unreduced:[ 0, 2013265920 ] )
+// CHECK-NEXT:          %[[COPIED_DYNAMIC:[0-9a-zA-Z_.-]+]] [array.read] in Entire ( unreduced: Unreduced:[ 0, 2013265920 ] )
+// CHECK-NEXT:          %[[ASSIGNED_FIRST:[0-9a-zA-Z_.-]+]] [array.read] in Entire ( unreduced: Unreduced:[ 0, 2013265920 ] )
+// CHECK-NEXT:          %[[ASSIGNED_DYNAMIC:[0-9a-zA-Z_.-]+]] [array.read] in Entire ( unreduced: Unreduced:[ 0, 2013265920 ] )

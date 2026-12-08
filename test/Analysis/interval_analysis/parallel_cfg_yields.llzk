@@ -1,0 +1,111 @@
+// RUN: llzk-opt -split-input-file -verify-diagnostics -llzk-print-interval-analysis="field=babybear print-ssa-intervals" %s -o /dev/null 2>&1 | FileCheck %s --match-full-lines
+
+!A = !array.type<1 x !felt.type>
+!P = !pod.type<[@v: !felt.type]>
+module attributes {llzk.lang} {
+  struct.def @ParallelEdges {
+    function.def @product(%condition: i1) -> !struct.type<@ParallelEdges> {
+      %self = struct.new : !struct.type<@ParallelEdges>
+      %zero = arith.constant 0 : index
+      // expected-warning @+1 {{unhandled operation, analysis may be incomplete}}
+      %true = arith.cmpi eq, %zero, %zero : index
+      %false = arith.constant false
+      %case = arith.constant -1 : i32
+      %two = felt.const 2
+      %five = felt.const 5
+      %nine = felt.const 9
+
+      // The true edge forwards the only allocation that the write can initialize.
+      %a = array.new : !A
+      %b = array.new %five : !A
+      %selected = scf.execute_region -> !A {
+        // expected-warning @+1 {{unhandled operation, analysis may be incomplete}}
+        cf.cond_br %true, ^exit(%a : !A), ^exit(%b : !A)
+      ^exit(%arg: !A):
+        scf.yield %arg : !A
+      }
+      array.write %selected[%zero] = %nine : !A, !felt.type
+      %live = array.read %a[%zero] : !A, !felt.type
+      %dead = array.read %b[%zero] : !A, !felt.type
+
+      // A known false condition selects the second operand. An unknown condition admits both.
+      %p = pod.new { @v = %two } : !P
+      %q = pod.new { @v = %five } : !P
+      %right = scf.execute_region -> !P {
+        // expected-warning @+1 {{unhandled operation, analysis may be incomplete}}
+        cf.cond_br %false, ^exit(%p : !P), ^exit(%q : !P)
+      ^exit(%arg: !P):
+        scf.yield %arg : !P
+      }
+      %either = scf.execute_region -> !P {
+        // expected-warning @+1 {{unhandled operation, analysis may be incomplete}}
+        cf.cond_br %condition, ^exit(%p : !P), ^exit(%q : !P)
+      ^exit(%arg: !P):
+        scf.yield %arg : !P
+      }
+
+      // Distinguish a matching switch case from a default edge to the very same block.
+      %match = scf.execute_region -> !P {
+        // expected-warning @+1 {{unhandled operation, analysis may be incomplete}}
+        cf.switch %case : i32, [
+          default: ^exit(%p : !P),
+          3: ^exit(%p : !P),
+          -1: ^exit(%q : !P)
+        ]
+      ^exit(%arg: !P):
+        scf.yield %arg : !P
+      }
+      %rightValue = pod.read %right[@v] : !P, !felt.type
+      %eitherValue = pod.read %either[@v] : !P, !felt.type
+      %matchValue = pod.read %match[@v] : !P, !felt.type
+      function.return %self : !struct.type<@ParallelEdges>
+    }
+  }
+}
+
+// CHECK-LABEL: @ParallelEdges StructIntervals { }
+// CHECK-LABEL: @ParallelEdges SSAIntervals {
+// CHECK:           %{{[0-9a-zA-Z_.-]+}} [array.read] in Degenerate(9)
+// CHECK-NEXT:      %{{[0-9a-zA-Z_.-]+}} [array.read] in Degenerate(5)
+// CHECK-NEXT:      %{{[0-9a-zA-Z_.-]+}} [pod.read] in Degenerate(5)
+// CHECK-NEXT:      %{{[0-9a-zA-Z_.-]+}} [pod.read] in TypeA:[ 2, 5 ]
+// CHECK-NEXT:      %{{[0-9a-zA-Z_.-]+}} [pod.read] in Degenerate(5)
+
+// -----
+
+// A concrete component forwarded on the true edge keeps its member constraints.
+!H = !struct.type<@ParallelHandle>
+module attributes {llzk.lang} {
+  struct.def @ParallelHandle {
+    struct.member @value : !felt.type {llzk.pub}
+    function.def @compute(%other: !H) -> !H {
+      %self = struct.new : !H
+      function.return %self : !H
+    }
+    function.def @constrain(%self: !H, %other: !H) {
+      %true = arith.constant true
+      %selected = scf.execute_region -> !H {
+        // expected-warning @+1 {{unhandled operation, analysis may be incomplete}}
+        cf.cond_br %true, ^exit(%self : !H), ^exit(%other : !H)
+      ^exit(%arg: !H):
+        scf.yield %arg : !H
+      }
+      %value = struct.readm %selected[@value] : !H, !felt.type
+      %seven = felt.const 7
+      constrain.eq %value, %seven : !felt.type
+      function.return
+    }
+  }
+}
+
+// CHECK-LABEL: @ParallelHandle StructIntervals {
+// CHECK-NEXT:      %self.value in Degenerate(7)
+// CHECK-NEXT:      %arg1.value in Entire
+// CHECK-NEXT:  }
+// CHECK-LABEL: @ParallelHandle SSAIntervals {
+// CHECK-NEXT:      constrain {
+// CHECK-NEXT:          %{{[0-9a-zA-Z_.-]+}} [arith.constant] in Degenerate(1)
+// CHECK-NEXT:          %{{[0-9a-zA-Z_.-]+}} [struct.readm] in Degenerate(7)
+// CHECK-NEXT:          %{{[0-9a-zA-Z_.-]+}} [felt.const] in Degenerate(7)
+// CHECK-NEXT:      }
+// CHECK-NEXT:  }

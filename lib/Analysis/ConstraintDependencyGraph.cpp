@@ -56,7 +56,7 @@ SourceRefLatticeValue SourceRefAnalysis::getValueState(DataFlowSolver &solver, V
   return SourceRefLattice::getDefaultValue(val);
 }
 
-mlir::FailureOr<SourceRefLatticeValue>
+FailureOr<SourceRefLatticeValue>
 SourceRefAnalysis::getWriteTargetState(DataFlowSolver &solver, Operation *op) {
   llvm::SmallDenseMap<Value, SourceRefLatticeValue, 4> operandVals;
   for (Value operand : op->getOperands()) {
@@ -93,23 +93,11 @@ SourceRefAnalysis::getWriteTargetState(DataFlowSolver &solver, Operation *op) {
       ensure(it != operandVals.end(), "improperly constructed operandVals map");
       const auto &currVals = it->second;
 
-      std::vector<SourceRefIndex> indices;
-      for (auto [i, idxOperand] : llvm::enumerate(arrayAccessOp.getIndices())) {
-        auto idxIt = operandVals.find(idxOperand);
+      auto indices = getArrayAccessIndices(arrayAccessOp, [&](Value index) {
+        auto idxIt = operandVals.find(index);
         ensure(idxIt != operandVals.end(), "improperly constructed operandVals map");
-        const auto &idxVals = idxIt->second;
-
-        auto constantIndex = idxVals.getConstantValue();
-        if (succeeded(constantIndex)) {
-          indices.emplace_back(*constantIndex);
-        } else {
-          ArrayType arrayType = array.getType();
-          assert(i <= std::numeric_limits<unsigned>::max() && "index too large");
-          indices.push_back(
-              SourceRefIndex::forArrayDimension(arrayType.getDimSize(static_cast<unsigned>(i)))
-          );
-        }
-      }
+        return idxIt->second.getConstantValue();
+      }, getStaticLoopIndexRange);
 
       auto newValsRes = currVals.extract(indices);
       ensure(succeeded(newValsRes), "could not create SourceRef child for array access");
@@ -121,7 +109,7 @@ SourceRefAnalysis::getWriteTargetState(DataFlowSolver &solver, Operation *op) {
     }
   }
 
-  return mlir::failure();
+  return failure();
 }
 
 void SourceRefAnalysis::setToEntryState(Lattice *lattice) {
@@ -337,23 +325,11 @@ SourceRefLatticeValue SourceRefAnalysis::arraySubdivisionOpUpdate(
   ensure(it != operandVals.end(), "improperly constructed operandVals map");
   const auto &currVals = it->second->getValue();
 
-  std::vector<SourceRefIndex> indices;
-  for (auto [i, idxOperand] : llvm::enumerate(arrayAccessOp.getIndices())) {
-    auto idxIt = operandVals.find(idxOperand);
+  auto indices = getArrayAccessIndices(arrayAccessOp, [&](Value index) {
+    auto idxIt = operandVals.find(index);
     ensure(idxIt != operandVals.end(), "improperly constructed operandVals map");
-    const auto &idxVals = idxIt->second->getValue();
-
-    auto constantIndex = idxVals.getConstantValue();
-    if (succeeded(constantIndex)) {
-      indices.emplace_back(*constantIndex);
-    } else {
-      ArrayType arrayType = array.getType();
-      assert(i <= std::numeric_limits<unsigned>::max() && "index too large");
-      indices.push_back(
-          SourceRefIndex::forArrayDimension(arrayType.getDimSize(static_cast<unsigned>(i)))
-      );
-    }
-  }
+    return idxIt->second->getValue().getConstantValue();
+  }, getStaticLoopIndexRange);
 
   auto newValsRes = currVals.extract(indices);
   ensure(succeeded(newValsRes), "could not create SourceRef child for array access");
@@ -374,7 +350,7 @@ FailureOr<ConstraintDependencyGraph> ConstraintDependencyGraph::compute(
 ) {
   ConstraintDependencyGraph cdg(m, s, ctx);
   if (cdg.computeConstraints(solver, am).failed()) {
-    return mlir::failure();
+    return failure();
   }
   return cdg;
 }
@@ -425,14 +401,13 @@ void ConstraintDependencyGraph::print(llvm::raw_ostream &os) const {
   os << "}\n";
 }
 
-mlir::LogicalResult ConstraintDependencyGraph::computeConstraints(
-    mlir::DataFlowSolver &solver, mlir::AnalysisManager &am
-) {
+LogicalResult
+ConstraintDependencyGraph::computeConstraints(DataFlowSolver &solver, AnalysisManager &am) {
   // Fetch the constrain function. This is a required feature for all LLZK structs.
   FuncDefOp constrainFnOp = structDef.getConstrainFuncOp();
   ensure(
       constrainFnOp,
-      "malformed struct " + mlir::Twine(structDef.getName()) + " must define a constrain function"
+      "malformed struct " + Twine(structDef.getName()) + " must define a constrain function"
   );
 
   /**
@@ -483,7 +458,7 @@ mlir::LogicalResult ConstraintDependencyGraph::computeConstraints(
       return;
     }
     auto res = resolveCallable<FuncDefOp>(tables, fnCall);
-    ensure(mlir::succeeded(res), "could not resolve constrain call");
+    ensure(succeeded(res), "could not resolve constrain call");
 
     auto fn = res->get();
     if (!fn.isStructConstrain()) {
@@ -501,7 +476,7 @@ mlir::LogicalResult ConstraintDependencyGraph::computeConstraints(
         am.getChildAnalysis<ConstraintDependencyGraphStructAnalysis>(calledStruct);
     if (!childAnalysis.constructed(ctx)) {
       ensure(
-          mlir::succeeded(childAnalysis.runAnalysis(solver, am, {.runIntraprocedural = false})),
+          succeeded(childAnalysis.runAnalysis(solver, am, {.runIntraprocedural = false})),
           "could not construct CDG for child struct"
       );
     }
@@ -531,12 +506,10 @@ mlir::LogicalResult ConstraintDependencyGraph::computeConstraints(
     constrainFnOp.walk(fnCallWalker);
   }
 
-  return mlir::success();
+  return success();
 }
 
-void ConstraintDependencyGraph::walkConstrainOp(
-    mlir::DataFlowSolver &solver, mlir::Operation *emitOp
-) {
+void ConstraintDependencyGraph::walkConstrainOp(mlir::DataFlowSolver &solver, Operation *emitOp) {
   std::vector<SourceRef> signalUsages, constUsages;
 
   for (auto operand : emitOp->getOperands()) {
@@ -566,41 +539,6 @@ void ConstraintDependencyGraph::walkConstrainOp(
 ConstraintDependencyGraph
 ConstraintDependencyGraph::translate(SourceRefRemappings translation) const {
   ConstraintDependencyGraph res(mod, structDef, ctx);
-  auto translate =
-      [&translation](const SourceRef &elem) -> mlir::FailureOr<std::vector<SourceRef>> {
-    std::vector<SourceRef> refs;
-    for (auto &[prefix, vals] : translation) {
-      if (!elem.isValidPrefix(prefix)) {
-        continue;
-      }
-
-      if (vals.isArray()) {
-        // Try to index into the array
-        auto suffix = elem.getSuffix(prefix);
-        ensure(
-            mlir::succeeded(suffix), "failure is nonsensical, we already checked for valid prefix"
-        );
-
-        auto resolvedValsRes = vals.extract(suffix.value());
-        ensure(succeeded(resolvedValsRes), "could not create SourceRef child while resolving refs");
-        auto [resolvedVals, _] = *resolvedValsRes;
-        auto folded = resolvedVals.foldToScalar();
-        refs.insert(refs.end(), folded.begin(), folded.end());
-      } else {
-        for (const auto &replacement : vals.getScalarValue()) {
-          auto translated = elem.translate(prefix, replacement);
-          if (mlir::succeeded(translated)) {
-            refs.push_back(translated.value());
-          }
-        }
-      }
-    }
-    if (refs.empty()) {
-      return mlir::failure();
-    }
-    return refs;
-  };
-
   for (const auto *entry : signalSets) {
     if (!entry->isLeader()) {
       continue;
@@ -608,11 +546,11 @@ ConstraintDependencyGraph::translate(SourceRefRemappings translation) const {
     // translate everything in this set first
     std::vector<SourceRef> translatedSignals, translatedConsts;
     for (const SourceRef &member : signalSets.members(*entry)) {
-      auto translated = translate(member);
-      if (mlir::failed(translated)) {
+      auto translated = translateRef(member, translation);
+      if (translated.empty()) {
         continue;
       }
-      for (const auto &ref : *translated) {
+      for (const auto &ref : translated) {
         if (ref.isConstant()) {
           translatedConsts.push_back(ref);
         } else {
@@ -646,11 +584,8 @@ ConstraintDependencyGraph::translate(SourceRefRemappings translation) const {
 
   // Translate ref2Val as well
   for (const auto &[ref, vals] : ref2Val) {
-    auto translationRes = translate(ref);
-    if (succeeded(translationRes)) {
-      for (const auto &translatedRef : *translationRes) {
-        res.ref2Val[translatedRef].insert(vals.begin(), vals.end());
-      }
+    for (const auto &translatedRef : translateRef(ref, translation)) {
+      res.ref2Val[translatedRef].insert(vals.begin(), vals.end());
     }
   }
 
@@ -659,8 +594,8 @@ ConstraintDependencyGraph::translate(SourceRefRemappings translation) const {
 
 SourceRefSet ConstraintDependencyGraph::getConstrainingValues(const SourceRef &ref) const {
   SourceRefSet res;
-  auto currRef = mlir::FailureOr<SourceRef>(ref);
-  while (mlir::succeeded(currRef)) {
+  auto currRef = FailureOr<SourceRef>(ref);
+  while (succeeded(currRef)) {
     // A dynamic access is represented by a half-open range. Match every concrete element and
     // range that overlaps the queried path, as well as exact references.
     for (const auto *candidate : signalSets) {
@@ -708,18 +643,17 @@ LogicalResult ConstraintDependencyGraphModuleAnalysis::validateInput(ModuleOp mo
 // ConstraintDependencyGraphStructAnalysis
 //===----------------------------------------------------------------------===//
 
-mlir::LogicalResult ConstraintDependencyGraphStructAnalysis::runAnalysis(
-    mlir::DataFlowSolver &solver, mlir::AnalysisManager &moduleAnalysisManager,
-    const CDGAnalysisContext &ctx
+LogicalResult ConstraintDependencyGraphStructAnalysis::runAnalysis(
+    DataFlowSolver &solver, AnalysisManager &moduleAnalysisManager, const CDGAnalysisContext &ctx
 ) {
   auto result = ConstraintDependencyGraph::compute(
       getModule(), getStruct(), solver, moduleAnalysisManager, ctx
   );
-  if (mlir::failed(result)) {
-    return mlir::failure();
+  if (failed(result)) {
+    return failure();
   }
   setResult(ctx, std::move(*result));
-  return mlir::success();
+  return success();
 }
 
 } // namespace llzk

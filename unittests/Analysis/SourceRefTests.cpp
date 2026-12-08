@@ -10,10 +10,12 @@
 #include "../LLZKTestBase.h"
 #include "../LLZKTestUtils.h"
 
+#include "llzk/Analysis/ConstraintDependencyGraph.h"
 #include "llzk/Analysis/IntervalAnalysis.h"
 #include "llzk/Analysis/SourceRef.h"
 #include "llzk/Analysis/SourceRefLattice.h"
 #include "llzk/Dialect/Array/IR/Ops.h"
+#include "llzk/Dialect/Felt/IR/Ops.h"
 #include "llzk/Dialect/Function/IR/Ops.h"
 #include "llzk/Dialect/Global/IR/Ops.h"
 #include "llzk/Dialect/POD/IR/Ops.h"
@@ -27,10 +29,20 @@
 
 #include <gtest/gtest.h>
 #include <set>
+#include <utility>
 
 using namespace mlir;
 using namespace llzk;
 using namespace llzk::component;
+
+template <typename Receiver>
+concept CanGetSuffix =
+    requires(const SourceRef &prefix) { std::declval<Receiver>().getSuffix(prefix); };
+
+static_assert(CanGetSuffix<SourceRef &>);
+static_assert(CanGetSuffix<const SourceRef &>);
+static_assert(!CanGetSuffix<SourceRef &&>);
+static_assert(!CanGetSuffix<const SourceRef &&>);
 
 class SourceRefTests : public LLZKTest {
 protected:
@@ -205,6 +217,8 @@ TEST_F(SourceRefTests, LatticePrefixReplacementPreservesUnmatchedRefs) {
   SourceRefLatticeValue value;
   EXPECT_EQ(value.insert(computeMember), ChangeResult::Change);
   EXPECT_EQ(value.insert(unrelated), ChangeResult::Change);
+  EXPECT_EQ(value.insert(computeMember), ChangeResult::NoChange);
+  EXPECT_EQ(value.getScalarValue().size(), 2U);
   TranslationMap replacements {{computeRoot, SourceRefLatticeValue(constrainRoot)}};
   auto [replaced, changed] = value.replacePrefixes(replacements);
 
@@ -217,6 +231,26 @@ TEST_F(SourceRefTests, LatticePrefixReplacementPreservesUnmatchedRefs) {
   EXPECT_EQ(translatedChanged, ChangeResult::Change);
   EXPECT_TRUE(translated.getScalarValue().contains(expectedMember));
   EXPECT_FALSE(translated.getScalarValue().contains(unrelated));
+}
+
+TEST_F(SourceRefTests, ScalarTranslationReportsWhetherItProducedRefs) {
+  auto mod = parseSourceString<ModuleOp>(kModule, ParserConfig(&ctx));
+  ASSERT_TRUE(mod);
+  auto structDef = *mod->getOps<StructDefOp>().begin();
+  SourceRef root(llvm::cast<OpResult>(structDef.getComputeFuncOp().getSelfValueFromCompute()));
+  SourceRefLatticeValue value(root);
+
+  auto [identity, identityChanged] = value.translate({{root, value}});
+  EXPECT_EQ(identity.getScalarValue(), value.getScalarValue());
+  EXPECT_EQ(identityChanged, ChangeResult::Change);
+
+  auto [unmatched, unmatchedChanged] = value.translate({});
+  EXPECT_TRUE(unmatched.getScalarValue().empty());
+  EXPECT_EQ(unmatchedChanged, ChangeResult::NoChange);
+
+  auto [empty, emptyChanged] = value.translate({{root, SourceRefLatticeValue()}});
+  EXPECT_TRUE(empty.getScalarValue().empty());
+  EXPECT_EQ(emptyChanged, ChangeResult::NoChange);
 }
 
 TEST_F(SourceRefTests, LatticeWritesPointsSubarraysAndRanges) {
@@ -435,6 +469,10 @@ TEST_F(SourceRefTests, ComputeSelfRebasesToConstrainSelfWithoutChangingPath) {
   SourceRef expectedConstrainValue(
       constrainSelfArg, {SourceRefIndex(storage), SourceRefIndex(valueName)}
   );
+
+  auto suffix = computeValue.getSuffix(computeSelf);
+  ASSERT_TRUE(succeeded(suffix));
+  EXPECT_EQ(constrainSelf.withSuffix(*suffix), expectedConstrainValue);
 
   auto translated = computeValue.translate(computeSelf, constrainSelf);
   ASSERT_TRUE(succeeded(translated));

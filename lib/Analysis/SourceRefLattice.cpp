@@ -10,22 +10,29 @@
 #include "llzk/Analysis/SourceRefLattice.h"
 
 #include "llzk/Analysis/ConstraintDependencyGraph.h"
+#include "llzk/Analysis/Matchers.h"
 #include "llzk/Dialect/Array/IR/Ops.h"
+#include "llzk/Dialect/Cast/IR/Ops.h"
 #include "llzk/Dialect/Felt/IR/Ops.h"
 #include "llzk/Dialect/Function/IR/Ops.h"
 #include "llzk/Dialect/Global/IR/Ops.h"
 #include "llzk/Dialect/POD/IR/Ops.h"
+#include "llzk/Util/Compare.h"
+#include "llzk/Util/DynamicAPIntHelper.h"
 #include "llzk/Util/Hash.h"
 #include "llzk/Util/SymbolHelper.h"
 
 #include <mlir/Analysis/DataFlow/DeadCodeAnalysis.h>
+#include <mlir/Dialect/Arith/IR/Arith.h>
+#include <mlir/Dialect/SCF/IR/SCF.h>
+#include <mlir/Dialect/Utils/IndexingUtils.h>
 #include <mlir/IR/Value.h>
 
 #include <llvm/ADT/STLExtras.h>
 #include <llvm/Support/Debug.h>
 
+#include <algorithm>
 #include <numeric>
-#include <unordered_set>
 
 #define DEBUG_TYPE "llzk-constrain-ref-lattice"
 
@@ -42,12 +49,11 @@ using namespace polymorphic;
 /* SourceRefLatticeValue */
 
 mlir::ChangeResult SourceRefLatticeValue::insert(const SourceRef &rhs) {
-  auto rhsVal = SourceRefLatticeValue(rhs);
   if (isScalar()) {
-    return updateScalar(rhsVal.getScalarValue());
-  } else {
-    return foldAndUpdate(rhsVal);
+    return getScalarValue().insert(rhs).second ? mlir::ChangeResult::Change
+                                               : mlir::ChangeResult::NoChange;
   }
+  return foldAndUpdate(SourceRefLatticeValue(rhs));
 }
 
 mlir::ChangeResult SourceRefLatticeValue::remove(const SourceRef &ref) {
@@ -170,7 +176,7 @@ SourceRefLatticeValue::referencePodRecord(mlir::StringAttr recordName) const {
 }
 
 mlir::FailureOr<std::pair<SourceRefLatticeValue, mlir::ChangeResult>>
-SourceRefLatticeValue::extract(const std::vector<SourceRefIndex> &indices) const {
+SourceRefLatticeValue::extract(llvm::ArrayRef<SourceRefIndex> indices) const {
   if (isArray()) {
     ensure(indices.size() <= getNumArrayDims(), "invalid extract array operands");
 
@@ -242,45 +248,141 @@ SourceRefLatticeValue::extract(const std::vector<SourceRefIndex> &indices) const
   }
 }
 
+SourceRefSet SourceRefLatticeValue::resolvePath(ArrayRef<SourceRefIndex> path) const {
+  if (path.empty()) {
+    return foldToScalar();
+  }
+  if (isArray()) {
+    auto indices = path.take_front(getNumArrayDims()).take_while([](const SourceRefIndex &idx) {
+      return idx.isIndex() || idx.isIndexRange();
+    });
+    if (!indices.empty()) {
+      auto selected = extract(indices);
+      ensure(succeeded(selected), "could not resolve translated SourceRef array element");
+      return selected->first.resolvePath(path.drop_front(indices.size()));
+    }
+  }
+
+  SourceRefSet resolved;
+  for (const SourceRef &ref : foldToScalar()) {
+    resolved.insert(ref.withSuffix(path));
+  }
+  return resolved;
+}
+
+std::optional<SourceRefIndex::IndexRange> getStaticLoopIndexRange(Value index) {
+  if (auto toIndex = index.getDefiningOp<cast::FeltToIndexOp>()) {
+    index = toIndex.getValue();
+  }
+  auto blockArg = llvm::dyn_cast<BlockArgument>(index);
+  if (!blockArg) {
+    return std::nullopt;
+  }
+
+  if (auto forOp = llvm::dyn_cast<scf::ForOp>(blockArg.getOwner()->getParentOp())) {
+    if (blockArg != forOp.getInductionVar()) {
+      return std::nullopt;
+    }
+    auto lower = forOp.getLowerBound().getDefiningOp<arith::ConstantIndexOp>();
+    auto upper = forOp.getUpperBound().getDefiningOp<arith::ConstantIndexOp>();
+    if (lower && upper) {
+      auto getBound = [isUnsigned = forOp.getUnsignedCmp()](arith::ConstantIndexOp bound) {
+        auto attr = llvm::cast<IntegerAttr>(bound.getValue());
+        return toDynamicAPInt(llvm::APSInt(attr.getValue(), isUnsigned));
+      };
+      return std::pair(getBound(lower), getBound(upper));
+    }
+    return std::nullopt;
+  }
+
+  auto whileOp = llvm::dyn_cast<scf::WhileOp>(blockArg.getOwner()->getParentOp());
+  if (!whileOp) {
+    return std::nullopt;
+  }
+  auto match = matchWhileGuard(whileOp);
+  auto *guard = std::get_if<WhileGuard>(&match);
+  if (!guard || blockArg != whileOp.getAfterArguments()[guard->argumentNumber] ||
+      guard->argumentNumber >= whileOp.getInits().size()) {
+    return std::nullopt;
+  }
+  auto init = whileOp.getInits()[guard->argumentNumber].getDefiningOp<felt::FeltConstantOp>();
+  auto upper = guard->upperBound.getDefiningOp<felt::FeltConstantOp>();
+  if (!init || !upper) {
+    return std::nullopt;
+  }
+  auto upperBound = upper.getValue().getReducedValue();
+  if (!upperBound) {
+    // A fieldless literal is not a bound until its field representative is known.
+    return std::nullopt;
+  }
+  // The backedge need not be monotone. The condition proves an upper bound, while a felt's
+  // representative is nonnegative regardless of the initializer or recurrence.
+  return std::pair(DynamicAPInt(0), *upperBound);
+}
+
+std::vector<SourceRefIndex> getArrayAccessIndices(
+    ArrayAccessOpInterface access,
+    llvm::function_ref<FailureOr<DynamicAPInt>(Value)> getConstantIndex,
+    llvm::function_ref<std::optional<SourceRefIndex::IndexRange>(Value)> getIndexRange
+) {
+  std::vector<SourceRefIndex> indices;
+  indices.reserve(access.getIndices().size());
+  ArrayType arrayType = access.getArrRefType();
+  for (auto [i, index] : llvm::enumerate(access.getIndices())) {
+    int64_t dimSize = arrayType.getDimSize(llzk::checkedCast<unsigned>(i));
+    // All iterations can depend on one constant source even when the index changes.
+    if (getIndexRange && !ShapedType::isDynamic(dimSize)) {
+      if (auto bounds = getIndexRange(index)) {
+        // A guarded access may be valid even when the loop exceeds the array's bounds.
+        auto lower = std::clamp(bounds->first, DynamicAPInt(0), DynamicAPInt(dimSize));
+        auto upper = std::clamp(bounds->second, lower, DynamicAPInt(dimSize));
+        indices.emplace_back(lower, upper);
+        continue;
+      }
+    }
+    if (auto constant = getConstantIndex(index); succeeded(constant)) {
+      indices.emplace_back(*constant);
+      continue;
+    }
+    indices.push_back(SourceRefIndex::forArrayDimension(dimSize));
+  }
+  return indices;
+}
+
+SourceRefSet translateRef(const SourceRef &ref, const SourceRefRemappings &translations) {
+  SourceRefSet resolved;
+  for (const auto &[prefix, replacement] : translations) {
+    if (auto suffix = ref.getSuffix(prefix); succeeded(suffix)) {
+      resolved.join(replacement.resolvePath(*suffix));
+    }
+  }
+  return resolved;
+}
+
 mlir::ChangeResult SourceRefLatticeValue::translateScalar(const TranslationMap &translation) {
-  auto res = mlir::ChangeResult::NoChange;
-  // copy the current value
-  auto currVal = getScalarValue();
-  // reset this value
-  getValue() = ScalarTy();
-  // For each current element, see if the translation map contains a valid prefix.
-  // If so, translate the current element with all replacement prefixes indicated
-  // by the translation value.
-  for (const SourceRef &currRef : currVal) {
+  ScalarTy translated;
+  for (const SourceRef &currRef : getScalarValue()) {
     for (const auto &[prefix, replacementVal] : translation) {
-      if (currRef.isValidPrefix(prefix)) {
-        for (const SourceRef &replacementPrefix : replacementVal.foldToScalar()) {
-          auto translatedRefRes = currRef.translate(prefix, replacementPrefix);
-          if (succeeded(translatedRefRes)) {
-            res |= insert(*translatedRefRes);
-          }
-        }
+      if (auto suffix = currRef.getSuffix(prefix); succeeded(suffix)) {
+        translated.join(replacementVal.resolvePath(*suffix));
       }
     }
   }
-  return res;
+  getValue() = std::move(translated);
+  // Translation reports whether any references were produced.
+  return getScalarValue().empty() ? ChangeResult::NoChange : ChangeResult::Change;
 }
 
 mlir::ChangeResult SourceRefLatticeValue::replacePrefixesScalar(const TranslationMap &translation) {
-  const ScalarTy current = getScalarValue();
+  const ScalarTy &current = getScalarValue();
   ScalarTy replaced;
+  replaced.reserve(current.size());
   for (const SourceRef &currentRef : current) {
     bool matched = false;
     for (const auto &[prefix, replacementVal] : translation) {
-      if (!currentRef.isValidPrefix(prefix)) {
-        continue;
-      }
-      matched = true;
-      for (const SourceRef &replacementPrefix : replacementVal.foldToScalar()) {
-        auto translated = currentRef.translate(prefix, replacementPrefix);
-        if (succeeded(translated)) {
-          replaced.insert(*translated);
-        }
+      if (auto suffix = currentRef.getSuffix(prefix); succeeded(suffix)) {
+        matched = true;
+        replaced.join(replacementVal.resolvePath(*suffix));
       }
     }
     if (!matched) {
@@ -384,6 +486,33 @@ ChangeResult SourceRefLattice::join(const AbstractSparseLattice &rhs) {
   }
   if (value.isScalar() && value.getScalarValue().empty()) {
     return value.setValue(rhsValue);
+  }
+  if (value.isArray() != rhsValue.isArray()) {
+    const auto &elements = value.isArray() ? value : rhsValue;
+    const auto &refs = (value.isScalar() ? value : rhsValue).getScalarValue();
+    auto arrayType = llvm::dyn_cast<ArrayType>(getAnchor().getType());
+    if (arrayType && arrayType.getShape() == ArrayRef<int64_t>(elements.getArrayShape())) {
+      // A join can select either explicit initializers or an allocation. Keep each initializer
+      // paired with the same element of every incoming array. Other dependencies apply to
+      // every element because their position is unknown.
+      LatticeValue merged(elements);
+      auto strides = mlir::computeStrides(elements.getArrayShape());
+      for (auto [index, element] : llvm::enumerate(merged.getArrayValue())) {
+        auto coordinates = mlir::delinearize(checkedCast<int64_t>(index), strides);
+        for (const SourceRef &ref : refs) {
+          SourceRef selected = ref;
+          if (ref.isRooted() && ref.getType() == arrayType) {
+            for (int64_t coordinate : coordinates) {
+              auto child = selected.createChild(SourceRefIndex(coordinate));
+              ensure(succeeded(child), "could not select array element during SourceRef join");
+              selected = *child;
+            }
+          }
+          (void)element->insert(selected);
+        }
+      }
+      return value.setValue(merged);
+    }
   }
   return value.update(rhsValue);
 }

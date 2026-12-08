@@ -16,6 +16,7 @@
 ///   * The value yielded from the after block has the form `felt.add %arg, %step`
 ///     or is a constant that makes a constant-bound loop execute exactly once
 /// * `%upper_bound` and `%step` do not depend on any loop-carried variables
+/// * Their internal dependencies are pure and regionless; external values dominate the loop
 /// * The final yielded value of the induction variable does not have uses outside the loop
 ///
 /// This pass begins by identifying the induction variable, lower and upper bounds, and step
@@ -25,7 +26,7 @@
 /// yielded values, including the original induction variable. Otherwise, that variable is dropped.
 //===----------------------------------------------------------------------===//
 
-#include "llzk/Dialect/Bool/IR/Ops.h"
+#include "llzk/Analysis/Matchers.h"
 #include "llzk/Dialect/Cast/IR/Dialect.h"
 #include "llzk/Dialect/Cast/IR/Ops.h"
 #include "llzk/Dialect/Felt/IR/Ops.h"
@@ -37,12 +38,14 @@
 #include "llzk/Util/Field.h"
 
 #include <mlir/Dialect/Arith/IR/Arith.h>
+#include <mlir/IR/Dominance.h>
 #include <mlir/Interfaces/SideEffectInterfaces.h>
 
+#include <llvm/ADT/STLExtras.h>
+#include <llvm/ADT/SmallPtrSet.h>
 #include <llvm/Support/Debug.h>
 #include <llvm/Support/Error.h>
 
-#include <algorithm>
 #include <cassert>
 #include <limits>
 
@@ -55,7 +58,6 @@ namespace llzk {
 
 using namespace mlir;
 using namespace scf;
-using namespace llzk::boolean;
 using namespace llzk::felt;
 
 namespace {
@@ -64,17 +66,18 @@ struct ForOpInfo {
   // SSA values holding the loop bounds
   std::optional<Value> lb, ub, step;
 
+  // Internal bound and step producers, ordered before their users for safe cloning.
+  SmallVector<Operation *> dependencies;
+
   // Overflow semantics for reconstructing a felt induction variable in the body.
   llzk::cast::OverflowSemantics ivarOverflow = llzk::cast::OverflowSemantics::ASSERT;
 
-  // Block argument index of the induction variable in the *before* block
-  std::optional<size_t> ivarIndexBefore;
-  // Block argument index of the induction variable in the *after* block
-  std::optional<size_t> ivarIndexAfter;
+  // Block argument index of the induction variable. The matcher requires scf.condition to forward
+  // the before-region induction argument to the after-region argument at the same index.
+  std::optional<unsigned> ivarIndex;
 
   bool success() const {
-    return lb.has_value() && ub.has_value() && step.has_value() && ivarIndexBefore.has_value() &&
-           ivarIndexAfter.has_value();
+    return lb.has_value() && ub.has_value() && step.has_value() && ivarIndex.has_value();
   }
 };
 
@@ -85,48 +88,29 @@ static inline ForOpInfo parseInfo(WhileOp op) {
 
   ForOpInfo info;
 
-  if (!std::equal(
-          op.getBeforeArguments().begin(), op.getBeforeArguments().end(),
-          op.getConditionOp().getArgs().begin()
-      )) {
+  auto condition = op.getConditionOp();
+  if (condition->getNumOperands() != op.getBeforeArguments().size() + 1 ||
+      !llvm::equal(op.getBeforeArguments(), condition.getArgs())) {
     reportFailureReason("block arguments not passed through from preamble to body");
     return info;
   }
 
-  auto condition = op.getConditionOp().getCondition();
-  Value ivarBefore;
-  if (auto cmp = condition.getDefiningOp<CmpOp>();
-      cmp && cmp.getPredicate() == FeltCmpPredicate::LT) {
-    // We found the ivar and the ub
-    ivarBefore = cmp.getLhs();
-    info.ub = cmp.getRhs();
-  } else {
-    reportFailureReason("could not identify an upper bound");
+  auto match = llzk::matchWhileGuard(op);
+  if (auto *failure = std::get_if<llzk::WhileGuardFailure>(&match)) {
+    reportFailureReason(
+        *failure == llzk::WhileGuardFailure::Comparison ? "could not identify an upper bound"
+                                                        : "could not identify an induction variable"
+    );
     return info;
   }
-
-  auto getBlockArgIndex = [](Value v, ValueRange argList, std::optional<size_t> &index) {
-    for (auto [i, arg] : llvm::enumerate(argList)) {
-      if (arg == v) {
-        index.emplace(i);
-        break;
-      }
-    }
-  };
-
-  // Find which # block arg the ivar is in the before and after blocks
-  getBlockArgIndex(ivarBefore, op.getBeforeArguments(), info.ivarIndexBefore);
-  getBlockArgIndex(ivarBefore, op.getConditionOp().getArgs(), info.ivarIndexAfter);
-
-  if (!info.ivarIndexBefore.has_value() || !info.ivarIndexAfter.has_value()) {
-    reportFailureReason("could not identify an induction variable");
-    return info;
-  }
+  auto [ivarIndex, upperBound] = std::get<llzk::WhileGuard>(match);
+  info.ivarIndex = ivarIndex;
+  info.ub = upperBound;
 
   // If the yielded final value of the induction variable has any uses, we can't cleanly transform
   // this to an scf.for (which doesn't explicitly yield its induction var) without doing some extra
   // computation. Lets just conservatively bail out in that case
-  auto yieldedIVar = op->getResults().drop_front(*info.ivarIndexAfter).front();
+  auto yieldedIVar = op.getResult(ivarIndex);
   if (!yieldedIVar.use_empty()) {
     auto report = reportFailureReason("final ivar value unsafe to drop");
     for (auto *use : yieldedIVar.getUsers()) {
@@ -176,7 +160,7 @@ static inline ForOpInfo parseInfo(WhileOp op) {
       // Only executed IVs need to fit the field, not the exclusive upper bound or final
       // increment. Positive steps make the last executed IV the largest. Empty loops
       // retain ASSERT because the body cast never executes, even with an unknown field.
-      if (auto type = dyn_cast<FeltType>(ivarBefore.getType());
+      if (auto type = dyn_cast<FeltType>(op.getBeforeArguments()[ivarIndex].getType());
           type && (!type.hasField() ||
                    bounds.getInductionValue(tripCount - 1) >= type.getField().prime())) {
         info.ivarOverflow = llzk::cast::OverflowSemantics::WRAP;
@@ -193,13 +177,13 @@ static inline ForOpInfo parseInfo(WhileOp op) {
     return info;
   }
 
-  Value ivarAfter = op.getAfterArguments().drop_front(*info.ivarIndexAfter).front();
+  Value ivarAfter = op.getAfterArguments()[ivarIndex];
 
   // Now, look for the lb as the corresponding init arg
-  info.lb = *op.getInits().drop_front(*info.ivarIndexBefore).begin();
+  info.lb = op.getInits()[ivarIndex];
 
   // Finally, look for the step
-  auto nextIvar = *op.getYieldedValues().drop_front(*info.ivarIndexBefore).begin();
+  auto nextIvar = op.getYieldedValues()[ivarIndex];
   if (auto incOp = nextIvar.getDefiningOp<AddFeltOp>()) {
     if (incOp.getRhs() == ivarAfter) {
       info.step = incOp.getLhs();
@@ -247,31 +231,53 @@ static inline ForOpInfo parseInfo(WhileOp op) {
     return info;
   }
 
-  // Make sure the bounds aren't loop-carried, making this not a legal for loop
-  // We don't actually need to check the LB because its always passed in via an init block arg
-  std::function<bool(Value, InFlightDiagnostic &)> isRuntimeConstant;
-  isRuntimeConstant = [&op, &isRuntimeConstant](Value val, InFlightDiagnostic &reporter) -> bool {
-    // The value can't come from a block argument owned by the while loop
-    if (auto blockArg = dyn_cast<BlockArgument>(val)) {
-      reporter.attachNote(blockArg.getLoc()) << "depends on loop-carried value";
-      return blockArg.getParentBlock()->getParentOp() != op;
+  // Validate the entire prelude before cloning anything. External values are already
+  // evaluated: only their availability matters, not their producers' purity.
+  // The lower bound is an init operand (or a newly materialized constant), so
+  // valid input IR already guarantees that it dominates the loop.
+  DominanceInfo dominance(op->getParentOp());
+  llvm::SmallPtrSet<Operation *, 16> visited;
+  std::function<bool(Value, InFlightDiagnostic &)> collectDependencies;
+  collectDependencies = [&](Value value, InFlightDiagnostic &reporter) -> bool {
+    auto *owner = value.getParentRegion()->getParentOp();
+    if (owner != op && !op->isAncestor(owner)) {
+      if (dominance.dominates(value, op.getOperation())) {
+        return true;
+      }
+      reporter.attachNote(value.getLoc()) << "dependency does not dominate the loop";
+      return false;
     }
-
-    // The value also can't depend on any value that comes from a block argument owned by the while
-    // loop
-    return !llvm::any_of(val.getDefiningOp()->getOperands(), [&](Value operand) {
-      return !isRuntimeConstant(operand, reporter);
-    });
+    if (isa<BlockArgument>(value)) {
+      reporter.attachNote(value.getLoc()) << "depends on loop-carried value";
+      return false;
+    }
+    Operation *producer = value.getDefiningOp();
+    // Region captures require additional analysis; conservatively leave such loops alone.
+    if (producer->getNumRegions() || !mlir::isPure(producer)) {
+      reporter.attachNote(producer->getLoc())
+          << "dependency cannot be safely duplicated outside the loop";
+      return false;
+    }
+    if (!visited.insert(producer).second) {
+      return true;
+    }
+    for (Value operand : producer->getOperands()) {
+      if (!collectDependencies(operand, reporter)) {
+        return false;
+      }
+    }
+    info.dependencies.push_back(producer);
+    return true;
   };
 
   auto ubReport = reportFailureReason("upper bound may not be constant");
-  if (!isRuntimeConstant(*info.ub, ubReport)) {
+  if (!collectDependencies(*info.ub, ubReport)) {
     return ForOpInfo {};
   }
   ubReport.abandon();
 
   auto stepReport = reportFailureReason("step may not be constant");
-  if (!isRuntimeConstant(*info.step, stepReport)) {
+  if (!collectDependencies(*info.step, stepReport)) {
     return ForOpInfo {};
   }
   stepReport.abandon();
@@ -286,13 +292,10 @@ transformWhileToFor(scf::WhileOp op, ForOpInfo info, RewriterBase &rewriter) {
   rewriter.setInsertionPointAfter(op);
   IRMapping mapping;
 
-  auto copyIfNeeded = [op, &rewriter, &mapping](Value val) -> Value {
-    if (auto *definingOp = val.getDefiningOp();
-        definingOp && definingOp->getParentOfType<scf::WhileOp>() == op) {
-      return rewriter.clone(*definingOp, mapping)->getResult(0);
-    }
-    return val;
-  };
+  // Clone the validated graph once, preserving every result and shared dependency.
+  for (Operation *dependency : info.dependencies) {
+    rewriter.clone(*dependency, mapping);
+  }
 
   // scf.for bounds have to be `index`, so we might have to cast them here felt -> index before
   // building the op, and cast them back index -> felt inside the body
@@ -304,9 +307,9 @@ transformWhileToFor(scf::WhileOp op, ForOpInfo info, RewriterBase &rewriter) {
   };
 
   // Emit a prelude setting up the loop bounds
-  auto lb = copyIfNeeded(*info.lb);
-  auto ub = copyIfNeeded(*info.ub);
-  auto step = copyIfNeeded(*info.step);
+  auto lb = mapping.lookupOrDefault(*info.lb);
+  auto ub = mapping.lookupOrDefault(*info.ub);
+  auto step = mapping.lookupOrDefault(*info.step);
 
   // Inferred bounds must share a type; annotated bounds are already index constants.
   llzk::ensure(
@@ -314,7 +317,8 @@ transformWhileToFor(scf::WhileOp op, ForOpInfo info, RewriterBase &rewriter) {
       "cannot have differing types for loop bounds"
   );
   // Store the original type of the scf.while's induction var so we can cast back if necessary.
-  Type ivarType = op.getBeforeArguments()[*info.ivarIndexBefore].getType();
+  unsigned ivarIndex = *info.ivarIndex;
+  Type ivarType = op.getBeforeArguments()[ivarIndex].getType();
   lb = toIndex(lb);
   ub = toIndex(ub);
   step = toIndex(step);
@@ -327,7 +331,7 @@ transformWhileToFor(scf::WhileOp op, ForOpInfo info, RewriterBase &rewriter) {
 
   SmallVector<Value> inits;
   for (auto [i, init] : llvm::enumerate(op.getInits())) {
-    if (i == info.ivarIndexBefore) {
+    if (i == ivarIndex) {
       continue;
     }
     inits.push_back(init);
@@ -337,7 +341,7 @@ transformWhileToFor(scf::WhileOp op, ForOpInfo info, RewriterBase &rewriter) {
     // Carry the original IV separately for the final condition check. The body may yield a
     // different value from the index IV's final increment, for example a constant or a wrapped
     // felt. For an empty loop, the final check must instead receive the original initializer.
-    inits.push_back(op.getInits()[*info.ivarIndexBefore]);
+    inits.push_back(op.getInits()[ivarIndex]);
   }
 
   // Build the skeleton of the for loop
@@ -358,8 +362,7 @@ transformWhileToFor(scf::WhileOp op, ForOpInfo info, RewriterBase &rewriter) {
   SmallVector<Value> beforeArguments;
   for (size_t i = 0; i < whilePreamble->getNumArguments(); ++i) {
     beforeArguments.push_back(
-        i == info.ivarIndexBefore ? inductionVar
-                                  : forOp.getRegionIterArg(i > info.ivarIndexBefore ? i - 1 : i)
+        i == ivarIndex ? inductionVar : forOp.getRegionIterArg(i > ivarIndex ? i - 1 : i)
     );
   }
   auto forwarded = llzk::cloneBlockWithMappedArguments(
@@ -372,12 +375,12 @@ transformWhileToFor(scf::WhileOp op, ForOpInfo info, RewriterBase &rewriter) {
   // The index IV drives the next iteration; carry its original yield only for the final check.
   SmallVector<Value> valuesToYield;
   for (auto [i, value] : llvm::enumerate(yielded)) {
-    if (i != info.ivarIndexAfter) {
+    if (i != ivarIndex) {
       valuesToYield.push_back(value);
     }
   }
   if (preserveFinalCondition) {
-    valuesToYield.push_back(yielded[*info.ivarIndexBefore]);
+    valuesToYield.push_back(yielded[ivarIndex]);
   }
   if (!valuesToYield.empty()) {
     scf::YieldOp::create(rewriter, op.getYieldOp().getLoc(), valuesToYield);
@@ -386,16 +389,16 @@ transformWhileToFor(scf::WhileOp op, ForOpInfo info, RewriterBase &rewriter) {
   // Match the original result list, retaining the final IV when the condition region needs it.
   SmallVector<Value> replacedValues;
   for (auto [i, result] : llvm::enumerate(op.getResults())) {
-    if (i == info.ivarIndexBefore) {
+    if (i == ivarIndex) {
       // parseInfo guarantees this result is unused. The original initializer has its type,
       // even when the annotated loop bounds were materialized as index constants.
       replacedValues.push_back(
-          preserveFinalCondition ? forOp.getResults().back() : op.getInits()[*info.ivarIndexBefore]
+          preserveFinalCondition ? forOp.getResults().back() : op.getInits()[ivarIndex]
       );
       continue;
     }
 
-    replacedValues.push_back(forOp.getResult(i > info.ivarIndexBefore ? i - 1 : i));
+    replacedValues.push_back(forOp.getResult(i > ivarIndex ? i - 1 : i));
   }
 
   if (preserveFinalCondition) {
