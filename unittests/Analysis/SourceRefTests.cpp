@@ -3780,7 +3780,13 @@ module attributes {llzk.lang} {
 }
 
 TEST_F(SourceRefTests, DependencyStateDropsFullyOverwrittenLoopArrayZeros) {
-  enum class CopyCase : std::uint8_t { Complete, Partial, UnresolvedField, ConditionWrite };
+  enum class CopyCase : std::uint8_t {
+    Complete,
+    Partial,
+    UnresolvedField,
+    ConditionWrite,
+    BodyInsert
+  };
   auto runCase = [&](CopyCase testCase) {
     std::string source = R"mlir(
 module attributes {llzk.lang} {
@@ -3835,6 +3841,19 @@ module attributes {llzk.lang} {
           "\n"
       );
     }
+    if (testCase == CopyCase::BodyInsert) {
+      source.insert(
+          source.find("      %loop:2"),
+          R"(      %zeros = array.new %zero0, %zero0 : !array.type<2 x !felt.type<"babybear">>)"
+          "\n"
+      );
+      source.insert(
+          source.find("        %one ="),
+          R"(        array.insert %array[] = %zeros : !array.type<2 x !felt.type<"babybear">>, )"
+          R"(!array.type<2 x !felt.type<"babybear">>)"
+          "\n"
+      );
+    }
     if (testCase == CopyCase::Partial) {
       // A stride of two leaves element one at its initialized value.
       source.replace(
@@ -3882,6 +3901,9 @@ module attributes {llzk.lang} {
     EXPECT_EQ(hasZero, testCase != CopyCase::Complete) << buildStringViaInsertionOp(dependencies);
 
     SourceRef zero0(*computeFn.getOps<felt::FeltConstantOp>().begin());
+    if (testCase == CopyCase::BodyInsert) {
+      EXPECT_TRUE(dependencies.contains(zero0)) << buildStringViaInsertionOp(dependencies);
+    }
     auto afterWrite =
         SourceRefAnalysis::getDependencyState(analysis.getSolver(), reads.back().getResult());
     EXPECT_EQ(afterWrite.foldToScalar(), SourceRefSet({zero0}));
@@ -3890,4 +3912,5 @@ module attributes {llzk.lang} {
   runCase(CopyCase::Partial);
   runCase(CopyCase::UnresolvedField);
   runCase(CopyCase::ConditionWrite);
+  runCase(CopyCase::BodyInsert);
 }
