@@ -867,8 +867,7 @@ ConstraintDependencyGraph::computeConstraints(DataFlowSolver &solver, AnalysisMa
           "could not construct CDG for child struct"
       );
     }
-    const auto &childGraph = childAnalysis.getResult(ctx);
-    auto translatedCDG = childGraph.translate(translations, identityTranslations);
+    auto translatedCDG = childAnalysis.getResult(ctx).translate(translations, identityTranslations);
     // Update the refMap with the translation
     const auto &translatedRef2Val = translatedCDG.getRef2Val();
     ref2Val.insert(translatedRef2Val.begin(), translatedRef2Val.end());
@@ -905,23 +904,6 @@ ConstraintDependencyGraph::computeConstraints(DataFlowSolver &solver, AnalysisMa
     }
     for (const auto &[ref, literals] : translatedCDG.booleanEqualities) {
       booleanEqualities[ref] |= literals;
-    }
-    // A ranged equality applies to each covered initializer, even though its path does
-    // not exactly match the concrete index used in the identity translation.
-    for (const auto &[element, replacement] : identityTranslations) {
-      const SourceRef &initializer = replacement.getSingleValue();
-      if (element.getPath().empty() || !initializer.isRooted()) {
-        continue;
-      }
-      childGraph.forEachQuerySource(
-          element, /*includeDescendants=*/true, [&](const SourceRef &source) {
-        auto it = childGraph.booleanEqualities.find(source);
-        if (it != childGraph.booleanEqualities.end() && !source.isValidPrefix(element)) {
-          auto suffix = source.getPath().drop_front(element.getPath().size());
-          booleanEqualities[initializer.withSuffix(suffix)] |= it->second;
-        }
-      }
-      );
     }
     // And update the constant sets
     for (auto &[ref, constSet] : translatedCDG.constantSets) {
@@ -1180,34 +1162,70 @@ ConstraintDependencyGraph::translate(SourceRefRemappings translation) const {
   return translate(translation, translation);
 }
 
-ConstraintDependencyGraph ConstraintDependencyGraph::translate(
-    const SourceRefRemappings &translation, const SourceRefRemappings &identityTranslation
+void ConstraintDependencyGraph::translateBooleanEqualities(
+    const SourceRefRemappings &identityTranslation, ConstraintDependencyGraph &res
 ) const {
-  ConstraintDependencyGraph res(mod, structDef, ctx);
-  // Within one call site, every occurrence of a child reference has the same translation.
-  std::unordered_map<SourceRef, SourceRefSet, SourceRef::Hash> translatedRefs;
-  auto getTranslatedRefs = [&](const SourceRef &ref) -> const SourceRefSet & {
-    auto [it, inserted] = translatedRefs.try_emplace(ref);
-    if (inserted) {
-      it->second = translateRef(ref, translation);
+  if (booleanEqualities.empty() && equalityAliases.empty()) {
+    return;
+  }
+  // Index exact prefixes so translating one alias per initializer does not rescan the array.
+  std::unordered_multimap<SourceRef, const SourceRefLatticeValue *, SourceRef::Hash> identities;
+  for (const auto &[formal, replacement] : identityTranslation) {
+    identities.emplace(formal, &replacement);
+  }
+  auto translateIdentity = [&](const SourceRef &source) {
+    SourceRefSet result;
+    for (auto prefix = FailureOr<SourceRef>(source); succeeded(prefix);
+         prefix = prefix->getParentPrefix()) {
+      auto [first, last] = identities.equal_range(*prefix);
+      auto suffix = source.getPath().drop_front(prefix->getPath().size());
+      for (auto it = first; it != last; ++it) {
+        result.join(it->second->resolvePath(suffix));
+      }
     }
-    return it->second;
+    return result;
   };
-  for (const auto &[source, literals] : booleanEqualities) {
-    auto translated = translateRef(source, identityTranslation);
+  auto translateLiterals = [&](const SourceRef &source, std::bitset<2> literals) {
+    auto translated = translateIdentity(source);
     if (translated.size() == 1 && translated.begin()->isRooted()) {
       res.booleanEqualities[*translated.begin()] |= literals;
     }
+  };
+  for (const auto &[source, literals] : booleanEqualities) {
+    translateLiterals(source, literals);
   }
-  for (const auto *entry : equalityAliases) {
-    if (!entry->isLeader()) {
+
+  // Each concrete initializer selects the same coordinates on every member of a proven
+  // elementwise equality. Keep these selections separate when the caller supplies mixed bounds.
+  std::unordered_map<SourceRef, SourceRefSet, SourceRef::Hash> aliasSelections;
+  for (const auto &[element, replacement] : identityTranslation) {
+    if (!replacement.isSingleValue() || element.getPath().empty() ||
+        !llvm::all_of(element.getPath(), [](const SourceRefIndex &index) {
+      return index.isIndex();
+    })) {
       continue;
     }
+    forEachQuerySource(element, /*includeDescendants=*/true, [&](const SourceRef &source) {
+      if (*source.getRoot() != *element.getRoot() || source.isValidPrefix(element)) {
+        return;
+      }
+      if (auto it = booleanEqualities.find(source); it != booleanEqualities.end()) {
+        translateLiterals(source.narrowRanges(element), it->second);
+      }
+      if (equalityAliases.contains(source)) {
+        const SourceRef &leader = *equalityAliases.findLeader(source);
+        aliasSelections[leader].insert(leader.narrowRanges(element));
+      }
+    });
+  }
+
+  auto translateClass = [&](auto members, const SourceRef *selection) {
     SmallVector<SourceRef> aliases;
     std::optional<SourceRef> leader;
     std::bitset<2> literals;
-    for (const SourceRef &member : equalityAliases.members(*entry)) {
-      auto translated = translateRef(member, identityTranslation);
+    for (const SourceRef &member : members) {
+      const SourceRef selected = selection ? member.narrowRanges(*selection) : member;
+      auto translated = translateIdentity(selected);
       if (translated.size() != 1) {
         continue;
       }
@@ -1220,8 +1238,8 @@ ConstraintDependencyGraph ConstraintDependencyGraph::translate(
       aliases.push_back(alias);
       // A literal applies to every selected element. Aliasing two selections also requires
       // that translation preserved their index correspondence.
-      if ((hasIndexRange(member) || hasIndexRange(alias)) &&
-          getReferenceArrayIndices(member) != getReferenceArrayIndices(alias)) {
+      if ((hasIndexRange(selected) || hasIndexRange(alias)) &&
+          getReferenceArrayIndices(selected) != getReferenceArrayIndices(alias)) {
         continue;
       }
       if (leader) {
@@ -1235,7 +1253,34 @@ ConstraintDependencyGraph ConstraintDependencyGraph::translate(
         res.booleanEqualities[alias] |= literals;
       }
     }
+  };
+  for (const auto *entry : equalityAliases) {
+    if (entry->isLeader()) {
+      auto members = equalityAliases.members(*entry);
+      translateClass(members, nullptr);
+      if (auto it = aliasSelections.find(entry->getData()); it != aliasSelections.end()) {
+        for (const SourceRef &selection : it->second) {
+          translateClass(members, &selection);
+        }
+      }
+    }
   }
+}
+
+ConstraintDependencyGraph ConstraintDependencyGraph::translate(
+    const SourceRefRemappings &translation, const SourceRefRemappings &identityTranslation
+) const {
+  ConstraintDependencyGraph res(mod, structDef, ctx);
+  translateBooleanEqualities(identityTranslation, res);
+  // Within one call site, every occurrence of a child reference has the same translation.
+  std::unordered_map<SourceRef, SourceRefSet, SourceRef::Hash> translatedRefs;
+  auto getTranslatedRefs = [&](const SourceRef &ref) -> const SourceRefSet & {
+    auto [it, inserted] = translatedRefs.try_emplace(ref);
+    if (inserted) {
+      it->second = translateRef(ref, translation);
+    }
+    return it->second;
+  };
   for (const auto *entry : signalSets) {
     if (!entry->isLeader()) {
       continue;

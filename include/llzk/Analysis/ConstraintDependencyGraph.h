@@ -276,6 +276,11 @@ private:
       const SourceRefRemappings &translation, const SourceRefRemappings &identityTranslation
   ) const;
 
+  /// Translate literal evidence and equalities at matching coordinates of call operands.
+  void translateBooleanEqualities(
+      const SourceRefRemappings &identityTranslation, ConstraintDependencyGraph &res
+  ) const;
+
   /// Merge an edge, retaining index correspondence only if all occurrences prove it.
   void addDependencyEdge(const SourceRef &source, const SourceRef &target, bool elementwise);
 
