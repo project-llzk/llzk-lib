@@ -1112,7 +1112,8 @@ void ConstraintDependencyGraph::walkConstrainOp(mlir::DataFlowSolver &solver, Op
     auto hasOnlyTerminator = [](Region &region) {
       return region.hasOneBlock() && region.front().without_terminator().empty();
     };
-    if (!hasOnlyTerminator(ifOp.getThenRegion()) || !hasOnlyTerminator(ifOp.getElseRegion())) {
+    if (!hasOnlyTerminator(ifOp.getThenRegion()) ||
+        (!ifOp.getElseRegion().empty() && !hasOnlyTerminator(ifOp.getElseRegion()))) {
       continue;
     }
     for (const SourceRef &conditionRef :

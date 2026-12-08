@@ -1977,6 +1977,7 @@ module attributes {llzk.lang} {
   const std::string zero = "      constrain.eq %out, %zero : !felt.type\n";
   const std::string one = "      constrain.eq %one, %out : !felt.type\n";
   runCase(zero + one, true, true, true);
+  runCase(zero + one, true, true, true, "scf.if %condition { scf.yield }\n");
   runCase(zero + one, true, true, false, R"mlir(
       %unused = scf.if %condition -> (!felt.type) {
         scf.yield %zero : !felt.type
