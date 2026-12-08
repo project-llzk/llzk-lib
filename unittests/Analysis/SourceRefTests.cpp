@@ -2164,10 +2164,12 @@ module attributes {llzk.lang} {
   }
 }
 
-TEST_F(SourceRefTests, RangedEqualityAliasesTranslateThroughArrayInitializers) {
-  auto runCase = [&](StringRef bounds, bool expectOut0, bool expectOut1) {
-    SCOPED_TRACE(bounds.str());
-    std::string source = R"mlir(
+/// Check which caller outputs depend on the helper after specializing the child's equalities.
+static void checkArrayInitializerAliases(
+    MLIRContext &ctx, StringRef constraints, StringRef bounds, bool expectOut0, bool expectOut1
+) {
+  SCOPED_TRACE(bounds.str());
+  std::string source = R"mlir(
 !Pair = !array.type<2 x !felt.type>
 module attributes {llzk.lang} {
   struct.def @Child {
@@ -2182,15 +2184,8 @@ module attributes {llzk.lang} {
       %zero = felt.const 0
       %condition = bool.cmp eq(%helper, %zero)
       %c0 = arith.constant 0 : index
-      %c1 = arith.constant 1 : index
-      %c2 = arith.constant 2 : index
-      scf.for %i = %c0 to %c2 step %c1 {
-        %value = array.read %values[%i] : !Pair, !felt.type
-        %bound = array.read %bounds[%i] : !Pair, !felt.type
-        scf.if %condition { scf.yield } else { scf.yield }
-        constrain.eq %value, %zero : !felt.type
-        constrain.eq %value, %bound : !felt.type
-      }
+)mlir" + constraints.str() +
+                       R"mlir(
       function.return
     }
   }
@@ -2207,34 +2202,56 @@ module attributes {llzk.lang} {
       %zero = felt.const 0
       %values = array.new %out0, %out1 : !Pair
       %bounds = array.new )mlir" +
-                         bounds.str() + R"mlir( : !Pair
+                       bounds.str() + R"mlir( : !Pair
       function.call @Child::@constrain(%child, %values, %bounds) : (!struct.type<@Child>, !Pair, !Pair) -> ()
       function.return
     }
   }
 }
 )mlir";
-    auto mod = parseSourceString<ModuleOp>(source, ParserConfig(&ctx));
-    ASSERT_TRUE(mod);
-    auto child = mod->lookupSymbol<StructDefOp>("Child");
-    auto caller = mod->lookupSymbol<StructDefOp>("Caller");
-    ModuleAnalysisManager mam(*mod, nullptr);
-    AnalysisManager am = mam;
-    ConstraintDependencyGraphModuleAnalysis analysis(mod->getOperation());
-    ASSERT_TRUE(succeeded(analysis.ensureAnalysisRun(am)));
+  auto mod = parseSourceString<ModuleOp>(source, ParserConfig(&ctx));
+  ASSERT_TRUE(mod);
+  auto child = mod->lookupSymbol<StructDefOp>("Child");
+  auto caller = mod->lookupSymbol<StructDefOp>("Caller");
+  ModuleAnalysisManager mam(*mod, nullptr);
+  AnalysisManager am = mam;
+  ConstraintDependencyGraphModuleAnalysis analysis(mod->getOperation());
+  ASSERT_TRUE(succeeded(analysis.ensureAnalysisRun(am)));
 
-    auto callerFn = caller.getConstrainFuncOp();
-    const auto &graph = analysis.getResult(caller);
-    SourceRef helper(
-        callerFn.getArgument(1), {SourceRefIndex(*child.getOps<MemberDefOp>().begin())}
-    );
-    SourceRef out0(callerFn.getArgument(2)), out1(callerFn.getArgument(3));
-    EXPECT_EQ(graph.getConstrainingValues(out0).contains(helper), expectOut0);
-    EXPECT_EQ(graph.getConstrainingValues(out1).contains(helper), expectOut1);
-  };
-  runCase("%one, %one", true, true);
-  runCase("%one, %zero", true, false);
-  runCase("%zero, %one", false, true);
+  auto callerFn = caller.getConstrainFuncOp();
+  const auto &graph = analysis.getResult(caller);
+  SourceRef helper(callerFn.getArgument(1), {SourceRefIndex(*child.getOps<MemberDefOp>().begin())});
+  SourceRef out0(callerFn.getArgument(2)), out1(callerFn.getArgument(3));
+  EXPECT_EQ(graph.getConstrainingValues(out0).contains(helper), expectOut0);
+  EXPECT_EQ(graph.getConstrainingValues(out1).contains(helper), expectOut1);
+}
+
+TEST_F(SourceRefTests, RangedEqualityAliasesTranslateThroughArrayInitializers) {
+  static constexpr auto constraints = R"mlir(
+      %c1 = arith.constant 1 : index
+      %c2 = arith.constant 2 : index
+      scf.for %i = %c0 to %c2 step %c1 {
+        %value = array.read %values[%i] : !Pair, !felt.type
+        %bound = array.read %bounds[%i] : !Pair, !felt.type
+        scf.if %condition { scf.yield } else { scf.yield }
+        constrain.eq %value, %zero : !felt.type
+        constrain.eq %value, %bound : !felt.type
+      }
+)mlir";
+  checkArrayInitializerAliases(ctx, constraints, "%one, %one", true, true);
+  checkArrayInitializerAliases(ctx, constraints, "%one, %zero", true, false);
+  checkArrayInitializerAliases(ctx, constraints, "%zero, %one", false, true);
+}
+
+TEST_F(SourceRefTests, WholeArrayEqualityAliasesTranslateThroughArrayInitializers) {
+  static constexpr auto constraints = R"mlir(
+      constrain.eq %values, %bounds : !Pair
+      %value = array.read %values[%c0] : !Pair, !felt.type
+      scf.if %condition { scf.yield } else { scf.yield }
+      constrain.eq %value, %zero : !felt.type
+)mlir";
+  checkArrayInitializerAliases(ctx, constraints, "%one, %one", true, false);
+  checkArrayInitializerAliases(ctx, constraints, "%zero, %one", false, false);
 }
 
 TEST_F(SourceRefTests, BooleanEqualitiesTranslateOnlyThroughDirectCallOperands) {

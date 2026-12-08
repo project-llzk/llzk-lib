@@ -1205,26 +1205,36 @@ void ConstraintDependencyGraph::translateBooleanEqualities(
     })) {
       continue;
     }
-    forEachQuerySource(element, /*includeDescendants=*/true, [&](const SourceRef &source) {
-      if (*source.getRoot() != *element.getRoot() || source.isValidPrefix(element)) {
-        return;
-      }
-      if (auto it = booleanEqualities.find(source); it != booleanEqualities.end()) {
-        translateLiterals(source.narrowRanges(element), it->second);
-      }
-      if (equalityAliases.contains(source)) {
-        const SourceRef &leader = *equalityAliases.findLeader(source);
-        aliasSelections[leader].insert(leader.narrowRanges(element));
-      }
-    });
+    for (auto prefix = FailureOr<SourceRef>(element); succeeded(prefix);
+         prefix = prefix->getParentPrefix()) {
+      // Equal aggregates have equal elements at the same suffix.
+      auto suffix = element.getPath().drop_front(prefix->getPath().size());
+      auto projectSource = [&](const SourceRef &source) {
+        if (*source.getRoot() != *element.getRoot() || source.isValidPrefix(element)) {
+          return;
+        }
+        if (suffix.empty()) {
+          if (auto it = booleanEqualities.find(source); it != booleanEqualities.end()) {
+            translateLiterals(source.narrowRanges(element), it->second);
+          }
+        }
+        if (equalityAliases.contains(source)) {
+          const SourceRef &leader = *equalityAliases.findLeader(source);
+          aliasSelections[leader].insert(leader.narrowRanges(*prefix).withSuffix(suffix));
+        }
+      };
+      forEachQuerySource(*prefix, /*includeDescendants=*/suffix.empty(), projectSource);
+    }
   }
 
-  auto translateClass = [&](auto members, const SourceRef *selection) {
+  auto translateClass = [&](auto members, const SourceRef *selection,
+                            ArrayRef<SourceRefIndex> suffix = {}) {
     SmallVector<SourceRef> aliases;
     std::optional<SourceRef> leader;
     std::bitset<2> literals;
     for (const SourceRef &member : members) {
-      const SourceRef selected = selection ? member.narrowRanges(*selection) : member;
+      const SourceRef selected =
+          selection ? member.narrowRanges(*selection).withSuffix(suffix) : member;
       auto translated = translateIdentity(selected);
       if (translated.size() != 1) {
         continue;
@@ -1260,7 +1270,8 @@ void ConstraintDependencyGraph::translateBooleanEqualities(
       translateClass(members, nullptr);
       if (auto it = aliasSelections.find(entry->getData()); it != aliasSelections.end()) {
         for (const SourceRef &selection : it->second) {
-          translateClass(members, &selection);
+          auto suffix = selection.getPath().drop_front(entry->getData().getPath().size());
+          translateClass(members, &selection, suffix);
         }
       }
     }
