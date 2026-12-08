@@ -206,6 +206,11 @@ def WhileToForPass : LLZKPass<"llzk-while-to-for"> {
     Condition regions containing non-pure operations also execute after
     the scf.for loop using the final loop-carried values.
 
+    Internal bound and step dependencies are cloned in dependency order when
+    they are pure, regionless, and independent of loop-carried values. External
+    dependencies must dominate the loop. Unsupported dependencies leave the
+    while loop unchanged with a warning.
+
     This pass may introduce some spurious felt/index casts which should be
     cleaned up by --canonicalize.
   }];

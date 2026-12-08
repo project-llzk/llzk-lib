@@ -1,0 +1,2 @@
+changed:
+  - Accept an ArrayRef of path indices in the C++ SourceRefLatticeValue::extract API so callers can pass an existing path without copying it.

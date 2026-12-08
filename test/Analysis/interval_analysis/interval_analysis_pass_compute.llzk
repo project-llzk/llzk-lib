@@ -947,7 +947,7 @@ module attributes {llzk.lang} {
 // CHECK-NEXT:     %arg0 in TypeA:[ 10, 11 ]
 // CHECK-NEXT:     %arg1 in TypeA:[ 20, 22 ]
 // CHECK-NEXT:     %self.cond in Degenerate(1)
-// CHECK-NEXT:     %self.value in TypeA:[ 10, 12 ]
+// CHECK-NEXT:     %self.value in TypeA:[ 10, 11 ]
 // CHECK-NEXT: }
 
 // -----

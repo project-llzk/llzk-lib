@@ -1,0 +1,37 @@
+// RUN: llzk-opt -llzk-print-constraint-dependency-graphs %s -o /dev/null 2>&1 | FileCheck %s
+// RUN: llzk-opt -llzk-print-constraint-dependency-graphs=intraprocedural %s -o /dev/null 2>&1 | FileCheck %s
+
+// With an unsigned upper bound of -1, the guarded read reaches elements 1 and 2.
+module attributes {llzk.lang} {
+  struct.def @UnsignedLoopBounds {
+    struct.member @out : !felt.type {llzk.pub, signal}
+
+    function.def @compute(%a: !felt.type, %b: !felt.type, %c: !felt.type)
+        -> !struct.type<@UnsignedLoopBounds> {
+      %self = struct.new : !struct.type<@UnsignedLoopBounds>
+      function.return %self : !struct.type<@UnsignedLoopBounds>
+    }
+
+    function.def @constrain(
+        %self: !struct.type<@UnsignedLoopBounds>,
+        %a: !felt.type, %b: !felt.type, %c: !felt.type) {
+      %values = array.new %a, %b, %c : !array.type<3 x !felt.type>
+      %out = struct.readm %self[@out] : !struct.type<@UnsignedLoopBounds>, !felt.type
+      %one = arith.constant 1 : index
+      %upper = arith.constant -1 : index
+      %size = arith.constant 3 : index
+      scf.for unsigned %i = %one to %upper step %one {
+        %inbounds = arith.cmpi ult, %i, %size : index
+        scf.if %inbounds {
+          %value = array.read %values[%i] : !array.type<3 x !felt.type>, !felt.type
+          constrain.eq %out, %value : !felt.type
+        }
+      }
+      function.return
+    }
+  }
+}
+
+// CHECK-LABEL: @UnsignedLoopBounds ConstraintDependencyGraph {
+// CHECK-NEXT:      { %self.out, %arg2, %arg3 }
+// CHECK-NEXT:  }

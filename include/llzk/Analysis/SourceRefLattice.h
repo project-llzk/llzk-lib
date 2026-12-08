@@ -16,9 +16,18 @@
 
 #include <mlir/Analysis/DataFlow/DenseAnalysis.h>
 
+#include <llvm/ADT/DenseMap.h>
 #include <llvm/ADT/PointerUnion.h>
+#include <llvm/ADT/STLFunctionalExtras.h>
+
+#include <optional>
+#include <unordered_map>
 
 namespace llzk {
+
+namespace array {
+class ArrayAccessOpInterface;
+} // namespace array
 
 class SourceRefLatticeValue;
 using TranslationMap = std::unordered_map<SourceRef, SourceRefLatticeValue, SourceRef::Hash>;
@@ -123,7 +132,10 @@ public:
   /// @brief Perform an array.extract or array.read operation, depending on how many indices
   /// are provided.
   mlir::FailureOr<std::pair<SourceRefLatticeValue, mlir::ChangeResult>>
-  extract(const std::vector<SourceRefIndex> &indices) const;
+  extract(llvm::ArrayRef<SourceRefIndex> indices) const;
+
+  /// Select the indexed array elements, then apply any remaining path to their source references.
+  SourceRefSet resolvePath(llvm::ArrayRef<SourceRefIndex> path) const;
 
 protected:
   /// @brief Translate this value using the translation map, assuming this value
@@ -140,6 +152,24 @@ protected:
       llvm::function_ref<mlir::FailureOr<SourceRef>(const SourceRef &)> transform
   ) const;
 };
+
+/// Infer half-open bounds for an index from a statically bounded structured loop.
+std::optional<SourceRefIndex::IndexRange> getStaticLoopIndexRange(mlir::Value index);
+
+/// Build a SourceRef path from an array access. For a static dimension, prefer a half-open
+/// range from getIndexRange and clamp it to the dimension. Otherwise use getConstantIndex
+/// if available, or select the whole dimension.
+std::vector<SourceRefIndex> getArrayAccessIndices(
+    array::ArrayAccessOpInterface access,
+    llvm::function_ref<mlir::FailureOr<llvm::DynamicAPInt>(mlir::Value)> getConstantIndex,
+    llvm::function_ref<std::optional<SourceRefIndex::IndexRange>(mlir::Value)> getIndexRange =
+        nullptr
+);
+
+using SourceRefRemappings = std::vector<std::pair<SourceRef, SourceRefLatticeValue>>;
+
+/// Resolve a callee reference against the actual arguments for every matching prefix.
+SourceRefSet translateRef(const SourceRef &ref, const SourceRefRemappings &translations);
 
 /// Sparse SSA-value lattice for SourceRef propagation.
 class SourceRefLattice : public dataflow::AbstractSparseLattice {
