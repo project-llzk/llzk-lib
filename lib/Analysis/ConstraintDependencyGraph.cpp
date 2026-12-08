@@ -93,17 +93,55 @@ static bool containsSelection(const SourceRef &outer, const SourceRef &inner) {
   });
 }
 
-/// A constant-index read of a fresh array with only read uses still names its initializer.
+/// Uses that observe an array's contents or shape directly.
+static bool isReadOnlyArrayUse(Operation *user) {
+  return isa<ReadArrayOp, ArrayLengthOp, EmitEqualityOp, EmitContainmentOp>(user);
+}
+
+/// Return the read-only initializer elements selected by an array or a constant-index extract.
+static ValueRange getReadOnlyArrayInitializers(TypedValue<ArrayType> operand) {
+  auto selectedType = operand.getType();
+  if (!selectedType.hasStaticShape()) {
+    return {};
+  }
+  // Extracts and calls copy their arguments. A write to any array on the extraction
+  // path can invalidate the original initializer for the selected element.
+  auto keepsInitializers = [](Operation *user) {
+    return isReadOnlyArrayUse(user) || isa<ExtractArrayOp, CallOp>(user);
+  };
+  int64_t offset = 0;
+  while (auto extract = operand.getDefiningOp<ExtractArrayOp>()) {
+    auto access = llvm::cast<ArrayAccessOpInterface>(extract.getOperation());
+    auto prefix = access.indexOperandsToAttributeArray();
+    if (!prefix || !llvm::all_of(operand.getUsers(), keepsInitializers)) {
+      return {};
+    }
+    auto strides = mlir::computeStrides(access.getArrRefType().getShape());
+    for (auto [index, stride] : llvm::zip(prefix.getAsRange<IntegerAttr>(), strides)) {
+      offset += index.getInt() * stride;
+    }
+    operand = extract.getArrRef();
+  }
+  auto array = operand.getDefiningOp<CreateArrayOp>();
+  if (!array || array.getElements().empty() ||
+      !llvm::all_of(operand.getUsers(), keepsInitializers)) {
+    return {};
+  }
+  return array.getElements().slice(
+      checkedCast<size_t>(offset), checkedCast<size_t>(selectedType.getNumElements())
+  );
+}
+
+/// Resolve a constant-index read within the selected initializer elements.
 static Value getReadOnlyInitializer(ReadArrayOp read) {
-  auto array = read.getArrRef().getDefiningOp<CreateArrayOp>();
-  auto isRead = [](Operation *user) { return isa<ReadArrayOp, ArrayLengthOp>(user); };
-  if (!array || array.getElements().empty() || !array.getType().hasStaticShape() ||
-      !llvm::all_of(array->getUsers(), isRead)) {
+  auto array = read.getArrRef();
+  auto elements = getReadOnlyArrayInitializers(array);
+  if (elements.empty()) {
     return {};
   }
   auto indices = llvm::to_vector(read.getIndices());
   auto index = ArrayIndexGen::from(array.getType()).linearize(ArrayRef<Value>(indices));
-  return index ? array.getElements()[checkedCast<size_t>(*index)] : Value();
+  return index ? elements[checkedCast<size_t>(*index)] : Value();
 }
 
 /// Return the literal or storage location named by an operand. A calculation may have a
@@ -129,11 +167,6 @@ static std::optional<SourceRef> getDirectReference(DataFlowSolver &solver, Value
     value = read->getOperand(0);
   }
   return ref;
-}
-
-/// Uses that observe an array's contents or shape directly.
-static bool isReadOnlyArrayUse(Operation *user) {
-  return isa<ReadArrayOp, ArrayLengthOp, EmitEqualityOp, EmitContainmentOp>(user);
 }
 
 /// Check that uses of the array, including forwarded arguments and extracted rows,
@@ -166,39 +199,6 @@ static bool hasReadOnlyConstrainUses(BlockArgument arg, SymbolTableCollection &t
   return true;
 }
 
-/// Find the contiguous initializer elements of an array passed directly or through extracts.
-static ValueRange getCallOperandInitializers(Value operand, ArrayType selectedType) {
-  // Extracts and calls copy their arguments. A write to any array on the extraction
-  // path can invalidate the original initializer for the selected element.
-  auto keepsInitializers = [](Operation *user) {
-    return isReadOnlyArrayUse(user) || isa<ExtractArrayOp, CallOp>(user);
-  };
-  int64_t offset = 0;
-  while (llvm::all_of(operand.getUsers(), keepsInitializers)) {
-    if (auto array = operand.getDefiningOp<CreateArrayOp>();
-        array && !array.getElements().empty()) {
-      return array.getElements().slice(
-          checkedCast<size_t>(offset), checkedCast<size_t>(selectedType.getNumElements())
-      );
-    }
-    auto extract = operand.getDefiningOp<ExtractArrayOp>();
-    if (!extract) {
-      break;
-    }
-    auto access = llvm::cast<ArrayAccessOpInterface>(extract.getOperation());
-    auto prefix = access.indexOperandsToAttributeArray();
-    if (!prefix) {
-      break;
-    }
-    auto strides = mlir::computeStrides(access.getArrRefType().getShape());
-    for (auto [index, stride] : llvm::zip(prefix.getAsRange<IntegerAttr>(), strides)) {
-      offset += index.getInt() * stride;
-    }
-    operand = extract.getArrRef();
-  }
-  return {};
-}
-
 /// Map exact child locations to the values they denote at this call.
 static void mapDirectCallOperand(
     DataFlowSolver &solver, SymbolTableCollection &tables, BlockArgument arg, Value operand,
@@ -208,15 +208,15 @@ static void mapDirectCallOperand(
     identities.emplace_back(SourceRef(arg), SourceRefLatticeValue(*ref));
     return;
   }
-  auto type = llvm::dyn_cast<ArrayType>(operand.getType());
-  if (!type || !type.hasStaticShape()) {
+  auto array = llvm::dyn_cast<TypedValue<ArrayType>>(operand);
+  if (!array) {
     return;
   }
-  auto elements = getCallOperandInitializers(operand, type);
+  auto elements = getReadOnlyArrayInitializers(array);
   if (elements.empty() || !hasReadOnlyConstrainUses(arg, tables)) {
     return;
   }
-  auto strides = mlir::computeStrides(type.getShape());
+  auto strides = mlir::computeStrides(array.getType().getShape());
   for (auto [i, element] : llvm::enumerate(elements)) {
     if (auto ref = getDirectReference(solver, element)) {
       auto indices = mlir::delinearize(checkedCast<int64_t>(i), strides);

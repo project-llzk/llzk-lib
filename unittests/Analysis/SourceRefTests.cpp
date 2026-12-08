@@ -1970,6 +1970,8 @@ module attributes {llzk.lang} {
     EXPECT_EQ(dependencies.contains(SourceRef(constrainFn.getArgument(2))), followsHelper);
     SourceRef otherHelper(constrainFn.getArgument(3), {SourceRefIndex(members[1])});
     EXPECT_EQ(dependencies.contains(otherHelper), followsHelper);
+    SourceRef outArg(constrainFn.getArgument(1));
+    EXPECT_FALSE(graph.getConstrainingValues(outArg).contains(helper));
   };
 
   const std::string zero = "      constrain.eq %out, %zero : !felt.type\n";
@@ -2023,6 +2025,25 @@ module attributes {llzk.lang} {
       %double = felt.add %out, %out
       array.write %values[%first] = %double : !array.type<2 x !felt.type>, !felt.type
 )mlir" + readEquality,
+      true, true, false
+  );
+  const std::string extractRow = R"mlir(
+      %c0 = arith.constant 0 : index
+      %c1 = arith.constant 1 : index
+      %matrix = array.new %outArg, %outArg, %out, %outArg : !array.type<2,2 x !felt.type>
+      %row = array.extract %matrix[%c1] : !array.type<2,2 x !felt.type>
+)mlir";
+  const std::string constrainFirst = R"mlir(
+      %first = array.read %row[%c0] : !array.type<2 x !felt.type>, !felt.type
+      constrain.eq %first, %zero : !felt.type
+      constrain.eq %first, %one : !felt.type
+)mlir";
+  runCase(extractRow + constrainFirst, true, true, true);
+  runCase(
+      extractRow + R"mlir(
+      %double = felt.add %out, %out
+      array.write %row[%c0] = %double : !array.type<2 x !felt.type>, !felt.type
+)mlir" + constrainFirst,
       true, true, false
   );
 }
