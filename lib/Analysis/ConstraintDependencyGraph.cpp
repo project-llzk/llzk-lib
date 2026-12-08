@@ -171,19 +171,11 @@ static std::optional<SourceRef> getDirectReference(DataFlowSolver &solver, Value
   return ref;
 }
 
-/// Visit the initializer elements actually read by an equality in a constant-bound for loop.
-static void forEachLoopReadInitializer(
-    EmitEqualityOp eq, Value operand, llvm::function_ref<void(Value)> visit
+/// Visit the coordinates read in a constant-bound loop, preserving the stride and repeated IVs.
+static void forEachLoopReadCoordinate(
+    ReadArrayOp read, scf::ForOp loop, std::optional<int64_t> tripLimit,
+    llvm::function_ref<void(ArrayRef<int64_t>)> visit
 ) {
-  auto read = operand.getDefiningOp<ReadArrayOp>();
-  auto loop = llvm::dyn_cast<scf::ForOp>(eq->getParentOp());
-  if (!read || !loop || !llvm::is_contained(read.getIndices(), loop.getInductionVar())) {
-    return;
-  }
-  auto elements = getReadOnlyArrayInitializers(read.getArrRef());
-  if (elements.empty()) {
-    return;
-  }
   auto lower = getConstantIntValue(loop.getLowerBound());
   auto upper = getConstantIntValue(loop.getUpperBound());
   auto step = getConstantIntValue(loop.getStep());
@@ -194,27 +186,83 @@ static void forEachLoopReadInitializer(
   SmallVector<int64_t> coordinates;
   SmallVector<size_t> inductionDims;
   for (auto [dim, index] : llvm::enumerate(read.getIndices())) {
+    int64_t size = read.getArrRefType().getDimSize(checkedCast<unsigned>(dim));
     if (index == loop.getInductionVar()) {
       inductionDims.push_back(dim);
       coordinates.push_back(*lower);
+      if (!ShapedType::isDynamic(size)) {
+        *upper = std::min(*upper, size);
+      }
     } else if (auto constant = getConstantIntValue(index)) {
+      if (*constant < 0 || (!ShapedType::isDynamic(size) && *constant >= size)) {
+        return;
+      }
       coordinates.push_back(*constant);
     } else {
       return;
     }
   }
-  auto indexGen = ArrayIndexGen::from(read.getArrRefType());
+  if (inductionDims.empty() || *upper <= *lower) {
+    return;
+  }
   int64_t trips = llvm::divideCeilSigned(*upper - *lower, *step);
+  if (tripLimit && trips > *tripLimit) {
+    return;
+  }
   for (int64_t trip = 0; trip < trips; ++trip) {
     for (size_t dim : inductionDims) {
       coordinates[dim] = *lower + trip * *step;
     }
-    auto offset = indexGen.linearize(ArrayRef<int64_t>(coordinates));
-    if (!offset) {
-      break;
-    }
-    visit(elements[checkedCast<size_t>(*offset)]);
+    visit(coordinates);
   }
+}
+
+/// Visit the initializer elements actually read by an equality in a constant-bound for loop.
+static void forEachLoopReadInitializer(
+    EmitEqualityOp eq, Value operand, llvm::function_ref<void(Value)> visit
+) {
+  auto read = operand.getDefiningOp<ReadArrayOp>();
+  auto loop = llvm::dyn_cast<scf::ForOp>(eq->getParentOp());
+  if (!read || !loop) {
+    return;
+  }
+  auto elements = getReadOnlyArrayInitializers(read.getArrRef());
+  if (!elements.empty()) {
+    auto strides = mlir::computeStrides(read.getArrRefType().getShape());
+    forEachLoopReadCoordinate(read, loop, std::nullopt, [&](ArrayRef<int64_t> coordinates) {
+      visit(elements[checkedCast<size_t>(mlir::linearize(coordinates, strides))]);
+    });
+  }
+}
+
+/// A strided storage read needs individual locations for boolean gates and marker edges.
+/// An empty selection denotes a sparse access whose exact coordinates cannot be represented.
+static std::optional<SmallVector<SourceRef>>
+getStridedReadSelections(DataFlowSolver &solver, Operation *emitOp, Value operand) {
+  auto read = operand.getDefiningOp<ReadArrayOp>();
+  if (!read) {
+    return std::nullopt;
+  }
+  for (Value index : read.getIndices()) {
+    auto loop = scf::getForInductionVarOwner(index);
+    if (!loop || getConstantIntValue(loop.getStep()) == 1) {
+      continue;
+    }
+    auto base = getDirectReference(solver, read.getArrRef());
+    if (!base || !base->isRooted()) {
+      return std::nullopt;
+    }
+    SmallVector<SourceRef> selections;
+    if (loop == emitOp->getParentOp()) {
+      // Member arrays can be arbitrarily large. Bound the number of graph entries per read.
+      constexpr int64_t maxSparseSelections = 256;
+      forEachLoopReadCoordinate(read, loop, maxSparseSelections, [&](ArrayRef<int64_t> coords) {
+        selections.push_back(base->withSuffix(SourceRef::Path(coords.begin(), coords.end())));
+      });
+    }
+    return selections;
+  }
+  return std::nullopt;
 }
 
 /// Check that uses of the array, including forwarded arguments and extracted rows,
@@ -1143,6 +1191,8 @@ void ConstraintDependencyGraph::finalizeDependencyGroups() {
 
 void ConstraintDependencyGraph::walkConstrainOp(mlir::DataFlowSolver &solver, Operation *emitOp) {
   llvm::SmallSetVector<SourceRef, 4> signalUsages;
+  llvm::SmallSetVector<SourceRef, 4> markerSignals;
+  SmallVector<std::optional<SmallVector<SourceRef>>, 2> stridedReads;
   SmallVector<SourceRef> constUsages;
   std::vector<SourceRef> conditionalUsages;
 
@@ -1173,12 +1223,20 @@ void ConstraintDependencyGraph::walkConstrainOp(mlir::DataFlowSolver &solver, Op
   }
 
   for (auto operand : emitOp->getOperands()) {
+    const auto &strided =
+        stridedReads.emplace_back(getStridedReadSelections(solver, emitOp, operand));
+    if (!conditionalUsages.empty() && strided) {
+      markerSignals.insert(strided->begin(), strided->end());
+    }
     auto latticeVal = SourceRefAnalysis::getValueState(solver, operand);
     for (const auto &ref : latticeVal.foldToScalar()) {
       if (ref.isConstant() || ref.isTemplateConstant()) {
         constUsages.push_back(ref);
       } else {
         signalUsages.insert(ref);
+        if (!conditionalUsages.empty() && !strided) {
+          markerSignals.insert(ref);
+        }
       }
     }
   }
@@ -1195,7 +1253,13 @@ void ConstraintDependencyGraph::walkConstrainOp(mlir::DataFlowSolver &solver, Op
       const bool isOne = literal.isConstantLiteral(1);
       if (isOne || literal.isConstantLiteral(0)) {
         if (signal) {
-          booleanEqualities[*signal].set(isOne);
+          if (const auto &strided = stridedReads[lhsConstant ? 1 : 0]) {
+            for (const auto &selected : *strided) {
+              booleanEqualities[selected].set(isOne);
+            }
+          } else {
+            booleanEqualities[*signal].set(isOne);
+          }
         } else {
           Value operand = lhsConstant ? eq.getRhs() : eq.getLhs();
           forEachLoopReadInitializer(eq, operand, [&](Value element) {
@@ -1236,9 +1300,15 @@ void ConstraintDependencyGraph::walkConstrainOp(mlir::DataFlowSolver &solver, Op
         equalityAliases.unionSets(*lhs, *rhs);
       } else if (elementwise) {
         // Both accesses use the same indices. Equate only the part covered by both operands.
-        auto left = lhs->intersectElementwiseIndices(*rhs, *lhs);
-        if (left) {
-          equalityAliases.unionSets(*left, *rhs->intersectElementwiseIndices(*lhs, *rhs));
+        auto addAlias = [&](const SourceRef &selected) {
+          if (auto left = lhs->intersectElementwiseIndices(*rhs, selected)) {
+            equalityAliases.unionSets(*left, *rhs->intersectElementwiseIndices(*lhs, selected));
+          }
+        };
+        if (const auto &strided = stridedReads[0] ? stridedReads[0] : stridedReads[1]) {
+          llvm::for_each(*strided, addAlias);
+        } else {
+          addAlias(*lhs);
         }
       }
     }
@@ -1253,7 +1323,7 @@ void ConstraintDependencyGraph::walkConstrainOp(mlir::DataFlowSolver &solver, Op
     }
   }
   for (const SourceRef &conditionRef : conditionalUsages) {
-    for (const SourceRef &signalRef : signalUsages) {
+    for (const SourceRef &signalRef : markerSignals) {
       if (conditionRef != signalRef) {
         conditionalDependencyEdges[conditionRef].insert(signalRef);
         conditionalDependencyEdges[signalRef].insert(conditionRef);

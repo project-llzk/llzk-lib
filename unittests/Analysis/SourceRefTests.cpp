@@ -1757,6 +1757,70 @@ module attributes {llzk.lang} {
   );
 }
 
+TEST_F(SourceRefTests, ConditionalMarkersRespectStridedMemberSelections) {
+  for (int64_t start : {0, 1}) {
+    SCOPED_TRACE(start);
+    std::string source = R"mlir(
+!Array = !array.type<4 x !felt.type>
+module attributes {llzk.lang} {
+  struct.def @Strided {
+    struct.member @out : !Array
+    struct.member @helper : !felt.type
+    function.def @compute() -> !struct.type<@Strided> {
+      %self = struct.new : !struct.type<@Strided>
+      function.return %self : !struct.type<@Strided>
+    }
+    function.def @constrain(%self: !struct.type<@Strided>)
+        attributes {function.allow_constraint, function.allow_non_native_field_ops} {
+      %out = struct.readm %self[@out] : !struct.type<@Strided>, !Array
+      %helper = struct.readm %self[@helper] : !struct.type<@Strided>, !felt.type
+      %zero = felt.const 0
+      %one = felt.const 1
+      %c0 = arith.constant 0 : index
+      %c2 = arith.constant 2 : index
+      %c4 = arith.constant 4 : index
+      %start = arith.constant )mlir" +
+                         std::to_string(start) + R"mlir( : index
+      %condition = bool.cmp eq(%helper, %zero)
+      scf.for %i = %c0 to %c4 step %c2 {
+        %even = array.read %out[%i] : !Array, !felt.type
+        scf.if %condition { scf.yield } else { scf.yield }
+        constrain.eq %even, %zero : !felt.type
+      }
+      scf.for %j = %start to %c4 step %c2 {
+        %value = array.read %out[%j] : !Array, !felt.type
+        constrain.eq %value, %one : !felt.type
+      }
+      %c3 = arith.constant 3 : index
+      %last = array.read %out[%c3] : !Array, !felt.type
+      constrain.eq %last, %zero : !felt.type
+      constrain.eq %last, %one : !felt.type
+      function.return
+    }
+  }
+}
+)mlir";
+    auto mod = parseSourceString<ModuleOp>(source, ParserConfig(&ctx));
+    ASSERT_TRUE(mod);
+    auto strided = mod->lookupSymbol<StructDefOp>("Strided");
+    ModuleAnalysisManager mam(*mod, nullptr);
+    AnalysisManager am = mam;
+    ConstraintDependencyGraphModuleAnalysis analysis(mod->getOperation());
+    ASSERT_TRUE(succeeded(analysis.ensureAnalysisRun(am)));
+    auto self = strided.getConstrainFuncOp().getArgument(0);
+    auto members = llvm::to_vector(strided.getOps<MemberDefOp>());
+    SourceRef helper(self, {SourceRefIndex(members[1])});
+    const auto &graph = analysis.getResult(strided);
+    SourceRef out(self, {SourceRefIndex(members[0])});
+    EXPECT_EQ(graph.getConstrainingValues(out).contains(helper), start == 0);
+    for (int64_t i = 0; i < 4; ++i) {
+      SourceRef element(self, {SourceRefIndex(members[0]), SourceRefIndex(i)});
+      EXPECT_EQ(graph.getConstrainingValues(element).contains(helper), start == 0 && i % 2 == 0)
+          << i;
+    }
+  }
+}
+
 TEST_F(SourceRefTests, ConditionalMarkersGateArrayElementsSeparately) {
   static constexpr auto source = R"mlir(
 module attributes {llzk.lang} {
