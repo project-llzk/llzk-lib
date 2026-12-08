@@ -1821,6 +1821,67 @@ module attributes {llzk.lang} {
   }
 }
 
+TEST_F(SourceRefTests, ConditionalMarkersRespectStridedExtractedRows) {
+  static constexpr auto source = R"mlir(
+module attributes {llzk.lang} {
+  struct.def @StridedExtract {
+    struct.member @out : !array.type<4,2 x !felt.type>
+    struct.member @helper : !felt.type
+    function.def @compute() -> !struct.type<@StridedExtract> {
+      %self = struct.new : !struct.type<@StridedExtract>
+      function.return %self : !struct.type<@StridedExtract>
+    }
+    function.def @constrain(%self: !struct.type<@StridedExtract>)
+        attributes {function.allow_constraint, function.allow_non_native_field_ops} {
+      %out = struct.readm %self[@out]
+          : !struct.type<@StridedExtract>, !array.type<4,2 x !felt.type>
+      %helper = struct.readm %self[@helper] : !struct.type<@StridedExtract>, !felt.type
+      %c0 = arith.constant 0 : index
+      %c1 = arith.constant 1 : index
+      %c2 = arith.constant 2 : index
+      %c4 = arith.constant 4 : index
+      %zero = felt.const 0
+      %one = felt.const 1
+      %condition = bool.cmp eq(%helper, %zero)
+      scf.for %i = %c0 to %c4 step %c2 {
+        %row = array.extract %out[%i] : !array.type<4,2 x !felt.type>
+        %element = array.read %row[%c0] : !array.type<2 x !felt.type>, !felt.type
+        scf.if %condition { scf.yield }
+        constrain.eq %element, %zero : !felt.type
+        constrain.eq %element, %one : !felt.type
+      }
+      %odd = array.read %out[%c1, %c0] : !array.type<4,2 x !felt.type>, !felt.type
+      constrain.eq %odd, %zero : !felt.type
+      constrain.eq %odd, %one : !felt.type
+      function.return
+    }
+  }
+}
+)mlir";
+
+  auto mod = parseSourceString<ModuleOp>(source, ParserConfig(&ctx));
+  ASSERT_TRUE(mod);
+  auto structDef = *mod->getOps<StructDefOp>().begin();
+  auto self = structDef.getConstrainFuncOp().getArgument(0);
+  auto members = llvm::to_vector(structDef.getOps<MemberDefOp>());
+  ModuleAnalysisManager mam(*mod, nullptr);
+  AnalysisManager am = mam;
+  ConstraintDependencyGraphModuleAnalysis analysis(mod->getOperation());
+  ASSERT_TRUE(succeeded(analysis.ensureAnalysisRun(am)));
+  const auto &graph = analysis.getResult(structDef);
+
+  SourceRef helper(self, {SourceRefIndex(members[1])});
+  for (int64_t row = 0; row < 4; ++row) {
+    for (int64_t col = 0; col < 2; ++col) {
+      SourceRef element(
+          self, {SourceRefIndex(members[0]), SourceRefIndex(row), SourceRefIndex(col)}
+      );
+      EXPECT_EQ(graph.getConstrainingValues(element).contains(helper), row % 2 == 0 && col == 0)
+          << "out[" << row << "," << col << "]";
+    }
+  }
+}
+
 TEST_F(SourceRefTests, ConditionalMarkersRespectCalculatedIndexSelections) {
   static constexpr auto source = R"mlir(
 !Values = !array.type<4 x !felt.type>

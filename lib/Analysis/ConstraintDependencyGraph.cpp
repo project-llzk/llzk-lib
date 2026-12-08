@@ -36,6 +36,7 @@
 #include <llvm/Support/Debug.h>
 #include <llvm/Support/MathExtras.h>
 
+#include <algorithm>
 #include <map>
 #include <numeric>
 #include <unordered_set>
@@ -102,22 +103,22 @@ static bool isReadOnlyArrayUse(Operation *user) {
   return isa<ReadArrayOp, ArrayLengthOp, EmitEqualityOp, EmitContainmentOp>(user);
 }
 
+/// Extracts and calls copy their array operands.
+static bool keepsArrayInitializers(Operation *user) {
+  return isReadOnlyArrayUse(user) || isa<ExtractArrayOp, CallOp>(user);
+}
+
 /// Return the read-only initializer elements selected by an array or a constant-index extract.
 static ValueRange getReadOnlyArrayInitializers(TypedValue<ArrayType> operand) {
   auto selectedType = operand.getType();
   if (!selectedType.hasStaticShape()) {
     return {};
   }
-  // Extracts and calls copy their arguments. A write to any array on the extraction
-  // path can invalidate the original initializer for the selected element.
-  auto keepsInitializers = [](Operation *user) {
-    return isReadOnlyArrayUse(user) || isa<ExtractArrayOp, CallOp>(user);
-  };
   int64_t offset = 0;
   while (auto extract = operand.getDefiningOp<ExtractArrayOp>()) {
     auto access = llvm::cast<ArrayAccessOpInterface>(extract.getOperation());
     auto prefix = access.indexOperandsToAttributeArray();
-    if (!prefix || !llvm::all_of(operand.getUsers(), keepsInitializers)) {
+    if (!prefix || !llvm::all_of(operand.getUsers(), keepsArrayInitializers)) {
       return {};
     }
     auto strides = mlir::computeStrides(access.getArrRefType().getShape());
@@ -128,7 +129,7 @@ static ValueRange getReadOnlyArrayInitializers(TypedValue<ArrayType> operand) {
   }
   auto array = operand.getDefiningOp<CreateArrayOp>();
   if (!array || array.getElements().empty() ||
-      !llvm::all_of(operand.getUsers(), keepsInitializers)) {
+      !llvm::all_of(operand.getUsers(), keepsArrayInitializers)) {
     return {};
   }
   return array.getElements().slice(
@@ -189,9 +190,26 @@ static std::optional<int64_t> getInductionOffset(Value index, Value inductionVar
   return std::nullopt;
 }
 
+/// Collect all coordinates and report whether the extracted copies retain their original contents.
+static std::pair<TypedValue<ArrayType>, bool>
+collectArrayReadIndices(ArrayAccessOpInterface access, SmallVectorImpl<Value> &indices) {
+  bool readOnly = true;
+  while (true) {
+    llvm::append_range(indices, llvm::reverse(access.getIndices()));
+    auto array = access.getArrRef();
+    auto extract = array.getDefiningOp<ExtractArrayOp>();
+    if (!extract) {
+      std::reverse(indices.begin(), indices.end());
+      return {array, readOnly};
+    }
+    readOnly = readOnly && llvm::all_of(array.getUsers(), keepsArrayInitializers);
+    access = llvm::cast<ArrayAccessOpInterface>(extract.getOperation());
+  }
+}
+
 /// Visit the coordinates read in a constant-bound loop, preserving the stride and repeated IVs.
 static void forEachLoopReadCoordinate(
-    ReadArrayOp read, scf::ForOp loop, std::optional<int64_t> tripLimit,
+    ArrayType type, ArrayRef<Value> indices, scf::ForOp loop, std::optional<int64_t> tripLimit,
     llvm::function_ref<void(ArrayRef<int64_t>)> visit
 ) {
   auto lower = getConstantIntValue(loop.getLowerBound());
@@ -204,8 +222,8 @@ static void forEachLoopReadCoordinate(
   int64_t span = *upper - *lower;
   SmallVector<int64_t> coordinates;
   SmallVector<std::pair<size_t, int64_t>> inductionDims;
-  for (auto [dim, index] : llvm::enumerate(read.getIndices())) {
-    int64_t size = read.getArrRefType().getDimSize(checkedCast<unsigned>(dim));
+  for (auto [dim, index] : llvm::enumerate(indices)) {
+    int64_t size = type.getDimSize(checkedCast<unsigned>(dim));
     if (auto offset = getInductionOffset(index, loop.getInductionVar())) {
       int64_t first;
       if (llvm::AddOverflow(*lower, *offset, first) || first < 0) {
@@ -252,12 +270,16 @@ static void forEachLoopReadInitializer(
   if (!read || !loop) {
     return;
   }
-  auto elements = getReadOnlyArrayInitializers(read.getArrRef());
+  SmallVector<Value> indices;
+  auto [array, readOnly] = collectArrayReadIndices(read, indices);
+  auto elements = readOnly ? getReadOnlyArrayInitializers(array) : ValueRange();
   if (!elements.empty()) {
-    auto strides = mlir::computeStrides(read.getArrRefType().getShape());
-    forEachLoopReadCoordinate(read, loop, tripLimit, [&](ArrayRef<int64_t> coordinates) {
+    auto strides = mlir::computeStrides(array.getType().getShape());
+    forEachLoopReadCoordinate(
+        array.getType(), indices, loop, tripLimit, [&](ArrayRef<int64_t> coordinates) {
       visit(elements[checkedCast<size_t>(mlir::linearize(coordinates, strides))]);
-    });
+    }
+    );
   }
 }
 
@@ -266,17 +288,19 @@ static void forEachLoopReadInitializer(
 static std::optional<SmallVector<SourceRef>> getSparseReadSelections(
     DataFlowSolver &solver, Operation *use, Value operand, scf::ForOp specializeLoop = {}
 ) {
-  auto read = operand.getDefiningOp<ReadArrayOp>();
-  if (!read) {
+  auto read = operand.getDefiningOp<ArrayAccessOpInterface>();
+  if (!read || !read.isRead()) {
     return std::nullopt;
   }
+  SmallVector<Value> indices;
+  auto [array, readOnly] = collectArrayReadIndices(read, indices);
   llvm::SmallDenseSet<Value, 4> unitStepIndices;
-  for (auto [dim, index] : llvm::enumerate(read.getIndices())) {
+  for (auto [dim, index] : llvm::enumerate(indices)) {
     if (getConstantIntValue(index)) {
       continue;
     }
     auto loop = scf::getForInductionVarOwner(index);
-    int64_t size = read.getArrRefType().getDimSize(checkedCast<unsigned>(dim));
+    int64_t size = array.getType().getDimSize(checkedCast<unsigned>(dim));
     // A static unit-step loop covers its range when each dimension has its own IV.
     if (loop && loop != specializeLoop && !ShapedType::isDynamic(size) &&
         getConstantIntValue(loop.getStep()) == 1 && getStaticLoopIndexRange(index) &&
@@ -286,11 +310,15 @@ static std::optional<SmallVector<SourceRef>> getSparseReadSelections(
     // Bound the number of graph entries per read, including specialized call operands.
     constexpr int64_t maxSparseSelections = 256;
     SmallVector<SourceRef> selections;
-    auto base = getDirectReference(solver, read.getArrRef());
+    if (!readOnly) {
+      return selections;
+    }
+    auto base = getDirectReference(solver, array);
     if (base && base->isRooted()) {
       if (auto enclosingLoop = llvm::dyn_cast<scf::ForOp>(use->getParentOp())) {
         forEachLoopReadCoordinate(
-            read, enclosingLoop, maxSparseSelections, [&](ArrayRef<int64_t> coords) {
+            array.getType(), indices, enclosingLoop, maxSparseSelections,
+            [&](ArrayRef<int64_t> coords) {
           selections.push_back(base->withSuffix(SourceRef::Path(coords.begin(), coords.end())));
         }
         );
