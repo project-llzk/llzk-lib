@@ -453,7 +453,7 @@ Functions</h2></td></tr>
 <tr class="memitem:a81905d7681e7da8a711f7f47c5c58010" id="r_a81905d7681e7da8a711f7f47c5c58010"><td class="memItemLeft">raw_ostream &amp;&#160;</td><td class="memItemRight"><a class="el" href="#a81905d7681e7da8a711f7f47c5c58010">operator&lt;&lt;</a> (raw_ostream &amp;os, const <a class="el" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;rhs)</td></tr>
 <tr class="memitem:a447bbb953a832bd45da3eaef39a7575c" id="r_a447bbb953a832bd45da3eaef39a7575c"><td class="memItemLeft">raw_ostream &amp;&#160;</td><td class="memItemRight"><a class="el" href="#a447bbb953a832bd45da3eaef39a7575c">operator&lt;&lt;</a> (raw_ostream &amp;os, const <a class="el" href="classllzk_1_1SourceRefSet.html">SourceRefSet</a> &amp;rhs)</td></tr>
 <tr class="memitem:adeb44024ef4a26f9f09a643d20df243a" id="r_adeb44024ef4a26f9f09a643d20df243a"><td class="memItemLeft">std::optional&lt; <a class="el" href="classllzk_1_1SourceRefIndex.html#aab4ef4b7eaa659094577a744425dc6df">SourceRefIndex::IndexRange</a> &gt;&#160;</td><td class="memItemRight"><a class="el" href="#adeb44024ef4a26f9f09a643d20df243a">getStaticLoopIndexRange</a> (Value index)</td></tr>
-<tr class="memitem:ac1e96000e3215c0707f83b81cd80d0b2" id="r_ac1e96000e3215c0707f83b81cd80d0b2"><td class="memItemLeft">std::vector&lt; <a class="el" href="classllzk_1_1SourceRefIndex.html">SourceRefIndex</a> &gt;&#160;</td><td class="memItemRight"><a class="el" href="#ac1e96000e3215c0707f83b81cd80d0b2">getArrayAccessIndices</a> (<a class="el" href="classllzk_1_1array_1_1ArrayAccessOpInterface.html">ArrayAccessOpInterface</a> access, llvm::function_ref&lt; FailureOr&lt; DynamicAPInt &gt;(Value)&gt; getConstantIndex, llvm::function_ref&lt; std::optional&lt; <a class="el" href="classllzk_1_1SourceRefIndex.html#aab4ef4b7eaa659094577a744425dc6df">SourceRefIndex::IndexRange</a> &gt;(Value)&gt; getIndexRange)</td></tr>
+<tr class="memitem:ae016d17f3a8b38064edd7944212da639" id="r_ae016d17f3a8b38064edd7944212da639"><td class="memItemLeft"><a class="el" href="classllzk_1_1SourceRef.html#a6d3a2eebe39597a8d729892d18ba548c">SourceRef::Path</a>&#160;</td><td class="memItemRight"><a class="el" href="#ae016d17f3a8b38064edd7944212da639">getArrayAccessIndices</a> (<a class="el" href="classllzk_1_1array_1_1ArrayAccessOpInterface.html">ArrayAccessOpInterface</a> access, llvm::function_ref&lt; FailureOr&lt; DynamicAPInt &gt;(Value)&gt; getConstantIndex, llvm::function_ref&lt; std::optional&lt; <a class="el" href="classllzk_1_1SourceRefIndex.html#aab4ef4b7eaa659094577a744425dc6df">SourceRefIndex::IndexRange</a> &gt;(Value)&gt; getIndexRange)</td></tr>
 <tr class="memitem:a74d6f194169ab95bacb544cab669efd9" id="r_a74d6f194169ab95bacb544cab669efd9"><td class="memItemLeft"><a class="el" href="classllzk_1_1SourceRefSet.html">SourceRefSet</a>&#160;</td><td class="memItemRight"><a class="el" href="#a74d6f194169ab95bacb544cab669efd9">translateRef</a> (const <a class="el" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;ref, const <a class="el" href="#a1780e9185d5b6b142a646abf09ec26c7">SourceRefRemappings</a> &amp;translations)</td></tr>
 <tr class="memdesc:a74d6f194169ab95bacb544cab669efd9"><td class="mdescLeft">&#160;</td><td class="mdescRight">Resolve a callee reference against the actual arguments for every matching prefix.  <br /></td></tr>
 <tr class="memitem:afa48de8546ad8c80839a2697159d702a" id="r_afa48de8546ad8c80839a2697159d702a"><td class="memItemLeft">mlir::raw_ostream &amp;&#160;</td><td class="memItemRight"><a class="el" href="#afa48de8546ad8c80839a2697159d702a">operator&lt;&lt;</a> (mlir::raw_ostream &amp;os, const <a class="el" href="classllzk_1_1SourceRefLatticeValue.html">SourceRefLatticeValue</a> &amp;v)</td></tr>
@@ -653,8 +653,8 @@ Functions</h2></td></tr>
 <tr class="memitem:ac5aad07d4f58b4d6a45460663ab7a732" id="r_ac5aad07d4f58b4d6a45460663ab7a732"><td class="memItemLeft">mlir::raw_ostream &amp;&#160;</td><td class="memItemRight"><a class="el" href="#ac5aad07d4f58b4d6a45460663ab7a732">operator&lt;&lt;</a> (mlir::raw_ostream &amp;os, const <a class="el" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;rhs)</td></tr>
 <tr class="memitem:aa1b5271432cb94c5ae728c55743d4047" id="r_aa1b5271432cb94c5ae728c55743d4047"><td class="memItemLeft">std::optional&lt; <a class="el" href="classllzk_1_1SourceRefIndex.html#aab4ef4b7eaa659094577a744425dc6df">SourceRefIndex::IndexRange</a> &gt;&#160;</td><td class="memItemRight"><a class="el" href="#aa1b5271432cb94c5ae728c55743d4047">getStaticLoopIndexRange</a> (mlir::Value index)</td></tr>
 <tr class="memdesc:aa1b5271432cb94c5ae728c55743d4047"><td class="mdescLeft">&#160;</td><td class="mdescRight">Infer half-open bounds for an index from a statically bounded structured loop.  <br /></td></tr>
-<tr class="memitem:aba208bb82991b592e7b0c8eb56b0ebc8" id="r_aba208bb82991b592e7b0c8eb56b0ebc8"><td class="memItemLeft">std::vector&lt; <a class="el" href="classllzk_1_1SourceRefIndex.html">SourceRefIndex</a> &gt;&#160;</td><td class="memItemRight"><a class="el" href="#aba208bb82991b592e7b0c8eb56b0ebc8">getArrayAccessIndices</a> (<a class="el" href="classllzk_1_1array_1_1ArrayAccessOpInterface.html">array::ArrayAccessOpInterface</a> access, llvm::function_ref&lt; mlir::FailureOr&lt; llvm::DynamicAPInt &gt;(mlir::Value)&gt; getConstantIndex, llvm::function_ref&lt; std::optional&lt; <a class="el" href="classllzk_1_1SourceRefIndex.html#aab4ef4b7eaa659094577a744425dc6df">SourceRefIndex::IndexRange</a> &gt;(mlir::Value)&gt; getIndexRange=nullptr)</td></tr>
-<tr class="memdesc:aba208bb82991b592e7b0c8eb56b0ebc8"><td class="mdescLeft">&#160;</td><td class="mdescRight">Build a <a class="el" href="classllzk_1_1SourceRef.html" title="A reference to a &quot;source&quot;, which is the base value from which other SSA values are derived.">SourceRef</a> path from an array access.  <br /></td></tr>
+<tr class="memitem:a4dc33d6849c799e48e3d79c527b35077" id="r_a4dc33d6849c799e48e3d79c527b35077"><td class="memItemLeft"><a class="el" href="classllzk_1_1SourceRef.html#a6d3a2eebe39597a8d729892d18ba548c">SourceRef::Path</a>&#160;</td><td class="memItemRight"><a class="el" href="#a4dc33d6849c799e48e3d79c527b35077">getArrayAccessIndices</a> (<a class="el" href="classllzk_1_1array_1_1ArrayAccessOpInterface.html">array::ArrayAccessOpInterface</a> access, llvm::function_ref&lt; mlir::FailureOr&lt; llvm::DynamicAPInt &gt;(mlir::Value)&gt; getConstantIndex, llvm::function_ref&lt; std::optional&lt; <a class="el" href="classllzk_1_1SourceRefIndex.html#aab4ef4b7eaa659094577a744425dc6df">SourceRefIndex::IndexRange</a> &gt;(mlir::Value)&gt; getIndexRange=nullptr)</td></tr>
+<tr class="memdesc:a4dc33d6849c799e48e3d79c527b35077"><td class="mdescLeft">&#160;</td><td class="mdescRight">Build a <a class="el" href="classllzk_1_1SourceRef.html" title="A reference to a &quot;source&quot;, which is the base value from which other SSA values are derived.">SourceRef</a> path from an array access.  <br /></td></tr>
 <tr class="memitem:ad88b760d7ab8123cfff035385a670683" id="r_ad88b760d7ab8123cfff035385a670683"><td class="memTemplParams" colspan="2">template&lt;typename OpT&gt; </td></tr>
 <tr class="memitem:ad88b760d7ab8123cfff035385a670683 template"><td class="memItemLeft">mlir::RegisteredOperationName&#160;</td><td class="memItemRight"><a class="el" href="#ad88b760d7ab8123cfff035385a670683">getCheckRegisteredInfo</a> (mlir::MLIRContext *ctx)</td></tr>
 <tr class="memitem:ae4e8d048536cc8cc728bec99f1f7c0f4" id="r_ae4e8d048536cc8cc728bec99f1f7c0f4"><td class="memTemplParams" colspan="2">template&lt;typename OpTy, typename... Args&gt; </td></tr>
@@ -4723,14 +4723,14 @@ template&lt;typename OpClass, typename... Args&gt; </div>
 
 </div>
 </div>
-<a id="aba208bb82991b592e7b0c8eb56b0ebc8" name="aba208bb82991b592e7b0c8eb56b0ebc8"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#aba208bb82991b592e7b0c8eb56b0ebc8">&#9670;&#160;</a></span>getArrayAccessIndices() <span class="overload">[1/2]</span></h2>
+<a id="a4dc33d6849c799e48e3d79c527b35077" name="a4dc33d6849c799e48e3d79c527b35077"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a4dc33d6849c799e48e3d79c527b35077">&#9670;&#160;</a></span>getArrayAccessIndices() <span class="overload">[1/2]</span></h2>
 
 <div class="memitem">
 <div class="memproto">
       <table class="memname">
         <tr>
-          <td class="memname">std::vector&lt; <a class="el" href="classllzk_1_1SourceRefIndex.html">SourceRefIndex</a> &gt; llzk::getArrayAccessIndices </td>
+          <td class="memname"><a class="el" href="classllzk_1_1SourceRef.html#a6d3a2eebe39597a8d729892d18ba548c">SourceRef::Path</a> llzk::getArrayAccessIndices </td>
           <td>(</td>
           <td class="paramtype"><a class="el" href="classllzk_1_1array_1_1ArrayAccessOpInterface.html">array::ArrayAccessOpInterface</a></td>          <td class="paramname"><span class="paramname"><em>access</em></span>, </td>
         </tr>
@@ -4752,14 +4752,14 @@ template&lt;typename OpClass, typename... Args&gt; </div>
 
 </div>
 </div>
-<a id="ac1e96000e3215c0707f83b81cd80d0b2" name="ac1e96000e3215c0707f83b81cd80d0b2"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ac1e96000e3215c0707f83b81cd80d0b2">&#9670;&#160;</a></span>getArrayAccessIndices() <span class="overload">[2/2]</span></h2>
+<a id="ae016d17f3a8b38064edd7944212da639" name="ae016d17f3a8b38064edd7944212da639"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ae016d17f3a8b38064edd7944212da639">&#9670;&#160;</a></span>getArrayAccessIndices() <span class="overload">[2/2]</span></h2>
 
 <div class="memitem">
 <div class="memproto">
       <table class="memname">
         <tr>
-          <td class="memname">std::vector&lt; <a class="el" href="classllzk_1_1SourceRefIndex.html">SourceRefIndex</a> &gt; llzk::getArrayAccessIndices </td>
+          <td class="memname"><a class="el" href="classllzk_1_1SourceRef.html#a6d3a2eebe39597a8d729892d18ba548c">SourceRef::Path</a> llzk::getArrayAccessIndices </td>
           <td>(</td>
           <td class="paramtype"><a class="el" href="classllzk_1_1array_1_1ArrayAccessOpInterface.html">ArrayAccessOpInterface</a></td>          <td class="paramname"><span class="paramname"><em>access</em></span>, </td>
         </tr>
