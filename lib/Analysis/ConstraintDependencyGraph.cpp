@@ -889,13 +889,13 @@ struct DependencyPath {
   }
 };
 
-/// Recognize a zero initializer used as the identity of a reachable loop-carried sum.
-static std::optional<SourceRef> getNeutralWhileInitializer(DataFlowSolver &solver, Value value) {
+/// Return the non-carried addend of a reachable loop-carried sum initialized to zero.
+static Value getNeutralWhileSumAddend(DataFlowSolver &solver, Value value) {
   auto result = llvm::dyn_cast<OpResult>(value);
   auto whileOp =
       result ? llvm::dyn_cast_if_present<scf::WhileOp>(result.getDefiningOp()) : scf::WhileOp();
   if (!whileOp || !dataflow::isOperationLive(solver, whileOp.getYieldOp())) {
-    return std::nullopt;
+    return {};
   }
 
   unsigned resultNumber = result.getResultNumber();
@@ -903,12 +903,12 @@ static std::optional<SourceRef> getNeutralWhileInitializer(DataFlowSolver &solve
       resultNumber >= whileOp.getYieldOp().getNumOperands() ||
       whileOp.getConditionOp().getArgs()[resultNumber] !=
           whileOp.getBeforeArguments()[resultNumber]) {
-    return std::nullopt;
+    return {};
   }
   Value init = whileOp.getInits()[resultNumber];
   auto zero = init.getDefiningOp<felt::FeltConstantOp>();
   if (!zero || zero.getValue().getReducedValueOrRaw() != 0) {
-    return std::nullopt;
+    return {};
   }
 
   Value carried = whileOp.getAfter().front().getArgument(resultNumber);
@@ -916,9 +916,9 @@ static std::optional<SourceRef> getNeutralWhileInitializer(DataFlowSolver &solve
   auto add = yielded.getDefiningOp<felt::AddFeltOp>();
   // Doubling the accumulator keeps the result dependent on its zero initializer.
   if (!add || llvm::count(add->getOperands(), carried) != 1) {
-    return std::nullopt;
+    return {};
   }
-  return SourceRef(zero);
+  return add.getLhs() == carried ? add.getRhs() : add.getLhs();
 }
 
 } // namespace
@@ -1459,6 +1459,11 @@ SourceRefLatticeValue SourceRefAnalysis::getObservedDependencies(
         // A backedge can lead back to an argument already in this query.
         SourceRefLatticeValue dependencies;
         if (activeLoopValues.insert(val).second) {
+          // The accumulator starts at zero and only changes by this addend. Follow it once,
+          // including any explicit use it makes of the initializer or the accumulator.
+          if (Value addend = getNeutralWhileSumAddend(solver, val)) {
+            inputs->assign(1, addend);
+          }
           for (Value input : *inputs) {
             (void)dependencies.update(
                 input ? getObservedDependencies(solver, input, activeLoopValues)
@@ -1557,20 +1562,6 @@ SourceRefLatticeValue SourceRefAnalysis::getObservedDependencies(
     return dependencies;
   };
   SourceRefLatticeValue result = compute();
-  if (std::optional<SourceRef> neutralInitializer = getNeutralWhileInitializer(solver, val)) {
-    (void)result.remove(*neutralInitializer);
-    auto whileResult = llvm::cast<OpResult>(val);
-    auto whileOp = llvm::cast<scf::WhileOp>(whileResult.getDefiningOp());
-    Value carried = whileOp.getAfter().front().getArgument(whileResult.getResultNumber());
-    auto add = whileOp.getYieldOp()
-                   .getOperand(whileResult.getResultNumber())
-                   .getDefiningOp<felt::AddFeltOp>();
-    for (Value operand : add->getOperands()) {
-      if (operand != carried) {
-        (void)result.update(getObservedDependencies(solver, operand, activeLoopValues));
-      }
-    }
-  }
   if (WriteArrayOp write = getFullyOverwrittenLoopArrayWrite(val)) {
     auto read = val.getDefiningOp<ReadArrayOp>();
     auto loopResult = llvm::cast<OpResult>(read.getArrRef());
