@@ -1043,7 +1043,7 @@ void ConstraintDependencyGraph::walkConstrainOp(mlir::DataFlowSolver &solver, Op
       break;
     }
     auto ifOp = llvm::dyn_cast<scf::IfOp>(previous);
-    if (!ifOp) {
+    if (!ifOp || ifOp.getNumResults() != 0) {
       continue;
     }
     auto hasOnlyTerminator = [](Region &region) {

@@ -1910,8 +1910,10 @@ module attributes {llzk.lang} {
 }
 
 TEST_F(SourceRefTests, ConditionalMarkersRequireBothBooleanConstraints) {
-  auto runCase = [&](StringRef constraints, bool usesZero, bool usesOne, bool followsHelper) {
-    SCOPED_TRACE(constraints.str());
+  auto runCase = [&](StringRef constraints, bool usesZero, bool usesOne, bool followsHelper,
+                     StringRef conditional =
+                         "scf.if %condition { scf.yield } else { scf.yield }\n") {
+    SCOPED_TRACE(conditional.str() + constraints.str());
     std::string source = R"mlir(
 module attributes {llzk.lang} {
   struct.def @Conditional {
@@ -1937,12 +1939,8 @@ module attributes {llzk.lang} {
       %helperIsZero = bool.cmp eq(%helper, %zero)
       %helpersMatch = bool.cmp eq(%helperArg, %otherHelper)
       %condition = bool.and %helperIsZero, %helpersMatch : i1, i1
-      scf.if %condition {
-        scf.yield
-      } else {
-        scf.yield
-      }
 )mlir";
+    source += conditional;
     source += constraints;
     source += R"mlir(
       function.return
@@ -1977,6 +1975,13 @@ module attributes {llzk.lang} {
   const std::string zero = "      constrain.eq %out, %zero : !felt.type\n";
   const std::string one = "      constrain.eq %one, %out : !felt.type\n";
   runCase(zero + one, true, true, true);
+  runCase(zero + one, true, true, false, R"mlir(
+      %unused = scf.if %condition -> (!felt.type) {
+        scf.yield %zero : !felt.type
+      } else {
+        scf.yield %one : !felt.type
+      }
+)mlir");
   runCase(zero, true, false, false);
   runCase(one, false, true, false);
   runCase(
