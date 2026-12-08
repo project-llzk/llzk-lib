@@ -2754,6 +2754,96 @@ TEST_F(SourceRefTests, WholeArrayEqualityAliasesTranslateThroughArrayInitializer
   checkArrayInitializerAliases(ctx, constraints, "%zero, %one", false, false);
 }
 
+TEST_F(SourceRefTests, ConditionalMarkersRespectStridedScalarCallOperands) {
+  static constexpr auto source = R"mlir(
+!Values = !array.type<4 x !felt.type>
+module attributes {llzk.lang} {
+  struct.def @Child {
+    function.def @compute(%val: !felt.type, %helper: !felt.type) -> !struct.type<@Child> {
+      %self = struct.new : !struct.type<@Child>
+      function.return %self : !struct.type<@Child>
+    }
+    function.def @constrain(%self: !struct.type<@Child>, %val: !felt.type, %helper: !felt.type)
+        attributes {function.allow_constraint, function.allow_non_native_field_ops} {
+      %zero = felt.const 0
+      %one = felt.const 1
+      %condition = bool.cmp eq(%helper, %zero)
+      scf.if %condition { scf.yield }
+      constrain.eq %val, %zero : !felt.type
+      constrain.eq %val, %one : !felt.type
+      function.return
+    }
+  }
+  struct.def @Caller {
+    struct.member @out : !Values
+    struct.member @helper : !felt.type
+    struct.member @pairedOut : !Values
+    struct.member @helpers : !Values
+    function.def @compute(%child: !struct.type<@Child>) -> !struct.type<@Caller> {
+      %self = struct.new : !struct.type<@Caller>
+      function.return %self : !struct.type<@Caller>
+    }
+    function.def @constrain(%self: !struct.type<@Caller>, %child: !struct.type<@Child>)
+        attributes {function.allow_constraint, function.allow_non_native_field_ops} {
+      %out = struct.readm %self[@out]
+          : !struct.type<@Caller>, !Values
+      %helper = struct.readm %self[@helper] : !struct.type<@Caller>, !felt.type
+      %pairedOut = struct.readm %self[@pairedOut] : !struct.type<@Caller>, !Values
+      %helpers = struct.readm %self[@helpers] : !struct.type<@Caller>, !Values
+      %c0 = arith.constant 0 : index
+      %c2 = arith.constant 2 : index
+      %c3 = arith.constant 3 : index
+      %c4 = arith.constant 4 : index
+      %c1 = arith.constant 1 : index
+      %h0 = array.read %helpers[%c0] : !Values, !felt.type
+      %h1 = array.read %helpers[%c1] : !Values, !felt.type
+      %h2 = array.read %helpers[%c2] : !Values, !felt.type
+      %h3 = array.read %helpers[%c3] : !Values, !felt.type
+      %localHelpers = array.new %h0, %h1, %h2, %h3 : !Values
+      scf.for %i = %c0 to %c4 step %c2 {
+        %value = array.read %out[%i] : !Values, !felt.type
+        function.call @Child::@constrain(%child, %value, %helper)
+            : (!struct.type<@Child>, !felt.type, !felt.type) -> ()
+        %paired = array.read %pairedOut[%i] : !Values, !felt.type
+        %pointwise = array.read %localHelpers[%i] : !Values, !felt.type
+        function.call @Child::@constrain(%child, %paired, %pointwise)
+            : (!struct.type<@Child>, !felt.type, !felt.type) -> ()
+      }
+      %last = array.read %out[%c3] : !Values, !felt.type
+      %zero = felt.const 0
+      %one = felt.const 1
+      constrain.eq %last, %zero : !felt.type
+      constrain.eq %last, %one : !felt.type
+      function.return
+    }
+  }
+}
+)mlir";
+
+  auto mod = parseSourceString<ModuleOp>(source, ParserConfig(&ctx));
+  ASSERT_TRUE(mod);
+  auto structDef = mod->lookupSymbol<StructDefOp>("Caller");
+  auto self = structDef.getConstrainFuncOp().getArgument(0);
+  auto members = llvm::to_vector(structDef.getOps<MemberDefOp>());
+  ModuleAnalysisManager mam(*mod, nullptr);
+  AnalysisManager am = mam;
+  ConstraintDependencyGraphModuleAnalysis analysis(mod->getOperation());
+  ASSERT_TRUE(succeeded(analysis.ensureAnalysisRun(am)));
+  const auto &graph = analysis.getResult(structDef);
+
+  SourceRef helper(self, {SourceRefIndex(members[1])});
+  for (int64_t i = 0; i < 4; ++i) {
+    SourceRef element(self, {SourceRefIndex(members[0]), SourceRefIndex(i)});
+    EXPECT_EQ(graph.getConstrainingValues(element).contains(helper), i % 2 == 0) << i;
+    SourceRef paired(self, {SourceRefIndex(members[2]), SourceRefIndex(i)});
+    const auto deps = graph.getConstrainingValues(paired);
+    for (int64_t j = 0; j < 4; ++j) {
+      SourceRef pointwise(self, {SourceRefIndex(members[3]), SourceRefIndex(j)});
+      EXPECT_EQ(deps.contains(pointwise), i % 2 == 0 && i == j) << i << ", " << j;
+    }
+  }
+}
+
 TEST_F(SourceRefTests, BooleanEqualitiesTranslateOnlyThroughDirectCallOperands) {
   static constexpr auto source = R"mlir(
 module attributes {llzk.lang} {

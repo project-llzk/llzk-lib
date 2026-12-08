@@ -242,19 +242,20 @@ static void forEachLoopReadCoordinate(
   }
 }
 
-/// Visit the initializer elements actually read by an equality in a constant-bound for loop.
+/// Visit the initializer elements selected by a read in a constant-bound for loop.
 static void forEachLoopReadInitializer(
-    EmitEqualityOp eq, Value operand, llvm::function_ref<void(Value)> visit
+    Operation *use, Value operand, llvm::function_ref<void(Value)> visit,
+    std::optional<int64_t> tripLimit = std::nullopt
 ) {
   auto read = operand.getDefiningOp<ReadArrayOp>();
-  auto loop = llvm::dyn_cast<scf::ForOp>(eq->getParentOp());
+  auto loop = llvm::dyn_cast<scf::ForOp>(use->getParentOp());
   if (!read || !loop) {
     return;
   }
   auto elements = getReadOnlyArrayInitializers(read.getArrRef());
   if (!elements.empty()) {
     auto strides = mlir::computeStrides(read.getArrRefType().getShape());
-    forEachLoopReadCoordinate(read, loop, std::nullopt, [&](ArrayRef<int64_t> coordinates) {
+    forEachLoopReadCoordinate(read, loop, tripLimit, [&](ArrayRef<int64_t> coordinates) {
       visit(elements[checkedCast<size_t>(mlir::linearize(coordinates, strides))]);
     });
   }
@@ -262,8 +263,9 @@ static void forEachLoopReadInitializer(
 
 /// Return exact locations when an array read's source range does not prove which cells it visits.
 /// An empty selection means the visited coordinates could not be proven.
-static std::optional<SmallVector<SourceRef>>
-getSparseReadSelections(DataFlowSolver &solver, Operation *emitOp, Value operand) {
+static std::optional<SmallVector<SourceRef>> getSparseReadSelections(
+    DataFlowSolver &solver, Operation *use, Value operand, scf::ForOp specializeLoop = {}
+) {
   auto read = operand.getDefiningOp<ReadArrayOp>();
   if (!read) {
     return std::nullopt;
@@ -276,23 +278,32 @@ getSparseReadSelections(DataFlowSolver &solver, Operation *emitOp, Value operand
     auto loop = scf::getForInductionVarOwner(index);
     int64_t size = read.getArrRefType().getDimSize(checkedCast<unsigned>(dim));
     // A static unit-step loop covers its range when each dimension has its own IV.
-    if (loop && !ShapedType::isDynamic(size) && getConstantIntValue(loop.getStep()) == 1 &&
-        getStaticLoopIndexRange(index) && unitStepIndices.insert(index).second) {
+    if (loop && loop != specializeLoop && !ShapedType::isDynamic(size) &&
+        getConstantIntValue(loop.getStep()) == 1 && getStaticLoopIndexRange(index) &&
+        unitStepIndices.insert(index).second) {
       continue;
     }
-    auto base = getDirectReference(solver, read.getArrRef());
-    if (!base || !base->isRooted()) {
-      return std::nullopt;
-    }
+    // Bound the number of graph entries per read, including specialized call operands.
+    constexpr int64_t maxSparseSelections = 256;
     SmallVector<SourceRef> selections;
-    if (auto enclosingLoop = llvm::dyn_cast<scf::ForOp>(emitOp->getParentOp())) {
-      // Member arrays can be arbitrarily large. Bound the number of graph entries per read.
-      constexpr int64_t maxSparseSelections = 256;
-      forEachLoopReadCoordinate(
-          read, enclosingLoop, maxSparseSelections, [&](ArrayRef<int64_t> coords) {
-        selections.push_back(base->withSuffix(SourceRef::Path(coords.begin(), coords.end())));
+    auto base = getDirectReference(solver, read.getArrRef());
+    if (base && base->isRooted()) {
+      if (auto enclosingLoop = llvm::dyn_cast<scf::ForOp>(use->getParentOp())) {
+        forEachLoopReadCoordinate(
+            read, enclosingLoop, maxSparseSelections, [&](ArrayRef<int64_t> coords) {
+          selections.push_back(base->withSuffix(SourceRef::Path(coords.begin(), coords.end())));
+        }
+        );
       }
-      );
+    } else if (llvm::isa<CallOp>(use)) {
+      forEachLoopReadInitializer(use, operand, [&](Value initializer) {
+        if (auto ref = getDirectReference(solver, initializer)) {
+          selections.push_back(*ref);
+        }
+      }, maxSparseSelections);
+    } else {
+      // Direct equalities on local initializers resolve their elements in walkConstrainOp.
+      return std::nullopt;
     }
     return selections;
   }
@@ -1045,13 +1056,6 @@ ConstraintDependencyGraph::computeConstraints(DataFlowSolver &solver, AnalysisMa
     }
     // Nested
     auto calledStruct = fn.getOperation()->getParentOfType<StructDefOp>();
-    SourceRefRemappings translations, identityTranslations;
-
-    // Map fn parameters to args in the call op
-    for (auto [arg, operand] : llvm::zip_equal(fn.getArguments(), fnCall.getArgOperands())) {
-      translations.emplace_back(SourceRef(arg), SourceRefAnalysis::getValueState(solver, operand));
-      mapDirectCallOperand(solver, tables, arg, operand, identityTranslations);
-    }
     auto &childAnalysis =
         am.getChildAnalysis<ConstraintDependencyGraphStructAnalysis>(calledStruct);
     if (!childAnalysis.constructed(ctx)) {
@@ -1060,47 +1064,48 @@ ConstraintDependencyGraph::computeConstraints(DataFlowSolver &solver, AnalysisMa
           "could not construct CDG for child struct"
       );
     }
-    auto translatedCDG = childAnalysis.getResult(ctx).translate(translations, identityTranslations);
-    // Update the refMap with the translation
-    const auto &translatedRef2Val = translatedCDG.getRef2Val();
-    ref2Val.insert(translatedRef2Val.begin(), translatedRef2Val.end());
-
-    // Now, union sets based on the translation
-    // We should be able to just merge what is in the translatedCDG to the current CDG
-    auto &tSets = translatedCDG.signalSets;
-    for (const auto *entry : tSets) {
-      if (!entry->isLeader()) {
-        continue;
-      }
-      auto leader = entry->getData();
-      for (const SourceRef &member : tSets.members(*entry)) {
-        signalSets.unionSets(leader, member);
-      }
+    const auto &child = childAnalysis.getResult(ctx);
+    auto operands = fnCall.getArgOperands();
+    SmallVector<std::optional<SmallVector<SourceRef>>> selections;
+    for (Value operand : operands) {
+      selections.push_back(getSparseReadSelections(solver, fnCall, operand));
     }
-    for (const auto &[source, targets] : translatedCDG.dependencyEdges) {
-      for (const auto &[target, elementwise] : targets.pairs) {
-        addDependencyEdge(source, target, elementwise);
-      }
-    }
-    for (const auto &group : translatedCDG.dependencyGroups) {
-      addDependencyGroup(group);
-    }
-    for (const auto &[source, targets] : translatedCDG.conditionalDependencyEdges) {
-      conditionalDependencyEdges[source].insert(targets.begin(), targets.end());
-    }
-    for (const auto *entry : translatedCDG.equalityAliases) {
-      if (entry->isLeader()) {
-        for (const SourceRef &member : translatedCDG.equalityAliases.members(*entry)) {
-          equalityAliases.unionSets(entry->getData(), member);
+    auto loop = dyn_cast<scf::ForOp>(fnCall->getParentOp());
+    auto tripCount = loop ? loop.getStaticTripCount() : std::nullopt;
+    uint64_t trips = tripCount ? tripCount->getLimitedValue() : 0;
+    // When any operand is specialized, project other reads of the same IV into
+    // the same iteration. A diagonal and a row read can share a unit-step loop.
+    if (trips && llvm::any_of(selections, [&](const auto &s) { return s && s->size() == trips; })) {
+      for (auto [operand, selected] : llvm::zip_equal(operands, selections)) {
+        if (!selected) {
+          selected = getSparseReadSelections(solver, fnCall, operand, loop);
         }
       }
     }
-    for (const auto &[ref, literals] : translatedCDG.booleanEqualities) {
-      booleanEqualities[ref] |= literals;
+    SourceRefRemappings translations, identities;
+    DenseSet<Value> inexactArgs;
+    SmallVector<std::pair<unsigned, size_t>> perIteration;
+    for (auto [arg, operand, selected] : llvm::zip_equal(fn.getArguments(), operands, selections)) {
+      translations.emplace_back(SourceRef(arg), SourceRefAnalysis::getValueState(solver, operand));
+      if (!selected) {
+        mapDirectCallOperand(solver, tables, arg, operand, identities);
+      } else if (trips && selected->size() == trips) {
+        perIteration.emplace_back(arg.getArgNumber(), identities.size());
+        identities.emplace_back(SourceRef(arg), SourceRefLatticeValue());
+      } else {
+        // Its bounding range is still an ordinary dependency, but cannot prove
+        // a boolean equality or locate a conditional edge for this operand.
+        inexactArgs.insert(arg);
+      }
     }
-    // And update the constant sets
-    for (auto &[ref, constSet] : translatedCDG.constantSets) {
-      constantSets[ref].insert(constSet.begin(), constSet.end());
+    // Translate all operands together, once per actual call, to preserve their correspondence.
+    for (size_t i = 0, count = perIteration.empty() ? 1 : trips; i < count; ++i) {
+      for (auto [arg, identity] : perIteration) {
+        SourceRefLatticeValue actual((*selections[arg])[i]);
+        translations[arg].second = actual;
+        identities[identity].second = std::move(actual);
+      }
+      mergeTranslatedGraph(child.translate(translations, identities, inexactArgs));
     }
   };
   if (!ctx.runIntraproceduralAnalysis()) {
@@ -1109,6 +1114,47 @@ ConstraintDependencyGraph::computeConstraints(DataFlowSolver &solver, AnalysisMa
 
   propagateBooleanEqualities(booleanEqualities);
   return success();
+}
+
+void ConstraintDependencyGraph::mergeTranslatedGraph(
+    const ConstraintDependencyGraph &translatedCDG
+) {
+  for (const auto &[ref, values] : translatedCDG.ref2Val) {
+    ref2Val[ref].insert(values.begin(), values.end());
+  }
+  for (const auto *entry : translatedCDG.signalSets) {
+    if (!entry->isLeader()) {
+      continue;
+    }
+    auto leader = entry->getData();
+    for (const SourceRef &member : translatedCDG.signalSets.members(*entry)) {
+      signalSets.unionSets(leader, member);
+    }
+  }
+  for (const auto &[source, targets] : translatedCDG.dependencyEdges) {
+    for (const auto &[target, elementwise] : targets.pairs) {
+      addDependencyEdge(source, target, elementwise);
+    }
+  }
+  for (const auto &group : translatedCDG.dependencyGroups) {
+    addDependencyGroup(group);
+  }
+  for (const auto &[source, targets] : translatedCDG.conditionalDependencyEdges) {
+    conditionalDependencyEdges[source].insert(targets.begin(), targets.end());
+  }
+  for (const auto *entry : translatedCDG.equalityAliases) {
+    if (entry->isLeader()) {
+      for (const SourceRef &member : translatedCDG.equalityAliases.members(*entry)) {
+        equalityAliases.unionSets(entry->getData(), member);
+      }
+    }
+  }
+  for (const auto &[ref, literals] : translatedCDG.booleanEqualities) {
+    booleanEqualities[ref] |= literals;
+  }
+  for (const auto &[ref, constSet] : translatedCDG.constantSets) {
+    constantSets[ref].insert(constSet.begin(), constSet.end());
+  }
 }
 
 void ConstraintDependencyGraph::propagateBooleanEqualities(BooleanEqualities &equalities) const {
@@ -1531,7 +1577,8 @@ void ConstraintDependencyGraph::translateBooleanEqualities(
 }
 
 ConstraintDependencyGraph ConstraintDependencyGraph::translate(
-    const SourceRefRemappings &translation, const SourceRefRemappings &identityTranslation
+    const SourceRefRemappings &translation, const SourceRefRemappings &identityTranslation,
+    const DenseSet<Value> &inexactArgs
 ) const {
   ConstraintDependencyGraph res(mod, structDef, ctx);
   translateBooleanEqualities(identityTranslation, res);
@@ -1683,6 +1730,10 @@ ConstraintDependencyGraph ConstraintDependencyGraph::translate(
     remainingMatches -= scratch.size();
     return internalEdges.try_emplace(selection, std::move(scratch)).first->second;
   };
+  auto hasInexactMapping = [&](const SourceRef &ref) {
+    auto root = ref.getRoot();
+    return succeeded(root) && inexactArgs.contains(*root);
+  };
   auto translateEdgesFrom = [&](const SourceRef &source, ArrayRef<unsigned> sourceGroups) {
     const auto &translatedSources = translateEndpoint(source).first;
     if (!hasSignal(translatedSources)) {
@@ -1729,6 +1780,9 @@ ConstraintDependencyGraph ConstraintDependencyGraph::translate(
         if (translatedTargets.empty()) {
           continue;
         }
+      }
+      if (conditional && (hasInexactMapping(path.source) || hasInexactMapping(path.target))) {
+        continue;
       }
       const auto &sources =
           path.source == source ? translatedSources : translateEndpoint(path.source).first;

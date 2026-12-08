@@ -17,6 +17,7 @@
 
 #include <mlir/Pass/AnalysisManager.h>
 
+#include <llvm/ADT/DenseSet.h>
 #include <llvm/ADT/EquivalenceClasses.h>
 #include <llvm/ADT/SmallVector.h>
 
@@ -271,10 +272,14 @@ private:
   /// @return mlir::success() if no issues were encountered, mlir::failure() otherwise
   mlir::LogicalResult computeConstraints(mlir::DataFlowSolver &solver, mlir::AnalysisManager &am);
 
-  /// Translate boolean equalities only through call operands that identify a single reference.
+  /// Map boolean evidence through exact operand identities. Omit marker edges on inexact arguments.
   ConstraintDependencyGraph translate(
-      const SourceRefRemappings &translation, const SourceRefRemappings &identityTranslation
+      const SourceRefRemappings &translation, const SourceRefRemappings &identityTranslation,
+      const mlir::DenseSet<mlir::Value> &inexactArgs = {}
   ) const;
+
+  /// Merge the translated dependencies and equality evidence for one constrain call.
+  void mergeTranslatedGraph(const ConstraintDependencyGraph &translatedCDG);
 
   /// Translate literal evidence and equalities at matching coordinates of call operands.
   void translateBooleanEqualities(
