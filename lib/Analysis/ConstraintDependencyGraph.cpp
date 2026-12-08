@@ -131,9 +131,40 @@ static std::optional<SourceRef> getDirectReference(DataFlowSolver &solver, Value
   return ref;
 }
 
+/// Uses that observe an array's contents or shape directly.
+static bool isReadOnlyArrayUse(Operation *user) {
+  return isa<ReadArrayOp, ArrayLengthOp, EmitEqualityOp, EmitContainmentOp>(user);
+}
+
+/// Check that each constrain argument receiving the array still refers to its initial contents.
+static bool hasReadOnlyConstrainUses(BlockArgument arg, SymbolTableCollection &tables) {
+  llvm::SmallSetVector<BlockArgument, 4> arguments;
+  arguments.insert(arg);
+  for (size_t i = 0; i < arguments.size(); ++i) {
+    for (OpOperand &use : arguments[i].getUses()) {
+      Operation *user = use.getOwner();
+      if (isReadOnlyArrayUse(user)) {
+        continue;
+      }
+      auto call = llvm::dyn_cast<CallOp>(user);
+      if (!call) {
+        return false;
+      }
+      auto callee = resolveCallableSilently<FuncDefOp>(tables, call);
+      if (failed(callee) || !callee->get().isStructConstrain() || callee->get().isExternal()) {
+        return false;
+      }
+      unsigned position = use.getOperandNumber() - call.getArgOperands().getBeginOperandIndex();
+      arguments.insert(callee->get().getArgument(position));
+    }
+  }
+  return true;
+}
+
 /// Map exact child locations to the values they denote at this call.
 static void mapDirectCallOperand(
-    DataFlowSolver &solver, BlockArgument arg, Value operand, SourceRefRemappings &identities
+    DataFlowSolver &solver, SymbolTableCollection &tables, BlockArgument arg, Value operand,
+    SourceRefRemappings &identities
 ) {
   if (auto ref = getDirectReference(solver, operand)) {
     identities.emplace_back(SourceRef(arg), SourceRefLatticeValue(*ref));
@@ -143,15 +174,13 @@ static void mapDirectCallOperand(
   if (!array || array.getElements().empty() || !array.getType().hasStaticShape()) {
     return;
   }
-  auto isRead = [](Operation *user) {
-    return isa<ReadArrayOp, ArrayLengthOp, EmitEqualityOp, EmitContainmentOp>(user);
+  // Extracts and calls copy the caller's array. Constraints on a forwarded copy must
+  // still refer to the corresponding initializer element.
+  auto keepsInitializers = [](Operation *user) {
+    return isReadOnlyArrayUse(user) || isa<ExtractArrayOp, CallOp>(user);
   };
-  // Extracts and calls copy the caller's array. The callee must read its own copy directly.
-  if (!llvm::all_of(
-          array->getUsers(),
-          [&](Operation *user) { return isRead(user) || isa<ExtractArrayOp, CallOp>(user); }
-      ) ||
-      !llvm::all_of(arg.getUsers(), isRead)) {
+  if (!llvm::all_of(array->getUsers(), keepsInitializers) ||
+      !hasReadOnlyConstrainUses(arg, tables)) {
     return;
   }
   auto strides = mlir::computeStrides(array.getType().getShape());
@@ -858,7 +887,7 @@ ConstraintDependencyGraph::computeConstraints(DataFlowSolver &solver, AnalysisMa
     // Map fn parameters to args in the call op
     for (auto [arg, operand] : llvm::zip_equal(fn.getArguments(), fnCall.getArgOperands())) {
       translations.emplace_back(SourceRef(arg), SourceRefAnalysis::getValueState(solver, operand));
-      mapDirectCallOperand(solver, arg, operand, identityTranslations);
+      mapDirectCallOperand(solver, tables, arg, operand, identityTranslations);
     }
     auto &childAnalysis =
         am.getChildAnalysis<ConstraintDependencyGraphStructAnalysis>(calledStruct);

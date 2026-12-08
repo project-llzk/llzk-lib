@@ -2098,6 +2098,86 @@ module attributes {llzk.lang} {
   }
 }
 
+TEST_F(SourceRefTests, BooleanEqualitiesTranslateThroughForwardedArrayInitializers) {
+  auto runCase = [&](StringRef beforeRead, bool expectHelper) {
+    SCOPED_TRACE(beforeRead.str());
+    std::string source = R"mlir(
+!Pair = !array.type<2 x !felt.type>
+module attributes {llzk.lang} {
+  struct.def @Leaf {
+    struct.member @helper : !felt.type
+    function.def @compute(%values: !Pair) -> !struct.type<@Leaf> {
+      %self = struct.new : !struct.type<@Leaf>
+      function.return %self : !struct.type<@Leaf>
+    }
+    function.def @constrain(%self: !struct.type<@Leaf>, %values: !Pair)
+        attributes {function.allow_constraint, function.allow_non_native_field_ops} {
+      %helper = struct.readm %self[@helper] : !struct.type<@Leaf>, !felt.type
+      %zero = felt.const 0
+      %one = felt.const 1
+      %i = arith.constant 0 : index
+)mlir" + beforeRead.str() +
+                         R"mlir(
+      %first = array.read %values[%i] : !Pair, !felt.type
+      %condition = bool.cmp eq(%helper, %zero)
+      scf.if %condition { scf.yield } else { scf.yield }
+      constrain.eq %first, %zero : !felt.type
+      constrain.eq %first, %one : !felt.type
+      function.return
+    }
+  }
+  struct.def @Relay {
+    function.def @compute(%leaf: !struct.type<@Leaf>, %values: !Pair) -> !struct.type<@Relay> {
+      %self = struct.new : !struct.type<@Relay>
+      function.return %self : !struct.type<@Relay>
+    }
+    function.def @constrain(%self: !struct.type<@Relay>, %leaf: !struct.type<@Leaf>, %values: !Pair)
+        attributes {function.allow_constraint, function.allow_non_native_field_ops} {
+      function.call @Leaf::@constrain(%leaf, %values) : (!struct.type<@Leaf>, !Pair) -> ()
+      function.return
+    }
+  }
+  struct.def @Caller {
+    function.def @compute(%leaf: !struct.type<@Leaf>, %relay: !struct.type<@Relay>,
+                          %out0: !felt.type, %out1: !felt.type, %direct: !felt.type)
+        -> !struct.type<@Caller> {
+      %self = struct.new : !struct.type<@Caller>
+      function.return %self : !struct.type<@Caller>
+    }
+    function.def @constrain(%self: !struct.type<@Caller>, %leaf: !struct.type<@Leaf>,
+                            %relay: !struct.type<@Relay>, %out0: !felt.type,
+                            %out1: !felt.type, %direct: !felt.type)
+        attributes {function.allow_constraint, function.allow_non_native_field_ops} {
+      %directPair = array.new %direct, %out1 : !Pair
+      function.call @Leaf::@constrain(%leaf, %directPair) : (!struct.type<@Leaf>, !Pair) -> ()
+      %pair = array.new %out0, %out1 : !Pair
+      function.call @Relay::@constrain(%relay, %leaf, %pair)
+          : (!struct.type<@Relay>, !struct.type<@Leaf>, !Pair) -> ()
+      function.return
+    }
+  }
+}
+)mlir";
+    auto mod = parseSourceString<ModuleOp>(source, ParserConfig(&ctx));
+    ASSERT_TRUE(mod);
+    auto leaf = mod->lookupSymbol<StructDefOp>("Leaf");
+    auto caller = mod->lookupSymbol<StructDefOp>("Caller");
+    ModuleAnalysisManager mam(*mod, nullptr);
+    AnalysisManager am = mam;
+    ConstraintDependencyGraphModuleAnalysis analysis(mod->getOperation());
+    ASSERT_TRUE(succeeded(analysis.ensureAnalysisRun(am)));
+    const auto &graph = analysis.getResult(caller);
+    auto fn = caller.getConstrainFuncOp();
+    SourceRef helper(fn.getArgument(1), {SourceRefIndex(*leaf.getOps<MemberDefOp>().begin())});
+    SourceRef out0(fn.getArgument(3)), out1(fn.getArgument(4)), direct(fn.getArgument(5));
+    EXPECT_EQ(graph.getConstrainingValues(direct).contains(helper), expectHelper);
+    EXPECT_EQ(graph.getConstrainingValues(out0).contains(helper), expectHelper);
+    EXPECT_FALSE(graph.getConstrainingValues(out1).contains(helper));
+  };
+  runCase("", true);
+  runCase("      array.write %values[%i] = %one : !Pair, !felt.type", false);
+}
+
 TEST_F(SourceRefTests, RangedBooleanEqualitiesTranslateThroughArrayInitializers) {
   static constexpr auto source = R"mlir(
 !Values = !array.type<3 x !felt.type>
