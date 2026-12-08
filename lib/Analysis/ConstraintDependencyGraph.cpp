@@ -25,12 +25,14 @@
 #include <mlir/Analysis/DataFlow/DenseAnalysis.h>
 #include <mlir/Dialect/SCF/IR/SCF.h>
 #include <mlir/Dialect/Utils/IndexingUtils.h>
+#include <mlir/Dialect/Utils/StaticValueUtils.h>
 #include <mlir/IR/Value.h>
 
 #include <llvm/ADT/STLExtras.h>
 #include <llvm/ADT/SetVector.h>
 #include <llvm/ADT/SmallBitVector.h>
 #include <llvm/Support/Debug.h>
+#include <llvm/Support/MathExtras.h>
 
 #include <map>
 #include <numeric>
@@ -167,6 +169,52 @@ static std::optional<SourceRef> getDirectReference(DataFlowSolver &solver, Value
     value = read->getOperand(0);
   }
   return ref;
+}
+
+/// Visit the initializer elements actually read by an equality in a constant-bound for loop.
+static void forEachLoopReadInitializer(
+    EmitEqualityOp eq, Value operand, llvm::function_ref<void(Value)> visit
+) {
+  auto read = operand.getDefiningOp<ReadArrayOp>();
+  auto loop = llvm::dyn_cast<scf::ForOp>(eq->getParentOp());
+  if (!read || !loop || !llvm::is_contained(read.getIndices(), loop.getInductionVar())) {
+    return;
+  }
+  auto elements = getReadOnlyArrayInitializers(read.getArrRef());
+  if (elements.empty()) {
+    return;
+  }
+  auto lower = getConstantIntValue(loop.getLowerBound());
+  auto upper = getConstantIntValue(loop.getUpperBound());
+  auto step = getConstantIntValue(loop.getStep());
+  if (!lower || !upper || !step || *lower < 0 || *upper <= *lower || *step <= 0) {
+    return;
+  }
+
+  SmallVector<int64_t> coordinates;
+  SmallVector<size_t> inductionDims;
+  for (auto [dim, index] : llvm::enumerate(read.getIndices())) {
+    if (index == loop.getInductionVar()) {
+      inductionDims.push_back(dim);
+      coordinates.push_back(*lower);
+    } else if (auto constant = getConstantIntValue(index)) {
+      coordinates.push_back(*constant);
+    } else {
+      return;
+    }
+  }
+  auto indexGen = ArrayIndexGen::from(read.getArrRefType());
+  int64_t trips = llvm::divideCeilSigned(*upper - *lower, *step);
+  for (int64_t trip = 0; trip < trips; ++trip) {
+    for (size_t dim : inductionDims) {
+      coordinates[dim] = *lower + trip * *step;
+    }
+    auto offset = indexGen.linearize(ArrayRef<int64_t>(coordinates));
+    if (!offset) {
+      break;
+    }
+    visit(elements[checkedCast<size_t>(*offset)]);
+  }
 }
 
 /// Check that uses of the array, including forwarded arguments and extracted rows,
@@ -1139,12 +1187,23 @@ void ConstraintDependencyGraph::walkConstrainOp(mlir::DataFlowSolver &solver, Op
   if (auto eq = llvm::dyn_cast<EmitEqualityOp>(emitOp)) {
     auto lhs = getDirectReference(solver, eq.getLhs());
     auto rhs = getDirectReference(solver, eq.getRhs());
-    if (lhs && rhs && lhs->isConstant() != rhs->isConstant()) {
-      const SourceRef &literal = lhs->isConstant() ? *lhs : *rhs;
-      const SourceRef &signal = lhs->isConstant() ? *rhs : *lhs;
+    const bool lhsConstant = lhs && lhs->isConstant();
+    const bool rhsConstant = rhs && rhs->isConstant();
+    if (lhsConstant != rhsConstant) {
+      const SourceRef &literal = lhsConstant ? *lhs : *rhs;
+      const auto &signal = lhsConstant ? rhs : lhs;
       const bool isOne = literal.isConstantLiteral(1);
       if (isOne || literal.isConstantLiteral(0)) {
-        booleanEqualities[signal].set(isOne);
+        if (signal) {
+          booleanEqualities[*signal].set(isOne);
+        } else {
+          Value operand = lhsConstant ? eq.getRhs() : eq.getLhs();
+          forEachLoopReadInitializer(eq, operand, [&](Value element) {
+            if (auto ref = getDirectReference(solver, element); ref && ref->isRooted()) {
+              booleanEqualities[*ref].set(isOne);
+            }
+          });
+        }
       }
     } else if (lhs && rhs && lhs->isRooted() && rhs->isRooted() && *lhs != *rhs) {
       if (!hasIndexRange(*lhs) && !hasIndexRange(*rhs)) {

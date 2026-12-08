@@ -2049,6 +2049,56 @@ module attributes {llzk.lang} {
   );
 }
 
+TEST_F(SourceRefTests, BooleanEqualitiesThroughBoundedLocalInitializerReads) {
+  static constexpr auto source = R"mlir(
+!Values = !array.type<6 x !felt.type>
+module attributes {llzk.lang} {
+  struct.def @Local {
+    function.def @compute(%helper: !felt.type, %out0: !felt.type, %out1: !felt.type,
+                          %x: !felt.type, %outside: !felt.type) -> !struct.type<@Local> {
+      %self = struct.new : !struct.type<@Local>
+      function.return %self : !struct.type<@Local>
+    }
+    function.def @constrain(%self: !struct.type<@Local>, %helper: !felt.type, %out0: !felt.type,
+                            %out1: !felt.type, %x: !felt.type, %outside: !felt.type)
+        attributes {function.allow_constraint, function.allow_non_native_field_ops} {
+      %zero = felt.const 0
+      %one = felt.const 1
+      %condition = bool.cmp eq(%helper, %zero)
+      %double = felt.add %x, %x
+      %values = array.new %outside, %out0, %outside, %double, %outside, %out1 : !Values
+      %c1 = arith.constant 1 : index
+      %c2 = arith.constant 2 : index
+      %c6 = arith.constant 6 : index
+      scf.for %i = %c1 to %c6 step %c2 {
+        %value = array.read %values[%i] : !Values, !felt.type
+        scf.if %condition { scf.yield } else { scf.yield }
+        constrain.eq %value, %zero : !felt.type
+        constrain.eq %value, %one : !felt.type
+      }
+      function.return
+    }
+  }
+}
+)mlir";
+  auto mod = parseSourceString<ModuleOp>(source, ParserConfig(&ctx));
+  ASSERT_TRUE(mod);
+  auto local = mod->lookupSymbol<StructDefOp>("Local");
+  ModuleAnalysisManager mam(*mod, nullptr);
+  AnalysisManager am = mam;
+  ConstraintDependencyGraphModuleAnalysis analysis(mod->getOperation());
+  ASSERT_TRUE(succeeded(analysis.ensureAnalysisRun(am)));
+
+  auto fn = local.getConstrainFuncOp();
+  const auto &graph = analysis.getResult(local);
+  SourceRef helper(fn.getArgument(1)), out0(fn.getArgument(2)), out1(fn.getArgument(3));
+  SourceRef x(fn.getArgument(4)), outside(fn.getArgument(5));
+  EXPECT_TRUE(graph.getConstrainingValues(out0).contains(helper));
+  EXPECT_TRUE(graph.getConstrainingValues(out1).contains(helper));
+  EXPECT_FALSE(graph.getConstrainingValues(x).contains(helper));
+  EXPECT_FALSE(graph.getConstrainingValues(outside).contains(helper));
+}
+
 TEST_F(SourceRefTests, BooleanEqualitiesTranslateThroughDirectArrayInitializers) {
   static constexpr auto source = R"mlir(
 !Pair = !array.type<2 x !felt.type>
