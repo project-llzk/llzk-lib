@@ -1101,13 +1101,21 @@ ConstraintDependencyGraph::computeConstraints(DataFlowSolver &solver, AnalysisMa
     }
     const auto &child = childAnalysis.getResult(ctx);
     auto operands = fnCall.getArgOperands();
-    SmallVector<std::optional<SmallVector<SourceRef>>> selections;
-    for (Value operand : operands) {
-      selections.push_back(getSparseReadSelections(solver, fnCall, operand));
-    }
     auto loop = dyn_cast<scf::ForOp>(fnCall->getParentOp());
     auto tripCount = loop ? loop.getStaticTripCount() : std::nullopt;
     uint64_t trips = tripCount ? tripCount->getLimitedValue() : 0;
+    SmallVector<std::optional<SmallVector<SourceRef>>> selections;
+    for (Value operand : operands) {
+      auto &selected = selections.emplace_back(getSparseReadSelections(solver, fnCall, operand));
+      // A contiguous read of local initializers can name a different scalar on each iteration.
+      if (!selected && trips && operand.getDefiningOp<ReadArrayOp>() &&
+          !getDirectReference(solver, operand)) {
+        auto elements = getSparseReadSelections(solver, fnCall, operand, loop);
+        if (elements && elements->size() == trips) {
+          selected = std::move(elements);
+        }
+      }
+    }
     // When any operand is specialized, project other reads of the same IV into
     // the same iteration. A diagonal and a row read can share a unit-step loop.
     if (trips && llvm::any_of(selections, [&](const auto &s) { return s && s->size() == trips; })) {

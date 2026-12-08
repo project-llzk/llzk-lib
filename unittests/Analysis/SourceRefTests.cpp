@@ -3019,9 +3019,10 @@ TEST_F(SourceRefTests, WholeArrayEqualityAliasesTranslateThroughArrayInitializer
   checkArrayInitializerAliases(ctx, constraints, "%zero, %one", false, false);
 }
 
-TEST_F(SourceRefTests, ConditionalMarkersRespectStridedScalarCallOperands) {
+TEST_F(SourceRefTests, ConditionalMarkersRespectLoopIndexedScalarCallOperands) {
   static constexpr auto source = R"mlir(
 !Values = !array.type<4 x !felt.type>
+!Pair = !array.type<2 x !felt.type>
 module attributes {llzk.lang} {
   struct.def @Child {
     function.def @compute(%val: !felt.type, %helper: !felt.type) -> !struct.type<@Child> {
@@ -3044,6 +3045,8 @@ module attributes {llzk.lang} {
     struct.member @helper : !felt.type
     struct.member @pairedOut : !Values
     struct.member @helpers : !Values
+    struct.member @out0 : !felt.type
+    struct.member @out1 : !felt.type
     function.def @compute(%child: !struct.type<@Child>) -> !struct.type<@Caller> {
       %self = struct.new : !struct.type<@Caller>
       function.return %self : !struct.type<@Caller>
@@ -3072,6 +3075,14 @@ module attributes {llzk.lang} {
         %paired = array.read %pairedOut[%i] : !Values, !felt.type
         %pointwise = array.read %localHelpers[%i] : !Values, !felt.type
         function.call @Child::@constrain(%child, %paired, %pointwise)
+            : (!struct.type<@Child>, !felt.type, !felt.type) -> ()
+      }
+      %out0 = struct.readm %self[@out0] : !struct.type<@Caller>, !felt.type
+      %out1 = struct.readm %self[@out1] : !struct.type<@Caller>, !felt.type
+      %values = array.new %out0, %out1 : !Pair
+      scf.for %i = %c0 to %c2 step %c1 {
+        %value = array.read %values[%i] : !Pair, !felt.type
+        function.call @Child::@constrain(%child, %value, %helper)
             : (!struct.type<@Child>, !felt.type, !felt.type) -> ()
       }
       %last = array.read %out[%c3] : !Values, !felt.type
@@ -3106,6 +3117,10 @@ module attributes {llzk.lang} {
       SourceRef pointwise(self, {SourceRefIndex(members[3]), SourceRefIndex(j)});
       EXPECT_EQ(deps.contains(pointwise), i % 2 == 0 && i == j) << i << ", " << j;
     }
+  }
+  for (auto member : {members[4], members[5]}) {
+    SourceRef output(self, {SourceRefIndex(member)});
+    EXPECT_TRUE(graph.getConstrainingValues(output).contains(helper)) << member.getSymName().str();
   }
 }
 
