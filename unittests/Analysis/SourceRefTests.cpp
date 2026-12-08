@@ -2484,6 +2484,68 @@ module attributes {llzk.lang} {
   EXPECT_FALSE(graph.getConstrainingValues(outside).contains(helper));
 }
 
+TEST_F(SourceRefTests, BooleanEqualitiesFromPairedInitializerReads) {
+  auto runCase = [&](StringRef bounds, StringRef equalityOperands, int expectedOutput) {
+    SCOPED_TRACE(bounds.str());
+    std::string source = R"mlir(
+!Pair = !array.type<2 x !felt.type>
+module attributes {llzk.lang} {
+  struct.def @Local {
+    struct.member @out0 : !felt.type
+    struct.member @out1 : !felt.type
+    struct.member @helper : !felt.type
+    function.def @compute() -> !struct.type<@Local> {
+      %self = struct.new : !struct.type<@Local>
+      function.return %self : !struct.type<@Local>
+    }
+    function.def @constrain(%self: !struct.type<@Local>)
+        attributes {function.allow_constraint, function.allow_non_native_field_ops} {
+      %out0 = struct.readm %self[@out0] : !struct.type<@Local>, !felt.type
+      %out1 = struct.readm %self[@out1] : !struct.type<@Local>, !felt.type
+      %helper = struct.readm %self[@helper] : !struct.type<@Local>, !felt.type
+      %zero = felt.const 0
+      %one = felt.const 1
+      %sum = felt.add %one, %one
+      %values = array.new %out0, %out1 : !Pair
+      %bounds = array.new )mlir" +
+                         bounds.str() + R"mlir( : !Pair
+      %condition = bool.cmp eq(%helper, %zero)
+      %c0 = arith.constant 0 : index
+      %c1 = arith.constant 1 : index
+      %c2 = arith.constant 2 : index
+      scf.for %i = %c0 to %c2 step %c1 {
+        %v = array.read %values[%i] : !Pair, !felt.type
+        %b = array.read %bounds[%i] : !Pair, !felt.type
+        scf.if %condition { scf.yield }
+        constrain.eq %v, %zero : !felt.type
+        constrain.eq )mlir" +
+                         equalityOperands.str() + R"mlir( : !felt.type
+      }
+      function.return
+    }
+  }
+}
+)mlir";
+    auto mod = parseSourceString<ModuleOp>(source, ParserConfig(&ctx));
+    ASSERT_TRUE(mod);
+    auto local = mod->lookupSymbol<StructDefOp>("Local");
+    ModuleAnalysisManager mam(*mod, nullptr);
+    AnalysisManager am = mam;
+    ConstraintDependencyGraphModuleAnalysis analysis(mod->getOperation());
+    ASSERT_TRUE(succeeded(analysis.ensureAnalysisRun(am)));
+    const auto &graph = analysis.getResult(local);
+    auto self = local.getConstrainFuncOp().getArgument(0);
+    auto members = llvm::to_vector(local.getOps<MemberDefOp>());
+    SourceRef helper(self, {SourceRefIndex(members[2])});
+    for (int i = 0; i < 2; ++i) {
+      SourceRef out(self, {SourceRefIndex(members[i])});
+      EXPECT_EQ(graph.getConstrainingValues(out).contains(helper), i == expectedOutput) << i;
+    }
+  };
+  runCase("%one, %zero", "%v, %b", 0);
+  runCase("%sum, %one", "%b, %v", 1);
+}
+
 TEST_F(SourceRefTests, BooleanEqualitiesFromBoundedInitializerLiterals) {
   static constexpr auto source = R"mlir(
 !Pair = !array.type<2 x !felt.type>
