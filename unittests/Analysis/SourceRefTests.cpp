@@ -2416,6 +2416,70 @@ module attributes {llzk.lang} {
   EXPECT_FALSE(graph.getConstrainingValues(outside).contains(helper));
 }
 
+TEST_F(SourceRefTests, BooleanEqualitiesFromBoundedInitializerLiterals) {
+  static constexpr auto source = R"mlir(
+!Pair = !array.type<2 x !felt.type>
+module attributes {llzk.lang} {
+  struct.def @InitializerLiterals {
+    struct.member @out : !Pair
+    struct.member @helper : !felt.type
+    struct.member @mixedOut : !Pair
+    function.def @compute() -> !struct.type<@InitializerLiterals> {
+      %self = struct.new : !struct.type<@InitializerLiterals>
+      function.return %self : !struct.type<@InitializerLiterals>
+    }
+    function.def @constrain(%self: !struct.type<@InitializerLiterals>)
+        attributes {function.allow_constraint, function.allow_non_native_field_ops} {
+      %out = struct.readm %self[@out]
+          : !struct.type<@InitializerLiterals>, !Pair
+      %helper = struct.readm %self[@helper] : !struct.type<@InitializerLiterals>, !felt.type
+      %mixedOut = struct.readm %self[@mixedOut] : !struct.type<@InitializerLiterals>, !Pair
+      %c0 = arith.constant 0 : index
+      %c1 = arith.constant 1 : index
+      %c2 = arith.constant 2 : index
+      %zero = felt.const 0
+      %one = felt.const 1
+      %condition = bool.cmp eq(%helper, %zero)
+      %ones = array.new %one, %one : !Pair
+      %mixed = array.new %one, %zero : !Pair
+      scf.for %i = %c0 to %c2 step %c1 {
+        %unit = array.read %ones[%i] : !Pair, !felt.type
+        %element = array.read %out[%i] : !Pair, !felt.type
+        scf.if %condition { scf.yield }
+        constrain.eq %element, %zero : !felt.type
+        constrain.eq %element, %unit : !felt.type
+        %literal = array.read %mixed[%i] : !Pair, !felt.type
+        %mixedElement = array.read %mixedOut[%i] : !Pair, !felt.type
+        scf.if %condition { scf.yield }
+        constrain.eq %mixedElement, %zero : !felt.type
+        constrain.eq %literal, %mixedElement : !felt.type
+      }
+      function.return
+    }
+  }
+}
+)mlir";
+
+  auto mod = parseSourceString<ModuleOp>(source, ParserConfig(&ctx));
+  ASSERT_TRUE(mod);
+  auto structDef = *mod->getOps<StructDefOp>().begin();
+  auto self = structDef.getConstrainFuncOp().getArgument(0);
+  auto members = llvm::to_vector(structDef.getOps<MemberDefOp>());
+  ModuleAnalysisManager mam(*mod, nullptr);
+  AnalysisManager am = mam;
+  ConstraintDependencyGraphModuleAnalysis analysis(mod->getOperation());
+  ASSERT_TRUE(succeeded(analysis.ensureAnalysisRun(am)));
+  const auto &graph = analysis.getResult(structDef);
+
+  SourceRef helper(self, {SourceRefIndex(members[1])});
+  for (int64_t i = 0; i < 2; ++i) {
+    SourceRef element(self, {SourceRefIndex(members[0]), SourceRefIndex(i)});
+    EXPECT_TRUE(graph.getConstrainingValues(element).contains(helper)) << i;
+    SourceRef mixedElement(self, {SourceRefIndex(members[2]), SourceRefIndex(i)});
+    EXPECT_EQ(graph.getConstrainingValues(mixedElement).contains(helper), i == 0) << i;
+  }
+}
+
 TEST_F(SourceRefTests, BooleanEqualitiesTranslateThroughDirectArrayInitializers) {
   static constexpr auto source = R"mlir(
 !Pair = !array.type<2 x !felt.type>

@@ -137,8 +137,8 @@ static ValueRange getReadOnlyArrayInitializers(TypedValue<ArrayType> operand) {
   );
 }
 
-/// Resolve a constant-index read within the selected initializer elements.
-static Value getReadOnlyInitializer(ReadArrayOp read) {
+/// Resolve a constant index or an array initialized entirely with the candidate literal.
+static Value getReadOnlyInitializer(ReadArrayOp read, Value literal) {
   auto array = read.getArrRef();
   auto elements = getReadOnlyArrayInitializers(array);
   if (elements.empty()) {
@@ -146,7 +146,13 @@ static Value getReadOnlyInitializer(ReadArrayOp read) {
   }
   auto indices = llvm::to_vector(read.getIndices());
   auto index = ArrayIndexGen::from(array.getType()).linearize(ArrayRef<Value>(indices));
-  return index ? elements[checkedCast<size_t>(*index)] : Value();
+  if (index) {
+    return elements[checkedCast<size_t>(*index)];
+  }
+  if (literal && elements.front() == literal && llvm::all_equal(elements)) {
+    return literal;
+  }
+  return {};
 }
 
 /// Return the literal or storage location named by an operand. A calculation may have a
@@ -161,7 +167,8 @@ static std::optional<SourceRef> getDirectReference(DataFlowSolver &solver, Value
   while (value != root) {
     auto *read = value.getDefiningOp();
     if (auto arrayRead = llvm::dyn_cast_if_present<ReadArrayOp>(read)) {
-      if (Value initializer = getReadOnlyInitializer(arrayRead)) {
+      if (Value initializer =
+              getReadOnlyInitializer(arrayRead, ref.isConstantInt() ? root : Value())) {
         value = initializer;
         continue;
       }
@@ -1380,11 +1387,18 @@ void ConstraintDependencyGraph::walkConstrainOp(mlir::DataFlowSolver &solver, Op
       const SourceRef &bound = lhs ? *lhs : *rhs;
       Value boundOperand = lhs ? eq.getLhs() : eq.getRhs();
       auto loop = llvm::dyn_cast<scf::ForOp>(eq->getParentOp());
-      // Only a fixed scalar can identify the same bound for every selected initializer.
-      if (loop && bound.isScalar() && !hasIndexRange(bound) &&
-          loop.isDefinedOutsideOfLoop(boundOperand)) {
-        Value indexedOperand = lhs ? eq.getRhs() : eq.getLhs();
+      const bool invariant = loop && bound.isScalar() && !hasIndexRange(bound) &&
+                             loop.isDefinedOutsideOfLoop(boundOperand);
+      // A varying bound must identify one location per iteration to pair it with its initializer.
+      Value indexedOperand = lhs ? eq.getRhs() : eq.getLhs();
+      auto selections = loop && !invariant && indexedOperand.getDefiningOp<ReadArrayOp>()
+                            ? getSparseReadSelections(solver, eq, boundOperand, loop)
+                            : std::nullopt;
+      auto trips = selections ? loop.getStaticTripCount() : std::nullopt;
+      if (invariant || (trips && trips->getLimitedValue() == selections->size())) {
+        size_t iteration = 0;
         forEachLoopReadInitializer(eq, indexedOperand, [&](Value element) {
+          const SourceRef &location = invariant ? bound : (*selections)[iteration++];
           auto ref = getDirectReference(solver, element);
           if (!ref) {
             return;
@@ -1392,10 +1406,10 @@ void ConstraintDependencyGraph::walkConstrainOp(mlir::DataFlowSolver &solver, Op
           if (ref->isConstant()) {
             bool isOne = ref->isConstantLiteral(1);
             if (isOne || ref->isConstantLiteral(0)) {
-              booleanEqualities[bound].set(isOne);
+              booleanEqualities[location].set(isOne);
             }
           } else if (
-              ref->isScalar() && *ref != bound && !hasIndexRange(*ref) &&
+              invariant && ref->isScalar() && *ref != bound && !hasIndexRange(*ref) &&
               loop.isDefinedOutsideOfLoop(element)
           ) {
             equalityAliases.unionSets(bound, *ref);
