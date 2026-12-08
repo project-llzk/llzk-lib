@@ -2008,6 +2008,8 @@ module attributes {llzk.lang} {
 )mlir";
   const std::string values = "      %values = array.new %out, %one : !array.type<2 x !felt.type>\n";
   runCase(zero + values + readEquality, true, true, true);
+  const std::string length = "      %len = array.len %values, %i : !array.type<2 x !felt.type>\n";
+  runCase(zero + values + readEquality + length, true, true, true);
   runCase(
       zero + R"mlir(
       %double = felt.add %out, %out

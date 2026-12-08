@@ -96,8 +96,9 @@ static bool containsSelection(const SourceRef &outer, const SourceRef &inner) {
 /// A constant-index read of a fresh array with only read uses still names its initializer.
 static Value getReadOnlyInitializer(ReadArrayOp read) {
   auto array = read.getArrRef().getDefiningOp<CreateArrayOp>();
+  auto isRead = [](Operation *user) { return isa<ReadArrayOp, ArrayLengthOp>(user); };
   if (!array || array.getElements().empty() || !array.getType().hasStaticShape() ||
-      !llvm::all_of(array->getUsers(), [](Operation *user) { return isa<ReadArrayOp>(user); })) {
+      !llvm::all_of(array->getUsers(), isRead)) {
     return {};
   }
   auto indices = llvm::to_vector(read.getIndices());
