@@ -606,15 +606,19 @@ static WriteArrayOp getFullyOverwrittenLoopArrayWrite(Value value) {
     }
     coveringWrite = write;
   }
-  bool hasOtherWrites = false;
-  whileOp.getAfter().walk([&](WriteArrayOp write) { hasOtherWrites |= write != coveringWrite; });
-  if (!coveringWrite || hasOtherWrites) {
+  if (!coveringWrite) {
     return nullptr;
   }
   auto mayWriteStorage = [](Operation &op) {
-    return !llvm::isa<ReadArrayOp, ExtractArrayOp>(op) &&
+    // A checked index cast can terminate execution, but cannot modify the array.
+    return !llvm::isa<ReadArrayOp, ExtractArrayOp, cast::FeltToIndexOp>(op) &&
            (op.getNumRegions() || hasUnknownOrNonReadEffect(&op));
   };
+  for (Operation &op : whileOp.getAfterBody()->without_terminator()) {
+    if (&op != coveringWrite.getOperation() && mayWriteStorage(op)) {
+      return nullptr;
+    }
+  }
   // The final condition executes after the last copy and can write the initializer back.
   if (llvm::any_of(whileOp.getBeforeBody()->without_terminator(), mayWriteStorage)) {
     return nullptr;
