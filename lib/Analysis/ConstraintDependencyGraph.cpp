@@ -1417,7 +1417,9 @@ void ConstraintDependencyGraph::walkConstrainOp(mlir::DataFlowSolver &solver, Op
         });
       }
     } else if (lhs && rhs && lhs->isRooted() && rhs->isRooted() && *lhs != *rhs) {
-      if (!hasIndexRange(*lhs) && !hasIndexRange(*rhs)) {
+      const bool lhsRanged = hasIndexRange(*lhs);
+      const bool rhsRanged = hasIndexRange(*rhs);
+      if (!lhsRanged && !rhsRanged) {
         equalityAliases.unionSets(*lhs, *rhs);
       } else if (elementwise) {
         // Both accesses use the same indices. Equate only the part covered by both operands.
@@ -1430,6 +1432,21 @@ void ConstraintDependencyGraph::walkConstrainOp(mlir::DataFlowSolver &solver, Op
           llvm::for_each(*sparse, addAlias);
         } else {
           addAlias(*lhs);
+        }
+      } else if (lhsRanged != rhsRanged) {
+        const SourceRef &bound = lhsRanged ? *rhs : *lhs;
+        Value boundOperand = lhsRanged ? eq.getRhs() : eq.getLhs();
+        auto loop = llvm::dyn_cast<scf::ForOp>(eq->getParentOp());
+        if (loop && bound.isScalar() && loop.isDefinedOutsideOfLoop(boundOperand)) {
+          // Every visited element equals the same scalar, even when the read skips array cells.
+          Value indexedOperand = lhsRanged ? eq.getLhs() : eq.getRhs();
+          if (auto elements = getSparseReadSelections(solver, eq, indexedOperand, loop)) {
+            for (const SourceRef &element : *elements) {
+              if (element.isScalar() && !hasIndexRange(element)) {
+                equalityAliases.unionSets(element, bound);
+              }
+            }
+          }
         }
       }
     }
