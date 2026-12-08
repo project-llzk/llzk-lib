@@ -13,6 +13,8 @@
 //===----------------------------------------------------------------------===//
 
 #include "llzk/Analysis/AnalysisUtil.h"
+#include "llzk/Analysis/CallGraph.h"
+#include "llzk/Analysis/CallGraphAnalyses.h"
 #include "llzk/Analysis/MemberOverwriteAnalysis.h"
 #include "llzk/Dialect/Function/IR/Attrs.h"
 #include "llzk/Dialect/Function/IR/Ops.h"
@@ -26,8 +28,10 @@
 #include <mlir/IR/Diagnostics.h>
 #include <mlir/IR/SymbolTable.h>
 #include <mlir/IR/Value.h>
+#include <mlir/Interfaces/CallInterfaces.h>
 #include <mlir/Support/WalkResult.h>
 
+#include <llvm/ADT/PostOrderIterator.h>
 #include <llvm/ADT/StringRef.h>
 
 namespace llzk {
@@ -87,6 +91,8 @@ bool isNondeterministicOp(
     return true;
   }
   if (auto callOp = dyn_cast<function::CallOp>(op)) {
+    // Functions are processed post-order so absent recursion, any callees should already be
+    // correctly marked deterministic/nondeterministic
     auto target = callOp.getCalleeTarget(tables);
     return succeeded(target) && target->get().hasDeterministicAttr();
   }
@@ -99,10 +105,43 @@ class PassImpl : public llzk::impl::InferDeterminismAttributePassBase<PassImpl> 
   using Base = InferDeterminismAttributePassBase<PassImpl>;
   using Base::Base;
 
+  void processCallable(
+      mlir::CallableOpInterface funcDef, mlir::DataFlowSolver &solver,
+      mlir::SymbolTableCollection &tables
+  ) {
+    bool hasAttr = funcDef->hasAttr(function::DeterministicAttr::name);
+    bool shouldHaveAttr = !funcDef
+                               .walk([&hasAttr, &funcDef, &solver, &tables](mlir::Operation *op) {
+      auto reportBadAttr = [&hasAttr, op, funcDef](llvm::StringRef reason) {
+        if (!hasAttr) {
+          return;
+        }
+        funcDef->emitWarning(
+                   "removing " + function::DeterministicAttr::name +
+                   " applied to non-deterministic function"
+        )
+                .attachNote(op->getLoc())
+            << reason;
+        funcDef->removeAttr(function::DeterministicAttr::name);
+      };
+      if (isNondeterministicOp(op, reportBadAttr, solver, tables)) {
+        return mlir::WalkResult::interrupt();
+      }
+      return mlir::WalkResult::advance();
+    }).wasInterrupted();
+
+    if (shouldHaveAttr) {
+      funcDef->setAttr(
+          function::DeterministicAttr::name, mlir::UnitAttr::get(funcDef.getContext())
+      );
+    }
+  }
+
   void runOnOperation() override {
 
     mlir::DataFlowSolver solver;
     llzk::dataflow::loadRequiredAnalyses(solver);
+
     solver.load<MemberOverwriteAnalysis>();
     if (failed(solver.initializeAndRun(getOperation()))) {
       return signalPassFailure();
@@ -110,38 +149,15 @@ class PassImpl : public llzk::impl::InferDeterminismAttributePassBase<PassImpl> 
 
     mlir::SymbolTableCollection tables;
 
-    getOperation().walk([&solver, &tables](function::FuncDefOp funcDef) {
-      if (funcDef.isDeclaration()) {
-        return;
-      }
+    auto &cga = getAnalysis<CallGraphAnalysis>();
+    const CallGraph *callGraph = &cga.getCallGraph();
 
-      bool hasAttr = funcDef->hasAttr(function::DeterministicAttr::name);
-      bool shouldHaveAttr = !funcDef
-                                 .walk([&hasAttr, &funcDef, &solver, &tables](mlir::Operation *op) {
-        auto reportBadAttr = [&hasAttr, op, funcDef](llvm::StringRef reason) {
-          if (!hasAttr) {
-            return;
-          }
-          funcDef->emitWarning(
-                     "removing " + function::DeterministicAttr::name +
-                     " applied to non-deterministic function"
-          )
-                  .attachNote(op->getLoc())
-              << reason;
-          funcDef->removeAttr(function::DeterministicAttr::name);
-        };
-        if (isNondeterministicOp(op, reportBadAttr, solver, tables)) {
-          return mlir::WalkResult::interrupt();
-        }
-        return mlir::WalkResult::advance();
-      }).wasInterrupted();
-
-      if (shouldHaveAttr) {
-        funcDef->setAttr(
-            function::DeterministicAttr::name, mlir::UnitAttr::get(funcDef.getContext())
-        );
+    // Assuming this skips function declarations
+    for (const auto *node : llvm::post_order(callGraph)) {
+      if (!node->isExternal()) {
+        processCallable(node->getCalledFunction(), solver, tables);
       }
-    });
+    }
   }
 };
 
