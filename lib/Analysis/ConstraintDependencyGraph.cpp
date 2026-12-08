@@ -1205,6 +1205,32 @@ void ConstraintDependencyGraph::walkConstrainOp(mlir::DataFlowSolver &solver, Op
           });
         }
       }
+    } else if (lhs.has_value() != rhs.has_value()) {
+      const SourceRef &bound = lhs ? *lhs : *rhs;
+      Value boundOperand = lhs ? eq.getLhs() : eq.getRhs();
+      auto loop = llvm::dyn_cast<scf::ForOp>(eq->getParentOp());
+      // Only a fixed scalar can identify the same bound for every selected initializer.
+      if (loop && bound.isScalar() && !hasIndexRange(bound) &&
+          loop.isDefinedOutsideOfLoop(boundOperand)) {
+        Value indexedOperand = lhs ? eq.getRhs() : eq.getLhs();
+        forEachLoopReadInitializer(eq, indexedOperand, [&](Value element) {
+          auto ref = getDirectReference(solver, element);
+          if (!ref) {
+            return;
+          }
+          if (ref->isConstant()) {
+            bool isOne = ref->isConstantLiteral(1);
+            if (isOne || ref->isConstantLiteral(0)) {
+              booleanEqualities[bound].set(isOne);
+            }
+          } else if (
+              ref->isScalar() && *ref != bound && !hasIndexRange(*ref) &&
+              loop.isDefinedOutsideOfLoop(element)
+          ) {
+            equalityAliases.unionSets(bound, *ref);
+          }
+        });
+      }
     } else if (lhs && rhs && lhs->isRooted() && rhs->isRooted() && *lhs != *rhs) {
       if (!hasIndexRange(*lhs) && !hasIndexRange(*rhs)) {
         equalityAliases.unionSets(*lhs, *rhs);
