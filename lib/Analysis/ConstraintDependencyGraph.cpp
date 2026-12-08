@@ -23,6 +23,7 @@
 
 #include <mlir/Analysis/DataFlow/DeadCodeAnalysis.h>
 #include <mlir/Analysis/DataFlow/DenseAnalysis.h>
+#include <mlir/Dialect/Arith/IR/Arith.h>
 #include <mlir/Dialect/SCF/IR/SCF.h>
 #include <mlir/Dialect/Utils/IndexingUtils.h>
 #include <mlir/Dialect/Utils/StaticValueUtils.h>
@@ -172,6 +173,22 @@ static std::optional<SourceRef> getDirectReference(DataFlowSolver &solver, Value
   return ref;
 }
 
+/// Recognize an induction variable or its sum with a constant in either operand order.
+static std::optional<int64_t> getInductionOffset(Value index, Value inductionVar) {
+  if (index == inductionVar) {
+    return 0;
+  }
+  if (auto add = index.getDefiningOp<arith::AddIOp>()) {
+    if (add.getLhs() == inductionVar) {
+      return getConstantIntValue(add.getRhs());
+    }
+    if (add.getRhs() == inductionVar) {
+      return getConstantIntValue(add.getLhs());
+    }
+  }
+  return std::nullopt;
+}
+
 /// Visit the coordinates read in a constant-bound loop, preserving the stride and repeated IVs.
 static void forEachLoopReadCoordinate(
     ReadArrayOp read, scf::ForOp loop, std::optional<int64_t> tripLimit,
@@ -184,15 +201,20 @@ static void forEachLoopReadCoordinate(
     return;
   }
 
+  int64_t span = *upper - *lower;
   SmallVector<int64_t> coordinates;
-  SmallVector<size_t> inductionDims;
+  SmallVector<std::pair<size_t, int64_t>> inductionDims;
   for (auto [dim, index] : llvm::enumerate(read.getIndices())) {
     int64_t size = read.getArrRefType().getDimSize(checkedCast<unsigned>(dim));
-    if (index == loop.getInductionVar()) {
-      inductionDims.push_back(dim);
-      coordinates.push_back(*lower);
+    if (auto offset = getInductionOffset(index, loop.getInductionVar())) {
+      int64_t first;
+      if (llvm::AddOverflow(*lower, *offset, first) || first < 0) {
+        return;
+      }
+      coordinates.push_back(first);
+      inductionDims.emplace_back(dim, first);
       if (!ShapedType::isDynamic(size)) {
-        *upper = std::min(*upper, size);
+        span = std::min(span, size - first);
       }
     } else if (auto constant = getConstantIntValue(index)) {
       if (*constant < 0 || (!ShapedType::isDynamic(size) && *constant >= size)) {
@@ -203,16 +225,18 @@ static void forEachLoopReadCoordinate(
       return;
     }
   }
-  if (inductionDims.empty() || *upper <= *lower) {
+  if (inductionDims.empty() || span <= 0) {
     return;
   }
-  int64_t trips = llvm::divideCeilSigned(*upper - *lower, *step);
+  int64_t trips = llvm::divideCeilSigned(span, *step);
   if (tripLimit && trips > *tripLimit) {
     return;
   }
   for (int64_t trip = 0; trip < trips; ++trip) {
-    for (size_t dim : inductionDims) {
-      coordinates[dim] = *lower + trip * *step;
+    for (auto [dim, first] : inductionDims) {
+      if (llvm::AddOverflow(first, trip * *step, coordinates[dim])) {
+        return;
+      }
     }
     visit(coordinates);
   }
@@ -236,8 +260,8 @@ static void forEachLoopReadInitializer(
   }
 }
 
-/// Strides and repeated induction variables select only part of the bounding rectangle.
-/// An empty selection denotes a sparse access whose exact coordinates cannot be represented.
+/// Return exact locations when an array read's source range does not prove which cells it visits.
+/// An empty selection means the visited coordinates could not be proven.
 static std::optional<SmallVector<SourceRef>>
 getSparseReadSelections(DataFlowSolver &solver, Operation *emitOp, Value operand) {
   auto read = operand.getDefiningOp<ReadArrayOp>();
@@ -245,10 +269,15 @@ getSparseReadSelections(DataFlowSolver &solver, Operation *emitOp, Value operand
     return std::nullopt;
   }
   llvm::SmallDenseSet<Value, 4> unitStepIndices;
-  for (Value index : read.getIndices()) {
+  for (auto [dim, index] : llvm::enumerate(read.getIndices())) {
+    if (getConstantIntValue(index)) {
+      continue;
+    }
     auto loop = scf::getForInductionVarOwner(index);
-    if (!loop ||
-        (getConstantIntValue(loop.getStep()) == 1 && unitStepIndices.insert(index).second)) {
+    int64_t size = read.getArrRefType().getDimSize(checkedCast<unsigned>(dim));
+    // A static unit-step loop covers its range when each dimension has its own IV.
+    if (loop && !ShapedType::isDynamic(size) && getConstantIntValue(loop.getStep()) == 1 &&
+        getStaticLoopIndexRange(index) && unitStepIndices.insert(index).second) {
       continue;
     }
     auto base = getDirectReference(solver, read.getArrRef());
@@ -256,12 +285,14 @@ getSparseReadSelections(DataFlowSolver &solver, Operation *emitOp, Value operand
       return std::nullopt;
     }
     SmallVector<SourceRef> selections;
-    if (loop == emitOp->getParentOp()) {
+    if (auto enclosingLoop = llvm::dyn_cast<scf::ForOp>(emitOp->getParentOp())) {
       // Member arrays can be arbitrarily large. Bound the number of graph entries per read.
       constexpr int64_t maxSparseSelections = 256;
-      forEachLoopReadCoordinate(read, loop, maxSparseSelections, [&](ArrayRef<int64_t> coords) {
+      forEachLoopReadCoordinate(
+          read, enclosingLoop, maxSparseSelections, [&](ArrayRef<int64_t> coords) {
         selections.push_back(base->withSuffix(SourceRef::Path(coords.begin(), coords.end())));
-      });
+      }
+      );
     }
     return selections;
   }
