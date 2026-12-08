@@ -320,12 +320,12 @@ std::optional<SourceRefIndex::IndexRange> getStaticLoopIndexRange(Value index) {
   return std::pair(DynamicAPInt(0), *upperBound);
 }
 
-std::vector<SourceRefIndex> getArrayAccessIndices(
+SourceRef::Path getArrayAccessIndices(
     ArrayAccessOpInterface access,
     llvm::function_ref<FailureOr<DynamicAPInt>(Value)> getConstantIndex,
     llvm::function_ref<std::optional<SourceRefIndex::IndexRange>(Value)> getIndexRange
 ) {
-  std::vector<SourceRefIndex> indices;
+  SourceRef::Path indices;
   indices.reserve(access.getIndices().size());
   ArrayType arrayType = access.getArrRefType();
   for (auto [i, index] : llvm::enumerate(access.getIndices())) {
