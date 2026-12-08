@@ -1384,29 +1384,37 @@ void ConstraintDependencyGraph::walkConstrainOp(mlir::DataFlowSolver &solver, Op
         }
       }
     } else if (!lhs || !rhs) {
-      const auto &bound = lhs ? lhs : rhs;
-      Value boundOperand = lhs ? eq.getLhs() : eq.getRhs();
+      struct Selection {
+        std::optional<SourceRef> ref;
+        Value initializer;
+      };
+      const Selection bound {lhs ? lhs : rhs, lhs ? eq.getLhs() : eq.getRhs()};
       Value indexedOperand = lhs ? eq.getRhs() : eq.getLhs();
       auto loop = llvm::dyn_cast<scf::ForOp>(eq->getParentOp());
-      const bool invariant = loop && bound && bound->isScalar() && !hasIndexRange(*bound) &&
-                             loop.isDefinedOutsideOfLoop(boundOperand);
+      auto isFixedScalar = [&](const std::optional<SourceRef> &ref, Value value) {
+        return loop && value && loop.isDefinedOutsideOfLoop(value) && ref && ref->isRooted() &&
+               ref->isScalar() && !hasIndexRange(*ref);
+      };
+      const bool invariant = isFixedScalar(bound.ref, bound.initializer);
       // A varying bound must identify its value at the same iteration as the other initializer.
-      SmallVector<std::optional<SourceRef>> selections;
+      SmallVector<Selection> selections;
       if (loop && !invariant && indexedOperand.getDefiningOp<ReadArrayOp>()) {
-        if (!bound) {
-          forEachLoopReadInitializer(eq, boundOperand, [&](Value element) {
+        if (!bound.ref) {
+          forEachLoopReadInitializer(eq, bound.initializer, [&](Value element) {
             // Preserve the iteration slot even when the initializer is a calculation.
-            selections.push_back(getDirectReference(solver, element));
+            selections.push_back({getDirectReference(solver, element), element});
           });
-        } else if (auto locations = getSparseReadSelections(solver, eq, boundOperand, loop)) {
-          selections.append(locations->begin(), locations->end());
+        } else if (auto locations = getSparseReadSelections(solver, eq, bound.initializer, loop)) {
+          for (auto &location : *locations) {
+            selections.push_back({std::move(location), {}});
+          }
         }
       }
       auto trips = selections.empty() ? std::nullopt : loop.getStaticTripCount();
       if (invariant || (trips && trips->getLimitedValue() == selections.size())) {
         size_t iteration = 0;
         forEachLoopReadInitializer(eq, indexedOperand, [&](Value element) {
-          const auto &selected = invariant ? bound : selections[iteration++];
+          const auto &[selected, selectedValue] = invariant ? bound : selections[iteration++];
           auto ref = getDirectReference(solver, element);
           if (!selected || !ref) {
             return;
@@ -1419,10 +1427,10 @@ void ConstraintDependencyGraph::walkConstrainOp(mlir::DataFlowSolver &solver, Op
               booleanEqualities[location].set(isOne);
             }
           } else if (
-              invariant && ref->isScalar() && *ref != *bound && !hasIndexRange(*ref) &&
-              loop.isDefinedOutsideOfLoop(element)
+              *selected != *ref && isFixedScalar(selected, selectedValue) &&
+              isFixedScalar(ref, element)
           ) {
-            equalityAliases.unionSets(*bound, *ref);
+            equalityAliases.unionSets(*selected, *ref);
           }
         });
       }
