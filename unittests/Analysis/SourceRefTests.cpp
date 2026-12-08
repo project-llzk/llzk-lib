@@ -26,6 +26,8 @@
 #include <mlir/Dialect/Arith/IR/Arith.h>
 #include <mlir/Dialect/ControlFlow/IR/ControlFlowOps.h>
 #include <mlir/Dialect/SCF/IR/SCF.h>
+#include <mlir/IR/Dialect.h>
+#include <mlir/Interfaces/ControlFlowInterfaces.h>
 #include <mlir/Parser/Parser.h>
 
 #include <llvm/ADT/DenseSet.h>
@@ -3724,6 +3726,104 @@ TEST_F(SourceRefTests, LoopSumPreservesExplicitZeroAddend) {
 
 TEST_F(SourceRefTests, DoubledAccumulatorRetainsZeroInitializer) {
   expectLoopSumDependsOnlyOnZero(ctx, "felt.add %acc, %acc");
+}
+
+namespace {
+/// Count dependency queries that follow the branch to the original addend.
+class CountedBranchOp
+    : public Op<
+          CountedBranchOp, OpTrait::OneOperand, OpTrait::ZeroResults, OpTrait::OneSuccessor,
+          OpTrait::IsTerminator, BranchOpInterface::Trait> {
+public:
+  MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(CountedBranchOp)
+  using Op::Op;
+  inline static thread_local unsigned queries = 0;
+  static StringRef getOperationName() { return "sum_test.branch"; }
+  static ArrayRef<StringRef> getAttributeNames() { return {}; }
+
+  SuccessorOperands getSuccessorOperands(unsigned) {
+    ++queries;
+    return SuccessorOperands(MutableOperandRange(getOperation()));
+  }
+};
+
+/// Register the branch used to measure repeated addend traversal.
+class SumTestDialect : public Dialect {
+public:
+  MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(SumTestDialect)
+  explicit SumTestDialect(MLIRContext *ctx)
+      : Dialect(getDialectNamespace(), ctx, TypeID::get<SumTestDialect>()) {
+    addOperations<CountedBranchOp>();
+  }
+  static StringRef getDialectNamespace() { return "sum_test"; }
+};
+} // namespace
+
+TEST_F(SourceRefTests, ChainedNeutralSumsPreserveAddendDependencies) {
+  ctx.getOrLoadDialect<SumTestDialect>();
+  static constexpr auto source = R"mlir(
+module attributes {llzk.lang} {
+  struct.def @ChainedSums {
+    function.def @compute(%out: !felt.type, %in: !felt.type) -> !struct.type<@ChainedSums> {
+      %self = struct.new : !struct.type<@ChainedSums>
+      function.return %self : !struct.type<@ChainedSums>
+    }
+    function.def @constrain(%self: !struct.type<@ChainedSums>, %out: !felt.type, %in: !felt.type)
+        attributes {function.allow_constraint, function.allow_non_native_field_ops} {
+      %input = scf.execute_region -> !felt.type {
+        "sum_test.branch"(%in)[^join] : (!felt.type) -> ()
+      ^join(%value: !felt.type):
+        scf.yield %value : !felt.type
+      }
+      %zero = felt.const 0
+      %true = arith.constant true
+      %false = arith.constant false
+      %first:2 = scf.while (%acc = %zero, %run = %true) : (!felt.type, i1) -> (!felt.type, i1) {
+        scf.condition(%run) %acc, %run : !felt.type, i1
+      } do {
+      ^bb0(%acc: !felt.type, %run: i1):
+        %addend = felt.add %acc, %input : !felt.type, !felt.type
+        %next = felt.add %acc, %addend : !felt.type, !felt.type
+        scf.yield %next, %false : !felt.type, i1
+      }
+      %second:2 = scf.while (%acc = %zero, %run = %true) : (!felt.type, i1) -> (!felt.type, i1) {
+        scf.condition(%run) %acc, %run : !felt.type, i1
+      } do {
+      ^bb0(%acc: !felt.type, %run: i1):
+        %next = felt.add %first#0, %acc : !felt.type, !felt.type
+        scf.yield %next, %false : !felt.type, i1
+      }
+      constrain.eq %out, %second#0 : !felt.type
+      function.return
+    }
+  }
+}
+)mlir";
+  auto mod = parseSourceString<ModuleOp>(source, ParserConfig(&ctx));
+  ASSERT_TRUE(mod);
+  auto structDef = *mod->getOps<StructDefOp>().begin();
+  auto fn = structDef.getConstrainFuncOp();
+  ModuleAnalysisManager mam(*mod, nullptr);
+  AnalysisManager am = mam;
+  ConstraintDependencyGraphModuleAnalysis analysis(mod->getOperation());
+  ASSERT_TRUE(succeeded(analysis.ensureAnalysisRun(am)));
+
+  // The first addend reads the accumulator, so its initializer remains an observed dependency.
+  auto zero = *fn.getOps<felt::FeltConstantOp>().begin();
+  const SourceRefSet expected {SourceRef(zero), SourceRef(fn.getArgument(2))};
+  auto queryCount = [&](scf::WhileOp loop) {
+    CountedBranchOp::queries = 0;
+    auto result = SourceRefAnalysis::getDependencyState(analysis.getSolver(), loop.getResult(0));
+    EXPECT_EQ(result.foldToScalar(), expected);
+    return CountedBranchOp::queries;
+  };
+  auto loops = llvm::to_vector(fn.getOps<scf::WhileOp>());
+  ASSERT_EQ(loops.size(), 2U);
+  unsigned firstCount = queryCount(loops[0]);
+  ASSERT_GT(firstCount, 0U);
+  EXPECT_EQ(queryCount(loops[1]), firstCount);
+  const auto &graph = analysis.getResult(structDef);
+  EXPECT_EQ(graph.getConstrainingValues(SourceRef(fn.getArgument(1))), expected);
 }
 
 TEST_F(SourceRefTests, CompleteCopyOfArraySlicePreservesUnknownRow) {
