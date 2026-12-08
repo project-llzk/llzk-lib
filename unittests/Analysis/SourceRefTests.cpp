@@ -2099,26 +2099,27 @@ module attributes {llzk.lang} {
 }
 
 TEST_F(SourceRefTests, BooleanEqualitiesTranslateThroughForwardedArrayInitializers) {
-  auto runCase = [&](StringRef beforeRead, bool expectHelper) {
+  auto runCase = [&](StringRef beforeRead, bool expectHelper,
+                     StringRef read = "%first = array.read %values[%i, %i] : !Matrix, !felt.type") {
     SCOPED_TRACE(beforeRead.str());
     std::string source = R"mlir(
-!Pair = !array.type<2 x !felt.type>
+!Matrix = !array.type<2,1 x !felt.type>
 module attributes {llzk.lang} {
   struct.def @Leaf {
     struct.member @helper : !felt.type
-    function.def @compute(%values: !Pair) -> !struct.type<@Leaf> {
+    function.def @compute(%values: !Matrix) -> !struct.type<@Leaf> {
       %self = struct.new : !struct.type<@Leaf>
       function.return %self : !struct.type<@Leaf>
     }
-    function.def @constrain(%self: !struct.type<@Leaf>, %values: !Pair)
+    function.def @constrain(%self: !struct.type<@Leaf>, %values: !Matrix)
         attributes {function.allow_constraint, function.allow_non_native_field_ops} {
       %helper = struct.readm %self[@helper] : !struct.type<@Leaf>, !felt.type
       %zero = felt.const 0
       %one = felt.const 1
       %i = arith.constant 0 : index
 )mlir" + beforeRead.str() +
+                         "\n      " + read.str() +
                          R"mlir(
-      %first = array.read %values[%i] : !Pair, !felt.type
       %condition = bool.cmp eq(%helper, %zero)
       scf.if %condition { scf.yield } else { scf.yield }
       constrain.eq %first, %zero : !felt.type
@@ -2127,13 +2128,13 @@ module attributes {llzk.lang} {
     }
   }
   struct.def @Relay {
-    function.def @compute(%leaf: !struct.type<@Leaf>, %values: !Pair) -> !struct.type<@Relay> {
+    function.def @compute(%leaf: !struct.type<@Leaf>, %values: !Matrix) -> !struct.type<@Relay> {
       %self = struct.new : !struct.type<@Relay>
       function.return %self : !struct.type<@Relay>
     }
-    function.def @constrain(%self: !struct.type<@Relay>, %leaf: !struct.type<@Leaf>, %values: !Pair)
+    function.def @constrain(%self: !struct.type<@Relay>, %leaf: !struct.type<@Leaf>, %values: !Matrix)
         attributes {function.allow_constraint, function.allow_non_native_field_ops} {
-      function.call @Leaf::@constrain(%leaf, %values) : (!struct.type<@Leaf>, !Pair) -> ()
+      function.call @Leaf::@constrain(%leaf, %values) : (!struct.type<@Leaf>, !Matrix) -> ()
       function.return
     }
   }
@@ -2148,11 +2149,11 @@ module attributes {llzk.lang} {
                             %relay: !struct.type<@Relay>, %out0: !felt.type,
                             %out1: !felt.type, %direct: !felt.type)
         attributes {function.allow_constraint, function.allow_non_native_field_ops} {
-      %directPair = array.new %direct, %out1 : !Pair
-      function.call @Leaf::@constrain(%leaf, %directPair) : (!struct.type<@Leaf>, !Pair) -> ()
-      %pair = array.new %out0, %out1 : !Pair
-      function.call @Relay::@constrain(%relay, %leaf, %pair)
-          : (!struct.type<@Relay>, !struct.type<@Leaf>, !Pair) -> ()
+      %directMatrix = array.new %direct, %out1 : !Matrix
+      function.call @Leaf::@constrain(%leaf, %directMatrix) : (!struct.type<@Leaf>, !Matrix) -> ()
+      %matrix = array.new %out0, %out1 : !Matrix
+      function.call @Relay::@constrain(%relay, %leaf, %matrix)
+          : (!struct.type<@Relay>, !struct.type<@Leaf>, !Matrix) -> ()
       function.return
     }
   }
@@ -2175,7 +2176,21 @@ module attributes {llzk.lang} {
     EXPECT_FALSE(graph.getConstrainingValues(out1).contains(helper));
   };
   runCase("", true);
-  runCase("      array.write %values[%i] = %one : !Pair, !felt.type", false);
+  runCase(
+      R"mlir(
+      %row1 = arith.constant 1 : index
+      %unused = array.extract %values[%row1] : !Matrix
+)mlir",
+      true
+  );
+  runCase("      array.write %values[%i, %i] = %one : !Matrix, !felt.type", false);
+  runCase(
+      R"mlir(
+      %row0 = array.extract %values[%i] : !Matrix
+      array.write %row0[%i] = %one : !array.type<1 x !felt.type>, !felt.type
+)mlir",
+      false, "%first = array.read %row0[%i] : !array.type<1 x !felt.type>, !felt.type"
+  );
 }
 
 TEST_F(SourceRefTests, RangedBooleanEqualitiesTranslateThroughArrayInitializers) {

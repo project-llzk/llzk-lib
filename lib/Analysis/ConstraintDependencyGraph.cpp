@@ -136,14 +136,19 @@ static bool isReadOnlyArrayUse(Operation *user) {
   return isa<ReadArrayOp, ArrayLengthOp, EmitEqualityOp, EmitContainmentOp>(user);
 }
 
-/// Check that each constrain argument receiving the array still refers to its initial contents.
+/// Check that uses of the array, including forwarded arguments and extracted rows,
+/// preserve its initializer identities.
 static bool hasReadOnlyConstrainUses(BlockArgument arg, SymbolTableCollection &tables) {
-  llvm::SmallSetVector<BlockArgument, 4> arguments;
-  arguments.insert(arg);
-  for (size_t i = 0; i < arguments.size(); ++i) {
-    for (OpOperand &use : arguments[i].getUses()) {
+  llvm::SmallSetVector<Value, 4> arrays;
+  arrays.insert(arg);
+  for (size_t i = 0; i < arrays.size(); ++i) {
+    for (OpOperand &use : arrays[i].getUses()) {
       Operation *user = use.getOwner();
       if (isReadOnlyArrayUse(user)) {
+        continue;
+      }
+      if (auto extract = llvm::dyn_cast<ExtractArrayOp>(user)) {
+        arrays.insert(extract.getResult());
         continue;
       }
       auto call = llvm::dyn_cast<CallOp>(user);
@@ -155,7 +160,7 @@ static bool hasReadOnlyConstrainUses(BlockArgument arg, SymbolTableCollection &t
         return false;
       }
       unsigned position = use.getOperandNumber() - call.getArgOperands().getBeginOperandIndex();
-      arguments.insert(callee->get().getArgument(position));
+      arrays.insert(callee->get().getArgument(position));
     }
   }
   return true;
