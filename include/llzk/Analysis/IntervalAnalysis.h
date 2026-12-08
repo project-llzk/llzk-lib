@@ -28,6 +28,7 @@
 
 #include <mlir/Analysis/DataFlow/DenseAnalysis.h>
 #include <mlir/IR/BuiltinOps.h>
+#include <mlir/IR/Dominance.h>
 #include <mlir/Pass/AnalysisManager.h>
 #include <mlir/Support/LLVM.h>
 
@@ -35,9 +36,11 @@
 #include <llvm/ADT/DynamicAPInt.h>
 #include <llvm/ADT/MapVector.h>
 #include <llvm/ADT/ScopeExit.h>
+#include <llvm/ADT/SetVector.h>
 #include <llvm/Support/SMTAPI.h>
 
 #include <array>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <unordered_set>
@@ -294,6 +297,25 @@ public:
   mlir::ChangeResult setInterval(llvm::SMTExprRef expr, const Interval &i);
 
 private:
+  friend class IntervalDataFlowAnalysis;
+  /// Readers of the same value share bounds and one solver equality representative.
+  /// Any change to a member invalidates both until the next refinement.
+  struct ReadRefinements {
+    llvm::DenseSet<IntervalAnalysisLattice *> readers;
+    std::optional<Interval> interval;
+    llvm::SMTExprRef expression = nullptr;
+  };
+  std::shared_ptr<ReadRefinements> readRefinements;
+
+  /// The active formulas for guarded assertions can change as branch conditions resolve.
+  /// Keep independent constraints even when an assertion contributed the same formula.
+  struct GuardedAssertions {
+    llvm::SmallDenseMap<mlir::Operation *, ExpressionValue, 1> bySite;
+    llvm::DenseSet<ExpressionValue> independent;
+  };
+  std::unique_ptr<GuardedAssertions> guardedAssertions;
+  void setGuardedAssertion(mlir::Operation *site, const ExpressionValue &condition);
+
   LatticeValue val;
   ConstraintSet constraints;
 };
@@ -334,9 +356,31 @@ public:
 
   const llvm::DenseMap<SourceRef, ExpressionValue> &getWriteResults() const { return writeResults; }
 
+  /// Return the implicit interval of an unwritten cell in a yielded array or its copies.
+  std::optional<Interval> getImplicitArrayDefault(const SourceRef &ref) const;
+
+protected:
+  /// Stored paths selected for a copy and their retained ranged writes.
+  struct AggregateCopyLeaves {
+    SourceRefSet selections;
+    llvm::DenseMap<SourceRef, ExpressionValue> rangedContributions;
+  };
+
+  /// Discover selected source paths and subscribe their consumer to changes. For copies that
+  /// retain a range, collect its actual writes separately from the unwritten default.
+  virtual AggregateCopyLeaves collectAggregateCopyLeaves(
+      const SourceRef &source, const SourceRef &destination, mlir::Operation *consumer
+  );
+
+  /// Return all written paths sharing the prefix's SSA root, including ranged writes.
+  virtual llvm::ArrayRef<SourceRef> getWritesForRoot(const SourceRef &prefix) const;
+
 private:
   /// Dataflow solver used to query source-reference analysis state.
   mlir::DataFlowSolver &_dataflowSolver;
+
+  /// The operation whose transfer depends on selectors found while resolving aggregate storage.
+  mlir::Operation *currentConsumer = nullptr;
 
   /// Shared SMT solver that owns the symbols and expressions used by this analysis.
   llvm::SMTSolverRef smtSolver;
@@ -346,6 +390,31 @@ private:
 
   /// Cached SMT symbols keyed by SSA value identity, independent of printed value names.
   mlir::DenseMap<mlir::Value, llvm::SMTExprRef> valueSymbols;
+
+  /// Stable reachability symbols for blocks whose full entry condition is unknown.
+  mlir::DenseMap<mlir::Block *, llvm::SMTExprRef> unknownEntries;
+  llvm::SMTExprRef getUnknownEntryGuard(mlir::Block *block);
+
+  /// Build the first-entry condition for an optional loop region.
+  llvm::SMTExprRef getLoopAssertionGuard(mlir::Region *region, mlir::Operation *assertion);
+
+  /// Within one block, identical accesses form runs separated by writes to their storage.
+  /// The candidate hash also admits equivalent reads through different aggregate copies.
+  struct ReadRun {
+    mlir::Value family;
+    mlir::Value start;
+    size_t candidateHash;
+  };
+  llvm::DenseMap<mlir::Value, ReadRun> readRuns;
+  ReadRun getReadRun(mlir::Value value);
+  llvm::DenseMap<std::pair<mlir::Value, mlir::Value>, bool> readComparisons;
+  bool proveSameReadValue(mlir::Operation *left, mlir::Operation *right);
+
+  /// Per location and candidate hash, look up the symbol for an identical access by its run.
+  /// Only other access families need the recursive equality proof.
+  using ReadBucket = std::pair<SourceRef, size_t>;
+  using ReadSymbols = llvm::DenseMap<mlir::Value, mlir::Value>;
+  llvm::DenseMap<ReadBucket, llvm::DenseMap<mlir::Value, ReadSymbols>> concreteReadSymbols;
 
   /// Cached inverse symbols keyed by operation identity, separate from value and ref symbols.
   mlir::DenseMap<mlir::Operation *, llvm::SMTExprRef> inverseSymbols;
@@ -376,11 +445,46 @@ private:
   /// Cached symbol tables used to resolve struct member definitions.
   mlir::SymbolTableCollection tables;
 
+  /// Reuse lazy dominance information across read-alias queries; analysis does not mutate IR.
+  mlir::DominanceInfo dominance;
+
+  /// Potential writes to a direct member, POD record, or array in one function's IR.
+  /// A null base covers writes through handles that may alias other allocations.
+  struct PotentialStorageWrites {
+    llvm::DenseSet<std::pair<mlir::Value, mlir::Attribute>> groups;
+    bool requiresPathProof = false;
+  };
+  llvm::DenseMap<mlir::Operation *, PotentialStorageWrites> potentialStorageWrites;
+
+  /// Index writes and conditional constraints before sharing concrete read symbols.
+  const PotentialStorageWrites &getPotentialStorageWrites(function::FuncDefOp fn);
+
+  /// Prove a direct concrete location immutable before relying on its shared symbol.
+  bool isUnwrittenRead(mlir::Operation *read, const SourceRef &ref, function::FuncDefOp fn);
+
+  /// The innermost optional region of the assertion currently refining interval bounds.
+  mlir::Region *assertionScope = nullptr;
+  /// Execution predicate for an arm collected by getConstraintPath.
+  llvm::SMTExprRef getAssertionGuard(mlir::Region *arm, mlir::Operation *assertion);
+  /// Read a guard operand and revisit the assertion when its expression changes.
+  llvm::SMTExprRef getGuardOperand(mlir::Value value, mlir::Operation *assertion);
+  /// Recover a control-flow integer at the operation's comparison width.
+  llvm::SMTExprRef
+  getIntegerGuardOperand(mlir::Value value, mlir::Operation *assertion, unsigned width);
+  /// Preserve index bits above the field expression's width when evaluating control flow.
+  llvm::DenseMap<std::pair<mlir::Value, unsigned>, llvm::SMTExprRef> guardHighBits;
+
+  /// Whole-loop storage checks depend only on the unchanged IR and the specific read.
+  llvm::DenseMap<std::pair<mlir::Operation *, mlir::Operation *>, bool> loopReadPreservation;
+
   /// Track SourceRef-indexed reads so writes to rooted storage can update existing readers.
   llvm::DenseMap<SourceRef, llvm::DenseSet<Lattice *>> readResults;
 
-  /// Candidate dynamic reads; restrictions are shared only for proven equal SSA accesses.
-  llvm::DenseMap<SourceRef, llvm::DenseSet<Lattice *>> rangedReadResults;
+  /// Readers from different access families can still alias through equivalent operands or SCF.
+  using ReadFamilies = llvm::DenseMap<mlir::Value, llvm::DenseSet<Lattice *>>;
+  llvm::DenseMap<ReadBucket, ReadFamilies> refinementReaders;
+
+  void equateReadSymbols(llvm::SMTExprRef lhs, llvm::SMTExprRef rhs);
 
   /// Unordered pairs of stable read symbols whose equality is already asserted (to avoid
   /// adding redundant assertions to the solver).
@@ -397,6 +501,12 @@ private:
   /// Track SourceRef-indexed writes. For now, we'll overapproximate repeated writes.
   llvm::DenseMap<SourceRef, ExpressionValue> writeResults;
 
+  /// Keys of writeResults grouped by SSA root for aggregate descendant lookups.
+  llvm::DenseMap<mlir::Value, llvm::SmallVector<SourceRef, 1>> writesByRoot;
+
+  /// Array prefixes whose unwritten cells carry their type defaults through aggregate copies.
+  llvm::DenseMap<mlir::Value, SourceRefSet> implicitArrayDefaults;
+
   /// Storage references with the same root and field path, ignoring array indices and ranges.
   struct StorageRefGroup {
     llvm::SmallVector<SourceRef> all;
@@ -411,11 +521,43 @@ private:
   struct WriteContribution {
     ExpressionValue value;
     bool mayBeSkipped;
-    /// Unconditional sites used to prove initialization before each individual read.
-    llvm::DenseSet<mlir::Operation *> guaranteedWrites;
   };
-  /// Keep the no-write alternative separate so a guaranteed write can remove it later.
-  llvm::DenseMap<SourceRef, WriteContribution> writeContributions;
+  /// Recomputing one write site must preserve other sites that can write the same location.
+  llvm::DenseMap<SourceRef, llvm::DenseMap<mlir::Operation *, WriteContribution>>
+      writeContributions;
+
+  /// Revisit consumers when overlapping storage descendants appear or change, including
+  /// fields that were not stored when an aggregate was first copied. Group subscriptions by
+  /// root so writes inspect only prefixes that can overlap the changed storage.
+  llvm::DenseMap<mlir::Value, llvm::DenseMap<SourceRef, llvm::DenseSet<mlir::Operation *>>>
+      aggregateReaders;
+
+  /// Coalesce storage notifications until a consumer runs; later writes may notify it again.
+  llvm::DenseSet<mlir::Operation *> pendingStorageConsumers;
+
+  /// A CFG backedge can feed a view of a forwarded aggregate back into its own block argument.
+  llvm::DenseSet<mlir::Value> resolvingForwardedAggregates;
+
+  /// Track visited yields per conditional. Its first live yield receives storage notifications
+  /// for every arm and stays the same if more arms become executable.
+  llvm::DenseMap<mlir::Operation *, llvm::SmallSetVector<mlir::Operation *, 2>>
+      visitedConditionalYields;
+
+  /// Aggregate results whose producers have published their initial storage state.
+  /// An empty state is enough for consumers to proceed.
+  llvm::DenseSet<mlir::Value> initializedAggregates;
+
+  /// Consumers waiting for an initial publication, including an empty one.
+  llvm::DenseMap<mlir::Value, llvm::DenseSet<mlir::Operation *>> aggregateInitializationWaiters;
+
+  /// Check whether the loop preserves the read's storage across iterations.
+  bool loopPreservesReadStorage(mlir::Operation *loop, mlir::Operation *read);
+
+  /// Exclude potentially overlapping writes along an SCF path and crossed loop backedges.
+  bool hasReadPreservingPath(mlir::Operation *first, mlir::Operation *second);
+
+  /// Prove reads equivalent using equal or singleton indices and storage-preserving SCF paths.
+  bool haveSameReadValue(mlir::Value lhs, mlir::Value rhs);
 
   void setToEntryState(Lattice *lattice) override {
     // Initialize the value with an interval in our specified field.
@@ -441,6 +583,9 @@ private:
 
   /// Return a stable, analysis-scoped inverse symbol for a felt.inv or felt.div operation.
   llvm::SMTExprRef getOrCreateInverseSymbol(mlir::Operation *op);
+
+  /// Share an unknown concrete read's symbol only with a proven equal read.
+  llvm::SMTExprRef getOrCreateConcreteReadSymbol(mlir::Value value, const SourceRef &ref);
 
   ExpressionValue createUnknownValue(mlir::Value val) {
     return ExpressionValue(
@@ -502,10 +647,8 @@ private:
   /// @brief Recursively applies the new interval to the val's lattice value and to that value's
   /// operands, if possible. For example, if we know that X*Y is non-zero, then we know X and Y are
   /// non-zero, and can update X and Y's intervals accordingly.
-  /// @param after The current lattice state. Assumes that this has already been joined with the
-  /// `before` lattice in `visitOperation`, so lookups and updates can be performed on the `after`
-  /// lattice alone.
-  void applyInterval(mlir::Operation *originalOp, mlir::Value val, Interval newInterval);
+  /// @param valUser The operation that caused the interval refinement.
+  void applyInterval(mlir::Operation *valUser, mlir::Value val, Interval newInterval);
 
   /// @brief Special handling for generalized (s - c0) * (s - c1) * ... * (s - cN) = 0 patterns.
   /// Factors must reuse one SSA value or reads proven equal across intervening operations.
@@ -514,7 +657,8 @@ private:
 
   static bool isReadOp(mlir::Operation *op) {
     return llvm::isa<
-        component::MemberReadOp, polymorphic::ConstReadOp, array::ReadArrayOp, pod::ReadPodOp>(op);
+        component::MemberReadOp, polymorphic::ConstReadOp, array::ReadArrayOp,
+        array::ExtractArrayOp, pod::ReadPodOp>(op);
   }
 
   static bool isDefinitionOp(mlir::Operation *op) {
@@ -526,15 +670,15 @@ private:
   static bool isReturnOp(mlir::Operation *op) { return llvm::isa<function::ReturnOp>(op); }
 
   /// @brief Convert an array access op's indices into SourceRef path components.
-  /// Constant indices are tracked precisely, while dynamic indices are widened to
-  /// the full valid range for that array dimension.
-  std::vector<SourceRefIndex>
-  getArrayAccessIndices(mlir::Operation *baseOp, array::ArrayAccessOpInterface arrayAccessOp);
+  /// Use static loop bounds or exact constants when available, and the whole dimension otherwise.
+  SourceRef::Path getArrayAccessIndices(array::ArrayAccessOpInterface arrayAccessOp);
 
   /// @brief Build the SourceRef addressed by an array access op when its base is a
   /// block argument or rooted SSA value.
-  mlir::FailureOr<SourceRef>
-  getArrayAccessRef(mlir::Operation *baseOp, array::ArrayAccessOpInterface arrayAccessOp);
+  mlir::FailureOr<SourceRef> getArrayAccessRef(array::ArrayAccessOpInterface arrayAccessOp);
+
+  /// Publish the source row's leaf bounds under each possible destination prefix.
+  void visitArrayInsert(array::InsertArrayOp insert);
 
   /// @brief Compute the best known interval for a SourceRef from writes, constants,
   /// or an already-initialized root lattice value.
@@ -544,27 +688,45 @@ private:
   /// when concrete writes do not cover the selection. Ranged selections use the caller's
   /// symbol because matching ranges do not establish equality of independent reads.
   /// When readSite is provided, only preceding guaranteed writes can remove its default.
+  /// A loop publication can carry the unwritten alternative separately from the written values.
   ExpressionValue getRefValue(
-      const SourceRef &ref, llvm::SMTExprRef selectionSymbol, mlir::Operation *readSite = nullptr
+      const SourceRef &ref, llvm::SMTExprRef selectionSymbol, mlir::Operation *readSite = nullptr,
+      bool *mayBeUnwritten = nullptr
+  );
+
+  /// With mayBeUnwritten, return just the actual writes, or no value for an unwritten leaf.
+  std::optional<ExpressionValue> getStoredRefValue(
+      const SourceRef &ref, llvm::SMTExprRef selectionSymbol, mlir::Operation *readSite,
+      bool *mayBeUnwritten
   );
 
   /// Resolve a scalar value and subscribe reads to changes in the selected storage.
   ExpressionValue getRefValue(const SourceRef &ref, mlir::Value val);
 
-  /// Reuse a ranged leaf's symbol for repeated or proven-equal source values only when
-  /// the copy sites cannot observe intervening mutations. Keep revisits stable.
+  /// Use the destination symbol for a concrete leaf. Ranged copies can share a symbol
+  /// only when the source selections are equal and the copy sites observe the same value.
   llvm::SMTExprRef getAggregateCopySymbol(
-      const SourceRef &selected, mlir::Value sourceValue, mlir::Operation *copySite
+      const SourceRef &selected, const SourceRef &destination, mlir::Value sourceValue,
+      mlir::Operation *copySite
   );
 
   /// @brief Resolve and translate stored descendants of an aggregate selection, including
   /// overlapping concrete and ranged writes, once per destination leaf. Preserve the
   /// identity of sourceValue at copySite rather than assigning each destination a new value.
   /// Keep retained range contributions separate from defaults for unwritten copied elements.
+  /// Subscribe copySite to new or changed descendants of source.
+  /// For loop yields, collect destination leaves whose incoming writes can all be skipped.
   llvm::SmallVector<std::pair<SourceRef, ExpressionValue>> getAggregateWrites(
       const SourceRef &source, const SourceRef &destination, mlir::Value sourceValue,
-      mlir::Operation *copySite
+      mlir::Operation *copySite, SourceRefSet *possiblyUnwritten = nullptr
   );
+
+  /// Construct the type default for an alternative that leaves this location unwritten.
+  ExpressionValue getUnwrittenValue(const SourceRef &ref);
+
+  /// Join possible storage values, retaining their expression when both refer to the same value.
+  ExpressionValue
+  joinStoredValues(const SourceRef &ref, const ExpressionValue &lhs, const ExpressionValue &rhs);
 
   /// @brief Record a write to the given SourceRef and revisit reads of that location
   /// when its stored value changes, including when new contributions expand it.
@@ -572,13 +734,61 @@ private:
   /// When `mayBeSkipped` is true, handle the write as control-dependent instead
   /// of unconditional, so the stored value also keeps the prior/no-write state.
   /// Reads retain their default unless a guaranteed write precedes them in program order.
+  /// Each site replaces its previous contribution, including a loop site's current summary.
   void recordRefWrite(
       const SourceRef &writtenRef, const ExpressionValue &writeVal, mlir::Operation *writeSite,
       bool mayBeSkipped = false
   );
 
-  /// @brief Get the SourceRef state that defines `val`.
-  SourceRefLatticeValue getSourceRefState(mlir::Value val);
+  /// A null value publishes an unwritten default without adding a writer to the leaf.
+  void updateRefWrite(
+      const SourceRef &writtenRef, const ExpressionValue *writeVal, mlir::Operation *writeSite,
+      bool mayBeSkipped
+  );
+
+  /// Compute a scalar iteration argument from the current entry and backedge values.
+  std::optional<ExpressionValue>
+  getLoopCarriedValue(mlir::BlockArgument arg, mlir::Operation *user);
+
+  /// Read the folded integer selector and revisit the consuming transfer if it changes.
+  mlir::IntegerAttr getFoldedSelector(mlir::Value value);
+
+  /// Follow nested aggregate selects to the values admitted by their conditions.
+  mlir::SmallVector<mlir::Value> getSelectedAggregateValues(mlir::Value value);
+
+  /// Distinguish parallel CFG edges by their successor index and folded selector.
+  bool canTakeSuccessor(mlir::Operation *terminator, unsigned index);
+
+  /// Follow live SCF yields and execute-region CFG arguments to their candidate aggregate
+  /// allocations. Set `throughExtract` if a write through a yielded extract can leave its parent
+  /// unchanged.
+  SourceRefSet getForwardedAggregateRoots(
+      mlir::Value aggregate, bool observeResult, bool *throughExtract = nullptr
+  );
+
+  /// Return possible storage roots and whether an unresolved alternative required a fallback.
+  std::pair<SourceRefSet, bool>
+  getAggregateRoots(mlir::Value aggregate, bool observeResult = false);
+
+  /// Record one sparse default for an array and wake copies that can observe it.
+  void recordImplicitArrayDefault(const SourceRef &prefix);
+
+  /// Merge every live conditional aggregate alternative, including unwritten fields.
+  void recordConditionalAggregateYields(mlir::Operation *yield);
+
+  /// Wait for a storage producer's first publication before consuming an unwritten field.
+  bool awaitAggregateInitialization(const SourceRef &source, mlir::Operation *consumer);
+
+  /// Wake consumers once the producer has published its complete initial storage state.
+  void markAggregateInitialized(mlir::OpResult result);
+
+  /// Coalesce storage notifications until the consumer runs.
+  void enqueueStorageConsumer(mlir::Operation *consumer);
+
+  /// @brief Resolve storage used by reads and copies, retaining original component handle
+  /// identities and addressing materialized value arrays at their result roots.
+  /// Reads and copies can observe materialized loop results separately from write-through aliases.
+  SourceRefLatticeValue getSourceRefState(mlir::Value val, bool observeResult = false);
 };
 
 /* StructIntervals */

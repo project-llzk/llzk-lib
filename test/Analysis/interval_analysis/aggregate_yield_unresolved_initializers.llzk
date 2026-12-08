@@ -1,0 +1,39 @@
+// RUN: llzk-opt -llzk-print-interval-analysis="field=babybear print-ssa-intervals print-unreduced-intervals" %s -o /dev/null 2>&1 | FileCheck %s --match-full-lines --implicit-check-not=error:
+
+!Flags = !array.type<2 x i1>
+!Pod = !pod.type<[@flag: i1, @value: !felt.type]>
+module attributes {llzk.lang} {
+  struct.def @UnresolvedInitializers {
+    function.def @product(%condition: i1) -> !struct.type<@UnresolvedInitializers> {
+      %self = struct.new : !struct.type<@UnresolvedInitializers>
+      %zero = arith.constant 0 : index
+      %one = arith.constant 1 : index
+      %true = arith.constant true
+      %seven = felt.const 7
+      %eleven = felt.const 11
+
+      %flags, %pod = scf.if %condition -> (!Flags, !Pod) {
+        // Independent unresolved reads exercise each constructor's fallback.
+        %opaque = builtin.unrealized_conversion_cast to !Flags
+        %first = array.read %opaque[%zero] : !Flags, i1
+        %second = array.read %opaque[%one] : !Flags, i1
+        %leftFlags = array.new %first, %true : !Flags
+        %leftPod = pod.new { @flag = %second, @value = %seven } : !Pod
+        scf.yield %leftFlags, %leftPod : !Flags, !Pod
+      } else {
+        %rightFlags = array.new %true, %true : !Flags
+        %rightPod = pod.new { @flag = %true, @value = %eleven } : !Pod
+        scf.yield %rightFlags, %rightPod : !Flags, !Pod
+      }
+      %unknown = array.read %flags[%zero] : !Flags, i1
+      %known = array.read %flags[%one] : !Flags, i1
+      %value = pod.read %pod[@value] : !Pod, !felt.type
+      function.return %self : !struct.type<@UnresolvedInitializers>
+    }
+  }
+}
+
+// CHECK-LABEL: @UnresolvedInitializers SSAIntervals {
+// CHECK:          %[[UNKNOWN:[0-9a-zA-Z_.-]+]] [array.read] in TypeA:[ 0, 1 ] ( unreduced: Unreduced:[ 0, 1 ] )
+// CHECK-NEXT:          %[[KNOWN:[0-9a-zA-Z_.-]+]] [array.read] in Degenerate(1) ( unreduced: Unreduced:[ 1, 1 ] )
+// CHECK-NEXT:          %[[VALUE:[0-9a-zA-Z_.-]+]] [pod.read] in TypeA:[ 7, 11 ] ( unreduced: Unreduced:[ 7, 11 ] )
