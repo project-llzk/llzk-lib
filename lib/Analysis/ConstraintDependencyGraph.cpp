@@ -872,6 +872,15 @@ void ConstraintDependencyGraph::walkConstrainOp(mlir::DataFlowSolver &solver, Op
 ConstraintDependencyGraph
 ConstraintDependencyGraph::translate(SourceRefRemappings translation) const {
   ConstraintDependencyGraph res(mod, structDef, ctx);
+  // Within one call site, every occurrence of a child reference has the same translation.
+  std::unordered_map<SourceRef, SourceRefSet, SourceRef::Hash> translatedRefs;
+  auto getTranslatedRefs = [&](const SourceRef &ref) -> const SourceRefSet & {
+    auto [it, inserted] = translatedRefs.try_emplace(ref);
+    if (inserted) {
+      it->second = translateRef(ref, translation);
+    }
+    return it->second;
+  };
   for (const auto *entry : signalSets) {
     if (!entry->isLeader()) {
       continue;
@@ -879,7 +888,7 @@ ConstraintDependencyGraph::translate(SourceRefRemappings translation) const {
     // translate everything in this set first
     std::vector<SourceRef> translatedSignals, translatedConsts;
     for (const SourceRef &member : signalSets.members(*entry)) {
-      auto translated = translateRef(member, translation);
+      const auto &translated = getTranslatedRefs(member);
       if (translated.empty()) {
         continue;
       }
@@ -926,7 +935,7 @@ ConstraintDependencyGraph::translate(SourceRefRemappings translation) const {
     llvm::SmallSetVector<SourceRef, 4> mappedSignals;
     bool canProject = true;
     for (const SourceRef &member : members) {
-      auto mapped = translateRef(member, translation);
+      const auto &mapped = getTranslatedRefs(member);
       if (mapped.size() > 1) {
         canProject = false;
         break;
@@ -964,6 +973,31 @@ ConstraintDependencyGraph::translate(SourceRefRemappings translation) const {
   auto hasSignal = [](const SourceRefSet &refs) {
     return llvm::any_of(refs, [](const SourceRef &ref) { return !ref.isConstant(); });
   };
+  // Several child paths can reach the same internal selection. Their next edge sources
+  // depend only on that selection. Edge narrowing and group traversal depend on the path.
+  using EdgeEntry = decltype(dependencyEdges)::value_type;
+  using EdgeMatches = SmallVector<const EdgeEntry *, 1>;
+  std::unordered_map<SourceRef, EdgeMatches, SourceRef::Hash> internalEdges;
+  // Overlapping ranges can produce quadratically many matches. Keep at most one
+  // cached match per graph source on average, and reuse scratch space for the rest.
+  size_t remainingMatches = dependencyEdges.size();
+  EdgeMatches scratch;
+  auto getInternalEdges = [&](const SourceRef &selection) -> ArrayRef<const EdgeEntry *> {
+    if (auto it = internalEdges.find(selection); it != internalEdges.end()) {
+      return it->second;
+    }
+    scratch.clear();
+    forEachQuerySource(selection, /*includeDescendants=*/false, [&](const SourceRef &candidate) {
+      if (auto edge = dependencyEdges.find(candidate); edge != dependencyEdges.end()) {
+        scratch.push_back(&*edge);
+      }
+    });
+    if (scratch.size() > remainingMatches) {
+      return scratch;
+    }
+    remainingMatches -= scratch.size();
+    return internalEdges.try_emplace(selection, std::move(scratch)).first->second;
+  };
   // Contract vertices without a caller signal using their original identities in the child.
   for (const auto &[source, targets] : dependencyEdges) {
     if (targets.pairs.empty() && llvm::all_of(targets.groups, [&](unsigned id) {
@@ -971,7 +1005,7 @@ ConstraintDependencyGraph::translate(SourceRefRemappings translation) const {
     })) {
       continue;
     }
-    auto translatedSources = translateRef(source, translation);
+    const auto &translatedSources = getTranslatedRefs(source);
     if (!hasSignal(translatedSources)) {
       continue;
     }
@@ -988,7 +1022,7 @@ ConstraintDependencyGraph::translate(SourceRefRemappings translation) const {
         // Returning to one child operand does not connect alternatives in its caller mapping.
         continue;
       }
-      auto translatedTargets = translateRef(path.target, translation);
+      const auto &translatedTargets = getTranslatedRefs(path.target);
       if (!hasSignal(translatedTargets)) {
         if (!visitedInternal.insert(path).second) {
           continue;
@@ -1001,14 +1035,10 @@ ConstraintDependencyGraph::translate(SourceRefRemappings translation) const {
           }
           return dependencyGroups[id];
         };
-        forEachQuerySource(
-            path.target, /*includeDescendants=*/false, [&](const SourceRef &nextSource) {
-          auto it = dependencyEdges.find(nextSource);
-          if (it == dependencyEdges.end()) {
-            return;
-          }
+        for (const auto *edge : getInternalEdges(path.target)) {
+          const auto &[nextSource, nextTargets] = *edge;
           visitTargets(
-              nextSource, it->second, remainingGroupTargets,
+              nextSource, nextTargets, remainingGroupTargets,
               [&](const SourceRef &nextTarget, bool nextElementwise) {
             if (auto next = path.extend(nextSource, nextTarget, nextElementwise)) {
               pending.push_back(std::move(*next));
@@ -1016,14 +1046,10 @@ ConstraintDependencyGraph::translate(SourceRefRemappings translation) const {
           }
           );
         }
-        );
         continue;
       }
-      std::optional<SourceRefSet> narrowedSources;
-      if (path.source != source) {
-        narrowedSources = translateRef(path.source, translation);
-      }
-      const auto &sources = narrowedSources ? *narrowedSources : translatedSources;
+      const auto &sources =
+          path.source == source ? translatedSources : getTranslatedRefs(path.source);
       for (const SourceRef &translatedSource : sources) {
         for (const SourceRef &translatedTarget : translatedTargets) {
           if (!translatedSource.isConstant() && !translatedTarget.isConstant() &&
@@ -1046,7 +1072,7 @@ ConstraintDependencyGraph::translate(SourceRefRemappings translation) const {
 
   // Translate ref2Val as well
   for (const auto &[ref, vals] : ref2Val) {
-    for (const auto &translatedRef : translateRef(ref, translation)) {
+    for (const auto &translatedRef : getTranslatedRefs(ref)) {
       res.ref2Val[translatedRef].insert(vals.begin(), vals.end());
     }
   }

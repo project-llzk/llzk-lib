@@ -1031,6 +1031,55 @@ module attributes {llzk.lang} {
   EXPECT_EQ(graph.getConstrainingValues(w), SourceRefSet({x, y, z, zero}));
 }
 
+TEST_F(SourceRefTests, TranslationPreservesOverlapsBeyondTheCacheBudget) {
+  static constexpr auto source = R"mlir(
+module attributes {llzk.lang} {
+  struct.def @Overlap {
+    function.def @compute(%a: !felt.type, %b: !felt.type, %c: !felt.type,
+                          %x: !felt.type, %y: !felt.type, %z: !felt.type,
+                          %array: !array.type<5 x !felt.type>) -> !struct.type<@Overlap> {
+      %self = struct.new : !struct.type<@Overlap>
+      function.return %self : !struct.type<@Overlap>
+    }
+    function.def @constrain(%self: !struct.type<@Overlap>, %a: !felt.type, %b: !felt.type,
+                            %c: !felt.type, %x: !felt.type, %y: !felt.type, %z: !felt.type,
+                            %array: !array.type<5 x !felt.type>) {
+      constrain.eq %a, %x : !felt.type
+      constrain.eq %b, %y : !felt.type
+      constrain.eq %c, %z : !felt.type
+      function.return
+    }
+  }
+}
+)mlir";
+  auto mod = parseSourceString<ModuleOp>(source, ParserConfig(&ctx));
+  ASSERT_TRUE(mod);
+  auto structDef = *mod->getOps<StructDefOp>().begin();
+  auto fn = structDef.getConstrainFuncOp();
+  ModuleAnalysisManager mam(*mod, nullptr);
+  AnalysisManager am = mam;
+  ConstraintDependencyGraphModuleAnalysis analysis(mod->getOperation());
+  ASSERT_TRUE(succeeded(analysis.ensureAnalysisRun(am)));
+
+  SourceRefRemappings visible;
+  for (unsigned i = 1; i <= 3; ++i) {
+    SourceRef ref(fn.getArgument(i));
+    visible.emplace_back(ref, SourceRefLatticeValue(ref));
+  }
+  auto withRanges = visible;
+  for (unsigned i = 0; i < 3; ++i) {
+    SourceRef range(fn.getArgument(7), {SourceRefIndex(DynamicAPInt(i), DynamicAPInt(i + 3))});
+    withRanges.emplace_back(SourceRef(fn.getArgument(4 + i)), SourceRefLatticeValue(range));
+  }
+  auto child = analysis.getResult(structDef).translate(withRanges);
+  // Each of three hidden ranges matches all three. Nine matches exceed the six edge sources.
+  auto caller = child.translate(visible);
+  SourceRef a(fn.getArgument(1)), b(fn.getArgument(2)), c(fn.getArgument(3));
+  EXPECT_EQ(caller.getConstrainingValues(a), SourceRefSet({b, c}));
+  EXPECT_EQ(caller.getConstrainingValues(b), SourceRefSet({a, c}));
+  EXPECT_EQ(caller.getConstrainingValues(c), SourceRefSet({a, b}));
+}
+
 TEST_F(SourceRefTests, IndexedQueriesFindAllOverlappingSiblingRanges) {
   static constexpr auto source = R"mlir(
 module attributes {llzk.lang} {
@@ -1392,7 +1441,7 @@ module attributes {llzk.lang} {
     struct.member @child : !struct.type<@InternalBridge>
     function.def @compute(%a: !felt.type, %b: !felt.type, %isolated: !felt.type,
                           %element: !felt.type, %range: !felt.type,
-                          %values: !array.type<3 x !felt.type>)
+                          %values: !array.type<3 x !felt.type>, %second: !felt.type)
         -> !struct.type<@BridgeCaller> {
       %self = struct.new : !struct.type<@BridgeCaller>
       %child = function.call @InternalBridge::@compute(%a, %b, %isolated, %element, %range, %values)
@@ -1405,10 +1454,14 @@ module attributes {llzk.lang} {
     function.def @constrain(%self: !struct.type<@BridgeCaller>,
                             %a: !felt.type, %b: !felt.type, %isolated: !felt.type,
                             %element: !felt.type, %range: !felt.type,
-                            %values: !array.type<3 x !felt.type>) {
+                            %values: !array.type<3 x !felt.type>, %second: !felt.type) {
       %child = struct.readm %self[@child]
           : !struct.type<@BridgeCaller>, !struct.type<@InternalBridge>
       function.call @InternalBridge::@constrain(%child, %a, %b, %isolated, %element, %range, %values)
+          : (!struct.type<@InternalBridge>, !felt.type, !felt.type, !felt.type,
+             !felt.type, !felt.type, !array.type<3 x !felt.type>) -> ()
+      %zero = felt.const 0
+      function.call @InternalBridge::@constrain(%child, %second, %zero, %isolated, %element, %range, %values)
           : (!struct.type<@InternalBridge>, !felt.type, !felt.type, !felt.type,
              !felt.type, !felt.type, !array.type<3 x !felt.type>) -> ()
       function.return
@@ -1435,6 +1488,10 @@ module attributes {llzk.lang} {
   EXPECT_TRUE(fromB.contains(a));
   EXPECT_EQ(fromB.size(), 1U);
   EXPECT_TRUE(graph.getConstrainingValues(isolated).empty());
+
+  // The same child path connects different actual arguments at its second call site.
+  SourceRef second(fn.getArgument(7)), zero(*fn.getOps<felt::FeltConstantOp>().begin());
+  EXPECT_EQ(graph.getConstrainingValues(second), SourceRefSet({zero}));
 
   SourceRef element(fn.getArgument(4)), range(fn.getArgument(5));
   SourceRef value1(fn.getArgument(6), {SourceRefIndex(1)});
