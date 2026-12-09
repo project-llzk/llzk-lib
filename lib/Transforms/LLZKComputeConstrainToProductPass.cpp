@@ -67,6 +67,9 @@ FuncDefOp ProductAligner::alignFuncs(StructDefOp root, FuncDefOp compute, FuncDe
       FUNC_NAME_PRODUCT, compute.getFunctionType()
   );
   productFunc->setAttr(DERIVED_ATTR_NAME, UnitAttr::get(funcBuilder.getContext()));
+  productFunc.setDeterministicAttr(
+      compute.hasDeterministicAttr() && constrain.hasDeterministicAttr()
+  );
   Block *entryBlock = productFunc.addEntryBlock();
   funcBuilder.setInsertionPointToStart(entryBlock);
 
