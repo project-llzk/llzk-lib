@@ -185,16 +185,6 @@ public:
   /// @return The set of references that are connected to ref via constraints.
   SourceRefSet getConstrainingValues(const SourceRef &ref) const;
 
-  /// Counts of stored signal dependencies.
-  struct DependencyStorageStats {
-    size_t numExplicitPairs = 0; ///< Each direction is counted separately.
-    size_t numGroups = 0;
-    size_t numGroupMembers = 0; ///< Each signal is counted once per group it belongs to.
-  };
-
-  /// Count explicit pairs and compact groups without expanding the groups.
-  DependencyStorageStats getDependencyStorageStats() const;
-
   const SourceRefLattice::Ref2Val &getRef2Val() const { return ref2Val; }
 
   ConstraintDependencyGraph(const ConstraintDependencyGraph &) = default;
@@ -207,6 +197,8 @@ public:
   virtual ~ConstraintDependencyGraph() = default;
 
 private:
+  friend class ConstraintGroupTranslationTest;
+
   mlir::ModuleOp mod;
   // Using mutable because many operations are not const by default, even for "const"-like
   // operations, like "getName()", and this reduces const_casts.
