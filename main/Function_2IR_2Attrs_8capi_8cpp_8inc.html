@@ -169,6 +169,10 @@ Functions</h2></td></tr>
 <tr class="memdesc:a821909afb19120a5bff87f8d123a1b3a"><td class="mdescLeft">&#160;</td><td class="mdescRight">Returns true if the Attribute is a ::llzk::function::AllowWitnessAttr.  <br /></td></tr>
 <tr class="memitem:a79565579807e51a7099a153393131ea7" id="r_a79565579807e51a7099a153393131ea7"><td class="memItemLeft">MlirAttribute&#160;</td><td class="memItemRight"><a class="el" href="#a79565579807e51a7099a153393131ea7">llzkFunction_AllowWitnessAttrGet</a> (MlirContext ctx)</td></tr>
 <tr class="memdesc:a79565579807e51a7099a153393131ea7"><td class="mdescLeft">&#160;</td><td class="mdescRight">Create a ::llzk::function::AllowWitnessAttr Attribute with the given parameters.  <br /></td></tr>
+<tr class="memitem:a2bbc2e275cfa1d1774359f1061cb8e0a" id="r_a2bbc2e275cfa1d1774359f1061cb8e0a"><td class="memItemLeft">bool&#160;</td><td class="memItemRight"><a class="el" href="#a2bbc2e275cfa1d1774359f1061cb8e0a">llzkAttributeIsA_Function_DeterministicAttr</a> (MlirAttribute inp)</td></tr>
+<tr class="memdesc:a2bbc2e275cfa1d1774359f1061cb8e0a"><td class="mdescLeft">&#160;</td><td class="mdescRight">Returns true if the Attribute is a ::llzk::function::DeterministicAttr.  <br /></td></tr>
+<tr class="memitem:a8448c3947fe0734f102f50211855e211" id="r_a8448c3947fe0734f102f50211855e211"><td class="memItemLeft">MlirAttribute&#160;</td><td class="memItemRight"><a class="el" href="#a8448c3947fe0734f102f50211855e211">llzkFunction_DeterministicAttrGet</a> (MlirContext ctx)</td></tr>
+<tr class="memdesc:a8448c3947fe0734f102f50211855e211"><td class="mdescLeft">&#160;</td><td class="mdescRight">Create a ::llzk::function::DeterministicAttr Attribute with the given parameters.  <br /></td></tr>
 </table>
 <a name="doc-func-members" id="doc-func-members"></a><h2 id="header-doc-func-members" class="groupheader">Function Documentation</h2>
 <a id="a4d871d65c1bcd3cf59e2bb0e32690108" name="a4d871d65c1bcd3cf59e2bb0e32690108"></a>
@@ -255,6 +259,27 @@ Functions</h2></td></tr>
 
 </div>
 </div>
+<a id="a2bbc2e275cfa1d1774359f1061cb8e0a" name="a2bbc2e275cfa1d1774359f1061cb8e0a"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a2bbc2e275cfa1d1774359f1061cb8e0a">&#9670;&#160;</a></span>llzkAttributeIsA_Function_DeterministicAttr()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool llzkAttributeIsA_Function_DeterministicAttr </td>
+          <td>(</td>
+          <td class="paramtype">MlirAttribute</td>          <td class="paramname"><span class="paramname"><em>inp</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Returns true if the Attribute is a ::llzk::function::DeterministicAttr. </p>
+
+<p class="definition">Definition at line <a class="el" href="Function_2IR_2Attrs_8capi_8cpp_8inc_source.html#l00057">57</a> of file <a class="el" href="Function_2IR_2Attrs_8capi_8cpp_8inc_source.html">Attrs.capi.cpp.inc</a>.</p>
+
+</div>
+</div>
 <a id="aa1f606d488149de1bb335e8648dd4a86" name="aa1f606d488149de1bb335e8648dd4a86"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#aa1f606d488149de1bb335e8648dd4a86">&#9670;&#160;</a></span>llzkFunction_AllowConstraintAttrGet()</h2>
 
@@ -336,6 +361,27 @@ Functions</h2></td></tr>
 <p>Create a ::llzk::function::AllowWitnessAttr Attribute with the given parameters. </p>
 
 <p class="definition">Definition at line <a class="el" href="Function_2IR_2Attrs_8capi_8cpp_8inc_source.html#l00052">52</a> of file <a class="el" href="Function_2IR_2Attrs_8capi_8cpp_8inc_source.html">Attrs.capi.cpp.inc</a>.</p>
+
+</div>
+</div>
+<a id="a8448c3947fe0734f102f50211855e211" name="a8448c3947fe0734f102f50211855e211"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a8448c3947fe0734f102f50211855e211">&#9670;&#160;</a></span>llzkFunction_DeterministicAttrGet()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">MlirAttribute llzkFunction_DeterministicAttrGet </td>
+          <td>(</td>
+          <td class="paramtype">MlirContext</td>          <td class="paramname"><span class="paramname"><em>ctx</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Create a ::llzk::function::DeterministicAttr Attribute with the given parameters. </p>
+
+<p class="definition">Definition at line <a class="el" href="Function_2IR_2Attrs_8capi_8cpp_8inc_source.html#l00061">61</a> of file <a class="el" href="Function_2IR_2Attrs_8capi_8cpp_8inc_source.html">Attrs.capi.cpp.inc</a>.</p>
 
 </div>
 </div>
