@@ -1046,14 +1046,25 @@ ConstraintDependencyGraph::translate(SourceRefRemappings translation) const {
           }
           );
         }
-        continue;
+        if (translatedTargets.empty()) {
+          continue;
+        }
       }
       const auto &sources =
           path.source == source ? translatedSources : getTranslatedRefs(path.source);
       for (const SourceRef &translatedSource : sources) {
+        if (translatedSource.isConstant()) {
+          continue;
+        }
         for (const SourceRef &translatedTarget : translatedTargets) {
-          if (!translatedSource.isConstant() && !translatedTarget.isConstant() &&
-              translatedSource != translatedTarget) {
+          if (translatedTarget.isConstant()) {
+            auto [it, inserted] = res.constantSets.try_emplace(translatedSource);
+            if (inserted) {
+              // A narrowed source may be new. Keep its constants visible to later translations.
+              res.signalSets.insert(translatedSource);
+            }
+            it->second.insert(translatedTarget);
+          } else if (translatedSource != translatedTarget) {
             // Prefix translation may add or remove array dimensions. Preserve the proof
             // only when both endpoints retain their original array selections.
             res.addDependencyEdge(

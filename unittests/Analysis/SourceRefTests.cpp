@@ -1031,6 +1031,84 @@ module attributes {llzk.lang} {
   EXPECT_EQ(graph.getConstrainingValues(w), SourceRefSet({x, y, z, zero}));
 }
 
+TEST_F(SourceRefTests, TranslationPreservesConstantsAcrossOverlappingHiddenReferences) {
+  static constexpr auto source = R"mlir(
+module attributes {llzk.lang} {
+  struct.def @Overlap {
+    function.def @compute(%a: !felt.type, %b: !felt.type, %outside: !felt.type,
+                          %out: !array.type<3 x !felt.type>, %p: !felt.type) -> !struct.type<@Overlap> {
+      %s = struct.new : !struct.type<@Overlap>
+      function.return %s : !struct.type<@Overlap>
+    }
+    function.def @constrain(%s: !struct.type<@Overlap>, %a: !felt.type, %b: !felt.type,
+                            %outside: !felt.type, %out: !array.type<3 x !felt.type>, %p: !felt.type) {
+      %tmp = llzk.nondet : !array.type<4 x !felt.type>
+      %tmp2 = llzk.nondet : !array.type<3 x !felt.type>
+      %zero = felt.const 0
+      %c0 = arith.constant 0 : index
+      %c1 = arith.constant 1 : index
+      %c3 = arith.constant 3 : index
+      %one = array.read %tmp[%c1] : !array.type<4 x !felt.type>, !felt.type
+      constrain.eq %a, %one : !felt.type
+      %three = array.read %tmp[%c3] : !array.type<4 x !felt.type>, !felt.type
+      constrain.eq %outside, %three : !felt.type
+      %middle = array.read %tmp2[%c1] : !array.type<3 x !felt.type>, !felt.type
+      constrain.eq %middle, %p : !felt.type
+      scf.for %i = %c0 to %c3 step %c1 {
+        %elt = array.read %tmp[%i] : !array.type<4 x !felt.type>, !felt.type
+        constrain.eq %elt, %b : !felt.type
+        %lhs = array.read %out[%i] : !array.type<3 x !felt.type>, !felt.type
+        %rhs = array.read %tmp2[%i] : !array.type<3 x !felt.type>, !felt.type
+        constrain.eq %lhs, %rhs : !felt.type
+      }
+      function.return
+    }
+  }
+}
+)mlir";
+  auto mod = parseSourceString<ModuleOp>(source, ParserConfig(&ctx));
+  ASSERT_TRUE(mod);
+  auto structDef = *mod->getOps<StructDefOp>().begin();
+  auto fn = structDef.getConstrainFuncOp();
+  ModuleAnalysisManager mam(*mod, nullptr);
+  AnalysisManager am = mam;
+  ConstraintDependencyGraphModuleAnalysis analysis(mod->getOperation());
+  ASSERT_TRUE(succeeded(analysis.ensureAnalysisRun(am)));
+
+  const auto &child = analysis.getResult(structDef);
+  SourceRef a(fn.getArgument(1)), b(fn.getArgument(2)), outside(fn.getArgument(3));
+  SourceRef zero(*fn.getOps<felt::FeltConstantOp>().begin());
+  auto translate = [&](const SourceRef &actualB) {
+    return child.translate(
+        {{a, SourceRefLatticeValue(a)},
+         {b, SourceRefLatticeValue(actualB)},
+         {outside, SourceRefLatticeValue(outside)}}
+    );
+  };
+  auto signals = translate(b);
+  EXPECT_EQ(signals.getConstrainingValues(a), SourceRefSet({b}));
+  EXPECT_EQ(signals.getConstrainingValues(b), SourceRefSet({a}));
+  EXPECT_TRUE(signals.getConstrainingValues(outside).empty());
+  auto constant = translate(zero);
+  EXPECT_EQ(constant.getConstrainingValues(a), SourceRefSet({zero}));
+  EXPECT_TRUE(constant.getConstrainingValues(outside).empty());
+
+  // Only the selected element inherits %p's constant, including across a second translation.
+  SourceRef out(fn.getArgument(4)), p(fn.getArgument(5));
+  auto narrowed =
+      child.translate({{out, SourceRefLatticeValue(out)}, {p, SourceRefLatticeValue(zero)}});
+  auto forwardedOut = structDef.getComputeFuncOp().getArgument(3);
+  auto forwarded = narrowed.translate({{out, SourceRefLatticeValue(SourceRef(forwardedOut))}});
+  auto expectConstantAtOne = [&](const ConstraintDependencyGraph &graph, BlockArgument array) {
+    auto element = [&](int64_t i) { return SourceRef(array, {SourceRefIndex(i)}); };
+    EXPECT_TRUE(graph.getConstrainingValues(element(0)).empty());
+    EXPECT_EQ(graph.getConstrainingValues(element(1)), SourceRefSet({zero}));
+    EXPECT_TRUE(graph.getConstrainingValues(element(2)).empty());
+  };
+  expectConstantAtOne(narrowed, fn.getArgument(4));
+  expectConstantAtOne(forwarded, forwardedOut);
+}
+
 TEST_F(SourceRefTests, TranslationPreservesOverlapsBeyondTheCacheBudget) {
   static constexpr auto source = R"mlir(
 module attributes {llzk.lang} {
