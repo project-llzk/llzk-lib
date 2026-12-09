@@ -1,0 +1,62 @@
+// RUN: llzk-opt --llzk-compute-constrain-to-product="root-struct=S1" %s -split-input-file | FileCheck --enable-var-scope %s
+
+module attributes {llzk.lang} {
+    struct.def @S1 {
+        struct.member @foo : !felt.type
+        // Only on compute shouldn't propagate
+        function.def @compute(%a: !felt.type) -> !struct.type<@S1> attributes {function.deterministic} {
+            %self = struct.new : !struct.type<@S1>
+            struct.writem %self[@foo] = %a : !struct.type<@S1>, !felt.type
+            function.return %self : !struct.type<@S1>
+        }
+        function.def @constrain(%self: !struct.type<@S1>, %a: !felt.type) {
+            %foo = struct.readm %self[@foo] : !struct.type<@S1>, !felt.type
+            constrain.eq %foo, %a : !felt.type
+            function.return
+        }
+    }
+}
+
+// CHECK-LABEL: module attributes {llzk.lang} {
+// CHECK:      function.def @product(%[[A0:[0-9a-zA-Z_.-]+]]: !felt.type) -> !struct.type<@S1> attributes {function.allow_constraint, function.allow_witness, llzk.derived} {
+// -----
+
+module attributes {llzk.lang} {
+    struct.def @S1 {
+        struct.member @foo : !felt.type
+        function.def @compute(%a: !felt.type) -> !struct.type<@S1> {
+            %self = struct.new : !struct.type<@S1>
+            struct.writem %self[@foo] = %a : !struct.type<@S1>, !felt.type
+            function.return %self : !struct.type<@S1>
+        }
+        // Only on constrain shouldn't propagate
+        function.def @constrain(%self: !struct.type<@S1>, %a: !felt.type)  attributes {function.deterministic} {
+            %foo = struct.readm %self[@foo] : !struct.type<@S1>, !felt.type
+            constrain.eq %foo, %a : !felt.type
+            function.return
+        }
+    }
+}
+
+// CHECK-LABEL: module attributes {llzk.lang} {
+// CHECK:      function.def @product(%[[A0:[0-9a-zA-Z_.-]+]]: !felt.type) -> !struct.type<@S1> attributes {function.allow_constraint, function.allow_witness, llzk.derived} {
+// -----
+module attributes {llzk.lang} {
+    struct.def @S1 {
+        struct.member @foo : !felt.type
+        // On both so it should propagate
+        function.def @compute(%a: !felt.type) -> !struct.type<@S1> attributes {function.deterministic} {
+            %self = struct.new : !struct.type<@S1>
+            struct.writem %self[@foo] = %a : !struct.type<@S1>, !felt.type
+            function.return %self : !struct.type<@S1>
+        }
+        function.def @constrain(%self: !struct.type<@S1>, %a: !felt.type) attributes {function.deterministic} {
+            %foo = struct.readm %self[@foo] : !struct.type<@S1>, !felt.type
+            constrain.eq %foo, %a : !felt.type
+            function.return
+        }
+    }
+}
+
+// CHECK-LABEL: module attributes {llzk.lang} {
+// CHECK:      function.def @product(%[[A0:[0-9a-zA-Z_.-]+]]: !felt.type) -> !struct.type<@S1> attributes {function.allow_constraint, function.allow_witness, function.deterministic, llzk.derived} {

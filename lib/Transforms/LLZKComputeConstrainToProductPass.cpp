@@ -200,7 +200,6 @@ LogicalResult ProductAligner::alignCalls(FuncDefOp product) {
         compute.getArgOperands()
     );
     compute->replaceAllUsesWith(newCall.getResults());
-
     compute->erase();
     constrain->erase();
   }
