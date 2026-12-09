@@ -1,0 +1,4 @@
+fixed:
+  - Preserve array and POD value semantics, shared component handles, and observed dependencies and intervals across storage operations, control flow, and function calls.
+  - Keep large uninitialized arrays and mixed symbolic/static copies compact in source-reference analysis, and avoid expanding fresh array rows in interval analysis.
+  - Preserve sparse constrain-call selections and correspondence between paired initializer reads.

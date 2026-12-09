@@ -13,6 +13,7 @@
 
 #include <mlir/Analysis/DataFlow/ConstantPropagationAnalysis.h>
 #include <mlir/Analysis/DataFlow/DeadCodeAnalysis.h>
+#include <mlir/Dialect/ControlFlow/IR/ControlFlowOps.h>
 #include <mlir/Dialect/SCF/IR/SCF.h>
 #include <mlir/IR/Operation.h>
 
@@ -41,6 +42,30 @@ bool isOperationLive(DataFlowSolver &solver, Operation *op) {
     return exec->isLive();
   }
   return true;
+}
+
+bool canTakeSuccessor(
+    Operation *terminator, unsigned index, llvm::function_ref<IntegerAttr(Value)> getFoldedSelector
+) {
+  if (!llvm::isa<cf::CondBranchOp, cf::SwitchOp>(terminator)) {
+    return true;
+  }
+  // The condition or switch flag is the first operand of both operations.
+  auto selector = getFoldedSelector(terminator->getOperand(0));
+  if (!selector) {
+    return true;
+  }
+  if (llvm::isa<cf::CondBranchOp>(terminator)) {
+    return index == (selector.getValue().isZero() ? 1u : 0u);
+  }
+  auto cases = llvm::cast<cf::SwitchOp>(terminator).getCaseValues();
+  if (!cases) {
+    return true;
+  }
+  auto values = cases->getValues<llvm::APInt>();
+  // Successor zero is the default, followed by one successor per case.
+  return index == 0 ? !llvm::is_contained(values, selector.getValue())
+                    : values[index - 1] == selector.getValue();
 }
 
 bool isInMaybeSkippedScfRegion(Operation *op) {
