@@ -375,22 +375,34 @@ static bool hasReadOnlyConstrainUses(BlockArgument arg, SymbolTableCollection &t
   return true;
 }
 
-/// Map exact child locations to the values they denote at this call.
-static void mapDirectCallOperand(
+/// Check that the read's SSA indices account for all array dimensions in the reference.
+static bool matchesReadIndices(DataFlowSolver &solver, ReadArrayOp read, const SourceRef &ref) {
+  auto indices = getArrayAccessIndices(read, [&solver](Value index) {
+    return SourceRefAnalysis::getValueState(solver, index).getConstantValue();
+  }, getStaticLoopIndexRange);
+  return llvm::equal(indices, getReferenceArrayIndices(ref));
+}
+
+/// Map exact child locations and return the indices of a directly mapped ranged scalar read.
+static ValueRange mapDirectCallOperand(
     DataFlowSolver &solver, SymbolTableCollection &tables, BlockArgument arg, Value operand,
     SourceRefRemappings &identities
 ) {
   if (auto ref = getDirectReference(solver, operand)) {
     identities.emplace_back(SourceRef(arg), SourceRefLatticeValue(*ref));
-    return;
+    if (auto read = operand.getDefiningOp<ReadArrayOp>();
+        read && ref->isScalar() && hasIndexRange(*ref) && matchesReadIndices(solver, read, *ref)) {
+      return read.getIndices();
+    }
+    return {};
   }
   auto array = llvm::dyn_cast<TypedValue<ArrayType>>(operand);
   if (!array) {
-    return;
+    return {};
   }
   auto elements = getReadOnlyArrayInitializers(array);
   if (elements.empty() || !hasReadOnlyConstrainUses(arg, tables)) {
-    return;
+    return {};
   }
   auto strides = mlir::computeStrides(array.getType().getShape());
   for (auto [i, element] : llvm::enumerate(elements)) {
@@ -400,6 +412,7 @@ static void mapDirectCallOperand(
       identities.emplace_back(SourceRef(arg, std::move(path)), SourceRefLatticeValue(*ref));
     }
   }
+  return {};
 }
 
 /// Prove correspondence only for single-source reads of the same SSA indices. Matching ranges
@@ -415,13 +428,7 @@ static bool haveCorrespondingArrayIndices(Operation *emitOp, DataFlowSolver &sol
   }
   for (ReadArrayOp read : {lhs, rhs}) {
     auto value = SourceRefAnalysis::getValueState(solver, read.getResult());
-    if (!value.isSingleValue()) {
-      return false;
-    }
-    auto indices = getArrayAccessIndices(read, [&solver](Value index) {
-      return SourceRefAnalysis::getValueState(solver, index).getConstantValue();
-    }, getStaticLoopIndexRange);
-    if (!llvm::equal(indices, getReferenceArrayIndices(value.getSingleValue()))) {
+    if (!value.isSingleValue() || !matchesReadIndices(solver, read, value.getSingleValue())) {
       return false;
     }
   }
@@ -1126,12 +1133,16 @@ ConstraintDependencyGraph::computeConstraints(DataFlowSolver &solver, AnalysisMa
       }
     }
     SourceRefRemappings translations, identities;
+    CallOperandIndices callIndices;
     DenseSet<Value> inexactArgs;
     SmallVector<std::pair<unsigned, size_t>> perIteration;
     for (auto [arg, operand, selected] : llvm::zip_equal(fn.getArguments(), operands, selections)) {
       translations.emplace_back(SourceRef(arg), SourceRefAnalysis::getValueState(solver, operand));
       if (!selected) {
-        mapDirectCallOperand(solver, tables, arg, operand, identities);
+        auto indices = mapDirectCallOperand(solver, tables, arg, operand, identities);
+        if (!indices.empty()) {
+          callIndices.emplace(SourceRef(arg), indices);
+        }
       } else if (trips && selected->size() == trips) {
         perIteration.emplace_back(arg.getArgNumber(), identities.size());
         identities.emplace_back(SourceRef(arg), SourceRefLatticeValue());
@@ -1148,7 +1159,7 @@ ConstraintDependencyGraph::computeConstraints(DataFlowSolver &solver, AnalysisMa
         translations[arg].second = actual;
         identities[identity].second = std::move(actual);
       }
-      mergeTranslatedGraph(child.translate(translations, identities, inexactArgs));
+      mergeTranslatedGraph(child.translate(translations, identities, inexactArgs, callIndices));
     }
   };
   if (!ctx.runIntraproceduralAnalysis()) {
@@ -1183,7 +1194,9 @@ void ConstraintDependencyGraph::mergeTranslatedGraph(
     addDependencyGroup(group);
   }
   for (const auto &[source, targets] : translatedCDG.conditionalDependencyEdges) {
-    conditionalDependencyEdges[source].insert(targets.begin(), targets.end());
+    for (const auto &[target, elementwise] : targets) {
+      addDependencyEdge(source, target, elementwise, /*conditional=*/true);
+    }
   }
   for (const auto *entry : translatedCDG.equalityAliases) {
     if (entry->isLeader()) {
@@ -1264,9 +1277,10 @@ void ConstraintDependencyGraph::propagateBooleanEqualities(BooleanEqualities &eq
 }
 
 void ConstraintDependencyGraph::addDependencyEdge(
-    const SourceRef &source, const SourceRef &target, bool elementwise
+    const SourceRef &source, const SourceRef &target, bool elementwise, bool conditional
 ) {
-  auto [it, inserted] = dependencyEdges[source].pairs.try_emplace(target, elementwise);
+  auto &pairs = conditional ? conditionalDependencyEdges[source] : dependencyEdges[source].pairs;
+  auto [it, inserted] = pairs.try_emplace(target, elementwise);
   if (!inserted) {
     it->second &= elementwise;
   }
@@ -1489,8 +1503,8 @@ void ConstraintDependencyGraph::walkConstrainOp(mlir::DataFlowSolver &solver, Op
   for (const SourceRef &conditionRef : conditionalUsages) {
     for (const SourceRef &signalRef : markerSignals) {
       if (conditionRef != signalRef) {
-        conditionalDependencyEdges[conditionRef].insert(signalRef);
-        conditionalDependencyEdges[signalRef].insert(conditionRef);
+        addDependencyEdge(conditionRef, signalRef, /*elementwise=*/false, /*conditional=*/true);
+        addDependencyEdge(signalRef, conditionRef, /*elementwise=*/false, /*conditional=*/true);
       }
     }
   }
@@ -1663,7 +1677,7 @@ void ConstraintDependencyGraph::translateBooleanEqualities(
 
 ConstraintDependencyGraph ConstraintDependencyGraph::translate(
     const SourceRefRemappings &translation, const SourceRefRemappings &identityTranslation,
-    const DenseSet<Value> &inexactArgs
+    const DenseSet<Value> &inexactArgs, const CallOperandIndices &callIndices
 ) const {
   ConstraintDependencyGraph res(mod, structDef, ctx);
   translateBooleanEqualities(identityTranslation, res);
@@ -1781,8 +1795,8 @@ ConstraintDependencyGraph ConstraintDependencyGraph::translate(
       }
     }
     if (auto it = conditionalDependencyEdges.find(source); it != conditionalDependencyEdges.end()) {
-      for (const SourceRef &target : it->second) {
-        visit(target, /*elementwise=*/false, /*conditional=*/true);
+      for (const auto &[target, elementwise] : it->second) {
+        visit(target, elementwise, /*conditional=*/true);
       }
     }
   };
@@ -1871,6 +1885,10 @@ ConstraintDependencyGraph ConstraintDependencyGraph::translate(
       }
       const auto &sources =
           path.source == source ? translatedSources : translateEndpoint(path.source).first;
+      // Scalar arguments read at the same SSA indices correspond at every call iteration.
+      auto from = callIndices.find(path.source), to = callIndices.find(path.target);
+      const bool paired = from != callIndices.end() && to != callIndices.end() &&
+                          llvm::equal(from->second, to->second);
       for (const SourceRef &translatedSource : sources) {
         if (translatedSource.isConstant()) {
           continue;
@@ -1888,18 +1906,17 @@ ConstraintDependencyGraph ConstraintDependencyGraph::translate(
             it->second.insert(translatedTarget);
           } else if (translatedSource == translatedTarget) {
             continue;
-          } else if (conditional) {
-            res.conditionalDependencyEdges[translatedSource].insert(translatedTarget);
           } else {
             // Prefix translation may add or remove array dimensions. Preserve the proof
             // only when both endpoints retain their original array selections.
             res.addDependencyEdge(
                 translatedSource, translatedTarget,
-                path.elementwise &&
-                    getReferenceArrayIndices(path.source) ==
-                        getReferenceArrayIndices(translatedSource) &&
-                    getReferenceArrayIndices(path.target) ==
-                        getReferenceArrayIndices(translatedTarget)
+                paired || (path.elementwise &&
+                           getReferenceArrayIndices(path.source) ==
+                               getReferenceArrayIndices(translatedSource) &&
+                           getReferenceArrayIndices(path.target) ==
+                               getReferenceArrayIndices(translatedTarget)),
+                conditional
             );
           }
         }
@@ -2053,11 +2070,14 @@ SourceRefSet ConstraintDependencyGraph::getConstrainingValues(const SourceRef &r
         if (gated) {
           if (auto it = conditionalDependencyEdges.find(source);
               it != conditionalDependencyEdges.end()) {
-            for (const SourceRef &target : it->second) {
-              // The marker and the emitted constraint can use independent array indices.
-              enqueue(target, preservesGate(target));
-              if (!containsSelection(ref, target) && !containsSelection(target, ref)) {
-                res.insert(target);
+            for (const auto &[target, elementwise] : it->second) {
+              auto selected = elementwise ? target.intersectElementwiseIndices(source, *currRef)
+                                          : std::optional(target);
+              if (selected) {
+                enqueue(*selected, preservesGate(*selected));
+                if (!containsSelection(ref, *selected) && !containsSelection(*selected, ref)) {
+                  res.insert(*selected);
+                }
               }
             }
           }

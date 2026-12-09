@@ -3023,6 +3023,7 @@ TEST_F(SourceRefTests, ConditionalMarkersRespectLoopIndexedScalarCallOperands) {
   static constexpr auto source = R"mlir(
 !Values = !array.type<4 x !felt.type>
 !Pair = !array.type<2 x !felt.type>
+!Long = !array.type<257 x !felt.type>
 module attributes {llzk.lang} {
   struct.def @Child {
     function.def @compute(%val: !felt.type, %helper: !felt.type) -> !struct.type<@Child> {
@@ -3047,6 +3048,10 @@ module attributes {llzk.lang} {
     struct.member @helpers : !Values
     struct.member @out0 : !felt.type
     struct.member @out1 : !felt.type
+    struct.member @unitOut : !Long
+    struct.member @unitHelpers : !Long
+    struct.member @independentOut : !Pair
+    struct.member @independentHelpers : !Pair
     function.def @compute(%child: !struct.type<@Child>) -> !struct.type<@Caller> {
       %self = struct.new : !struct.type<@Caller>
       function.return %self : !struct.type<@Caller>
@@ -3080,9 +3085,29 @@ module attributes {llzk.lang} {
       %out0 = struct.readm %self[@out0] : !struct.type<@Caller>, !felt.type
       %out1 = struct.readm %self[@out1] : !struct.type<@Caller>, !felt.type
       %values = array.new %out0, %out1 : !Pair
+      %unitOut = struct.readm %self[@unitOut] : !struct.type<@Caller>, !Long
+      %unitHelpers = struct.readm %self[@unitHelpers] : !struct.type<@Caller>, !Long
+      %independentOut = struct.readm %self[@independentOut] : !struct.type<@Caller>, !Pair
+      %independentHelpers = struct.readm %self[@independentHelpers] : !struct.type<@Caller>, !Pair
       scf.for %i = %c0 to %c2 step %c1 {
         %value = array.read %values[%i] : !Pair, !felt.type
         function.call @Child::@constrain(%child, %value, %helper)
+            : (!struct.type<@Child>, !felt.type, !felt.type) -> ()
+        %independent = array.read %independentOut[%i] : !Pair, !felt.type
+        scf.for %j = %c0 to %c2 step %c1 {
+          %other = array.read %independentHelpers[%j] : !Pair, !felt.type
+          function.call @Child::@constrain(%child, %independent, %other)
+              : (!struct.type<@Child>, !felt.type, !felt.type) -> ()
+        }
+        %same = array.read %independentHelpers[%i] : !Pair, !felt.type
+        function.call @Child::@constrain(%child, %independent, %same)
+            : (!struct.type<@Child>, !felt.type, !felt.type) -> ()
+      }
+      %c257 = arith.constant 257 : index
+      scf.for %i = %c0 to %c257 step %c1 {
+        %output = array.read %unitOut[%i] : !Long, !felt.type
+        %indexedHelper = array.read %unitHelpers[%i] : !Long, !felt.type
+        function.call @Child::@constrain(%child, %output, %indexedHelper)
             : (!struct.type<@Child>, !felt.type, !felt.type) -> ()
       }
       %last = array.read %out[%c3] : !Values, !felt.type
@@ -3090,6 +3115,20 @@ module attributes {llzk.lang} {
       %one = felt.const 1
       constrain.eq %last, %zero : !felt.type
       constrain.eq %last, %one : !felt.type
+      function.return
+    }
+  }
+  struct.def @Top {
+    function.def @compute(%caller: !struct.type<@Caller>, %child: !struct.type<@Child>)
+        -> !struct.type<@Top> {
+      %self = struct.new : !struct.type<@Top>
+      function.return %self : !struct.type<@Top>
+    }
+    function.def @constrain(%self: !struct.type<@Top>, %caller: !struct.type<@Caller>,
+                            %child: !struct.type<@Child>)
+        attributes {function.allow_constraint, function.allow_non_native_field_ops} {
+      function.call @Caller::@constrain(%caller, %child)
+          : (!struct.type<@Caller>, !struct.type<@Child>) -> ()
       function.return
     }
   }
@@ -3122,6 +3161,33 @@ module attributes {llzk.lang} {
     SourceRef output(self, {SourceRefIndex(member)});
     EXPECT_TRUE(graph.getConstrainingValues(output).contains(helper)) << member.getSymName().str();
   }
+  auto checkUnitStep = [&](const ConstraintDependencyGraph &result, BlockArgument caller) {
+    SourceRef helpers(caller, {SourceRefIndex(members[7])});
+    for (int64_t i = 0; i < 2; ++i) {
+      SourceRef output(caller, {SourceRefIndex(members[6]), SourceRefIndex(i)});
+      SourceRef matchingHelper(caller, {SourceRefIndex(members[7]), SourceRefIndex(i)});
+      auto deps = result.getConstrainingValues(output);
+      EXPECT_TRUE(deps.contains(matchingHelper)) << i;
+      EXPECT_FALSE(llvm::any_of(deps, [&](const SourceRef &dep) {
+        return dep.isValidPrefix(helpers) && dep != matchingHelper;
+      })) << i;
+
+      SourceRef independent(caller, {SourceRefIndex(members[8]), SourceRefIndex(i)});
+      auto independentDeps = result.getConstrainingValues(independent);
+      for (int64_t j = 0; j < 2; ++j) {
+        SourceRef target(caller, {SourceRefIndex(members[9]), SourceRefIndex(j)});
+        EXPECT_TRUE(
+            llvm::any_of(
+                independentDeps, [&](const SourceRef &dep) { return dep.overlaps(target); }
+            )
+        ) << i
+          << ", " << j;
+      }
+    }
+  };
+  checkUnitStep(graph, self);
+  auto top = mod->lookupSymbol<StructDefOp>("Top");
+  checkUnitStep(analysis.getResult(top), top.getConstrainFuncOp().getArgument(1));
 }
 
 TEST_F(SourceRefTests, BooleanEqualitiesTranslateOnlyThroughDirectCallOperands) {

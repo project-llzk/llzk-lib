@@ -222,8 +222,9 @@ private:
   // closure would otherwise erase, especially for control-flow-selected aggregate alternatives.
   // A target's flag is true only when every contributing constraint proves that the source
   // and target array indices correspond, permitting per-element range narrowing.
+  using DependencyPairs = std::unordered_map<SourceRef, bool, SourceRef::Hash>;
   struct DependencyTargets {
-    std::unordered_map<SourceRef, bool, SourceRef::Hash> pairs;
+    DependencyPairs pairs;
     llvm::SmallVector<unsigned, 1> groups;
   };
   std::unordered_map<SourceRef, DependencyTargets, SourceRef::Hash> dependencyEdges;
@@ -232,7 +233,7 @@ private:
   std::vector<llvm::SmallVector<SourceRef>> dependencyGroups;
   // Dependencies recovered from empty conditional markers are weaker than emitted constraints.
   // Queries use them only when the selected output is itself constrained to both boolean values.
-  std::unordered_map<SourceRef, SourceRefSet, SourceRef::Hash> conditionalDependencyEdges;
+  std::unordered_map<SourceRef, DependencyPairs, SourceRef::Hash> conditionalDependencyEdges;
   // A simple set mapping of constants, as we do not want to compute a transitive closure over
   // constants.
   std::unordered_map<SourceRef, SourceRefSet, SourceRef::Hash> constantSets;
@@ -272,10 +273,14 @@ private:
   /// @return mlir::success() if no issues were encountered, mlir::failure() otherwise
   mlir::LogicalResult computeConstraints(mlir::DataFlowSolver &solver, mlir::AnalysisManager &am);
 
+  /// SSA indices of direct scalar reads, keyed by their callee arguments.
+  using CallOperandIndices = std::unordered_map<SourceRef, mlir::ValueRange, SourceRef::Hash>;
+
   /// Map boolean evidence through exact operand identities. Omit marker edges on inexact arguments.
   ConstraintDependencyGraph translate(
       const SourceRefRemappings &translation, const SourceRefRemappings &identityTranslation,
-      const mlir::DenseSet<mlir::Value> &inexactArgs = {}
+      const mlir::DenseSet<mlir::Value> &inexactArgs = {},
+      const CallOperandIndices &callIndices = {}
   ) const;
 
   /// Merge the translated dependencies and equality evidence for one constrain call.
@@ -287,7 +292,9 @@ private:
   ) const;
 
   /// Merge an edge, retaining index correspondence only if all occurrences prove it.
-  void addDependencyEdge(const SourceRef &source, const SourceRef &target, bool elementwise);
+  void addDependencyEdge(
+      const SourceRef &source, const SourceRef &target, bool elementwise, bool conditional = false
+  );
 
   /// Translate an internal subobject through equal aggregates that cover its full selection.
   SourceRefSet
