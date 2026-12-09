@@ -628,6 +628,18 @@ FailureOr<ConstraintDependencyGraph> ConstraintDependencyGraph::compute(
 
 void ConstraintDependencyGraph::dump() const { print(llvm::errs()); }
 
+ConstraintDependencyGraph::DependencyStorageStats
+ConstraintDependencyGraph::getDependencyStorageStats() const {
+  DependencyStorageStats stats {.numGroups = dependencyGroups.size()};
+  for (const auto &[_, targets] : dependencyEdges) {
+    stats.numExplicitPairs += targets.pairs.size();
+  }
+  for (const auto &group : dependencyGroups) {
+    stats.numGroupMembers += group.size();
+  }
+  return stats;
+}
+
 /// Print all constraints. Any element that is unconstrained is omitted.
 void ConstraintDependencyGraph::print(llvm::raw_ostream &os) const {
   // the EquivalenceClasses::iterator is sorted, but the EquivalenceClasses::member_iterator is

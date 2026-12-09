@@ -1217,28 +1217,7 @@ module attributes {llzk.lang} {
   EXPECT_EQ(graph.getConstrainingValues(element(100)), SourceRefSet({tail}));
 }
 
-namespace llzk {
-
-class ConstraintGroupTranslationTest : public LLZKTest {
-protected:
-  static void expectCompactProjection(
-      const ConstraintDependencyGraph &graph, llvm::ArrayRef<SourceRef> members
-  ) {
-    EXPECT_TRUE(llvm::any_of(graph.dependencyGroups, [&](const auto &group) {
-      return llvm::all_of(members, [&](const SourceRef &ref) {
-        return llvm::is_contained(group, ref);
-      });
-    }));
-    size_t pairs = 0;
-    for (const auto &[_, targets] : graph.dependencyEdges) {
-      pairs += targets.pairs.size();
-    }
-    // At most one bidirectional bridge per projected member, plus the original binary constraint.
-    EXPECT_LE(pairs, 2 * members.size() + 2);
-  }
-};
-
-TEST_F(ConstraintGroupTranslationTest, PartiallyMappedGroupKeepsCompactStorageAndBridges) {
+TEST_F(SourceRefTests, PartiallyMappedGroupKeepsCompactStorageAndBridges) {
   static constexpr auto source = R"mlir(
 module attributes {llzk.lang} {
   struct.def @Wide {
@@ -1273,11 +1252,13 @@ module attributes {llzk.lang} {
   ConstraintDependencyGraphModuleAnalysis analysis(mod->getOperation());
   ASSERT_TRUE(succeeded(analysis.ensureAnalysisRun(am)));
 
-  llvm::SmallVector<SourceRef> members;
+  SourceRefRemappings memberMappings;
+  SourceRefSet visible;
   for (unsigned i = 1; i <= 5; ++i) {
-    members.emplace_back(fn.getArgument(i));
+    SourceRef member(fn.getArgument(i));
+    memberMappings.emplace_back(member, SourceRefLatticeValue(member));
+    visible.insert(member);
   }
-  SourceRefSet visible(members.begin(), members.end());
   visible.insert(SourceRef(fn.getArgument(6)));
   visible.insert(SourceRef(fn.getArgument(7)));
   SourceRefRemappings mappings;
@@ -1288,7 +1269,16 @@ module attributes {llzk.lang} {
   auto translated = analysis.getResult(structDef).translate(mappings);
   auto nested = translated.translate(mappings);
   for (const auto *graph : {&translated, &nested}) {
-    expectCompactProjection(*graph, members);
+    auto stats = graph->getDependencyStorageStats();
+    EXPECT_EQ(stats.numGroups, 1U);
+    EXPECT_EQ(stats.numGroupMembers, memberMappings.size());
+    // One bidirectional bridge per member and the original binary constraint.
+    EXPECT_LE(stats.numExplicitPairs, 2 * memberMappings.size() + 2);
+
+    // The same group survives when only a through e are visible.
+    auto membersOnly = graph->translate(memberMappings).getDependencyStorageStats();
+    EXPECT_EQ(membersOnly.numGroups, 1U);
+    EXPECT_EQ(membersOnly.numGroupMembers, memberMappings.size());
     for (const SourceRef &query : visible) {
       auto expected = visible;
       expected.erase(query);
@@ -1296,8 +1286,6 @@ module attributes {llzk.lang} {
     }
   }
 }
-
-} // namespace llzk
 
 TEST_F(SourceRefTests, ConstraintQueriesKeepDescendantsWithinSelectedSubtrees) {
   static constexpr auto source = R"mlir(
