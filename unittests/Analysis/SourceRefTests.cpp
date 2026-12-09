@@ -1740,6 +1740,119 @@ module attributes {llzk.lang} {
   EXPECT_EQ(dependencies, SourceRefSet({SourceRef(fn.getArgument(1)), SourceRef(witness)}));
 }
 
+TEST_F(SourceRefTests, ConditionalEqualitiesDoNotAliasIndependentWitnesses) {
+  static constexpr auto source = R"mlir(
+module attributes {llzk.lang} {
+  struct.def @ConditionalAliases {
+    struct.member @out : !felt.type
+    function.def @compute(%input: !felt.type, %condition: i1) -> !struct.type<@ConditionalAliases> {
+      %self = struct.new : !struct.type<@ConditionalAliases>
+      function.return %self : !struct.type<@ConditionalAliases>
+    }
+    function.def @constrain(%self: !struct.type<@ConditionalAliases>, %input: !felt.type, %condition: i1) {
+      %witness = llzk.nondet : !array.type<2 x !felt.type>
+      %zero = arith.constant 0 : index
+      %one = arith.constant 1 : index
+      %a = array.read %witness[%zero] : !array.type<2 x !felt.type>, !felt.type
+      %b = array.read %witness[%one] : !array.type<2 x !felt.type>, !felt.type
+      scf.if %condition {
+        constrain.eq %a, %input : !felt.type
+      } else {
+        constrain.eq %a, %b : !felt.type
+      }
+      %double = felt.add %b, %b : !felt.type, !felt.type
+      %out = struct.readm %self[@out] : !struct.type<@ConditionalAliases>, !felt.type
+      constrain.eq %out, %double : !felt.type
+      function.return
+    }
+  }
+}
+)mlir";
+  auto mod = parseSourceString<ModuleOp>(source, ParserConfig(&ctx));
+  ASSERT_TRUE(mod);
+  auto structDef = mod->lookupSymbol<StructDefOp>("ConditionalAliases");
+  auto fn = structDef.getConstrainFuncOp();
+  auto out = *structDef.getOps<MemberDefOp>().begin();
+  auto witness = *fn.getOps<NonDetOp>().begin();
+  ModuleAnalysisManager mam(*mod, nullptr);
+  AnalysisManager am = mam;
+  ConstraintDependencyGraphModuleAnalysis analysis(mod->getOperation());
+  ASSERT_TRUE(succeeded(analysis.ensureAnalysisRun(am)));
+
+  SourceRef output(fn.getArgument(0), {SourceRefIndex(out)});
+  auto dependencies = analysis.getResult(structDef).getConstrainingValues(output);
+  // Both branches contribute dependency edges, but neither proves an unconditional alias.
+  EXPECT_EQ(
+      dependencies, SourceRefSet(
+                        {SourceRef(fn.getArgument(1)), SourceRef(witness, {SourceRefIndex(0)}),
+                         SourceRef(witness, {SourceRefIndex(1)})}
+                    )
+  ) << buildStringViaInsertionOp(dependencies);
+}
+
+TEST_F(SourceRefTests, ConditionalConstrainCallsDoNotAliasIndependentWitnesses) {
+  static constexpr auto source = R"mlir(
+module attributes {llzk.lang} {
+  struct.def @Equality {
+    function.def @compute(%lhs: !felt.type, %rhs: !felt.type) -> !struct.type<@Equality> {
+      %self = struct.new : !struct.type<@Equality>
+      function.return %self : !struct.type<@Equality>
+    }
+    function.def @constrain(%self: !struct.type<@Equality>, %lhs: !felt.type, %rhs: !felt.type) {
+      constrain.eq %lhs, %rhs : !felt.type
+      function.return
+    }
+  }
+  struct.def @ConditionalCalls {
+    struct.member @out : !felt.type
+    struct.member @equality : !struct.type<@Equality>
+    function.def @compute(%input: !felt.type, %condition: i1) -> !struct.type<@ConditionalCalls> {
+      %self = struct.new : !struct.type<@ConditionalCalls>
+      function.return %self : !struct.type<@ConditionalCalls>
+    }
+    function.def @constrain(%self: !struct.type<@ConditionalCalls>, %input: !felt.type, %condition: i1) {
+      %equality = struct.readm %self[@equality] : !struct.type<@ConditionalCalls>, !struct.type<@Equality>
+      %witness = llzk.nondet : !array.type<2 x !felt.type>
+      %zero = arith.constant 0 : index
+      %one = arith.constant 1 : index
+      %a = array.read %witness[%zero] : !array.type<2 x !felt.type>, !felt.type
+      %b = array.read %witness[%one] : !array.type<2 x !felt.type>, !felt.type
+      scf.if %condition {
+        function.call @Equality::@constrain(%equality, %a, %input)
+            : (!struct.type<@Equality>, !felt.type, !felt.type) -> ()
+      } else {
+        function.call @Equality::@constrain(%equality, %a, %b)
+            : (!struct.type<@Equality>, !felt.type, !felt.type) -> ()
+      }
+      %double = felt.add %b, %b : !felt.type, !felt.type
+      %out = struct.readm %self[@out] : !struct.type<@ConditionalCalls>, !felt.type
+      constrain.eq %out, %double : !felt.type
+      function.return
+    }
+  }
+}
+)mlir";
+  auto mod = parseSourceString<ModuleOp>(source, ParserConfig(&ctx));
+  ASSERT_TRUE(mod);
+  auto structDef = mod->lookupSymbol<StructDefOp>("ConditionalCalls");
+  auto fn = structDef.getConstrainFuncOp();
+  auto out = *structDef.getOps<MemberDefOp>().begin();
+  auto witness = *fn.getOps<NonDetOp>().begin();
+  ModuleAnalysisManager mam(*mod, nullptr);
+  AnalysisManager am = mam;
+  ConstraintDependencyGraphModuleAnalysis analysis(mod->getOperation());
+  ASSERT_TRUE(succeeded(analysis.ensureAnalysisRun(am)));
+
+  SourceRef output(fn.getArgument(0), {SourceRefIndex(out)});
+  auto dependencies = analysis.getResult(structDef).getConstrainingValues(output);
+  EXPECT_EQ(
+      dependencies, SourceRefSet(
+                        {SourceRef(fn.getArgument(1)), SourceRef(witness, {SourceRefIndex(0)}),
+                         SourceRef(witness, {SourceRefIndex(1)})}
+                    )
+  ) << buildStringViaInsertionOp(dependencies);
+}
+
 TEST_F(SourceRefTests, LocalComputedArrayReadDoesNotAliasItsWitness) {
   static constexpr auto source = R"mlir(
 module attributes {llzk.lang} {

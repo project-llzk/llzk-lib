@@ -48,6 +48,13 @@ using namespace pod;
 
 namespace {
 
+/// Return whether an operation executes in its function's entry block.
+/// Liveness alone does not make operations in other blocks or nested regions unconditional.
+static bool isInFunctionEntryBlock(Operation *op) {
+  auto fn = llvm::dyn_cast<FuncDefOp>(op->getParentOp());
+  return fn && op->getBlock() == &fn.getBody().front();
+}
+
 /// Return the aggregate selected by a storage read.
 static Value getReadBase(Value value) {
   if (auto read = value.getDefiningOp<MemberReadOp>()) {
@@ -901,10 +908,12 @@ ConstraintDependencyGraph::computeConstraints(DataFlowSolver &solver, AnalysisMa
     for (const auto &group : translatedCDG.dependencyGroups) {
       addDependencyGroup(group);
     }
-    for (const auto *entry : translatedCDG.directAliases) {
-      if (entry->isLeader()) {
-        for (const SourceRef &member : translatedCDG.directAliases.members(*entry)) {
-          directAliases.unionSets(entry->getData(), member);
+    if (isInFunctionEntryBlock(fnCall)) {
+      for (const auto *entry : translatedCDG.directAliases) {
+        if (entry->isLeader()) {
+          for (const SourceRef &member : translatedCDG.directAliases.members(*entry)) {
+            directAliases.unionSets(entry->getData(), member);
+          }
         }
       }
     }
@@ -984,7 +993,7 @@ void ConstraintDependencyGraph::walkConstrainOp(mlir::DataFlowSolver &solver, Op
     }
   }
 
-  if (auto eq = llvm::dyn_cast<EmitEqualityOp>(emitOp)) {
+  if (auto eq = llvm::dyn_cast<EmitEqualityOp>(emitOp); eq && isInFunctionEntryBlock(emitOp)) {
     auto lhs = getDirectReference(solver, eq.getLhs());
     auto rhs = getDirectReference(solver, eq.getRhs());
     if (lhs && rhs && isExactStorageReference(*lhs) && isExactStorageReference(*rhs) &&
