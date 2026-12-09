@@ -81,6 +81,17 @@ TEST_F(SourceRefTests, IndexHalfOpenOverlap) {
   EXPECT_FALSE(range.overlaps(adjacentRange));
 }
 
+TEST_F(SourceRefTests, NonEmptyIndexRanges) {
+  auto range = [](int64_t low, int64_t high) {
+    return SourceRefIndex(DynamicAPInt(low), DynamicAPInt(high));
+  };
+  EXPECT_FALSE(SourceRefIndex(2).isNonEmptyRange());
+  EXPECT_FALSE(range(2, 2).isNonEmptyRange());
+  EXPECT_FALSE(range(3, 2).isNonEmptyRange());
+  EXPECT_TRUE(range(2, 3).isNonEmptyRange());
+  EXPECT_TRUE(range(2, ShapedType::kDynamic).isNonEmptyRange());
+}
+
 // Dynamic dimension bounds select every nonnegative index, including values
 // beyond the old unsigned 64-bit sentinel, without changing finite ranges.
 TEST_F(SourceRefTests, DynamicDimensionOverlap) {
@@ -1069,6 +1080,8 @@ module attributes {llzk.lang} {
   EXPECT_EQ(graph.getConstrainingValues(element(6)), SourceRefSet({outer, crossing}));
   EXPECT_EQ(graph.getConstrainingValues(slice(3, 5)), SourceRefSet({outer, nested}));
   EXPECT_EQ(graph.getConstrainingValues(slice(4, 5)), SourceRefSet({outer}));
+  EXPECT_TRUE(graph.getConstrainingValues(slice(4, 4)).empty());
+  EXPECT_TRUE(graph.getConstrainingValues(slice(4, 3)).empty());
   EXPECT_EQ(graph.getConstrainingValues(element(8)), SourceRefSet({crossing}));
   EXPECT_TRUE(graph.getConstrainingValues(slice(9, 11)).empty());
   EXPECT_EQ(

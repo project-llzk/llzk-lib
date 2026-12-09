@@ -485,7 +485,7 @@ struct ConstraintDependencyGraph::QuerySourceIndex {
       }
       for (auto &[index, child] : fieldsAndRanges) {
         child.finalize();
-        if (fieldsAndRanges.size() > 1 && index.isIndexRange() && index.overlaps(index)) {
+        if (fieldsAndRanges.size() > 1 && index.isNonEmptyRange()) {
           ranges.push_back({&index, &child, nullptr});
         }
       }
@@ -554,10 +554,10 @@ struct ConstraintDependencyGraph::QuerySourceIndex {
           visitChild(it->second);
         }
       } else {
-        auto [low, high] = index.getIndexRange();
-        if (!index.hasUnboundedUpperBound() && low >= high) {
+        if (!index.isNonEmptyRange()) {
           return;
         }
+        auto [low, high] = index.getIndexRange();
         for (auto it = elements.lower_bound(low);
              it != elements.end() && (index.hasUnboundedUpperBound() || it->first < high); ++it) {
           visitChild(it->second);

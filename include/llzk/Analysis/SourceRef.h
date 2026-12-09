@@ -62,6 +62,9 @@ public:
   /// Whether this range has no finite upper bound.
   bool hasUnboundedUpperBound() const;
 
+  /// Whether this component is a half-open index range containing at least one index.
+  bool isNonEmptyRange() const;
+
   bool isMember() const {
     return std::holds_alternative<SymbolLookupResult<component::MemberDefOp>>(index) ||
            std::holds_alternative<component::MemberDefOp>(index);

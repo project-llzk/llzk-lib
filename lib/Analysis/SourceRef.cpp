@@ -118,6 +118,11 @@ bool SourceRefIndex::hasUnboundedUpperBound() const {
   return isIndexRange() && getIndexRange().second == ShapedType::kDynamic;
 }
 
+bool SourceRefIndex::isNonEmptyRange() const {
+  const auto *range = std::get_if<IndexRange>(&index);
+  return range && (hasUnboundedUpperBound() || range->first < range->second);
+}
+
 void SourceRefIndex::print(raw_ostream &os) const {
   if (isMember()) {
     os << '@' << getMember().getName();
@@ -200,12 +205,11 @@ bool SourceRefIndex::overlaps(const SourceRefIndex &rhs) const {
     return rhs.overlaps(*this);
   }
   if (isIndexRange() && rhs.isIndexRange()) {
-    auto [lhsLow, lhsHigh] = getIndexRange();
-    auto [rhsLow, rhsHigh] = rhs.getIndexRange();
-    if ((!hasUnboundedUpperBound() && lhsLow >= lhsHigh) ||
-        (!rhs.hasUnboundedUpperBound() && rhsLow >= rhsHigh)) {
+    if (!isNonEmptyRange() || !rhs.isNonEmptyRange()) {
       return false;
     }
+    auto [lhsLow, lhsHigh] = getIndexRange();
+    auto [rhsLow, rhsHigh] = rhs.getIndexRange();
     return (rhs.hasUnboundedUpperBound() || lhsLow < rhsHigh) &&
            (hasUnboundedUpperBound() || rhsLow < lhsHigh);
   }
