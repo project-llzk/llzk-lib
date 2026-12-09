@@ -1996,6 +1996,8 @@ ConstraintDependencyGraph ConstraintDependencyGraph::translate(
     }
   }
 
+  // Remapping can merge previously separate equality classes.
+  res.propagateBooleanEqualities(res.booleanEqualities);
   res.buildQueryIndex();
   return res;
 }

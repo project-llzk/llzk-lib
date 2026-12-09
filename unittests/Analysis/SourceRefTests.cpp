@@ -1636,6 +1636,71 @@ module attributes {llzk.lang} {
   checkElements(caller, caller.getConstrainFuncOp().getArgument(1));
 }
 
+TEST_F(SourceRefTests, TranslationPropagatesBooleanEvidenceThroughMergedAliases) {
+  static constexpr auto source = R"mlir(
+module attributes {llzk.lang} {
+  struct.def @Local {
+    struct.member @a : !felt.type
+    struct.member @b : !felt.type
+    struct.member @c : !felt.type
+    struct.member @d : !felt.type
+    struct.member @x : !felt.type
+    struct.member @helper : !felt.type
+    function.def @compute() -> !struct.type<@Local> {
+      %self = struct.new : !struct.type<@Local>
+      function.return %self : !struct.type<@Local>
+    }
+    function.def @constrain(%self: !struct.type<@Local>)
+        attributes {function.allow_constraint, function.allow_non_native_field_ops} {
+      %a = struct.readm %self[@a] : !struct.type<@Local>, !felt.type
+      %b = struct.readm %self[@b] : !struct.type<@Local>, !felt.type
+      %c = struct.readm %self[@c] : !struct.type<@Local>, !felt.type
+      %d = struct.readm %self[@d] : !struct.type<@Local>, !felt.type
+      %helper = struct.readm %self[@helper] : !struct.type<@Local>, !felt.type
+      %zero = felt.const 0
+      %one = felt.const 1
+      %condition = bool.cmp eq(%helper, %zero)
+      constrain.eq %a, %b : !felt.type
+      scf.if %condition { scf.yield }
+      constrain.eq %a, %zero : !felt.type
+      constrain.eq %c, %d : !felt.type
+      constrain.eq %c, %one : !felt.type
+      function.return
+    }
+  }
+}
+)mlir";
+  auto mod = parseSourceString<ModuleOp>(source, ParserConfig(&ctx));
+  ASSERT_TRUE(mod);
+  auto local = mod->lookupSymbol<StructDefOp>("Local");
+  auto self = local.getConstrainFuncOp().getArgument(0);
+  auto members = llvm::to_vector(local.getOps<MemberDefOp>());
+  ModuleAnalysisManager mam(*mod, nullptr);
+  AnalysisManager am = mam;
+  ConstraintDependencyGraphModuleAnalysis analysis(mod->getOperation());
+  ASSERT_TRUE(succeeded(analysis.ensureAnalysisRun(am)));
+  const auto &original = analysis.getResult(local);
+  SourceRef a(self, {SourceRefIndex(members[0])});
+  SourceRef d(self, {SourceRefIndex(members[3])});
+  SourceRef x(self, {SourceRefIndex(members[4])});
+  SourceRef helper(self, {SourceRefIndex(members[5])});
+  auto identity = original.translate({{SourceRef(self), SourceRefLatticeValue(SourceRef(self))}});
+  for (const auto &ref : {a, x, d}) {
+    EXPECT_FALSE(original.getConstrainingValues(ref).contains(helper));
+    EXPECT_FALSE(identity.getConstrainingValues(ref).contains(helper));
+  }
+  SourceRefRemappings mappings;
+  for (auto [i, member] : llvm::enumerate(members)) {
+    SourceRef sourceRef(self, {SourceRefIndex(member)});
+    mappings.emplace_back(sourceRef, SourceRefLatticeValue(i == 1 || i == 2 ? x : sourceRef));
+  }
+  auto translated = original.translate(mappings);
+  for (const auto &ref : {a, x, d}) {
+    const auto deps = translated.getConstrainingValues(ref);
+    EXPECT_TRUE(deps.contains(helper)) << buildStringViaPrint(ref);
+  }
+}
+
 TEST_F(SourceRefTests, ConditionalMarkersFollowCorrespondingElementsOfEqualArrays) {
   static constexpr auto source = R"mlir(
 module attributes {llzk.lang} {
