@@ -288,7 +288,8 @@ private:
 
   /// Translate literal evidence and equalities at matching coordinates of call operands.
   void translateBooleanEqualities(
-      const SourceRefRemappings &identityTranslation, ConstraintDependencyGraph &res
+      const SourceRefRemappings &identityTranslation, const CallOperandIndices &callIndices,
+      ConstraintDependencyGraph &res
   ) const;
 
   /// Merge an edge, retaining index correspondence only if all occurrences prove it.

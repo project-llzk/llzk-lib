@@ -1560,7 +1560,8 @@ ConstraintDependencyGraph::translate(SourceRefRemappings translation) const {
 }
 
 void ConstraintDependencyGraph::translateBooleanEqualities(
-    const SourceRefRemappings &identityTranslation, ConstraintDependencyGraph &res
+    const SourceRefRemappings &identityTranslation, const CallOperandIndices &callIndices,
+    ConstraintDependencyGraph &res
 ) const {
   if (booleanEqualities.empty() && equalityAliases.empty()) {
     return;
@@ -1628,6 +1629,7 @@ void ConstraintDependencyGraph::translateBooleanEqualities(
                             ArrayRef<SourceRefIndex> suffix = {}) {
     SmallVector<SourceRef> aliases;
     std::optional<SourceRef> leader;
+    llvm::SmallDenseMap<SmallVector<Value>, SourceRef, 4> callLeaders;
     std::bitset<2> literals;
     for (const SourceRef &member : members) {
       const SourceRef selected =
@@ -1647,6 +1649,17 @@ void ConstraintDependencyGraph::translateBooleanEqualities(
       // that translation preserved their index correspondence.
       if ((hasIndexRange(selected) || hasIndexRange(alias)) &&
           getReferenceArrayIndices(selected) != getReferenceArrayIndices(alias)) {
+        // Scalar arguments can acquire matching ranges when their operands use the same indices.
+        if (auto indices = callIndices.find(selected); indices != callIndices.end()) {
+          auto [it, inserted] = callLeaders.try_emplace(llvm::to_vector(indices->second), alias);
+          if (!inserted) {
+            if (auto common = alias.intersectElementwiseIndices(it->second, alias)) {
+              res.equalityAliases.unionSets(
+                  *common, *it->second.intersectElementwiseIndices(alias, alias)
+              );
+            }
+          }
+        }
         continue;
       }
       if (leader) {
@@ -1680,7 +1693,7 @@ ConstraintDependencyGraph ConstraintDependencyGraph::translate(
     const DenseSet<Value> &inexactArgs, const CallOperandIndices &callIndices
 ) const {
   ConstraintDependencyGraph res(mod, structDef, ctx);
-  translateBooleanEqualities(identityTranslation, res);
+  translateBooleanEqualities(identityTranslation, callIndices, res);
   // Within one call site, every occurrence of a child reference has the same translation.
   std::unordered_map<SourceRef, SourceRefSet, SourceRef::Hash> translatedRefs;
   auto getTranslatedRefs = [&](const SourceRef &ref) -> const SourceRefSet & {
