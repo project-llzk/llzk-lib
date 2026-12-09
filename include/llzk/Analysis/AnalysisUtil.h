@@ -43,6 +43,12 @@ mlir::LogicalResult loadAndRunRequiredAnalyses(mlir::DataFlowSolver &solver, mli
 /// or without a known executable state are treated as live.
 bool isOperationLive(mlir::DataFlowSolver &solver, mlir::Operation *op);
 
+/// Distinguish parallel cf.cond_br or cf.switch edges using the selector's folded value.
+bool canTakeSuccessor(
+    mlir::Operation *terminator, unsigned index,
+    llvm::function_ref<mlir::IntegerAttr(mlir::Value)> getFoldedSelector
+);
+
 /// Return whether enclosing SCF control flow can skip this operation within its function.
 /// Storage analyses use this to retain prior contents across a conditional write.
 bool isInMaybeSkippedScfRegion(mlir::Operation *op);

@@ -372,7 +372,8 @@ protected:
   /// Discover selected source paths and subscribe their consumer to changes. For copies that
   /// retain a range, collect its actual writes separately from the unwritten default.
   virtual AggregateCopyLeaves collectAggregateCopyLeaves(
-      const SourceRef &source, const SourceRef &destination, mlir::Operation *consumer
+      const SourceRef &source, const SourceRef &destination, mlir::Operation *copySite,
+      mlir::Operation *consumer, bool atFreshLoopExit = false
   );
 
   /// Return all written paths sharing the prefix's SSA root, including ranged writes.
@@ -418,6 +419,12 @@ private:
   using ReadBucket = std::pair<SourceRef, size_t>;
   using ReadSymbols = llvm::DenseMap<mlir::Value, mlir::Value>;
   llvm::DenseMap<ReadBucket, llvm::DenseMap<mlir::Value, ReadSymbols>> concreteReadSymbols;
+
+  /// Unknown copied fields share an observation symbol only across proven equal reads.
+  /// The first observation retains the source symbol for public input-constraint attribution.
+  llvm::DenseMap<SourceRef, llvm::SmallVector<std::pair<mlir::Operation *, llvm::SMTExprRef>, 1>>
+      storageObservationSymbols;
+  size_t nextStorageObservationSymbol = 0;
 
   /// Cached inverse symbols keyed by operation identity, separate from value and ref symbols.
   mlir::DenseMap<mlir::Operation *, llvm::SMTExprRef> inverseSymbols;
@@ -485,7 +492,9 @@ private:
 
   /// Readers from different access families can still alias through equivalent operands or SCF.
   using ReadFamilies = llvm::DenseMap<mlir::Value, llvm::DenseSet<Lattice *>>;
-  llvm::DenseMap<ReadBucket, ReadFamilies> refinementReaders;
+  /// The candidate hash includes the access chain and its SSA root, allowing equivalent reads
+  /// through separate value copies to share refinements after a structured-path proof.
+  llvm::DenseMap<size_t, ReadFamilies> refinementReaders;
 
   void equateReadSymbols(llvm::SMTExprRef lhs, llvm::SMTExprRef rhs);
 
@@ -689,6 +698,12 @@ private:
   /// Publish the source row's leaf bounds under each possible destination prefix.
   void visitArrayInsert(array::InsertArrayOp insert);
 
+  /// Copy aggregate leaves into an array, joining the values from every possible source.
+  void recordAggregateArrayWrite(
+      mlir::Value sourceValue, const SourceRef &destination, mlir::Operation *writeSite,
+      bool mayBeSkipped
+  );
+
   /// @brief Compute the best known interval for a SourceRef from writes, constants,
   /// or an already-initialized root lattice value.
   Interval getRefInterval(const SourceRef &ref);
@@ -698,15 +713,17 @@ private:
   /// symbol because matching ranges do not establish equality of independent reads.
   /// When readSite is provided, only preceding guaranteed writes can remove its default.
   /// A loop publication can carry the unwritten alternative separately from the written values.
+  /// A snapshot also excludes later writes and superseded initializations at that copy site.
   ExpressionValue getRefValue(
       const SourceRef &ref, llvm::SMTExprRef selectionSymbol, mlir::Operation *readSite = nullptr,
-      bool *mayBeUnwritten = nullptr
+      bool snapshot = false, bool *mayBeUnwritten = nullptr
   );
 
   /// With mayBeUnwritten, return just the actual writes, or no value for an unwritten leaf.
+  /// A backedge snapshot excludes the merge's own publication while retaining its mutations.
   std::optional<ExpressionValue> getStoredRefValue(
       const SourceRef &ref, llvm::SMTExprRef selectionSymbol, mlir::Operation *readSite,
-      bool *mayBeUnwritten
+      bool snapshot, bool *mayBeUnwritten, mlir::Operation *excludedWriter = nullptr
   );
 
   /// Resolve a scalar value and subscribe reads to changes in the selected storage.
@@ -737,6 +754,9 @@ private:
       const SourceRef &source, const SourceRef &destination, mlir::Value sourceValue,
       mlir::Operation *copySite, SourceRefSet *possiblyUnwritten = nullptr
   );
+
+  /// Initialize an independent read result from the snapshots of its possible sources.
+  void recordAggregateRead(mlir::OpResult result, const SourceRefSet &sources);
 
   /// Construct the type default for an alternative that leaves this location unwritten.
   ExpressionValue getUnwrittenValue(const SourceRef &ref);
@@ -776,11 +796,11 @@ private:
   /// Distinguish parallel CFG edges by their successor index and folded selector.
   bool canTakeSuccessor(mlir::Operation *terminator, unsigned index);
 
-  /// Follow live SCF yields and execute-region CFG arguments to their candidate aggregate
-  /// allocations. Set `throughExtract` if a write through a yielded extract can leave its parent
-  /// unchanged.
+  /// Follow live SCF exits, loop-carried values and CFG arguments to their aggregate allocations.
+  /// Extracted arrays have independent storage. When collecting writes, include any conditional
+  /// array results that observe them in `mergedResults`.
   SourceRefSet getForwardedAggregateRoots(
-      mlir::Value aggregate, bool observeResult, bool *throughExtract = nullptr
+      mlir::Value aggregate, bool observeResult, SourceRefSet *mergedResults = nullptr
   );
 
   /// Return possible storage roots and whether an unresolved alternative required a fallback.
@@ -789,6 +809,19 @@ private:
 
   /// Record one sparse default for an array and wake copies that can observe it.
   void recordImplicitArrayDefault(const SourceRef &prefix);
+
+  /// One incoming aggregate and the yield that observes it. For a recursive input,
+  /// its live yields supply the initial value and this root contributes only mutations.
+  struct YieldedSource {
+    SourceRef ref;
+    mlir::Value operand;
+    mlir::Operation *yield;
+    mlir::Operation *excludedWriter = nullptr;
+  };
+  /// Collect the sources of a conditional result, unfolding live array backedges.
+  llvm::SmallVector<YieldedSource> getConditionalYieldSources(
+      mlir::OpResult result, llvm::ArrayRef<mlir::Operation *> alternatives, bool &unknownSource
+  );
 
   /// Merge every live conditional aggregate alternative, including unwritten fields.
   void recordConditionalAggregateYields(mlir::Operation *yield);
