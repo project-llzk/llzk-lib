@@ -12,6 +12,7 @@
 #include "llzk/Analysis/SourceRefLattice.h"
 #include "llzk/Dialect/Array/IR/Ops.h"
 #include "llzk/Dialect/Array/Util/ArrayTypeHelper.h"
+#include "llzk/Dialect/Bool/IR/Ops.h"
 #include "llzk/Dialect/Constrain/IR/Ops.h"
 #include "llzk/Dialect/Function/IR/Ops.h"
 #include "llzk/Dialect/POD/IR/Ops.h"
@@ -434,6 +435,29 @@ static bool haveCorrespondingArrayIndices(Operation *emitOp, DataFlowSolver &sol
     }
   }
   return true;
+}
+
+/// Prove common SSA indices for every occurrence of a source in a marker or constraint.
+/// Mixed indices and indirect expressions must retain the full dependency range.
+static ValueRange
+getCommonReadIndices(DataFlowSolver &solver, ValueRange operands, const SourceRef &source) {
+  ValueRange indices;
+  for (Value operand : operands) {
+    auto value = SourceRefAnalysis::getValueState(solver, operand);
+    if (!llvm::any_of(value.foldToScalar(), [&](const SourceRef &ref) {
+      return ref.overlaps(source);
+    })) {
+      continue;
+    }
+    auto read = operand.getDefiningOp<ReadArrayOp>();
+    if (!read || !value.isSingleValue() ||
+        !matchesReadIndices(solver, read, value.getSingleValue()) ||
+        (!indices.empty() && !llvm::equal(indices, read.getIndices()))) {
+      return {};
+    }
+    indices = read.getIndices();
+  }
+  return indices;
 }
 
 /// Whether a translated endpoint has a signal that its caller can query.
@@ -1332,7 +1356,7 @@ void ConstraintDependencyGraph::walkConstrainOp(mlir::DataFlowSolver &solver, Op
   llvm::SmallSetVector<SourceRef, 4> markerSignals;
   SmallVector<std::optional<SmallVector<SourceRef>>, 2> sparseReads;
   SmallVector<SourceRef> constUsages;
-  std::vector<SourceRef> conditionalUsages;
+  SmallVector<std::pair<SourceRef, ValueRange>> conditionalUsages;
 
   // Some frontends preserve a witness-only conditional in @constrain as an empty scf.if marker.
   // Associate that marker's condition with the next emitted constraint in the block.
@@ -1355,7 +1379,11 @@ void ConstraintDependencyGraph::walkConstrainOp(mlir::DataFlowSolver &solver, Op
     for (const SourceRef &conditionRef :
          SourceRefAnalysis::getValueState(solver, ifOp.getCondition()).foldToScalar()) {
       if (!conditionRef.isConstant() && !conditionRef.isTemplateConstant()) {
-        conditionalUsages.push_back(conditionRef);
+        ValueRange indices;
+        if (auto cmp = ifOp.getCondition().getDefiningOp<boolean::CmpOp>()) {
+          indices = getCommonReadIndices(solver, cmp->getOperands(), conditionRef);
+        }
+        conditionalUsages.emplace_back(conditionRef, indices);
       }
     }
   }
@@ -1501,11 +1529,14 @@ void ConstraintDependencyGraph::walkConstrainOp(mlir::DataFlowSolver &solver, Op
       signalSets.unionSets(leader, signal);
     }
   }
-  for (const SourceRef &conditionRef : conditionalUsages) {
+  for (const auto &[conditionRef, indices] : conditionalUsages) {
     for (const SourceRef &signalRef : markerSignals) {
       if (conditionRef != signalRef) {
-        addDependencyEdge(conditionRef, signalRef, /*elementwise=*/false, /*conditional=*/true);
-        addDependencyEdge(signalRef, conditionRef, /*elementwise=*/false, /*conditional=*/true);
+        const bool paired =
+            !indices.empty() &&
+            llvm::equal(indices, getCommonReadIndices(solver, emitOp->getOperands(), signalRef));
+        addDependencyEdge(conditionRef, signalRef, paired, /*conditional=*/true);
+        addDependencyEdge(signalRef, conditionRef, paired, /*conditional=*/true);
       }
     }
   }

@@ -1688,6 +1688,71 @@ module attributes {llzk.lang} {
   EXPECT_FALSE(graph.getConstrainingValues(out1).contains(helper));
 }
 
+TEST_F(SourceRefTests, ConditionalMarkersPreserveLoopLocalIndexCorrespondence) {
+  auto runCase = [&](StringRef bound, bool corresponding) {
+    SCOPED_TRACE(bound.str());
+    std::string source = R"mlir(
+!Pair = !array.type<2 x !felt.type>
+module attributes {llzk.lang} {
+  struct.def @Local {
+    struct.member @out : !Pair
+    struct.member @helpers : !Pair
+    function.def @compute() -> !struct.type<@Local> {
+      %self = struct.new : !struct.type<@Local>
+      function.return %self : !struct.type<@Local>
+    }
+    function.def @constrain(%self: !struct.type<@Local>)
+        attributes {function.allow_constraint, function.allow_non_native_field_ops} {
+      %out = struct.readm %self[@out] : !struct.type<@Local>, !Pair
+      %helpers = struct.readm %self[@helpers] : !struct.type<@Local>, !Pair
+      %zero = felt.const 0
+      %one = felt.const 1
+      %c0 = arith.constant 0 : index
+      %c1 = arith.constant 1 : index
+      %c2 = arith.constant 2 : index
+      scf.for %i = %c0 to %c2 step %c1 {
+        %output = array.read %out[%i] : !Pair, !felt.type
+        %helper = array.read %helpers[%i] : !Pair, !felt.type
+        scf.for %j = %c0 to %c2 step %c1 {
+          %independent = array.read %helpers[%j] : !Pair, !felt.type
+          %condition = bool.cmp eq(%helper, )mlir";
+    source += bound;
+    source += R"mlir()
+          scf.if %condition { scf.yield }
+          constrain.eq %output, %zero : !felt.type
+          constrain.eq %output, %one : !felt.type
+        }
+      }
+      function.return
+    }
+  }
+}
+)mlir";
+    auto mod = parseSourceString<ModuleOp>(source, ParserConfig(&ctx));
+    ASSERT_TRUE(mod);
+    auto local = mod->lookupSymbol<StructDefOp>("Local");
+    auto self = local.getConstrainFuncOp().getArgument(0);
+    auto members = llvm::to_vector(local.getOps<MemberDefOp>());
+    ModuleAnalysisManager mam(*mod, nullptr);
+    AnalysisManager am = mam;
+    ConstraintDependencyGraphModuleAnalysis analysis(mod->getOperation());
+    ASSERT_TRUE(succeeded(analysis.ensureAnalysisRun(am)));
+    const auto &graph = analysis.getResult(local);
+    for (int64_t i = 0; i < 2; ++i) {
+      SourceRef output(self, {SourceRefIndex(members[0]), SourceRefIndex(i)});
+      const auto deps = graph.getConstrainingValues(output);
+      for (int64_t j = 0; j < 2; ++j) {
+        SourceRef helper(self, {SourceRefIndex(members[1]), SourceRefIndex(j)});
+        bool covered = llvm::any_of(deps, [&](const auto &dep) { return dep.overlaps(helper); });
+        EXPECT_EQ(covered, !corresponding || i == j) << i << ", " << j;
+      }
+    }
+  };
+  runCase("%zero", true);
+  // Both reads have the same source range, but only one shares the output's SSA index.
+  runCase("%independent", false);
+}
+
 TEST_F(SourceRefTests, ConditionalMarkersPreserveIndependentIndexRanges) {
   static constexpr auto source = R"mlir(
 module attributes {llzk.lang} {
