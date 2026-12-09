@@ -273,14 +273,14 @@ private:
   /// @return mlir::success() if no issues were encountered, mlir::failure() otherwise
   mlir::LogicalResult computeConstraints(mlir::DataFlowSolver &solver, mlir::AnalysisManager &am);
 
-  /// SSA indices of direct scalar reads, keyed by their callee arguments.
-  using CallOperandIndices = std::unordered_map<SourceRef, mlir::ValueRange, SourceRef::Hash>;
+  /// SSA indices of direct array reads and extracts, keyed by their callee arguments.
+  using CallOperandIndices = mlir::DenseMap<mlir::Value, mlir::ValueRange>;
 
   /// Map boolean evidence through exact operand identities. Omit marker edges on inexact arguments.
   ConstraintDependencyGraph translate(
       const SourceRefRemappings &translation, const SourceRefRemappings &identityTranslation,
       const mlir::DenseSet<mlir::Value> &inexactArgs = {},
-      const CallOperandIndices &callIndices = {}
+      const CallOperandIndices &callIndices = CallOperandIndices {}
   ) const;
 
   /// Merge the translated dependencies and equality evidence for one constrain call.

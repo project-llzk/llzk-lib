@@ -376,22 +376,23 @@ static bool hasReadOnlyConstrainUses(BlockArgument arg, SymbolTableCollection &t
 }
 
 /// Check that the read's SSA indices account for all array dimensions in the reference.
-static bool matchesReadIndices(DataFlowSolver &solver, ReadArrayOp read, const SourceRef &ref) {
+static bool
+matchesReadIndices(DataFlowSolver &solver, ArrayAccessOpInterface read, const SourceRef &ref) {
   auto indices = getArrayAccessIndices(read, [&solver](Value index) {
     return SourceRefAnalysis::getValueState(solver, index).getConstantValue();
   }, getStaticLoopIndexRange);
   return llvm::equal(indices, getReferenceArrayIndices(ref));
 }
 
-/// Map exact child locations and return the indices of a directly mapped ranged scalar read.
+/// Map exact child locations and return the indices of a directly mapped ranged read or extract.
 static ValueRange mapDirectCallOperand(
     DataFlowSolver &solver, SymbolTableCollection &tables, BlockArgument arg, Value operand,
     SourceRefRemappings &identities
 ) {
   if (auto ref = getDirectReference(solver, operand)) {
     identities.emplace_back(SourceRef(arg), SourceRefLatticeValue(*ref));
-    if (auto read = operand.getDefiningOp<ReadArrayOp>();
-        read && ref->isScalar() && hasIndexRange(*ref) && matchesReadIndices(solver, read, *ref)) {
+    if (auto read = operand.getDefiningOp<ArrayAccessOpInterface>();
+        read && read.isRead() && hasIndexRange(*ref) && matchesReadIndices(solver, read, *ref)) {
       return read.getIndices();
     }
     return {};
@@ -1141,7 +1142,7 @@ ConstraintDependencyGraph::computeConstraints(DataFlowSolver &solver, AnalysisMa
       if (!selected) {
         auto indices = mapDirectCallOperand(solver, tables, arg, operand, identities);
         if (!indices.empty()) {
-          callIndices.emplace(SourceRef(arg), indices);
+          callIndices.try_emplace(arg, indices);
         }
       } else if (trips && selected->size() == trips) {
         perIteration.emplace_back(arg.getArgNumber(), identities.size());
@@ -1629,7 +1630,8 @@ void ConstraintDependencyGraph::translateBooleanEqualities(
                             ArrayRef<SourceRefIndex> suffix = {}) {
     SmallVector<SourceRef> aliases;
     std::optional<SourceRef> leader;
-    llvm::SmallDenseMap<SmallVector<Value>, SourceRef, 4> callLeaders;
+    llvm::SmallDenseMap<SmallVector<Value>, std::map<SmallVector<SourceRefIndex>, SourceRef>, 4>
+        callLeaders;
     std::bitset<2> literals;
     for (const SourceRef &member : members) {
       const SourceRef selected =
@@ -1649,9 +1651,10 @@ void ConstraintDependencyGraph::translateBooleanEqualities(
       // that translation preserved their index correspondence.
       if ((hasIndexRange(selected) || hasIndexRange(alias)) &&
           getReferenceArrayIndices(selected) != getReferenceArrayIndices(alias)) {
-        // Scalar arguments can acquire matching ranges when their operands use the same indices.
-        if (auto indices = callIndices.find(selected); indices != callIndices.end()) {
-          auto [it, inserted] = callLeaders.try_emplace(llvm::to_vector(indices->second), alias);
+        // Corresponding call operands retain equal selections within each extracted subarray.
+        if (auto indices = callIndices.lookup(*selected.getRoot()); !indices.empty()) {
+          auto &descendants = callLeaders[llvm::to_vector(indices)];
+          auto [it, inserted] = descendants.try_emplace(getReferenceArrayIndices(selected), alias);
           if (!inserted) {
             if (auto common = alias.intersectElementwiseIndices(it->second, alias)) {
               res.equalityAliases.unionSets(
@@ -1898,10 +1901,14 @@ ConstraintDependencyGraph ConstraintDependencyGraph::translate(
       }
       const auto &sources =
           path.source == source ? translatedSources : translateEndpoint(path.source).first;
-      // Scalar arguments read at the same SSA indices correspond at every call iteration.
-      auto from = callIndices.find(path.source), to = callIndices.find(path.target);
-      const bool paired = from != callIndices.end() && to != callIndices.end() &&
-                          llvm::equal(from->second, to->second);
+      // Matching call indices preserve correspondence between matching descendant selections.
+      // Ranged descendants also need the child's proof that their indices correspond.
+      auto from = callIndices.lookup(*path.source.getRoot());
+      auto to = callIndices.lookup(*path.target.getRoot());
+      const bool paired =
+          !from.empty() && llvm::equal(from, to) &&
+          (path.elementwise || !hasIndexRange(path.source)) &&
+          getReferenceArrayIndices(path.source) == getReferenceArrayIndices(path.target);
       for (const SourceRef &translatedSource : sources) {
         if (translatedSource.isConstant()) {
           continue;

@@ -3265,6 +3265,131 @@ module attributes {llzk.lang} {
   }
 }
 
+TEST_F(SourceRefTests, CallerBooleanEvidenceFollowsExtractedArrayAliases) {
+  auto runCase = [&](StringRef equality, int64_t constrainedRows) {
+    SCOPED_TRACE(equality.str());
+    SCOPED_TRACE(constrainedRows);
+    std::string source = R"mlir(
+!Row = !array.type<2 x !felt.type>
+!Matrix = !array.type<2,2 x !felt.type>
+module attributes {llzk.lang} {
+  struct.def @Child {
+    function.def @compute(%values: !Row, %bounds: !Row, %helper: !felt.type,
+                          %independentValues: !Row, %independentHelpers: !Row)
+        -> !struct.type<@Child> {
+      %self = struct.new : !struct.type<@Child>
+      function.return %self : !struct.type<@Child>
+    }
+    function.def @constrain(%self: !struct.type<@Child>, %values: !Row, %bounds: !Row,
+                            %helper: !felt.type, %independentValues: !Row,
+                            %independentHelpers: !Row)
+        attributes {function.allow_constraint, function.allow_non_native_field_ops} {
+      %zero = felt.const 0
+      %condition = bool.cmp eq(%helper, %zero)
+      %c0 = arith.constant 0 : index
+      %value = array.read %values[%c0] : !Row, !felt.type
+      %bound = array.read %bounds[%c0] : !Row, !felt.type
+      constrain.eq )mlir" +
+                         equality.str() + R"mlir(
+      scf.if %condition { scf.yield }
+      constrain.eq %value, %zero : !felt.type
+      %one = felt.const 1
+      %c1 = arith.constant 1 : index
+      %c2 = arith.constant 2 : index
+      scf.for %j = %c0 to %c2 step %c1 {
+        %output = array.read %independentValues[%j] : !Row, !felt.type
+        scf.for %k = %c0 to %c2 step %c1 {
+          %other = array.read %independentHelpers[%k] : !Row, !felt.type
+          %independentCondition = bool.cmp eq(%other, %zero)
+          scf.if %independentCondition { scf.yield }
+          constrain.eq %output, %zero : !felt.type
+          constrain.eq %output, %one : !felt.type
+        }
+      }
+      function.return
+    }
+  }
+  struct.def @Caller {
+    struct.member @out : !Matrix
+    struct.member @bounds : !Matrix
+    struct.member @helper : !felt.type
+    struct.member @independentOut : !Matrix
+    struct.member @independentHelpers : !Matrix
+    function.def @compute(%child: !struct.type<@Child>) -> !struct.type<@Caller> {
+      %self = struct.new : !struct.type<@Caller>
+      function.return %self : !struct.type<@Caller>
+    }
+    function.def @constrain(%self: !struct.type<@Caller>, %child: !struct.type<@Child>)
+        attributes {function.allow_constraint, function.allow_non_native_field_ops} {
+      %out = struct.readm %self[@out] : !struct.type<@Caller>, !Matrix
+      %bounds = struct.readm %self[@bounds] : !struct.type<@Caller>, !Matrix
+      %helper = struct.readm %self[@helper] : !struct.type<@Caller>, !felt.type
+      %independentOut = struct.readm %self[@independentOut] : !struct.type<@Caller>, !Matrix
+      %independentHelpers = struct.readm %self[@independentHelpers] : !struct.type<@Caller>, !Matrix
+      %one = felt.const 1
+      %c0 = arith.constant 0 : index
+      %c1 = arith.constant 1 : index
+      %c2 = arith.constant 2 : index
+      %limit = arith.constant )mlir" +
+                         std::to_string(constrainedRows) + R"mlir( : index
+      scf.for %i = %c0 to %limit step %c1 {
+        %bound = array.read %bounds[%i, %c0] : !Matrix, !felt.type
+        constrain.eq %bound, %one : !felt.type
+      }
+      scf.for %i = %c0 to %c2 step %c1 {
+        %valuesRow = array.extract %out[%i] : !Matrix
+        %boundsRow = array.extract %bounds[%i] : !Matrix
+        %independentValuesRow = array.extract %independentOut[%i] : !Matrix
+        %independentHelpersRow = array.extract %independentHelpers[%i] : !Matrix
+        function.call @Child::@constrain(%child, %valuesRow, %boundsRow, %helper,
+                                         %independentValuesRow, %independentHelpersRow)
+            : (!struct.type<@Child>, !Row, !Row, !felt.type, !Row, !Row) -> ()
+      }
+      function.return
+    }
+  }
+}
+)mlir";
+    auto mod = parseSourceString<ModuleOp>(source, ParserConfig(&ctx));
+    ASSERT_TRUE(mod);
+    auto caller = mod->lookupSymbol<StructDefOp>("Caller");
+    auto self = caller.getConstrainFuncOp().getArgument(0);
+    auto members = llvm::to_vector(caller.getOps<MemberDefOp>());
+    ModuleAnalysisManager mam(*mod, nullptr);
+    AnalysisManager am = mam;
+    ConstraintDependencyGraphModuleAnalysis analysis(mod->getOperation());
+    ASSERT_TRUE(succeeded(analysis.ensureAnalysisRun(am)));
+    const auto &graph = analysis.getResult(caller);
+    SourceRef helper(self, {SourceRefIndex(members[2])});
+    for (int64_t i = 0; i < 2; ++i) {
+      for (int64_t j = 0; j < 2; ++j) {
+        SourceRef output(self, {SourceRefIndex(members[0]), SourceRefIndex(i), SourceRefIndex(j)});
+        EXPECT_EQ(
+            graph.getConstrainingValues(output).contains(helper), i < constrainedRows && j == 0
+        ) << i
+          << ", " << j;
+        SourceRef independent(
+            self, {SourceRefIndex(members[3]), SourceRefIndex(i), SourceRefIndex(j)}
+        );
+        const auto deps = graph.getConstrainingValues(independent);
+        for (int64_t k = 0; k < 2; ++k) {
+          SourceRef target(
+              self, {SourceRefIndex(members[4]), SourceRefIndex(i), SourceRefIndex(k)}
+          );
+          EXPECT_TRUE(
+              llvm::any_of(deps, [&](const SourceRef &dep) { return dep.overlaps(target); })
+          ) << i
+            << ", " << j << ", " << k;
+        }
+      }
+    }
+  };
+  for (int64_t rows : {2, 1}) {
+    runCase("%values, %bounds : !Row", rows);
+    runCase("%value, %bound : !felt.type", rows);
+  }
+}
+
 TEST_F(SourceRefTests, BooleanEqualitiesTranslateOnlyThroughDirectCallOperands) {
   static constexpr auto source = R"mlir(
 module attributes {llzk.lang} {
