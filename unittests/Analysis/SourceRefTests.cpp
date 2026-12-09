@@ -705,6 +705,27 @@ TEST_F(SourceRefTests, SignedRepresentativesShareConstantIdentity) {
   EXPECT_EQ(buildStringViaPrint(negative), "<felt.const: 2013265920>");
 }
 
+TEST_F(SourceRefTests, EmptyConstraintGraphRemainsQueryableAfterMove) {
+  auto mod = parseSourceString<ModuleOp>(kModule, ParserConfig(&ctx));
+  ASSERT_TRUE(mod);
+  auto structDef = *mod->getOps<StructDefOp>().begin();
+  SourceRef self(structDef.getConstrainFuncOp().getArgument(0));
+  ModuleAnalysisManager mam(*mod, nullptr);
+  AnalysisManager am = mam;
+  ConstraintDependencyGraphModuleAnalysis analysis(mod->getOperation());
+  ASSERT_TRUE(succeeded(analysis.ensureAnalysisRun(am)));
+
+  auto graph = analysis.getResult(structDef);
+  EXPECT_TRUE(graph.getConstrainingValues(self).empty());
+  auto moved = std::move(graph);
+  EXPECT_TRUE(moved.getConstrainingValues(self).empty());
+#ifndef NDEBUG
+  // Intentionally query the moved-from graph to verify the diagnostic.
+  // NOLINTNEXTLINE(bugprone-use-after-move,clang-analyzer-cplusplus.Move)
+  EXPECT_DEATH((void)graph.getConstrainingValues(self), "queries require a finalized graph");
+#endif
+}
+
 TEST_F(SourceRefTests, ConstraintQueriesNarrowStaticLoopRangesPerElement) {
   static constexpr auto source = R"mlir(
 module attributes {llzk.lang} {

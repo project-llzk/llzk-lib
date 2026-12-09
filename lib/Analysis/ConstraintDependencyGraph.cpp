@@ -608,6 +608,7 @@ void ConstraintDependencyGraph::forEachQuerySource(
     const SourceRef &selection, bool includeDescendants,
     llvm::function_ref<void(const SourceRef &)> visit
 ) const {
+  assert(queryIndex && "constraint queries require a finalized graph");
   if (auto it = queryIndex->roots.find(selection.getOverlapRoot()); it != queryIndex->roots.end()) {
     it->second.visit(selection.getPath(), includeDescendants, visit);
   }
