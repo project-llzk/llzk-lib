@@ -1455,20 +1455,20 @@ ChangeResult IntervalAnalysisLattice::setValue(const ExpressionValue &e) {
 }
 
 ChangeResult IntervalAnalysisLattice::addSolverConstraint(const ExpressionValue &e) {
-  if (guardedAssertions) {
-    guardedAssertions->independent.insert(e);
+  if (assertedConditions) {
+    assertedConditions->independent.insert(e);
   }
   return constraints.insert(e) ? ChangeResult::Change : ChangeResult::NoChange;
 }
 
-void IntervalAnalysisLattice::setGuardedAssertion(
-    Operation *site, const ExpressionValue &condition
+void IntervalAnalysisLattice::setAssertedCondition(
+    const ExpressionValue &condition, Operation *site
 ) {
-  if (!guardedAssertions) {
-    guardedAssertions = std::make_unique<GuardedAssertions>();
-    guardedAssertions->independent.insert(constraints.begin(), constraints.end());
+  if (!assertedConditions) {
+    assertedConditions = std::make_unique<AssertedConditions>();
+    assertedConditions->independent.insert(constraints.begin(), constraints.end());
   }
-  auto &[bySite, independent] = *guardedAssertions;
+  auto &[bySite, independent] = *assertedConditions;
   auto [it, inserted] = bySite.try_emplace(site, condition);
   if (!inserted) {
     if (it->second == condition) {
@@ -3047,15 +3047,12 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
         expr = smtSolver->mkOr(smtSolver->mkNot(getAssertionGuard(arm, op)), expr);
       }
       // A skipped arm satisfies the implication even when the condition itself is false.
-      getLatticeElement(cond)->setGuardedAssertion(
-          op, ExpressionValue(
-                  expr, Interval::Boolean(field.get()),
-                  getDefaultUnreducedIntervalForType(cond.getType())
-              )
+      assertExpr = ExpressionValue(
+          expr, Interval::Boolean(field.get()), getDefaultUnreducedIntervalForType(cond.getType())
       );
-    } else {
-      (void)getLatticeElement(cond)->addSolverConstraint(assertExpr);
     }
+    // Revisiting an assertion replaces its provisional formula as its operands resolve.
+    getLatticeElement(cond)->setAssertedCondition(assertExpr, op);
   } else if (auto writePod = llvm::dyn_cast<pod::WritePodOp>(op)) {
     Value pod = writePod.getPodRef();
     SourceRefLatticeValue podRefs = getSourceRefState(pod);
