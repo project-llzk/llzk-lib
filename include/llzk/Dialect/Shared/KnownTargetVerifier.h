@@ -10,6 +10,7 @@
 #pragma once
 
 #include "llzk/Dialect/Shared/CallLikeOpInterfaces.h"
+#include "llzk/Dialect/Struct/IR/Ops.h"
 #include "llzk/Util/Compare.h"
 #include "llzk/Util/ErrorHelper.h"
 #include "llzk/Util/SymbolLookup.h"
