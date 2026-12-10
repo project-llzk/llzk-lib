@@ -32,8 +32,6 @@ def LLZK_StructType : StructDialectType<"Struct", "type"> {
     a struct value copies the handle and preserves the identity of the referenced
     component; it does not duplicate the component's members, signals, or tables.
 
-    \anchor struct-template-arguments
-
     A supplied argument list has one entry per `poly.param` in the `poly.template`
     containing the referenced `struct.def`, in declaration order. For a definition
     with no template parameters, the list may be omitted or written as `[]`.

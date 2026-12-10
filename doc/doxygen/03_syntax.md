@@ -40,7 +40,7 @@ module attributes {llzk.lang = "circom"} {
   correlate to components/functions in the source language; constituent elements may be local
   variables, subcomponents, or called functions.
 
-  See the [struct type documentation](\ref struct-template-arguments) for template arguments,
+  See \ref llzk::component::StructType "struct type documentation" for template arguments,
   type restrictions, numeric conversions, and field specialization.
 
 - `pod.type<..>`: Plain Old Data aggregate type with named heterogeneous elements. Unlike `struct.type`, there is no associated named declaration, the type itself specifies all constituent element types. It can be used more freely than `struct.type` since it has fewer restrictions on modifications.
