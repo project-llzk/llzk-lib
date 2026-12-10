@@ -35,7 +35,7 @@ module attributes {llzk.lang} {
 
 // A constant global's declared field must satisfy the struct parameter restriction.
 module attributes {llzk.lang} {
-  // expected-note@+1 {{argument symbol defined here}}
+  // expected-note@+1 {{instantiation argument symbol defined here}}
   global.def const @WrongField : !felt.type<"goldilocks"> = 35
 
   poly.template @T {
@@ -52,7 +52,7 @@ module attributes {llzk.lang} {
   }
 
   struct.def @Use {
-    // expected-error@+1 {{'struct.member' op instantiation value '@WrongField' is not compatible with parameter "@N" type restriction '!felt.type<"bn128">'}}
+    // expected-error@+1 {{'struct.member' op instantiation argument '@WrongField' is not compatible with parameter "@N" type restriction '!felt.type<"bn128">'}}
     struct.member @value : !struct.type<@T::@S<[@WrongField]>>
 
     function.def @compute() -> !struct.type<@Use> {
@@ -67,7 +67,7 @@ module attributes {llzk.lang} {
 
 // A symbol without a known field cannot establish a fielded restriction.
 module attributes {llzk.lang} {
-  // expected-note@+1 {{argument symbol defined here}}
+  // expected-note@+1 {{instantiation argument symbol defined here}}
   global.def const @Unspecified : !felt.type = 35
 
   poly.template @T {
@@ -83,7 +83,7 @@ module attributes {llzk.lang} {
   }
 
   struct.def @Use {
-    // expected-error@+1 {{'struct.member' op instantiation value '@Unspecified' is not compatible with parameter "@N" type restriction '!felt.type<"bn128">'}}
+    // expected-error@+1 {{'struct.member' op instantiation argument '@Unspecified' is not compatible with parameter "@N" type restriction '!felt.type<"bn128">'}}
     struct.member @value : !struct.type<@T::@S<[@Unspecified]>>
     function.def @compute() -> !struct.type<@Use> {
       %self = struct.new : !struct.type<@Use>
@@ -199,11 +199,11 @@ module attributes {llzk.lang} {
   }
 
   poly.template @Caller {
-    // expected-note@+1 {{argument symbol defined here}}
+    // expected-note@+1 {{instantiation argument symbol defined here}}
     poly.param @WrongField : !felt.type<"goldilocks">
 
     struct.def @Use {
-      // expected-error@+1 {{'struct.member' op instantiation value '@WrongField' is not compatible with parameter "@N" type restriction '!felt.type<"bn128">'}}
+      // expected-error@+1 {{'struct.member' op instantiation argument '@WrongField' is not compatible with parameter "@N" type restriction '!felt.type<"bn128">'}}
       struct.member @value : !struct.type<@T::@S<[@WrongField]>>
 
       function.def @compute() -> !struct.type<@Caller::@Use<[@WrongField]>> {
@@ -866,7 +866,7 @@ module attributes {llzk.lang} {
 
 // A concrete felt value must satisfy the declared field restriction even if the parameter is not
 // read by the instantiated body.
-// expected-error@+1 {{instantiation value '#felt<const 35 : <"goldilocks">> : !felt.type<"goldilocks">' is not compatible with parameter "@N" type restriction '!felt.type<"bn128">'}}
+// expected-error@+1 {{instantiation argument '#felt<const 35 : <"goldilocks">> : !felt.type<"goldilocks">' is not compatible with parameter "@N" type restriction '!felt.type<"bn128">'}}
 module attributes {llzk.lang, llzk.main = !struct.type<@T::@S<[#felt<const 35 : !felt.type<"goldilocks">>]>>} {
   poly.template @T {
     poly.param @N : !felt.type<"bn128">
@@ -887,7 +887,7 @@ module attributes {llzk.lang, llzk.main = !struct.type<@T::@S<[#felt<const 35 : 
 // -----
 
 // A TypeAttr cannot instantiate a felt value parameter.
-// expected-error@+1 {{instantiation value 'index' is not compatible with parameter "@N" type restriction '!felt.type<"bn128">'}}
+// expected-error@+1 {{instantiation argument 'index' is not compatible with parameter "@N" type restriction '!felt.type<"bn128">'}}
 module attributes {llzk.lang, llzk.main = !struct.type<@T::@S<[index]>>} {
   poly.template @T {
     poly.param @N : !felt.type<"bn128">
@@ -905,7 +905,7 @@ module attributes {llzk.lang, llzk.main = !struct.type<@T::@S<[index]>>} {
 // -----
 
 // An IntegerAttr cannot instantiate a type-variable parameter.
-// expected-error@+1 {{instantiation value '35 : index' is not compatible with parameter "@Ty" type restriction '!poly.tvar<@Ty>'}}
+// expected-error@+1 {{instantiation argument '35 : index' is not compatible with parameter "@Ty" type restriction '!poly.tvar<@Ty>'}}
 module attributes {llzk.lang, llzk.main = !struct.type<@T::@S<[35]>>} {
   poly.template @T {
     poly.param @Ty : !poly.tvar<@Ty>
@@ -925,7 +925,7 @@ module attributes {llzk.lang, llzk.main = !struct.type<@T::@S<[35]>>} {
 // A constant global is a value, even when passed by symbol to a type-only parameter.
 module attributes {llzk.lang} {
   module @globals {
-    // expected-note@+1 {{argument symbol defined here}}
+    // expected-note@+1 {{instantiation argument symbol defined here}}
     global.def const @Value : index = 35
   }
   poly.template @T {
@@ -940,7 +940,7 @@ module attributes {llzk.lang} {
     }
   }
   struct.def @Use {
-    // expected-error@+1 {{instantiation value '@globals::@Value' is not compatible with parameter "@Ty" type restriction '!poly.tvar<@Ty>'}}
+    // expected-error@+1 {{instantiation argument '@globals::@Value' is not compatible with parameter "@Ty" type restriction '!poly.tvar<@Ty>'}}
     struct.member @value : !struct.type<@T::@S<[@globals::@Value]>>
     function.def @compute() -> !struct.type<@Use> {
       %self = struct.new : !struct.type<@Use>
@@ -966,10 +966,10 @@ module attributes {llzk.lang} {
     }
   }
   poly.template @Caller {
-    // expected-note@+1 {{argument symbol defined here}}
+    // expected-note@+1 {{instantiation argument symbol defined here}}
     poly.param @Value : index
     struct.def @Use {
-      // expected-error@+1 {{instantiation value '@Value' is not compatible with parameter "@Ty" type restriction '!poly.tvar<@Ty>'}}
+      // expected-error@+1 {{instantiation argument '@Value' is not compatible with parameter "@Ty" type restriction '!poly.tvar<@Ty>'}}
       struct.member @value : !struct.type<@T::@S<[@Value]>>
       function.def @compute() -> !struct.type<@Caller::@Use<[@Value]>> {
         %self = struct.new : !struct.type<@Caller::@Use<[@Value]>>
@@ -998,13 +998,13 @@ module attributes {llzk.lang} {
   poly.template @Caller {
     poly.param @Unknown
     poly.param @Ty : !poly.tvar<@Ty>
-    // expected-note@+1 {{argument symbol defined here}}
+    // expected-note@+1 {{instantiation argument symbol defined here}}
     poly.expr @Value {
       %value = poly.read_const @Unknown : !poly.tvar<@Ty>
       poly.yield %value : !poly.tvar<@Ty>
     }
     struct.def @Use {
-      // expected-error@+1 {{instantiation value '@Value' is not compatible with parameter "@Ty" type restriction '!poly.tvar<@Ty>'}}
+      // expected-error@+1 {{instantiation argument '@Value' is not compatible with parameter "@Ty" type restriction '!poly.tvar<@Ty>'}}
       struct.member @value : !struct.type<@T::@S<[@Value]>>
       function.def @compute() -> !struct.type<@Caller::@Use<[@Unknown, @Ty]>> {
         %self = struct.new : !struct.type<@Caller::@Use<[@Unknown, @Ty]>>
@@ -1033,10 +1033,10 @@ module attributes {llzk.lang} {
     }
   }
   poly.template @Caller {
-    // expected-note@+1 {{argument symbol defined here}}
+    // expected-note@+1 {{instantiation argument symbol defined here}}
     poly.param @Ty : !poly.tvar<@Ty>
     struct.def @Use {
-      // expected-error@+1 {{instantiation value '@Ty' is not compatible with parameter "@N" type restriction '!felt.type<"bn128">'}}
+      // expected-error@+1 {{instantiation argument '@Ty' is not compatible with parameter "@N" type restriction '!felt.type<"bn128">'}}
       struct.member @value : !struct.type<@T::@S<[@Ty]>>
       function.def @compute() -> !struct.type<@Caller::@Use<[@Ty]>> {
         %self = struct.new : !struct.type<@Caller::@Use<[@Ty]>>
@@ -1050,7 +1050,7 @@ module attributes {llzk.lang} {
 // -----
 
 // A TypeAttr cannot instantiate an index parameter.
-// expected-error@+1 {{instantiation value '!felt.type' is not compatible with parameter "@N" type restriction 'index'}}
+// expected-error@+1 {{instantiation argument '!felt.type' is not compatible with parameter "@N" type restriction 'index'}}
 module attributes {llzk.lang, llzk.main = !struct.type<@T::@S<[!felt.type]>>} {
   poly.template @T {
     poly.param @N : index
@@ -1083,7 +1083,7 @@ module attributes {llzk.lang} {
   }
 
   struct.def @Use {
-    // expected-error@+1 {{instantiation value 'affine_map<(d0) -> (d0)>' is not compatible with parameter "@N" type restriction '!poly.tvar<@N>'}}
+    // expected-error@+1 {{instantiation argument 'affine_map<(d0) -> (d0)>' is not compatible with parameter "@N" type restriction '!poly.tvar<@N>'}}
     struct.member @value : !struct.type<@T::@S<[#map]>>
 
     function.def @compute() -> !struct.type<@Use> {
@@ -1112,7 +1112,7 @@ module attributes {llzk.lang} {
   }
 
   struct.def @Use {
-    // expected-error@+1 {{instantiation value 'affine_map<(d0) -> (d0)>' is not compatible with parameter "@N" type restriction '!felt.type<"bn128">'}}
+    // expected-error@+1 {{instantiation argument 'affine_map<(d0) -> (d0)>' is not compatible with parameter "@N" type restriction '!felt.type<"bn128">'}}
     struct.member @value : !struct.type<@T::@S<[#map]>>
 
     function.def @compute() -> !struct.type<@Use> {
@@ -1128,7 +1128,7 @@ module attributes {llzk.lang} {
 
 // Global symbols retain strict types rather than local numeric forwarding.
 module attributes {llzk.lang} {
-  // expected-note@+1 {{argument symbol defined here}}
+  // expected-note@+1 {{instantiation argument symbol defined here}}
   global.def const @Value : !felt.type<"bn128"> = 7
   poly.template @Target {
     // expected-note@+1 {{parameter restriction declared here}}
@@ -1142,7 +1142,7 @@ module attributes {llzk.lang} {
     }
   }
   struct.def @Use {
-    // expected-error@+1 {{'struct.member' op instantiation value '@Value' is not compatible with parameter "@N" type restriction 'index'}}
+    // expected-error@+1 {{'struct.member' op instantiation argument '@Value' is not compatible with parameter "@N" type restriction 'index'}}
     struct.member @value : !struct.type<@Target::@S<[@Value]>>
     function.def @compute() -> !struct.type<@Use> {
       %self = struct.new : !struct.type<@Use>
@@ -1168,10 +1168,10 @@ module attributes {llzk.lang} {
     }
   }
   poly.template @Caller {
-    // expected-note@+1 {{argument symbol defined here}}
+    // expected-note@+1 {{instantiation argument symbol defined here}}
     poly.param @Value : !felt.type<"bn128">
     struct.def @Use {
-      // expected-error@+1 {{'struct.member' op instantiation value '@Value' is not compatible with parameter "@N" type restriction 'i1'}}
+      // expected-error@+1 {{'struct.member' op instantiation argument '@Value' is not compatible with parameter "@N" type restriction 'i1'}}
       struct.member @value : !struct.type<@Target::@S<[@Value]>>
       function.def @compute() -> !struct.type<@Caller::@Use<[@Value]>> {
         %self = struct.new : !struct.type<@Caller::@Use<[@Value]>>
@@ -1198,10 +1198,10 @@ module attributes {llzk.lang} {
     }
   }
   poly.template @Caller {
-    // expected-note@+1 {{argument symbol defined here}}
+    // expected-note@+1 {{instantiation argument symbol defined here}}
     poly.param @Value : i1
     struct.def @Use {
-      // expected-error@+1 {{'struct.member' op instantiation value '@Value' is not compatible with parameter "@N" type restriction '!felt.type<"bn128">'}}
+      // expected-error@+1 {{'struct.member' op instantiation argument '@Value' is not compatible with parameter "@N" type restriction '!felt.type<"bn128">'}}
       struct.member @value : !struct.type<@Target::@S<[@Value]>>
       function.def @compute() -> !struct.type<@Caller::@Use<[@Value]>> {
         %self = struct.new : !struct.type<@Caller::@Use<[@Value]>>
@@ -1228,10 +1228,10 @@ module attributes {llzk.lang} {
     }
   }
   poly.template @Caller {
-    // expected-note@+1 {{argument symbol defined here}}
+    // expected-note@+1 {{instantiation argument symbol defined here}}
     poly.param @Value : !felt.type
     struct.def @Use {
-      // expected-error@+1 {{'struct.member' op instantiation value '@Value' is not compatible with parameter "@N" type restriction '!felt.type<"bn128">'}}
+      // expected-error@+1 {{'struct.member' op instantiation argument '@Value' is not compatible with parameter "@N" type restriction '!felt.type<"bn128">'}}
       struct.member @value : !struct.type<@Target::@S<[@Value]>>
       function.def @compute() -> !struct.type<@Caller::@Use<[@Value]>> {
         %self = struct.new : !struct.type<@Caller::@Use<[@Value]>>
@@ -1245,7 +1245,7 @@ module attributes {llzk.lang} {
 // -----
 
 // Concrete felt-to-index admission must not also admit felt-to-i1.
-// expected-error@+1 {{instantiation value '#felt<const 1 : <"bn128">> : !felt.type<"bn128">' is not compatible with parameter "@N" type restriction 'i1'}}
+// expected-error@+1 {{instantiation argument '#felt<const 1 : <"bn128">> : !felt.type<"bn128">' is not compatible with parameter "@N" type restriction 'i1'}}
 module attributes {llzk.lang, llzk.main = !struct.type<@Target::@S<[#felt<const 1 : !felt.type<"bn128">>]>>} {
   poly.template @Target {
     poly.param @N : i1
@@ -1255,145 +1255,6 @@ module attributes {llzk.lang, llzk.main = !struct.type<@Target::@S<[#felt<const 
         function.return %self : !struct.type<@Target::@S<[@N]>>
       }
       function.def @constrain(%self: !struct.type<@Target::@S<[@N]>>) { function.return }
-    }
-  }
-}
-
-// -----
-
-// A fielded felt constant cannot instantiate a fieldless felt struct parameter in a member type.
-module attributes {llzk.lang} {
-  poly.template @Target {
-    poly.param @N : !felt.type
-    struct.def @S {
-      function.def @compute() -> !struct.type<@Target::@S<[@N]>> {
-        %self = struct.new : !struct.type<@Target::@S<[@N]>>
-        function.return %self : !struct.type<@Target::@S<[@N]>>
-      }
-      function.def @constrain(%self: !struct.type<@Target::@S<[@N]>>) { function.return }
-    }
-  }
-
-  struct.def @Use {
-    // expected-error@+1 {{instantiation value '#felt<const 35 : <"bn128">> : !felt.type<"bn128">' is not compatible with parameter "@N" type restriction '!felt.type'}}
-    struct.member @value : !struct.type<@Target::@S<[#felt<const 35 : !felt.type<"bn128">>]>>
-    function.def @compute() -> !struct.type<@Use> {
-      %self = struct.new : !struct.type<@Use>
-      function.return %self : !struct.type<@Use>
-    }
-    function.def @constrain(%self: !struct.type<@Use>) { function.return }
-  }
-}
-
-// -----
-
-// A fielded felt constant cannot instantiate a fieldless felt struct parameter in llzk.main.
-// expected-error@+1 {{instantiation value '#felt<const 35 : <"bn128">> : !felt.type<"bn128">' is not compatible with parameter "@N" type restriction '!felt.type'}}
-module attributes {llzk.lang, llzk.main = !struct.type<@Target::@S<[#felt<const 35 : !felt.type<"bn128">>]>>} {
-  poly.template @Target {
-    poly.param @N : !felt.type
-    struct.def @S {
-      function.def @compute() -> !struct.type<@Target::@S<[@N]>> {
-        %self = struct.new : !struct.type<@Target::@S<[@N]>>
-        function.return %self : !struct.type<@Target::@S<[@N]>>
-      }
-      function.def @constrain(%self: !struct.type<@Target::@S<[@N]>>) { function.return }
-    }
-  }
-}
-
-// -----
-
-// A fielded constant global cannot instantiate a fieldless felt struct parameter.
-module attributes {llzk.lang} {
-  // expected-note@+1 {{argument symbol defined here}}
-  global.def const @FieldedGlobal : !felt.type<"bn128"> = 35
-
-  poly.template @Target {
-    // expected-note@+1 {{parameter restriction declared here}}
-    poly.param @N : !felt.type
-    struct.def @S {
-      function.def @compute() -> !struct.type<@Target::@S<[@N]>> {
-        %self = struct.new : !struct.type<@Target::@S<[@N]>>
-        function.return %self : !struct.type<@Target::@S<[@N]>>
-      }
-      function.def @constrain(%self: !struct.type<@Target::@S<[@N]>>) { function.return }
-    }
-  }
-
-  struct.def @Use {
-    // expected-error@+1 {{'struct.member' op instantiation value '@FieldedGlobal' is not compatible with parameter "@N" type restriction '!felt.type'}}
-    struct.member @value : !struct.type<@Target::@S<[@FieldedGlobal]>>
-    function.def @compute() -> !struct.type<@Use> {
-      %self = struct.new : !struct.type<@Use>
-      function.return %self : !struct.type<@Use>
-    }
-    function.def @constrain(%self: !struct.type<@Use>) { function.return }
-  }
-}
-
-// -----
-
-// A fielded local template binding cannot instantiate a fieldless felt struct parameter.
-module attributes {llzk.lang} {
-  poly.template @Target {
-    // expected-note@+1 {{parameter restriction declared here}}
-    poly.param @N : !felt.type
-    struct.def @S {
-      function.def @compute() -> !struct.type<@Target::@S<[@N]>> {
-        %self = struct.new : !struct.type<@Target::@S<[@N]>>
-        function.return %self : !struct.type<@Target::@S<[@N]>>
-      }
-      function.def @constrain(%self: !struct.type<@Target::@S<[@N]>>) { function.return }
-    }
-  }
-
-  poly.template @Caller {
-    // expected-note@+1 {{argument symbol defined here}}
-    poly.param @Value : !felt.type<"bn128">
-    struct.def @Use {
-      // expected-error@+1 {{'struct.member' op instantiation value '@Value' is not compatible with parameter "@N" type restriction '!felt.type'}}
-      struct.member @value : !struct.type<@Target::@S<[@Value]>>
-      function.def @compute() -> !struct.type<@Caller::@Use<[@Value]>> {
-        %self = struct.new : !struct.type<@Caller::@Use<[@Value]>>
-        function.return %self : !struct.type<@Caller::@Use<[@Value]>>
-      }
-      function.def @constrain(%self: !struct.type<@Caller::@Use<[@Value]>>) { function.return }
-    }
-  }
-}
-
-// -----
-
-// A well-formed poly.expr with a fielded felt type cannot instantiate a fieldless felt parameter.
-module attributes {llzk.lang} {
-  poly.template @Target {
-    // expected-note@+1 {{parameter restriction declared here}}
-    poly.param @N : !felt.type
-    struct.def @S {
-      function.def @compute() -> !struct.type<@Target::@S<[@N]>> {
-        %self = struct.new : !struct.type<@Target::@S<[@N]>>
-        function.return %self : !struct.type<@Target::@S<[@N]>>
-      }
-      function.def @constrain(%self: !struct.type<@Target::@S<[@N]>>) { function.return }
-    }
-  }
-
-  poly.template @Caller {
-    poly.param @LocalValue : !felt.type<"bn128">
-    // expected-note@+1 {{argument symbol defined here}}
-    poly.expr @ExprFielded {
-      %v = poly.read_const @LocalValue : !felt.type<"bn128">
-      poly.yield %v : !felt.type<"bn128">
-    }
-    struct.def @Use {
-      // expected-error@+1 {{'struct.member' op instantiation value '@ExprFielded' is not compatible with parameter "@N" type restriction '!felt.type'}}
-      struct.member @value : !struct.type<@Target::@S<[@ExprFielded]>>
-      function.def @compute() -> !struct.type<@Caller::@Use<[@LocalValue]>> {
-        %self = struct.new : !struct.type<@Caller::@Use<[@LocalValue]>>
-        function.return %self : !struct.type<@Caller::@Use<[@LocalValue]>>
-      }
-      function.def @constrain(%self: !struct.type<@Caller::@Use<[@LocalValue]>>) { function.return }
     }
   }
 }
@@ -1416,13 +1277,13 @@ module attributes {llzk.lang} {
 
   poly.template @Caller {
     poly.param @LocalValue : !felt.type<"bn128">
-    // expected-note@+1 {{argument symbol defined here}}
+    // expected-note@+1 {{instantiation argument symbol defined here}}
     poly.expr @ExprFielded {
       %v = poly.read_const @LocalValue : !felt.type<"bn128">
       poly.yield %v : !felt.type<"bn128">
     }
     struct.def @Use {
-      // expected-error@+1 {{'struct.member' op instantiation value '@ExprFielded' is not compatible with parameter "@N" type restriction '!felt.type<"goldilocks">'}}
+      // expected-error@+1 {{'struct.member' op instantiation argument '@ExprFielded' is not compatible with parameter "@N" type restriction '!felt.type<"goldilocks">'}}
       struct.member @value : !struct.type<@Target::@S<[@ExprFielded]>>
       function.def @compute() -> !struct.type<@Caller::@Use<[@LocalValue]>> {
         %self = struct.new : !struct.type<@Caller::@Use<[@LocalValue]>>
@@ -1451,13 +1312,13 @@ module attributes {llzk.lang} {
 
   poly.template @Caller {
     poly.param @FieldlessValue : !felt.type
-    // expected-note@+1 {{argument symbol defined here}}
+    // expected-note@+1 {{instantiation argument symbol defined here}}
     poly.expr @ExprFieldless {
       %v = poly.read_const @FieldlessValue : !felt.type
       poly.yield %v : !felt.type
     }
     struct.def @Use {
-      // expected-error@+1 {{'struct.member' op instantiation value '@ExprFieldless' is not compatible with parameter "@N" type restriction '!felt.type<"bn128">'}}
+      // expected-error@+1 {{'struct.member' op instantiation argument '@ExprFieldless' is not compatible with parameter "@N" type restriction '!felt.type<"bn128">'}}
       struct.member @value : !struct.type<@Target::@S<[@ExprFieldless]>>
       function.def @compute() -> !struct.type<@Caller::@Use<[@FieldlessValue]>> {
         %self = struct.new : !struct.type<@Caller::@Use<[@FieldlessValue]>>

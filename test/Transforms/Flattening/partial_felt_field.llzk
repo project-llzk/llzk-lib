@@ -1,0 +1,100 @@
+// RUN: llzk-opt %s --llzk-flatten | FileCheck %s --check-prefix=PARTIAL
+// RUN: llzk-opt %s --llzk-flatten | sed 's/{llzk.lang}/{llzk.lang, llzk.main = !struct.type<@Outer::@Parent<[#felt<const 2 : !felt.type<"goldilocks">>, !felt.type]>>}/' | llzk-opt --llzk-flatten | FileCheck %s --check-prefix=FINAL
+
+// A selected field must survive serialization of a partial instantiation so a
+// later type argument does not introduce fieldless elements into the final clone.
+module attributes {llzk.lang} {
+ poly.template @Child {
+  poly.param @N : !felt.type
+  poly.param @M : !felt.type
+  poly.param @Ty : !poly.tvar<@Ty>
+  struct.def @Child {
+   struct.member @value : !array.type<1 x !poly.tvar<@Ty>>
+   struct.member @sum : !felt.type
+   function.def @compute() -> !struct.type<@Child::@Child<[@N, @M, @Ty]>> {
+    %n = poly.read_const @N : !felt.type
+    %m = poly.read_const @M : !felt.type
+    %sum = felt.add %n, %m : !felt.type, !felt.type
+    %s = struct.new : !struct.type<@Child::@Child<[@N, @M, @Ty]>>
+    struct.writem %s[@sum] = %sum : <@Child::@Child<[@N, @M, @Ty]>>, !felt.type
+    function.return %s : !struct.type<@Child::@Child<[@N, @M, @Ty]>>
+   }
+   function.def @constrain(%s: !struct.type<@Child::@Child<[@N, @M, @Ty]>>) { function.return }
+  }
+ }
+ poly.template @Outer {
+  poly.param @M : !felt.type<"goldilocks">
+  poly.param @Ty : !poly.tvar<@Ty>
+  struct.def @Parent {
+   struct.member @child : !struct.type<@Child::@Child<[#felt<const 1 : !felt.type<"goldilocks">>, @M, @Ty]>>
+   function.def @compute() -> !struct.type<@Outer::@Parent<[@M, @Ty]>> {
+    %s = struct.new : !struct.type<@Outer::@Parent<[@M, @Ty]>>
+    function.return %s : !struct.type<@Outer::@Parent<[@M, @Ty]>>
+   }
+   function.def @constrain(%s: !struct.type<@Outer::@Parent<[@M, @Ty]>>) { function.return }
+  }
+ }
+}
+
+// PARTIAL-LABEL: module attributes {llzk.lang} {
+// PARTIAL-NEXT:    poly.template @"Child_f<1:10:goldilocks>_\1A_\1A" {
+// PARTIAL-NEXT:      poly.param @M : !felt.type<"goldilocks">
+// PARTIAL-NEXT:      poly.param @Ty : !poly.tvar<@Ty>
+// PARTIAL-NEXT:      struct.def @Child {
+// PARTIAL-NEXT:        struct.member @value : !array.type<1 x !poly.tvar<@Ty>>
+// PARTIAL-NEXT:        struct.member @sum : !felt.type<"goldilocks">
+// PARTIAL-NEXT:        function.def @compute() -> !struct.type<@"Child_f<1:10:goldilocks>_\1A_\1A"::@Child<[@M, @Ty]>> attributes {function.allow_witness} {
+// PARTIAL-NEXT:          %[[VAL_0:[0-9a-zA-Z_.-]+]] = felt.const  1 : <"goldilocks">
+// PARTIAL-NEXT:          %[[VAL_1:[0-9a-zA-Z_.-]+]] = poly.read_const @M : !felt.type<"goldilocks">
+// PARTIAL-NEXT:          %[[VAL_2:[0-9a-zA-Z_.-]+]] = felt.add %[[VAL_1]], %[[VAL_0]] : !felt.type<"goldilocks">, !felt.type<"goldilocks">
+// PARTIAL-NEXT:          %[[VAL_3:[0-9a-zA-Z_.-]+]] = struct.new : <@"Child_f<1:10:goldilocks>_\1A_\1A"::@Child<[@M, @Ty]>>
+// PARTIAL-NEXT:          struct.writem %[[VAL_3]][@sum] = %[[VAL_2]] : <@"Child_f<1:10:goldilocks>_\1A_\1A"::@Child<[@M, @Ty]>>, !felt.type<"goldilocks">
+// PARTIAL-NEXT:          function.return %[[VAL_3]] : !struct.type<@"Child_f<1:10:goldilocks>_\1A_\1A"::@Child<[@M, @Ty]>>
+// PARTIAL-NEXT:        }
+// PARTIAL-NEXT:        function.def @constrain(%[[VAL_4:[0-9a-zA-Z_.-]+]]: !struct.type<@"Child_f<1:10:goldilocks>_\1A_\1A"::@Child<[@M, @Ty]>>) attributes {function.allow_constraint} {
+// PARTIAL-NEXT:          function.return
+// PARTIAL-NEXT:        }
+// PARTIAL-NEXT:      }
+// PARTIAL-NEXT:    } {poly.felt_type = !felt.type<"goldilocks">, poly.name_pattern = ["Child_f<1:10:goldilocks>_", "_", ""]}
+// PARTIAL-NEXT:    poly.template @Outer {
+// PARTIAL-NEXT:      poly.param @M : !felt.type<"goldilocks">
+// PARTIAL-NEXT:      poly.param @Ty : !poly.tvar<@Ty>
+// PARTIAL-NEXT:      struct.def @Parent {
+// PARTIAL-NEXT:        struct.member @child : !struct.type<@"Child_f<1:10:goldilocks>_\1A_\1A"::@Child<[@M, @Ty]>>
+// PARTIAL-NEXT:        function.def @compute() -> !struct.type<@Outer::@Parent<[@M, @Ty]>> attributes {function.allow_witness} {
+// PARTIAL-NEXT:          %[[VAL_5:[0-9a-zA-Z_.-]+]] = struct.new : <@Outer::@Parent<[@M, @Ty]>>
+// PARTIAL-NEXT:          function.return %[[VAL_5]] : !struct.type<@Outer::@Parent<[@M, @Ty]>>
+// PARTIAL-NEXT:        }
+// PARTIAL-NEXT:        function.def @constrain(%[[VAL_6:[0-9a-zA-Z_.-]+]]: !struct.type<@Outer::@Parent<[@M, @Ty]>>) attributes {function.allow_constraint} {
+// PARTIAL-NEXT:          function.return
+// PARTIAL-NEXT:        }
+// PARTIAL-NEXT:      }
+// PARTIAL-NEXT:    }
+// PARTIAL-NEXT:  }
+
+
+// FINAL-LABEL: module attributes {llzk.lang, llzk.main = !struct.type<@"Outer_f<2:10:goldilocks>_f_Parent">} {
+// FINAL-NEXT:    struct.def @"Child_f<1:10:goldilocks>_f<2:10:goldilocks>_f_Child" {
+// FINAL-NEXT:      struct.member @value : !array.type<1 x !felt.type<"goldilocks">>
+// FINAL-NEXT:      struct.member @sum : !felt.type<"goldilocks">
+// FINAL-NEXT:      function.def @compute() -> !struct.type<@"Child_f<1:10:goldilocks>_f<2:10:goldilocks>_f_Child"> attributes {function.allow_witness} {
+// FINAL-NEXT:        %[[VAL_0:[0-9a-zA-Z_.-]+]] = felt.const  3 : <"goldilocks">
+// FINAL-NEXT:        %[[VAL_1:[0-9a-zA-Z_.-]+]] = struct.new : <@"Child_f<1:10:goldilocks>_f<2:10:goldilocks>_f_Child">
+// FINAL-NEXT:        struct.writem %[[VAL_1]][@sum] = %[[VAL_0]] : <@"Child_f<1:10:goldilocks>_f<2:10:goldilocks>_f_Child">, !felt.type<"goldilocks">
+// FINAL-NEXT:        function.return %[[VAL_1]] : !struct.type<@"Child_f<1:10:goldilocks>_f<2:10:goldilocks>_f_Child">
+// FINAL-NEXT:      }
+// FINAL-NEXT:      function.def @constrain(%[[VAL_2:[0-9a-zA-Z_.-]+]]: !struct.type<@"Child_f<1:10:goldilocks>_f<2:10:goldilocks>_f_Child">) attributes {function.allow_constraint} {
+// FINAL-NEXT:        function.return
+// FINAL-NEXT:      }
+// FINAL-NEXT:    }
+// FINAL-NEXT:    struct.def @"Outer_f<2:10:goldilocks>_f_Parent" {
+// FINAL-NEXT:      struct.member @child : !struct.type<@"Child_f<1:10:goldilocks>_f<2:10:goldilocks>_f_Child">
+// FINAL-NEXT:      function.def @compute() -> !struct.type<@"Outer_f<2:10:goldilocks>_f_Parent"> attributes {function.allow_witness} {
+// FINAL-NEXT:        %[[VAL_3:[0-9a-zA-Z_.-]+]] = struct.new : <@"Outer_f<2:10:goldilocks>_f_Parent">
+// FINAL-NEXT:        function.return %[[VAL_3]] : !struct.type<@"Outer_f<2:10:goldilocks>_f_Parent">
+// FINAL-NEXT:      }
+// FINAL-NEXT:      function.def @constrain(%[[VAL_4:[0-9a-zA-Z_.-]+]]: !struct.type<@"Outer_f<2:10:goldilocks>_f_Parent">) attributes {function.allow_constraint} {
+// FINAL-NEXT:        function.return
+// FINAL-NEXT:      }
+// FINAL-NEXT:    }
+// FINAL-NEXT:  }

@@ -1,6 +1,24 @@
 // RUN: llzk-opt -split-input-file -verify-diagnostics %s
 
 module attributes {llzk.lang} {
+  // expected-error@+1 {{expected 'poly.felt_type' to be a TypeAttr containing a fielded felt type}}
+  poly.template @T {} {poly.felt_type = 1 : index}
+}
+// -----
+
+module attributes {llzk.lang} {
+  // expected-error@+1 {{expected 'poly.felt_type' to be a TypeAttr containing a fielded felt type}}
+  poly.template @T {} {poly.felt_type = index}
+}
+// -----
+
+module attributes {llzk.lang} {
+  // expected-error@+1 {{expected 'poly.felt_type' to be a TypeAttr containing a fielded felt type}}
+  poly.template @T {} {poly.felt_type = !felt.type}
+}
+// -----
+
+module attributes {llzk.lang} {
   // expected-error@+1 {{'poly.param' op expects parent op 'poly.template'}}
   poly.param @P
 }

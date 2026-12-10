@@ -30,11 +30,11 @@ module attributes {llzk.lang} {
       verif.ensure_compute %ok
     }
   }
-  // expected-note@+1 {{argument symbol defined here}}
+  // expected-note@+1 {{instantiation argument symbol defined here}}
   global.def const @Value : index = 35
   function.def @wrapper_entry() { function.return }
   verif.contract @Wrapper for @wrapper_entry () {
-    // expected-error@+1 {{'verif.include' op instantiation value '@Value' is not compatible with parameter "@Ty" type restriction '!poly.tvar<@Ty>'}}
+    // expected-error@+1 {{'verif.include' op instantiation argument '@Value' is not compatible with parameter "@Ty" type restriction '!poly.tvar<@Ty>'}}
     verif.include @Spec::@Base<[@Value]>() : () -> ()
   }
 }

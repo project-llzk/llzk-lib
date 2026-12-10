@@ -41,11 +41,19 @@ FailureOr<TemplateOp> verifyInTemplate(Operation *op) {
                            << "' ancestor";
 }
 
-/// Verify the optional transform-carried name pattern against current parameters.
+/// Verify optional transform-carried field and name metadata.
 ///
 /// The pattern is generic discardable metadata, so this owner boundary is the one place that
 /// prevents malformed cardinality or element types from reaching refinement passes.
 LogicalResult TemplateOp::verify() {
+  if (Attribute rawType = (*this)->getDiscardableAttr(TEMPLATE_FELT_TYPE_ATTR)) {
+    auto type = llvm::dyn_cast<TypeAttr>(rawType);
+    auto feltType = type ? llvm::dyn_cast<felt::FeltType>(type.getValue()) : felt::FeltType();
+    if (!feltType || !feltType.hasField()) {
+      return emitOpError() << "expected '" << TEMPLATE_FELT_TYPE_ATTR
+                           << "' to be a TypeAttr containing a fielded felt type";
+    }
+  }
   Attribute rawPattern = (*this)->getDiscardableAttr(TEMPLATE_NAME_PATTERN_ATTR);
   if (!rawPattern) {
     return success();
@@ -184,11 +192,9 @@ LogicalResult TemplateExprOp::verifyRegions() {
 }
 
 Type TemplateExprOp::getType() {
-  Region &region = getInitializerRegion();
-  assert(region.hasOneBlock() && "per `verifyRegions()`");
-  YieldOp yieldOp = llvm::dyn_cast<YieldOp>(region.back().getTerminator());
-  assert(yieldOp && "per `verifyRegions()`");
-  return yieldOp.getVal().getType();
+  std::optional<Type> type = getTypeOpt();
+  assert(type && "per `verifyRegions()`");
+  return *type;
 }
 
 std::optional<Type> TemplateExprOp::getTypeOpt() {

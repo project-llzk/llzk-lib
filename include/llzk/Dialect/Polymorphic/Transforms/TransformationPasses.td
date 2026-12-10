@@ -106,7 +106,8 @@ def TemplateMonomorphizationPass : LLZKPass<"llzk-monomorphize-templates"> {
     parameters with a known field are reduced modulo its prime before forming
     the cache key and substituting uses. A felt literal with no specified field
     acquires the parameter's declared field; a different explicit field is
-    rejected (including fielded arguments passed to a fieldless felt parameter).
+    rejected. A fielded argument to a fieldless felt parameter preserves its field
+    and refines all fieldless felt types in the specialized definition.
     Equivalent normalized values share a specialization. With no known field,
     index-to-felt conversion requires a nonnegative value and preserves it.
     Untyped parameters retain their input

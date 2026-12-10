@@ -1,0 +1,232 @@
+// RUN: llzk-opt %s --split-input-file --verify-diagnostics
+
+// Fielded globals, constants, and local bindings may refine a fieldless restriction.
+// A fielded constant global can refine a fieldless felt call parameter.
+module attributes {llzk.lang} {
+
+  global.def const @FieldedGlobal : !felt.type<"bn128"> = 35
+
+  poly.template @Target {
+
+    poly.param @N : !felt.type
+    function.def @id() -> index {
+      %zero = arith.constant 0 : index
+      function.return %zero : index
+    }
+  }
+
+  function.def @use() -> index {
+
+    %value = function.call @Target::@id<[@FieldedGlobal]>() : () -> index
+    function.return %value : index
+  }
+}
+
+// -----
+
+// A fielded local template binding can refine a fieldless felt call parameter.
+module attributes {llzk.lang} {
+  poly.template @Target {
+
+    poly.param @N : !felt.type
+    function.def @id() -> index {
+      %zero = arith.constant 0 : index
+      function.return %zero : index
+    }
+  }
+
+  poly.template @Caller {
+
+    poly.param @LocalValue : !felt.type<"bn128">
+    function.def @use() -> index {
+
+      %value = function.call @Target::@id<[@LocalValue]>() : () -> index
+      function.return %value : index
+    }
+  }
+}// -----
+
+// A fielded felt constant can refine a fieldless felt struct parameter in a member type.
+module attributes {llzk.lang} {
+  poly.template @Target {
+    poly.param @N : !felt.type
+    struct.def @S {
+      function.def @compute() -> !struct.type<@Target::@S<[@N]>> {
+        %self = struct.new : !struct.type<@Target::@S<[@N]>>
+        function.return %self : !struct.type<@Target::@S<[@N]>>
+      }
+      function.def @constrain(%self: !struct.type<@Target::@S<[@N]>>) { function.return }
+    }
+  }
+
+  struct.def @Use {
+
+    struct.member @value : !struct.type<@Target::@S<[#felt<const 35 : !felt.type<"bn128">>]>>
+    function.def @compute() -> !struct.type<@Use> {
+      %self = struct.new : !struct.type<@Use>
+      function.return %self : !struct.type<@Use>
+    }
+    function.def @constrain(%self: !struct.type<@Use>) { function.return }
+  }
+}
+
+// -----
+
+// A fielded felt constant can refine a fieldless felt struct parameter in llzk.main.
+
+module attributes {llzk.lang, llzk.main = !struct.type<@Target::@S<[#felt<const 35 : !felt.type<"bn128">>]>>} {
+  poly.template @Target {
+    poly.param @N : !felt.type
+    struct.def @S {
+      function.def @compute() -> !struct.type<@Target::@S<[@N]>> {
+        %self = struct.new : !struct.type<@Target::@S<[@N]>>
+        function.return %self : !struct.type<@Target::@S<[@N]>>
+      }
+      function.def @constrain(%self: !struct.type<@Target::@S<[@N]>>) { function.return }
+    }
+  }
+}
+
+// -----
+
+// A fielded constant global can refine a fieldless felt struct parameter.
+module attributes {llzk.lang} {
+
+  global.def const @FieldedGlobal : !felt.type<"bn128"> = 35
+
+  poly.template @Target {
+
+    poly.param @N : !felt.type
+    struct.def @S {
+      function.def @compute() -> !struct.type<@Target::@S<[@N]>> {
+        %self = struct.new : !struct.type<@Target::@S<[@N]>>
+        function.return %self : !struct.type<@Target::@S<[@N]>>
+      }
+      function.def @constrain(%self: !struct.type<@Target::@S<[@N]>>) { function.return }
+    }
+  }
+
+  struct.def @Use {
+
+    struct.member @value : !struct.type<@Target::@S<[@FieldedGlobal]>>
+    function.def @compute() -> !struct.type<@Use> {
+      %self = struct.new : !struct.type<@Use>
+      function.return %self : !struct.type<@Use>
+    }
+    function.def @constrain(%self: !struct.type<@Use>) { function.return }
+  }
+}
+
+// -----
+
+// A fielded local template binding can refine a fieldless felt struct parameter.
+module attributes {llzk.lang} {
+  poly.template @Target {
+
+    poly.param @N : !felt.type
+    struct.def @S {
+      function.def @compute() -> !struct.type<@Target::@S<[@N]>> {
+        %self = struct.new : !struct.type<@Target::@S<[@N]>>
+        function.return %self : !struct.type<@Target::@S<[@N]>>
+      }
+      function.def @constrain(%self: !struct.type<@Target::@S<[@N]>>) { function.return }
+    }
+  }
+
+  poly.template @Caller {
+
+    poly.param @Value : !felt.type<"bn128">
+    struct.def @Use {
+
+      struct.member @value : !struct.type<@Target::@S<[@Value]>>
+      function.def @compute() -> !struct.type<@Caller::@Use<[@Value]>> {
+        %self = struct.new : !struct.type<@Caller::@Use<[@Value]>>
+        function.return %self : !struct.type<@Caller::@Use<[@Value]>>
+      }
+      function.def @constrain(%self: !struct.type<@Caller::@Use<[@Value]>>) { function.return }
+    }
+  }
+}
+
+// -----
+
+// A well-formed poly.expr with a fielded felt type can refine a fieldless felt parameter.
+module attributes {llzk.lang} {
+  poly.template @Target {
+
+    poly.param @N : !felt.type
+    struct.def @S {
+      function.def @compute() -> !struct.type<@Target::@S<[@N]>> {
+        %self = struct.new : !struct.type<@Target::@S<[@N]>>
+        function.return %self : !struct.type<@Target::@S<[@N]>>
+      }
+      function.def @constrain(%self: !struct.type<@Target::@S<[@N]>>) { function.return }
+    }
+  }
+
+  poly.template @Caller {
+    poly.param @LocalValue : !felt.type<"bn128">
+
+    poly.expr @ExprFielded {
+      %v = poly.read_const @LocalValue : !felt.type<"bn128">
+      poly.yield %v : !felt.type<"bn128">
+    }
+    struct.def @Use {
+
+      struct.member @value : !struct.type<@Target::@S<[@ExprFielded]>>
+      function.def @compute() -> !struct.type<@Caller::@Use<[@LocalValue]>> {
+        %self = struct.new : !struct.type<@Caller::@Use<[@LocalValue]>>
+        function.return %self : !struct.type<@Caller::@Use<[@LocalValue]>>
+      }
+      function.def @constrain(%self: !struct.type<@Caller::@Use<[@LocalValue]>>) { function.return }
+    }
+  }
+}// -----
+
+// A fielded constant global can refine a fieldless felt include parameter.
+module attributes {llzk.lang} {
+
+  global.def const @FieldedGlobal : !felt.type<"bn128"> = 35
+
+  poly.template @Spec {
+
+    poly.param @N : !felt.type
+    function.def @token() { function.return }
+    verif.contract @Base for @Spec::@token () {
+      %ok = arith.constant true
+      verif.ensure_compute %ok
+    }
+  }
+
+  function.def @entry() { function.return }
+
+  verif.contract @Wrapper for @entry () {
+
+    verif.include @Spec::@Base<[@FieldedGlobal]>() : () -> ()
+  }
+}
+
+// -----
+
+// A fielded local template binding can refine a fieldless felt include parameter.
+module attributes {llzk.lang} {
+  poly.template @Spec {
+
+    poly.param @N : !felt.type
+    function.def @token() { function.return }
+    verif.contract @Base for @Spec::@token () {
+      %ok = arith.constant true
+      verif.ensure_compute %ok
+    }
+  }
+
+  poly.template @Caller {
+
+    poly.param @LocalValue : !felt.type<"bn128">
+    function.def @local_entry() { function.return }
+    verif.contract @LocalWrapper for @Caller::@local_entry () {
+
+      verif.include @Spec::@Base<[@LocalValue]>() : () -> ()
+    }
+  }
+}

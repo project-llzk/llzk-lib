@@ -1,3 +1,4 @@
 fixed:
   - Enforce declared struct template argument types and felt fields, including nested type arguments in llzk.main, while preserving supported numeric conversions
   - Reject type variables that reference parameters restricted to value types
+  - Preserve concrete felt fields when specializing fieldless template definitions in monomorphization and flattening

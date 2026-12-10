@@ -61,6 +61,10 @@ def LLZK_TemplateOp
     to a struct nested within the template. In the example above, the type of `@StructName`
     is `!struct.type<@TemplateName::@StructName<[@N, @T]>>`.
 
+    Transform passes retain a selected default felt field on a partial template using the
+    discardable `poly.felt_type` attribute. Its value is a `TypeAttr` containing a fielded
+    `!felt.type`; later substitutions use it to refine newly introduced fieldless felt types.
+
     Transform passes may attach the discardable generic attribute `poly.name_pattern` to a partial
     template with `P` current `poly.param` operations. Its value is an `ArrayAttr` of `P + 1`
     literal `StringAttr` chunks; gap `i`, between chunks `i` and `i + 1`, corresponds to current

@@ -23,8 +23,8 @@ namespace {
 
 /// Check a concrete struct argument against its declared restriction. With a restriction,
 /// affine maps are valid only for index or integer parameters; a fieldless felt constant
-/// satisfies any felt restriction, while a fielded felt constant requires the matching field
-/// restriction. StructType::verify has already checked IntegerAttr types. Numeric argument
+/// satisfies any felt restriction, while a fielded felt constant requires a fieldless or matching
+/// field restriction. StructType::verify has already checked IntegerAttr types. Numeric argument
 /// values are converted and checked during template normalization.
 bool isCompatibleTemplateArgument(Attribute value, Type restriction) {
   if (isa<TypeVarType>(restriction)) {
@@ -38,7 +38,7 @@ bool isCompatibleTemplateArgument(Attribute value, Type restriction) {
   if (felt::FeltType feltType = dyn_cast<felt::FeltType>(restriction)) {
     if (felt::FeltConstAttr feltValue = dyn_cast<felt::FeltConstAttr>(value)) {
       felt::FeltType valueType = feltValue.getType();
-      return !valueType.hasField() || valueType == feltType;
+      return !feltType.hasField() || !valueType.hasField() || valueType == feltType;
     }
     return isa<IntegerAttr>(value);
   }
@@ -96,7 +96,7 @@ FailureOr<SymbolLookupResult<StructDefOp>> StructType::getDefinition(
           continue;
         }
         if (!isCompatibleTemplateArgument(value, *restriction)) {
-          return op->emitError() << "instantiation value '" << value
+          return op->emitError() << "instantiation argument '" << value
                                  << "' is not compatible with parameter \"@" << paramOp.getName()
                                  << "\" type restriction " << *restriction;
         }

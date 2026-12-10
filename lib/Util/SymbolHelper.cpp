@@ -28,6 +28,7 @@
 #include "llzk/Util/TypeHelper.h"
 
 #include <mlir/AsmParser/AsmParser.h>
+#include <mlir/IR/AttrTypeSubElements.h>
 #include <mlir/IR/BuiltinOps.h>
 #include <mlir/IR/BuiltinTypes.h>
 #include <mlir/IR/Operation.h>
@@ -546,9 +547,13 @@ LogicalResult verifyResolvedTemplateParamSymbolCompatibility(
   if (!declaredType) {
     return success();
   }
-  // Type unification preserves strict equality for felt fields so a fieldless parameter
-  // never strips field identity from fielded symbols and a fielded parameter requires
-  // the matching field.
+  // Fielded symbols refine a fieldless felt restriction during specialization.
+  // Other resolved symbol restrictions retain ordinary type unification.
+  auto compatibleType = [&](Type type) {
+    auto feltRestriction = dyn_cast<FeltType>(*declaredType);
+    return (feltRestriction && !feltRestriction.hasField() && isa<FeltType>(type)) ||
+           typesUnify(type, *declaredType);
+  };
   bool compatible = false;
   if (auto binding = llvm::dyn_cast<TemplateSymbolBindingOpInterface>(symbolDef)) {
     std::optional<Type> bindingType = binding.getTypeOpt();
@@ -556,18 +561,17 @@ LogicalResult verifyResolvedTemplateParamSymbolCompatibility(
     bool typeBinding = bindingType && llvm::isa<TemplateParamOp>(symbolDef) &&
                        llvm::isa<TypeVarType>(*bindingType);
     compatible = !bindingType || (typeBinding == llvm::isa<TypeVarType>(*declaredType) &&
-                                  typesUnify(*bindingType, *declaredType));
+                                  compatibleType(*bindingType));
   } else {
     auto global = llvm::cast<GlobalDefOp>(symbolDef);
-    compatible =
-        !llvm::isa<TypeVarType>(*declaredType) && typesUnify(global.getType(), *declaredType);
+    compatible = !llvm::isa<TypeVarType>(*declaredType) && compatibleType(global.getType());
   }
   if (!compatible) {
     auto diag = origin->emitOpError().append(
-        "instantiation value '", value, "' is not compatible with parameter \"@",
+        "instantiation argument '", value, "' is not compatible with parameter \"@",
         targetParam.getName(), "\" type restriction ", *declaredType
     );
-    diag.attachNote(symbolDef->getLoc()).append("argument symbol defined here");
+    diag.attachNote(symbolDef->getLoc()).append("instantiation argument symbol defined here");
     diag.attachNote(targetParam.getLoc()).append("parameter restriction declared here");
     return diag;
   }
@@ -575,6 +579,66 @@ LogicalResult verifyResolvedTemplateParamSymbolCompatibility(
 }
 
 } // namespace
+
+FailureOr<Type> refineTemplateFeltType(
+    Type type, TemplateOp source, ArrayRef<Attribute> arguments, Operation *origin
+) {
+  if (!source || arguments.size() != llvm::range_size(source.getConstOps<TemplateParamOp>())) {
+    return type;
+  }
+  FeltType fieldType;
+  if (Attribute saved = source->getAttr(TEMPLATE_FELT_TYPE_ATTR)) {
+    auto savedType = dyn_cast<TypeAttr>(saved);
+    fieldType = savedType ? dyn_cast<FeltType>(savedType.getValue()) : FeltType();
+    if (!fieldType || !fieldType.hasField()) {
+      return origin->emitError("invalid specialized template felt type: ") << saved;
+    }
+  }
+  SymbolTableCollection tables;
+  for (auto [parameter, argument] :
+       llvm::zip_equal(source.getConstOps<TemplateParamOp>(), arguments)) {
+    auto declared = dyn_cast_if_present<FeltType>(parameter.getTypeOpt().value_or(Type()));
+    if (parameter.getTypeOpt() && (!declared || declared.hasField())) {
+      continue;
+    }
+    Type valueType;
+    if (auto value = dyn_cast_or_null<TypedAttr>(argument)) {
+      valueType = value.getType();
+    } else if (auto symbol = dyn_cast_or_null<SymbolRefAttr>(argument)) {
+      auto definition = resolveTemplateParamSymbol(tables, symbol, origin);
+      if (failed(definition)) {
+        return failure();
+      }
+      if (auto binding = dyn_cast<TemplateSymbolBindingOpInterface>(definition->get())) {
+        valueType = binding.getTypeOpt().value_or(Type());
+      } else {
+        valueType = cast<GlobalDefOp>(definition->get()).getType();
+      }
+    }
+    auto feltType = dyn_cast_if_present<FeltType>(valueType);
+    if (!feltType || !feltType.hasField()) {
+      continue;
+    }
+    if (fieldType && fieldType != feltType) {
+      return origin->emitError("conflicting fields for fieldless felt parameters: ")
+             << fieldType << " and " << feltType;
+    }
+    fieldType = feltType;
+  }
+  if (!fieldType) {
+    return type;
+  }
+  AttrTypeReplacer replacer;
+  // A fieldless value argument acquires its receiving parameter's field, which
+  // can differ from this template's default field.
+  replacer.addReplacement([](FeltConstAttr value) {
+    return std::make_pair(Attribute(value), WalkResult::skip());
+  });
+  replacer.addReplacement([fieldType](FeltType current) -> Type {
+    return current.hasField() ? current : fieldType;
+  });
+  return replacer.replace(type);
+}
 
 LogicalResult
 verifyTemplateParamSymbol(SymbolTableCollection &tables, SymbolRefAttr symbol, Operation *origin) {
@@ -632,7 +696,7 @@ LogicalResult verifyTemplateParamValueCompatibility(
   }
   if (!compatible) {
     return origin->emitOpError().append(
-        "instantiation value '", value, "' is not compatible with parameter \"@",
+        "instantiation argument '", value, "' is not compatible with parameter \"@",
         targetParam.getName(), "\" type restriction ", *declaredType
     );
   }
@@ -673,7 +737,7 @@ LogicalResult verifyTemplateParamsMatchInferred(
     // that become equal after instantiating an enclosing template, so defer validation.
     if (it != unifications.end() && it->second && !typeParamsUnify({attr}, {it->second})) {
       return origin->emitOpError().append(
-          "template instantiation value '", attr, "' for parameter \"@", paramOp.getName(),
+          "template instantiation argument '", attr, "' for parameter \"@", paramOp.getName(),
           "\" conflicts with value '", it->second, "' inferred from function type signature"
       );
     }

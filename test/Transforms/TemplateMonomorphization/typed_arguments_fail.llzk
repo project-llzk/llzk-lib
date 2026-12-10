@@ -124,33 +124,6 @@ module attributes {llzk.lang, llzk.main = !struct.type<@Main>, test.scenario = "
 // -----
 
 // A felt binding must be read with the same field type.
-module attributes {llzk.lang, llzk.main = !struct.type<@Main>, test.scenario = "untyped_felt_unspecified_field_read"} {
-  poly.template @ChildTemplate {
-    poly.param @N
-    struct.def @Child {
-      function.def @compute() -> !struct.type<@ChildTemplate::@Child<[@N]>> {
-        // expected-error@+1 {{cannot read felt template binding @N of type '!felt.type<"babybear">' as '!felt.type'; read the binding using its declared felt type}}
-        %n = poly.read_const @N : !felt.type
-        %next = felt.add %n, %n : !felt.type, !felt.type
-        %s = struct.new : !struct.type<@ChildTemplate::@Child<[@N]>>
-        function.return %s : !struct.type<@ChildTemplate::@Child<[@N]>>
-      }
-      function.def @constrain(%s: !struct.type<@ChildTemplate::@Child<[@N]>>) { function.return }
-    }
-  }
-  struct.def @Main {
-    struct.member @b : !struct.type<@ChildTemplate::@Child<[#felt<const 3 : !felt.type<"babybear">>]>>
-    function.def @compute() -> !struct.type<@Main> {
-      %s = struct.new : !struct.type<@Main>
-      function.return %s : !struct.type<@Main>
-    }
-    function.def @constrain(%s: !struct.type<@Main>) { function.return }
-  }
-}
-
-// -----
-
-// A felt binding must be read with the same field type.
 module attributes {llzk.lang, llzk.main = !struct.type<@Main>, test.scenario = "untyped_felt_different_field_read"} {
   poly.template @ChildTemplate {
     poly.param @N
@@ -340,59 +313,6 @@ module attributes {llzk.lang, llzk.main = !struct.type<@Outer::@Parent<[#felt<co
         function.return %self : !struct.type<@Outer::@Parent<[@F]>>
       }
       function.def @constrain(%self: !struct.type<@Outer::@Parent<[@F]>>) { function.return }
-    }
-  }
-}
-
-// -----
-
-// An untyped local forwarding binding cannot strip a field during struct monomorphization.
-module attributes {llzk.lang, llzk.main = !struct.type<@Outer::@Parent<[#felt<const 2013265924 : !felt.type<"babybear">>]>>} {
-  poly.template @Inner {
-    poly.param @N : !felt.type
-    struct.def @Child {
-      function.def @compute() -> !struct.type<@Inner::@Child<[@N]>> {
-        %self = struct.new : !struct.type<@Inner::@Child<[@N]>>
-        function.return %self : !struct.type<@Inner::@Child<[@N]>>
-      }
-      function.def @constrain(%self: !struct.type<@Inner::@Child<[@N]>>) { function.return }
-    }
-  }
-  poly.template @Outer {
-    poly.param @Deferred
-    struct.def @Parent {
-      // expected-error@+1 {{instantiation value '#felt<const 2013265924 : <"babybear">> : !felt.type<"babybear">' is not compatible with parameter "@N" type restriction '!felt.type'}}
-      struct.member @child : !struct.type<@Inner::@Child<[@Deferred]>>
-      function.def @compute() -> !struct.type<@Outer::@Parent<[@Deferred]>> {
-        %self = struct.new : !struct.type<@Outer::@Parent<[@Deferred]>>
-        function.return %self : !struct.type<@Outer::@Parent<[@Deferred]>>
-      }
-      function.def @constrain(%self: !struct.type<@Outer::@Parent<[@Deferred]>>) { function.return }
-    }
-  }
-}
-
-// -----
-
-// A fielded constant forwarded to a fieldless felt function parameter cannot strip its field.
-module attributes {llzk.lang, llzk.main = !struct.type<@Outer::@Parent<[#felt<const 2013265924 : !felt.type<"babybear">>]>>} {
-  poly.template @ValueFunction {
-    poly.param @N : !felt.type
-    function.def @value() -> !felt.type {
-      %n = poly.read_const @N : !felt.type
-      function.return %n : !felt.type
-    }
-  }
-  poly.template @Outer {
-    poly.param @Deferred
-    struct.def @Parent {
-      function.def @compute() -> !struct.type<@Outer::@Parent<[@Deferred]>> {
-        %self = struct.new : !struct.type<@Outer::@Parent<[@Deferred]>>
-        // expected-error@+1 {{function argument #felt<const 2013265924 : <"babybear">> : !felt.type<"babybear"> does not match parameter @N of type '!felt.type'}}
-        %v = function.call @ValueFunction::@value<[@Deferred]>() : () -> !felt.type
-        function.return %self : !struct.type<@Outer::@Parent<[@Deferred]>>
-      }
-      function.def @constrain(%self: !struct.type<@Outer::@Parent<[@Deferred]>>) { function.return }
     }
   }
 }

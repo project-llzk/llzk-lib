@@ -171,7 +171,11 @@ public:
     if (!newResTy) {
       return op->emitOpError().append("could not convert result type ", origResTy);
     }
-    Value replacement = materializeTemplateConstant(rewriter, op.getLoc(), newResTy, a);
+    auto value = resolveConstReadBinding(op, a, newResTy);
+    if (failed(value)) {
+      return failure();
+    }
+    Value replacement = materializeTemplateConstant(rewriter, op.getLoc(), newResTy, *value);
     assert(replacement && "felt template values must materialize as felt constants");
     replacement.getDefiningOp()->setDiscardableAttrs(op->getDiscardableAttrDictionary());
     rewriter.replaceOp(op, replacement);
@@ -245,11 +249,14 @@ public:
   MappedTypeConverter(
       StructType originalType, StructType newType,
       /// Instantiated values for the parameter names in `originalType`
-      const DenseMap<Attribute, Attribute> &paramNameToInstantiatedValue
+      const DenseMap<Attribute, Attribute> &paramNameToInstantiatedValue, FeltType fieldType
   )
       : origTy(originalType), newTy(newType), paramNameToValue(paramNameToInstantiatedValue) {
 
     addConversion([](Type inputTy) { return inputTy; });
+    addConversion([fieldType](FeltType type) -> Type {
+      return fieldType && !type.hasField() ? fieldType : type;
+    });
 
     addConversion([this](pod::PodType type) { return convertPodType(type, *this); });
 
@@ -264,10 +271,11 @@ public:
       if (ArrayAttr inputTyParams = inputTy.getParams()) {
         SmallVector<Attribute> updated;
         for (Attribute a : inputTyParams) {
+          a = convertIfPossible(a);
           if (TypeAttr ta = dyn_cast<TypeAttr>(a)) {
             updated.push_back(TypeAttr::get(this->convertType(ta.getValue())));
           } else {
-            updated.push_back(convertIfPossible(a));
+            updated.push_back(a);
           }
         }
         return getStructTypeWithParams(inputTy.getNameRef(), inputTy.getContext(), updated);
@@ -302,7 +310,7 @@ public:
         // different struct references a parameter name from that other struct, not from the
         // current struct so the reference would be invalid.
         if (isConcreteType(convertedType)) {
-          return convertedType;
+          return this->convertType(convertedType);
         }
       }
       return inputTy;
@@ -417,13 +425,16 @@ convertCalleeSymRefs(SymbolRefAttr callee, const DenseMap<Attribute, Attribute> 
 /// Attempt to evaluate the concrete result of a single `TemplateExprOp` expression given
 /// the currently-known concrete param values in `paramNameToConcrete`. Returns the result
 /// attribute if all referenced params are concrete and all operations in the body can be
-/// constant-folded; otherwise returns `std::nullopt`.
-static std::optional<Attribute>
-evaluateExpr(TemplateExprOp exprOp, const DenseMap<Attribute, Attribute> &paramNameToConcrete) {
+/// constant-folded; otherwise returns `std::nullopt`. Invalid reads fail.
+static FailureOr<std::optional<Attribute>> evaluateExpr(
+    TemplateExprOp exprOp, const DenseMap<Attribute, Attribute> &paramNameToConcrete,
+    FeltType fieldType
+) {
   // Folding may rewrite operations in place. Evaluate a disposable copy so subsequent
   // specializations and partially instantiated templates retain the original expression.
   OwningOpRef<TemplateExprOp> evaluation(exprOp.clone());
-  TemplateTypeConverter typeConverter(paramNameToConcrete);
+  specializeFeltTypes(evaluation->getOperation(), fieldType);
+  TemplateTypeConverter typeConverter(paramNameToConcrete, fieldType);
   IRRewriter rewriter(exprOp.getContext());
   OperationFolder folder(exprOp.getContext());
   for (Operation &bodyOp : llvm::make_early_inc_range(evaluation->getInitializerRegion().front())) {
@@ -436,17 +447,25 @@ evaluateExpr(TemplateExprOp exprOp, const DenseMap<Attribute, Attribute> &paramN
     if (auto constReadOp = llvm::dyn_cast<ConstReadOp>(bodyOp)) {
       auto it = paramNameToConcrete.find(constReadOp.getConstNameAttr());
       if (it == paramNameToConcrete.end()) {
-        return std::nullopt; // a referenced param is not concrete
+        return std::optional<Attribute>(); // a referenced param is not concrete
       }
       Type resultType = typeConverter.convertType(constReadOp.getType());
       if (!resultType) {
-        return std::nullopt;
+        return std::optional<Attribute>();
+      }
+      Attribute value = it->second;
+      if (isa<FeltConstAttr>(value)) {
+        auto resolved = resolveConstReadBinding(constReadOp, value, resultType);
+        if (failed(resolved)) {
+          return failure();
+        }
+        value = *resolved;
       }
       rewriter.setInsertionPoint(constReadOp);
       Value constant =
-          materializeTemplateConstant(rewriter, constReadOp.getLoc(), resultType, it->second);
+          materializeTemplateConstant(rewriter, constReadOp.getLoc(), resultType, value);
       if (!constant) {
-        return std::nullopt;
+        return std::optional<Attribute>();
       }
       rewriter.replaceOp(constReadOp, constant);
       continue;
@@ -456,19 +475,131 @@ evaluateExpr(TemplateExprOp exprOp, const DenseMap<Attribute, Attribute> &paramN
     // updates. A non-foldable result remains non-constant and cannot be yielded below.
     (void)folder.tryToFold(&bodyOp);
   }
-  return std::nullopt; // no YieldOp found (shouldn't happen in a valid expr)
+  return std::optional<Attribute>(); // no YieldOp found (shouldn't happen in a valid expr)
 }
 
 } // namespace
 
 namespace llzk::polymorphic::detail {
 
+FailureOr<FunctionType> getTemplateCallType(CallOp call, FuncDefOp target) {
+  auto parameters = call.getTemplateParamsAttr();
+  auto refined = refineTemplateFeltType(
+      target.getFunctionType(), target->getParentOfType<TemplateOp>(),
+      parameters ? parameters.getValue() : ArrayRef<Attribute>(), call
+  );
+  return failed(refined) ? FailureOr<FunctionType>(failure()) : cast<FunctionType>(*refined);
+}
+
+FailureOr<FeltType>
+getTemplateFeltType(TemplateOp source, const DenseMap<Attribute, Attribute> &bindings) {
+  if (!source) {
+    return FeltType();
+  }
+  SmallVector<Attribute> arguments;
+  for (TemplateParamOp parameter : source.getConstOps<TemplateParamOp>()) {
+    arguments.push_back(bindings.lookup(FlatSymbolRefAttr::get(parameter.getSymNameAttr())));
+  }
+  auto refined =
+      refineTemplateFeltType(FeltType::get(source.getContext()), source, arguments, source);
+  if (failed(refined)) {
+    return failure();
+  }
+  auto fieldType = cast<FeltType>(*refined);
+  return fieldType.hasField() ? fieldType : FeltType();
+}
+
+void specializeFeltTypes(Operation *clone, FeltType fieldType) {
+  if (!fieldType) {
+    return;
+  }
+  AttrTypeReplacer replacer;
+  replacer.addReplacement([](FeltConstAttr value) {
+    return std::make_pair(Attribute(value), WalkResult::skip());
+  });
+  replacer.addReplacement([fieldType](FeltType type) -> Type {
+    return type.hasField() ? type : fieldType;
+  });
+  clone->walk([&](Operation *op) {
+    replacer.replaceElementsIn(op, true, false, true);
+    if (auto constant = dyn_cast<FeltConstantOp>(op)) {
+      FeltConstAttr value = constant.getValueAttr();
+      if (!value.getType().hasField()) {
+        constant.setValueAttr(
+            FeltConstAttr::get(op->getContext(), value.getReducedValueOrRaw(), fieldType)
+        );
+      }
+    }
+  });
+}
+
+FailureOr<Attribute> resolveConstReadBinding(ConstReadOp read, Attribute binding, Type readType) {
+  if (!binding) {
+    return binding;
+  }
+  if (auto constant = dyn_cast<felt::FeltConstAttr>(binding)) {
+    auto feltRead = dyn_cast<felt::FeltType>(readType);
+    if (!constant.getType().hasField() && feltRead && feltRead.hasField()) {
+      constant =
+          felt::FeltConstAttr::get(read.getContext(), constant.getReducedValueOrRaw(), feltRead);
+    }
+    if (constant.getType() != readType) {
+      return read.emitError("cannot read felt template binding ")
+             << read.getConstNameAttr() << " of type " << constant.getType() << " as " << readType
+             << (isa<felt::FeltType>(readType) ? "; read the binding using its declared felt type"
+                                               : "; use an explicit cast");
+    }
+    if (auto reduced = constant.getReducedValue()) {
+      return Attribute(felt::FeltConstAttr::get(read.getContext(), *reduced, constant.getType()));
+    }
+    return Attribute(constant);
+  }
+  if (auto integer = dyn_cast<IntegerAttr>(binding)) {
+    const APInt &number = integer.getValue();
+    if (auto type = dyn_cast<felt::FeltType>(readType)) {
+      // An i1's set bit represents one; index values have signed semantics.
+      auto value = integer.getType().isSignlessInteger(1)
+                       ? llvm::DynamicAPInt(number.isOne() ? 1 : 0)
+                       : llvm::DynamicAPInt(number);
+      if (type.hasField()) {
+        const Field &field = type.getField();
+        return Attribute(felt::FeltConstAttr::get(read.getContext(), field.reduce(value), type));
+      }
+      if (value < 0) {
+        return read.emitError("cannot read negative template binding ")
+               << read.getConstNameAttr() << " as felt without a known field modulus";
+      }
+      return Attribute(felt::FeltConstAttr::get(read.getContext(), value, type));
+    }
+    if (readType.isSignlessInteger(1)) {
+      if (!number.isZero() && !number.isOne()) {
+        return read.emitError("cannot read template binding ")
+               << read.getConstNameAttr() << " with value " << binding
+               << " as i1: expected zero or one; use an explicit cast";
+      }
+      return Attribute(IntegerAttr::get(readType, number.isOne() ? 1 : 0));
+    }
+    if (readType.isIndex()) {
+      auto bits = integer.getType().isSignlessInteger(1) ? number.zext(64) : number.sextOrTrunc(64);
+      return Attribute(IntegerAttr::get(readType, bits));
+    }
+  }
+  return read.emitError("cannot read template binding ")
+         << read.getConstNameAttr() << " with value \"" << binding << "\" as type " << readType;
+}
+
 Value materializeTemplateConstant(
     OpBuilder &builder, Location loc, Type resultType, Attribute value
 ) {
   if (auto integer = dyn_cast<IntegerAttr>(value)) {
     if (auto type = dyn_cast<FeltType>(resultType)) {
-      return FeltConstantOp::create(builder, loc, type, integerAttrToDynamicAPInt(integer));
+      auto number = integer.getType().isSignlessInteger(1)
+                        ? llvm::DynamicAPInt(integer.getValue().isOne() ? 1 : 0)
+                        : integerAttrToDynamicAPInt(integer);
+      if (type.hasField()) {
+        number = type.getField().reduce(number);
+      }
+      return FeltConstantOp::create(builder, loc, type, number);
     }
     if (isa<IndexType>(resultType)) {
       return arith::ConstantIndexOp::create(builder, loc, fromAPInt(integer.getValue()));
@@ -477,7 +608,9 @@ Value materializeTemplateConstant(
       return arith::ConstantIntOp::create(builder, loc, resultType, !integer.getValue().isZero());
     }
   } else if (auto felt = dyn_cast<FeltConstAttr>(value)) {
-    return FeltConstantOp::create(builder, loc, felt);
+    if (felt.getType() == resultType) {
+      return FeltConstantOp::create(builder, loc, felt);
+    }
   }
   return nullptr;
 }
@@ -541,9 +674,14 @@ Attribute TemplateTypeConverter::convertIfPossible(Attribute attr) const {
   return it == paramNameToValue.end() ? attr : it->second;
 }
 
-TemplateTypeConverter::TemplateTypeConverter(DenseMap<Attribute, Attribute> bindings)
+TemplateTypeConverter::TemplateTypeConverter(
+    DenseMap<Attribute, Attribute> bindings, FeltType fieldType
+)
     : paramNameToValue(std::move(bindings)) {
   addConversion([](Type t) { return t; });
+  addConversion([fieldType](FeltType type) -> Type {
+    return fieldType && !type.hasField() ? fieldType : type;
+  });
 
   addConversion([this](pod::PodType type) { return convertPodType(type, *this); });
 
@@ -551,7 +689,7 @@ TemplateTypeConverter::TemplateTypeConverter(DenseMap<Attribute, Attribute> bind
     if (TypeAttr tyAttr = llvm::dyn_cast<TypeAttr>(convertIfPossible(inputTy.getNameRef()))) {
       Type convertedType = tyAttr.getValue();
       if (isConcreteType(convertedType)) {
-        return convertedType;
+        return this->convertType(convertedType);
       }
     }
     return inputTy;
@@ -579,22 +717,12 @@ TemplateTypeConverter::TemplateTypeConverter(DenseMap<Attribute, Attribute> bind
       SmallVector<Attribute> updated;
       bool changed = false;
       for (Attribute a : params) {
-        if (TypeAttr ta = dyn_cast<TypeAttr>(a)) {
-          Type newTy = this->convertType(ta.getValue());
-          if (newTy != ta.getValue()) {
-            updated.push_back(TypeAttr::get(newTy));
-            changed = true;
-            continue;
-          }
-        } else {
-          Attribute converted = convertIfPossible(a);
-          if (converted != a) {
-            updated.push_back(converted);
-            changed = true;
-            continue;
-          }
+        Attribute converted = convertIfPossible(a);
+        if (TypeAttr ta = dyn_cast<TypeAttr>(converted)) {
+          converted = TypeAttr::get(this->convertType(ta.getValue()));
         }
-        updated.push_back(a);
+        updated.push_back(converted);
+        changed |= converted != a;
       }
       if (changed) {
         return getStructTypeWithParams(inputTy.getNameRef(), inputTy.getContext(), updated);
@@ -615,29 +743,46 @@ Attribute TemplateTypeConverter::convertAttr(Attribute attr) const {
 }
 
 void convertCalleesInPlace(Operation *op, const DenseMap<Attribute, Attribute> &paramNameToValue) {
-  op->walk([&paramNameToValue](CallOp callOp) {
+  std::optional<TemplateTypeConverter> converter;
+  op->walk([&](CallOp callOp) {
     callOp.setCalleeAttr(convertCalleeSymRefs(callOp.getCalleeAttr(), paramNameToValue));
+    if (auto parameters = callOp.getTemplateParamsAttr()) {
+      if (!converter) {
+        converter.emplace(paramNameToValue);
+      }
+      SmallVector<Attribute> values;
+      for (Attribute parameter : parameters) {
+        values.push_back(converter->convertAttr(parameter));
+      }
+      callOp.setTemplateParamsAttr(ArrayAttr::get(callOp.getContext(), values));
+    }
   });
 }
 
 /// Evaluate all `TemplateExprOp`s in `templateOp` that can be computed from the currently-known
 /// concrete param values in `paramNameToConcrete`, and add their results to the map.
 /// Exprs whose operands are not all concrete are silently skipped (partial instantiation).
-void evaluateTemplateExprs(
-    TemplateOp templateOp, DenseMap<Attribute, Attribute> &paramNameToConcrete
-) {
+LogicalResult
+evaluateTemplateExprs(TemplateOp templateOp, DenseMap<Attribute, Attribute> &paramNameToConcrete) {
+  auto fieldType = getTemplateFeltType(templateOp, paramNameToConcrete);
+  if (failed(fieldType)) {
+    return failure();
+  }
   LLVM_DEBUG(
       llvm::dbgs() << "[evaluateTemplateExprs] before: " << debug::toStringList(paramNameToConcrete)
                    << '\n'
   );
   for (TemplateExprOp exprOp : templateOp.getConstOps<TemplateExprOp>()) {
-    std::optional<Attribute> result = evaluateExpr(exprOp, paramNameToConcrete);
-    if (result.has_value()) {
+    auto result = evaluateExpr(exprOp, paramNameToConcrete, *fieldType);
+    if (failed(result)) {
+      return failure();
+    }
+    if (result->has_value()) {
       auto exprNameAttr = FlatSymbolRefAttr::get(exprOp.getSymNameAttr());
-      paramNameToConcrete.try_emplace(exprNameAttr, *result);
+      paramNameToConcrete.try_emplace(exprNameAttr, **result);
       LLVM_DEBUG(
           llvm::dbgs() << "[evaluateTemplateExprs] expr @" << exprOp.getSymName()
-                       << " evaluated to " << *result << '\n'
+                       << " evaluated to " << **result << '\n'
       );
     }
   }
@@ -645,6 +790,7 @@ void evaluateTemplateExprs(
       llvm::dbgs() << "[evaluateTemplateExprs] after: " << debug::toStringList(paramNameToConcrete)
                    << '\n'
   );
+  return success();
 }
 
 /// Return an unambiguous callee-side binding; absent and unresolved entries have no value.
@@ -656,10 +802,16 @@ inferUnifiedParam(const UnificationMap &unifyResult, SymbolRefAttr paramName) {
 
 LogicalResult substituteStructBody(
     StructDefOp newStruct, StructType typeAtDef,
-    const DenseMap<Attribute, Attribute> &paramNameToConcrete, SmallVector<Diagnostic> &diagnostics
+    const DenseMap<Attribute, Attribute> &paramNameToConcrete, SmallVector<Diagnostic> &diagnostics,
+    TemplateOp sourceTemplate
 ) {
+  auto fieldType = getTemplateFeltType(sourceTemplate, paramNameToConcrete);
+  if (failed(fieldType)) {
+    return failure();
+  }
+  specializeFeltTypes(newStruct, *fieldType);
   MLIRContext *ctx = newStruct.getContext();
-  MappedTypeConverter tyConv(typeAtDef, newStruct.getType(), paramNameToConcrete);
+  MappedTypeConverter tyConv(typeAtDef, newStruct.getType(), paramNameToConcrete, *fieldType);
   ConversionTarget target =
       newConverterDefinedTarget<EmitEqualityOp>(tyConv, ctx, tableOffsetIsntSymbol);
   target.addDynamicallyLegalOp<ConstReadOp>([&paramNameToConcrete](ConstReadOp op) {
@@ -677,10 +829,15 @@ LogicalResult substituteStructBody(
 
 LogicalResult substituteFunctionBody(
     FuncDefOp newFunc, const DenseMap<Attribute, Attribute> &paramNameToConcrete,
-    SmallVector<Diagnostic> &delayedDiagnostics
+    SmallVector<Diagnostic> &delayedDiagnostics, TemplateOp sourceTemplate
 ) {
+  auto fieldType = getTemplateFeltType(sourceTemplate, paramNameToConcrete);
+  if (failed(fieldType)) {
+    return failure();
+  }
+  specializeFeltTypes(newFunc, *fieldType);
   MLIRContext *ctx = newFunc.getContext();
-  TemplateTypeConverter tyConv(paramNameToConcrete);
+  TemplateTypeConverter tyConv(paramNameToConcrete, *fieldType);
   ConversionTarget target = newConverterDefinedTarget<>(tyConv, ctx, tableOffsetIsntSymbol);
   target.addDynamicallyLegalOp<ConstReadOp>([&tyConv](ConstReadOp p) {
     // Legal if it's not in the map of concrete attribute instantiations
@@ -698,10 +855,15 @@ LogicalResult substituteFunctionBody(
 
 LogicalResult substituteTemplateExprBody(
     TemplateExprOp expr, const DenseMap<Attribute, Attribute> &paramNameToConcrete,
-    SmallVector<Diagnostic> &delayedDiagnostics
+    SmallVector<Diagnostic> &delayedDiagnostics, TemplateOp sourceTemplate
 ) {
+  auto fieldType = getTemplateFeltType(sourceTemplate, paramNameToConcrete);
+  if (failed(fieldType)) {
+    return failure();
+  }
+  specializeFeltTypes(expr, *fieldType);
   MLIRContext *ctx = expr.getContext();
-  TemplateTypeConverter tyConv(paramNameToConcrete);
+  TemplateTypeConverter tyConv(paramNameToConcrete, *fieldType);
   ConversionTarget target = newConverterDefinedTarget<YieldOp>(tyConv, ctx);
   target.addDynamicallyLegalOp<ConstReadOp>([&tyConv](ConstReadOp op) {
     return !tyConv.containsParam(op.getConstNameAttr()) && defaultLegalityCheck(tyConv, op);

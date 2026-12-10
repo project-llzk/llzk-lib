@@ -11,6 +11,7 @@
 
 #include "ConstraintScalarFacts.h"
 #include "DiscoveryStorage.h"
+#include "TemplateInstantiation.h"
 
 #include "llzk/Dialect/Array/IR/Ops.h"
 #include "llzk/Dialect/Felt/IR/Ops.h"
@@ -50,6 +51,7 @@ class SpecializationTypeResolver {
   const StructSpecializationDiscovery::Bindings &bindings;
 
 public:
+  felt::FeltType fieldType;
   /// Borrow bindings so template-expression results added by the evaluator are
   /// available to later type uses. This helper never changes those bindings.
   explicit SpecializationTypeResolver(const StructSpecializationDiscovery::Bindings &parameters)
@@ -69,9 +71,13 @@ public:
   /// Resolve nested types without substituting symbol identities or mutating IR.
   Type resolveType(Type type) const {
     AttrTypeReplacer replacer;
+    replacer.addReplacement([this](felt::FeltType feltType) -> Type {
+      return fieldType && !feltType.hasField() ? fieldType : feltType;
+    });
     replacer.addReplacement([this](TypeVarType variable) -> std::optional<Type> {
       if (auto bound = dyn_cast_or_null<TypeAttr>(bindings.lookup(variable.getNameRef()))) {
-        return bound.getValue();
+        Type value = bound.getValue();
+        return fieldType && isConcreteType(value) ? resolveType(value) : value;
       }
       return std::nullopt;
     });
@@ -567,7 +573,7 @@ class DiscoveryRun {
     }
     if (llvm::all_of(operands, [](Attribute attr) { return attr != nullptr; })) {
       SmallVector<OpFoldResult> folded;
-      if (succeeded(evaluateScalarOperation(&op, operands, folded))) {
+      if (succeeded(evaluateScalarOperation(&op, operands, folded, typeResolver.fieldType))) {
         for (auto [index, value] : llvm::enumerate(folded)) {
           if (auto attr = dyn_cast<Attribute>(value)) {
             results[index] = attr;
@@ -861,6 +867,11 @@ public:
   /// Extend the parameter environment with known template-expression results.
   FailureOr<StructSpecializationDiscovery::Bindings> evaluateBindings() {
     if (auto templ = source->getParentOfType<TemplateOp>()) {
+      auto fieldType = getTemplateFeltType(templ, bindings);
+      if (failed(fieldType)) {
+        return failure();
+      }
+      typeResolver.fieldType = *fieldType;
       for (auto expr : templ.getConstOps<TemplateExprOp>()) {
         SmallVector<DiscoveryValue> values;
         if (failed(evaluateBlock(expr.getInitializerRegion().front(), Environment(), values))) {
@@ -939,58 +950,6 @@ public:
 };
 
 } // namespace
-
-FailureOr<Attribute> llzk::polymorphic::detail::resolveConstReadBinding(
-    ConstReadOp read, Attribute binding, Type readType
-) {
-  if (!binding) {
-    return binding;
-  }
-  if (auto constant = dyn_cast<felt::FeltConstAttr>(binding)) {
-    if (constant.getType() != readType) {
-      return read.emitError("cannot read felt template binding ")
-             << read.getConstNameAttr() << " of type " << constant.getType() << " as " << readType
-             << (isa<felt::FeltType>(readType) ? "; read the binding using its declared felt type"
-                                               : "; use an explicit cast");
-    }
-    if (auto reduced = constant.getReducedValue()) {
-      return Attribute(felt::FeltConstAttr::get(read.getContext(), *reduced, constant.getType()));
-    }
-    return binding;
-  }
-  if (auto integer = dyn_cast<IntegerAttr>(binding)) {
-    const APInt &number = integer.getValue();
-    if (auto type = dyn_cast<felt::FeltType>(readType)) {
-      // An i1's set bit represents one; index values have signed semantics.
-      auto value = integer.getType().isSignlessInteger(1)
-                       ? llvm::DynamicAPInt(number.isOne() ? 1 : 0)
-                       : llvm::DynamicAPInt(number);
-      if (type.hasField()) {
-        const Field &field = type.getField();
-        return Attribute(felt::FeltConstAttr::get(read.getContext(), field.reduce(value), type));
-      }
-      if (value < 0) {
-        return read.emitError("cannot read negative template binding ")
-               << read.getConstNameAttr() << " as felt without a known field modulus";
-      }
-      return Attribute(felt::FeltConstAttr::get(read.getContext(), value, type));
-    }
-    if (readType.isSignlessInteger(1)) {
-      if (!number.isZero() && !number.isOne()) {
-        return read.emitError("cannot read template binding ")
-               << read.getConstNameAttr() << " with value " << binding
-               << " as i1: expected zero or one; use an explicit cast";
-      }
-      return Attribute(IntegerAttr::get(readType, number.isOne() ? 1 : 0));
-    }
-    if (readType.isIndex()) {
-      auto bits = integer.getType().isSignlessInteger(1) ? number.zext(64) : number.sextOrTrunc(64);
-      return Attribute(IntegerAttr::get(readType, bits));
-    }
-  }
-  return read.emitError("cannot read template binding ")
-         << read.getConstNameAttr() << " with value \"" << binding << "\" as type " << readType;
-}
 
 FailureOr<StructSpecializationDiscovery::Bindings>
 StructSpecializationDiscovery::evaluateBindings(Operation *source, const Bindings &bindings) const {

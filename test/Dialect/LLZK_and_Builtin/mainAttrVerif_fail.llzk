@@ -23,7 +23,7 @@ module attributes {llzk.lang} {
 // -----
 
 // A concrete root must also respect restrictions inside its type arguments.
-// expected-error@+1 {{instantiation value '#felt<const 35 : <"goldilocks">> : !felt.type<"goldilocks">' is not compatible with parameter "@N" type restriction '!felt.type<"bn128">'}}
+// expected-error@+1 {{instantiation argument '#felt<const 35 : <"goldilocks">> : !felt.type<"goldilocks">' is not compatible with parameter "@N" type restriction '!felt.type<"bn128">'}}
 module attributes {llzk.lang, llzk.main = !struct.type<@Outer::@S<[!struct.type<@Inner::@S<[#felt<const 35 : !felt.type<"goldilocks">>]>>]>>} {
   poly.template @Inner {
     poly.param @N : !felt.type<"bn128">
@@ -51,7 +51,7 @@ module attributes {llzk.lang, llzk.main = !struct.type<@Outer::@S<[!struct.type<
 // -----
 
 // POD records and array elements cannot hide an invalid nested struct argument.
-// expected-error@+1 {{instantiation value '#felt<const 35 : <"goldilocks">> : !felt.type<"goldilocks">' is not compatible with parameter "@N" type restriction '!felt.type<"bn128">'}}
+// expected-error@+1 {{instantiation argument '#felt<const 35 : <"goldilocks">> : !felt.type<"goldilocks">' is not compatible with parameter "@N" type restriction '!felt.type<"bn128">'}}
 module attributes {llzk.lang, llzk.main = !struct.type<@Outer::@S<[!pod.type<[@child: !array.type<2 x !struct.type<@Inner::@S<[#felt<const 35 : !felt.type<"goldilocks">>]>>>]>]>>} {
   poly.template @Inner {
     poly.param @N : !felt.type<"bn128">

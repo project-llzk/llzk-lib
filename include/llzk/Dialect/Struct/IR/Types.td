@@ -32,6 +32,8 @@ def LLZK_StructType : StructDialectType<"Struct", "type"> {
     a struct value copies the handle and preserves the identity of the referenced
     component; it does not duplicate the component's members, signals, or tables.
 
+    \anchor struct-template-arguments
+
     A supplied argument list has one entry per `poly.param` in the `poly.template`
     containing the referenced `struct.def`, in declaration order. For a definition
     with no template parameters, the list may be omitted or written as `[]`.
@@ -39,16 +41,18 @@ def LLZK_StructType : StructDialectType<"Struct", "type"> {
       - IntegerAttr (with index or i1 type), specifying a fixed parameter value; the
         wildcard (`?`) is not allowed
       - FeltConstAttr, specifying a finite-field parameter value.
-      - SymbolRefAttr, referencing a template binding or constant global.
+      - SymbolRefAttr, referencing a template binding or a constant `global.def`.
       - AffineMapAttr, for a varying parameter that is unrestricted or restricted
         to `index` or `i1`.
       - TypeAttr, specifying a type; a `!poly.tvar` restriction also accepts a
         symbol naming a type-valued `poly.param`.
 
-    Untyped local template bindings remain deferred. A type variable cannot reference a parameter
+    Untyped local template bindings remain deferred until their values are resolved during
+    instantiation; the resolved arguments must then satisfy the parameter restrictions. A type variable cannot reference a parameter
     explicitly restricted to a value type such as `index`, `i1`, or felt.
-    Constant globals must match the declared parameter type (including felt field); they do not
-    use the cross-type numeric conversions described below.
+    Constant globals must match the declared parameter type, allowing a specific felt field
+    to refine a fieldless felt restriction; they do not use the cross-type numeric conversions
+    described below.
     A local `poly.param` or `poly.expr` binding typed as `i1` or felt may still be passed as an
     argument to an `index` parameter (and an `index` binding to an `i1` or felt parameter),
     deferring value conversion and range checks to monomorphization.
@@ -56,8 +60,13 @@ def LLZK_StructType : StructDialectType<"Struct", "type"> {
     value in the nonnegative signed 64-bit range, and index-to-`i1` requires zero or one.
 
     A felt restriction accepts integer literals. A fieldless felt restriction also accepts
-    fieldless felt constants and fieldless felt symbols; explicitly fielded felt constants
-    and typed fielded symbols are rejected so field identity is never dropped.
+    fieldless or explicitly fielded felt constants and symbols. A concrete field supplied
+    to a fieldless parameter refines every fieldless felt type in the specialized definition,
+    including nested aggregate types, constants, function signatures, and region arguments.
+    Untyped felt bindings also supply this field when resolved. The concrete field is retained
+    in specialization identity; conflicting fields for a shared fieldless type are rejected.
+    Partial instantiations retain this default type in `poly.felt_type` so later
+    instantiation passes also refine newly resolved type arguments.
     A fielded felt restriction accepts fieldless felt constants; explicitly fielded constants
     and typed felt symbols must have the matching field. A symbol typed as fieldless felt
     cannot satisfy it.

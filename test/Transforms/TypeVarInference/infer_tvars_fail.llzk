@@ -255,11 +255,11 @@ module attributes {llzk.lang} {
   }
 
   poly.template @TExplicitForeignSymbolConflictCaller {
-    // expected-note@+1 {{argument symbol defined here}}
+    // expected-note@+1 {{instantiation argument symbol defined here}}
     poly.param @N : index
 
     function.def @forward(%arg: !felt.type) -> !felt.type {
-      // expected-error@+1 {{'function.call' op instantiation value '@N' is not compatible with parameter "@T" type restriction '!poly.tvar<@T>'}}
+      // expected-error@+1 {{'function.call' op instantiation argument '@N' is not compatible with parameter "@T" type restriction '!poly.tvar<@T>'}}
       %0 = function.call @TExplicitForeignSymbolConflictCallee::@f<[@N]>(%arg) : (!felt.type) -> !felt.type
       function.return %0 : !felt.type
     }
