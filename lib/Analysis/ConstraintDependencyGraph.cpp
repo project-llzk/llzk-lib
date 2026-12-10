@@ -55,6 +55,25 @@ static bool isInFunctionEntryBlock(Operation *op) {
   return fn && op->getBlock() == &fn.getBody().front();
 }
 
+/// Substitute caller arguments and qualify callee-local origins by this invocation.
+/// The change result describes the prefix substitution alone.
+static std::pair<SourceRefLatticeValue, ChangeResult> translateCallReference(
+    const SourceRef &ref, const TranslationMap &arguments, Operation *callee, Operation *call
+) {
+  auto [translated, changed] = SourceRefLatticeValue(ref).replacePrefixes(arguments);
+  auto root = ref.getRoot();
+  if (changed == ChangeResult::NoChange && succeeded(root) &&
+      !llvm::isa<ArrayType, PodType>(ref.getType()) && !ref.isImmutableGlobal()) {
+    // A nested result belongs to the function containing its outermost call site.
+    Region *origin = ref.getCallContext().empty() ? root->getParentRegion()
+                                                  : ref.getCallContext().back()->getParentRegion();
+    if (origin->getParentOfType<FuncDefOp>() == callee) {
+      translated = SourceRefLatticeValue(ref.inCallContext(call));
+    }
+  }
+  return {std::move(translated), changed};
+}
+
 /// Return the aggregate selected by a storage read.
 static Value getReadBase(Value value) {
   if (auto read = value.getDefiningOp<MemberReadOp>()) {
@@ -515,7 +534,7 @@ void SourceRefAnalysis::visitExternalCall(
   }
   const auto returnSites = predecessors->getKnownPredecessors();
 
-  std::unordered_map<SourceRef, SourceRefLatticeValue, SourceRef::Hash> translation;
+  TranslationMap translation;
   for (auto [arg, lattice] : llvm::zip_equal(funcOp.getArguments(), operandLattices)) {
     translation[SourceRef(arg)] = lattice->getValue();
   }
@@ -523,14 +542,18 @@ void SourceRefAnalysis::visitExternalCall(
   for (auto [result, resultLattice] : llvm::zip(call->getResults(), resultLattices)) {
     SourceRefLatticeValue combined;
     unsigned resultNum = result.getResultNumber();
+    const bool isAggregate = llvm::isa<ArrayType, StructType, PodType>(result.getType());
     for (Operation *returnSite : returnSites) {
-      auto retVal = static_cast<const Lattice *>(getLatticeElementFor(
-                                                     getProgramPointAfter(call.getOperation()),
-                                                     returnSite->getOperand(resultNum)
-                                                 ))
-                        ->getValue();
-      auto [translatedVal, _] = retVal.translate(translation);
-      (void)combined.update(translatedVal);
+      const auto *returned =
+          getLatticeElementFor(getProgramPointAfter(call), returnSite->getOperand(resultNum));
+      const auto &retVal = returned->getValue();
+      if (isAggregate) {
+        (void)combined.update(retVal.translate(translation).first);
+        continue;
+      }
+      for (const SourceRef &ref : retVal.foldToScalar()) {
+        (void)combined.update(translateCallReference(ref, translation, funcOp, call).first);
+      }
     }
     propagateIfChanged(resultLattice, resultLattice->setValue(combined));
   }
