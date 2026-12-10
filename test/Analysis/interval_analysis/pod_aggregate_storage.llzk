@@ -118,6 +118,42 @@ module attributes {llzk.lang} {
 
 // -----
 
+// An array allocated without initializers retains exact values when copied into a POD.
+module attributes {llzk.lang} {
+  struct.def @StaticArrayPodInitializer {
+    struct.member @result : !felt.type
+    function.def @compute() -> !struct.type<@StaticArrayPodInitializer> {
+      %self = struct.new : !struct.type<@StaticArrayPodInitializer>
+      %array = array.new : !array.type<1 x !felt.type>
+      %c0 = arith.constant 0 : index
+      %seven = felt.const 7
+      array.write %array[%c0] = %seven : !array.type<1 x !felt.type>, !felt.type
+      %pod = pod.new { @values = %array } : !pod.type<[@values: !array.type<1 x !felt.type>]>
+      // Later source writes must not change the copied record's interval.
+      %replacement = felt.const 13
+      array.write %array[%c0] = %replacement : !array.type<1 x !felt.type>, !felt.type
+      %copied = pod.read %pod[@values] : !pod.type<[@values: !array.type<1 x !felt.type>]>, !array.type<1 x !felt.type>
+      %value = array.read %copied[%c0] : !array.type<1 x !felt.type>, !felt.type
+      struct.writem %self[@result] = %value : !struct.type<@StaticArrayPodInitializer>, !felt.type
+      function.return %self : !struct.type<@StaticArrayPodInitializer>
+    }
+    function.def @constrain(%self: !struct.type<@StaticArrayPodInitializer>) {
+      function.return
+    }
+  }
+}
+
+// CHECK-LABEL: @StaticArrayPodInitializer StructIntervals {
+// CHECK-NEXT:      compute {
+// CHECK-NEXT:          %self.result in Degenerate(7)
+// CHECK-NEXT:      }
+// CHECK-NEXT:      constrain {
+// CHECK-NEXT:          %self.result in Entire
+// CHECK-NEXT:      }
+// CHECK-NEXT:  }
+
+// -----
+
 // POD writes preserve multidimensional array paths, computed values, and unwritten elements.
 module attributes {llzk.lang} {
   struct.def @StaticArrayPodWrite {

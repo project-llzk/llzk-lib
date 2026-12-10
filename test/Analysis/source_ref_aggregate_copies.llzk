@@ -1,0 +1,498 @@
+// RUN: llzk-opt -split-input-file -llzk-print-constraint-dependency-graphs %s -o /dev/null 2>&1 | FileCheck --match-full-lines %s
+// RUN: llzk-opt -split-input-file -llzk-print-constraint-dependency-graphs="intraprocedural" %s -o /dev/null 2>&1 | FileCheck --match-full-lines %s
+
+// Mutable POD and array transfers copy their contents. Mutating a source or a
+// read result must not change another copy. Struct leaves preserve instance identity.
+module attributes {llzk.lang} {
+  struct.def @PodWriteCopiesContents {
+    function.def @compute(%initial: !felt.type, %replacement: !felt.type, %bonus: !felt.type)
+        -> !struct.type<@PodWriteCopiesContents> {
+      %self = struct.new : !struct.type<@PodWriteCopiesContents>
+      function.return %self : !struct.type<@PodWriteCopiesContents>
+    }
+    function.def @constrain(
+        %self: !struct.type<@PodWriteCopiesContents>,
+        %initial: !felt.type {function.arg_name = "initial"},
+        %replacement: !felt.type {function.arg_name = "replacement"},
+        %bonus: !felt.type {function.arg_name = "bonus"}
+    ) {
+      %source = pod.new { @value = %initial } : !pod.type<[@value: !felt.type]>
+      %holder = pod.new : !pod.type<[@saved: !pod.type<[@value: !felt.type]>]>
+      pod.write %holder[@saved] = %source : !pod.type<[@saved: !pod.type<[@value: !felt.type]>]>, !pod.type<[@value: !felt.type]>
+      pod.write %source[@value] = %replacement : !pod.type<[@value: !felt.type]>, !felt.type
+      %copy = pod.read %holder[@saved] : !pod.type<[@saved: !pod.type<[@value: !felt.type]>]>, !pod.type<[@value: !felt.type]>
+      %observed = pod.read %copy[@value] : !pod.type<[@value: !felt.type]>, !felt.type
+      %expected = felt.const 0
+      constrain.eq %observed, %expected : !felt.type
+      function.return
+    }
+  }
+}
+
+// CHECK-LABEL: @PodWriteCopiesContents ConstraintDependencyGraph {
+// CHECK-NEXT:      { initial, <felt.const: 0> }
+// CHECK-NEXT:  }
+
+// -----
+
+module attributes {llzk.lang} {
+  struct.def @PodInitializerCopiesContents {
+    function.def @compute(%initial: !felt.type, %replacement: !felt.type, %bonus: !felt.type)
+        -> !struct.type<@PodInitializerCopiesContents> {
+      %self = struct.new : !struct.type<@PodInitializerCopiesContents>
+      function.return %self : !struct.type<@PodInitializerCopiesContents>
+    }
+    function.def @constrain(
+        %self: !struct.type<@PodInitializerCopiesContents>,
+        %initial: !felt.type {function.arg_name = "initial"},
+        %replacement: !felt.type {function.arg_name = "replacement"},
+        %bonus: !felt.type {function.arg_name = "bonus"}
+    ) {
+      %source = pod.new { @value = %initial } : !pod.type<[@value: !felt.type]>
+      %holder = pod.new { @saved = %source } : !pod.type<[@saved: !pod.type<[@value: !felt.type]>]>
+      pod.write %source[@value] = %replacement : !pod.type<[@value: !felt.type]>, !felt.type
+      %copy = pod.read %holder[@saved] : !pod.type<[@saved: !pod.type<[@value: !felt.type]>]>, !pod.type<[@value: !felt.type]>
+      %observed = pod.read %copy[@value] : !pod.type<[@value: !felt.type]>, !felt.type
+      %expected = felt.const 0
+      constrain.eq %observed, %expected : !felt.type
+      function.return
+    }
+  }
+}
+
+// CHECK-LABEL: @PodInitializerCopiesContents ConstraintDependencyGraph {
+// CHECK-NEXT:      { initial, <felt.const: 0> }
+// CHECK-NEXT:  }
+
+// -----
+
+module attributes {llzk.lang} {
+  struct.def @PodReadCopiesContents {
+    function.def @compute(%initial: !felt.type, %replacement: !felt.type, %bonus: !felt.type)
+        -> !struct.type<@PodReadCopiesContents> {
+      %self = struct.new : !struct.type<@PodReadCopiesContents>
+      function.return %self : !struct.type<@PodReadCopiesContents>
+    }
+    function.def @constrain(
+        %self: !struct.type<@PodReadCopiesContents>,
+        %initial: !felt.type {function.arg_name = "initial"},
+        %replacement: !felt.type {function.arg_name = "replacement"},
+        %bonus: !felt.type {function.arg_name = "bonus"}
+    ) {
+      %source = pod.new { @value = %initial } : !pod.type<[@value: !felt.type]>
+      %holder = pod.new { @saved = %source } : !pod.type<[@saved: !pod.type<[@value: !felt.type]>]>
+      %copy = pod.read %holder[@saved] : !pod.type<[@saved: !pod.type<[@value: !felt.type]>]>, !pod.type<[@value: !felt.type]>
+      pod.write %copy[@value] = %replacement : !pod.type<[@value: !felt.type]>, !felt.type
+      %original = pod.read %holder[@saved] : !pod.type<[@saved: !pod.type<[@value: !felt.type]>]>, !pod.type<[@value: !felt.type]>
+      %observed = pod.read %original[@value] : !pod.type<[@value: !felt.type]>, !felt.type
+      %expected = felt.const 0
+      constrain.eq %observed, %expected : !felt.type
+      function.return
+    }
+  }
+}
+
+// CHECK-LABEL: @PodReadCopiesContents ConstraintDependencyGraph {
+// CHECK-NEXT:      { initial, <felt.const: 0> }
+// CHECK-NEXT:  }
+
+// -----
+
+module attributes {llzk.lang} {
+  struct.def @ArrayRecordCopiesContents {
+    function.def @compute(%initial: !felt.type, %replacement: !felt.type, %bonus: !felt.type)
+        -> !struct.type<@ArrayRecordCopiesContents> {
+      %self = struct.new : !struct.type<@ArrayRecordCopiesContents>
+      function.return %self : !struct.type<@ArrayRecordCopiesContents>
+    }
+    function.def @constrain(
+        %self: !struct.type<@ArrayRecordCopiesContents>,
+        %initial: !felt.type {function.arg_name = "initial"},
+        %replacement: !felt.type {function.arg_name = "replacement"},
+        %bonus: !felt.type {function.arg_name = "bonus"}
+    ) {
+      %c0 = arith.constant 0 : index
+      %source = array.new %initial, %bonus : !array.type<2 x !felt.type>
+      %holder = pod.new : !pod.type<[@saved: !array.type<2 x !felt.type>]>
+      pod.write %holder[@saved] = %source : !pod.type<[@saved: !array.type<2 x !felt.type>]>, !array.type<2 x !felt.type>
+      array.write %source[%c0] = %replacement : !array.type<2 x !felt.type>, !felt.type
+      %copy = pod.read %holder[@saved] : !pod.type<[@saved: !array.type<2 x !felt.type>]>, !array.type<2 x !felt.type>
+      %observed = array.read %copy[%c0] : !array.type<2 x !felt.type>, !felt.type
+      %expected = felt.const 0
+      constrain.eq %observed, %expected : !felt.type
+      function.return
+    }
+  }
+}
+
+// CHECK-LABEL: @ArrayRecordCopiesContents ConstraintDependencyGraph {
+// CHECK-NEXT:      { initial, <felt.const: 0> }
+// CHECK-NEXT:  }
+
+// -----
+
+module attributes {llzk.lang} {
+  struct.def @ArrayRecordReadCopiesContents {
+    function.def @compute(%initial: !felt.type, %replacement: !felt.type, %bonus: !felt.type)
+        -> !struct.type<@ArrayRecordReadCopiesContents> {
+      %self = struct.new : !struct.type<@ArrayRecordReadCopiesContents>
+      function.return %self : !struct.type<@ArrayRecordReadCopiesContents>
+    }
+    function.def @constrain(
+        %self: !struct.type<@ArrayRecordReadCopiesContents>,
+        %initial: !felt.type {function.arg_name = "initial"},
+        %replacement: !felt.type {function.arg_name = "replacement"},
+        %bonus: !felt.type {function.arg_name = "bonus"}
+    ) {
+      %c0 = arith.constant 0 : index
+      %source = array.new %initial, %bonus : !array.type<2 x !felt.type>
+      %holder = pod.new { @saved = %source } : !pod.type<[@saved: !array.type<2 x !felt.type>]>
+      %copy = pod.read %holder[@saved] : !pod.type<[@saved: !array.type<2 x !felt.type>]>, !array.type<2 x !felt.type>
+      array.write %copy[%c0] = %replacement : !array.type<2 x !felt.type>, !felt.type
+      %original = pod.read %holder[@saved] : !pod.type<[@saved: !array.type<2 x !felt.type>]>, !array.type<2 x !felt.type>
+      %observed = array.read %original[%c0] : !array.type<2 x !felt.type>, !felt.type
+      %expected = felt.const 0
+      constrain.eq %observed, %expected : !felt.type
+      function.return
+    }
+  }
+}
+
+// CHECK-LABEL: @ArrayRecordReadCopiesContents ConstraintDependencyGraph {
+// CHECK-NEXT:      { initial, <felt.const: 0> }
+// CHECK-NEXT:  }
+
+// -----
+
+module attributes {llzk.lang} {
+  struct.def @ArrayWriteCopiesPod {
+    function.def @compute(%initial: !felt.type, %replacement: !felt.type, %bonus: !felt.type)
+        -> !struct.type<@ArrayWriteCopiesPod> {
+      %self = struct.new : !struct.type<@ArrayWriteCopiesPod>
+      function.return %self : !struct.type<@ArrayWriteCopiesPod>
+    }
+    function.def @constrain(
+        %self: !struct.type<@ArrayWriteCopiesPod>,
+        %initial: !felt.type {function.arg_name = "initial"},
+        %replacement: !felt.type {function.arg_name = "replacement"},
+        %bonus: !felt.type {function.arg_name = "bonus"}
+    ) {
+      %c0 = arith.constant 0 : index
+      %source = pod.new { @value = %initial } : !pod.type<[@value: !felt.type]>
+      %array = array.new : !array.type<1 x !pod.type<[@value: !felt.type]>>
+      array.write %array[%c0] = %source : !array.type<1 x !pod.type<[@value: !felt.type]>>, !pod.type<[@value: !felt.type]>
+      pod.write %source[@value] = %replacement : !pod.type<[@value: !felt.type]>, !felt.type
+      %copy = array.read %array[%c0] : !array.type<1 x !pod.type<[@value: !felt.type]>>, !pod.type<[@value: !felt.type]>
+      %observed = pod.read %copy[@value] : !pod.type<[@value: !felt.type]>, !felt.type
+      %expected = felt.const 0
+      constrain.eq %observed, %expected : !felt.type
+      function.return
+    }
+  }
+}
+
+// CHECK-LABEL: @ArrayWriteCopiesPod ConstraintDependencyGraph {
+// CHECK-NEXT:      { initial, <felt.const: 0> }
+// CHECK-NEXT:  }
+
+// -----
+
+module attributes {llzk.lang} {
+  struct.def @ArrayReadCopiesPod {
+    function.def @compute(%initial: !felt.type, %replacement: !felt.type, %bonus: !felt.type)
+        -> !struct.type<@ArrayReadCopiesPod> {
+      %self = struct.new : !struct.type<@ArrayReadCopiesPod>
+      function.return %self : !struct.type<@ArrayReadCopiesPod>
+    }
+    function.def @constrain(
+        %self: !struct.type<@ArrayReadCopiesPod>,
+        %initial: !felt.type {function.arg_name = "initial"},
+        %replacement: !felt.type {function.arg_name = "replacement"},
+        %bonus: !felt.type {function.arg_name = "bonus"}
+    ) {
+      %c0 = arith.constant 0 : index
+      %source = pod.new { @value = %initial } : !pod.type<[@value: !felt.type]>
+      %array = array.new %source : !array.type<1 x !pod.type<[@value: !felt.type]>>
+      %copy = array.read %array[%c0] : !array.type<1 x !pod.type<[@value: !felt.type]>>, !pod.type<[@value: !felt.type]>
+      pod.write %copy[@value] = %replacement : !pod.type<[@value: !felt.type]>, !felt.type
+      %original = array.read %array[%c0] : !array.type<1 x !pod.type<[@value: !felt.type]>>, !pod.type<[@value: !felt.type]>
+      %observed = pod.read %original[@value] : !pod.type<[@value: !felt.type]>, !felt.type
+      %expected = felt.const 0
+      constrain.eq %observed, %expected : !felt.type
+      function.return
+    }
+  }
+}
+
+// CHECK-LABEL: @ArrayReadCopiesPod ConstraintDependencyGraph {
+// CHECK-NEXT:      { initial, <felt.const: 0> }
+// CHECK-NEXT:  }
+
+// -----
+
+module attributes {llzk.lang} {
+  struct.def @NestedCopyPreservesUnwrittenSource {
+    function.def @compute(%initial: !felt.type, %replacement: !felt.type, %bonus: !felt.type)
+        -> !struct.type<@NestedCopyPreservesUnwrittenSource> {
+      %self = struct.new : !struct.type<@NestedCopyPreservesUnwrittenSource>
+      function.return %self : !struct.type<@NestedCopyPreservesUnwrittenSource>
+    }
+    function.def @constrain(
+        %self: !struct.type<@NestedCopyPreservesUnwrittenSource>,
+        %initial: !felt.type {function.arg_name = "initial"},
+        %replacement: !felt.type {function.arg_name = "replacement"},
+        %bonus: !felt.type {function.arg_name = "bonus"}
+    ) {
+      %source = pod.new : !pod.type<[@value: !felt.type]>
+      %holder = pod.new : !pod.type<[@saved: !pod.type<[@value: !felt.type]>]>
+      pod.write %holder[@saved] = %source : !pod.type<[@saved: !pod.type<[@value: !felt.type]>]>, !pod.type<[@value: !felt.type]>
+      pod.write %source[@value] = %replacement : !pod.type<[@value: !felt.type]>, !felt.type
+      %copy = pod.read %holder[@saved] : !pod.type<[@saved: !pod.type<[@value: !felt.type]>]>, !pod.type<[@value: !felt.type]>
+      %observed = pod.read %copy[@value] : !pod.type<[@value: !felt.type]>, !felt.type
+      %expected = felt.const 0
+      constrain.eq %observed, %expected : !felt.type
+      function.return
+    }
+  }
+}
+
+// CHECK-LABEL: @NestedCopyPreservesUnwrittenSource ConstraintDependencyGraph {
+// CHECK-NEXT:      { %{{[0-9a-zA-Z_.-]+}}.value, <felt.const: 0> }
+// CHECK-NEXT:  }
+
+// -----
+
+module attributes {llzk.lang} {
+  struct.def @UnwrittenScalarObservation {
+    function.def @compute(%initial: !felt.type, %replacement: !felt.type, %bonus: !felt.type)
+        -> !struct.type<@UnwrittenScalarObservation> {
+      %self = struct.new : !struct.type<@UnwrittenScalarObservation>
+      function.return %self : !struct.type<@UnwrittenScalarObservation>
+    }
+    function.def @constrain(
+        %self: !struct.type<@UnwrittenScalarObservation>,
+        %initial: !felt.type {function.arg_name = "initial"},
+        %replacement: !felt.type {function.arg_name = "replacement"},
+        %bonus: !felt.type {function.arg_name = "bonus"}
+    ) {
+      %source = pod.new : !pod.type<[@value: !felt.type]>
+      %old = pod.read %source[@value] : !pod.type<[@value: !felt.type]>, !felt.type
+      pod.write %source[@value] = %replacement : !pod.type<[@value: !felt.type]>, !felt.type
+      %target = pod.new : !pod.type<[@value: !felt.type]>
+      pod.write %target[@value] = %old : !pod.type<[@value: !felt.type]>, !felt.type
+      %observed = pod.read %target[@value] : !pod.type<[@value: !felt.type]>, !felt.type
+      %expected = felt.const 0
+      constrain.eq %observed, %expected : !felt.type
+      function.return
+    }
+  }
+}
+
+// CHECK-LABEL: @UnwrittenScalarObservation ConstraintDependencyGraph {
+// CHECK-NEXT:      { %{{[0-9a-zA-Z_.-]+}}.value, <felt.const: 0> }
+// CHECK-NEXT:  }
+
+// -----
+
+module attributes {llzk.lang} {
+  struct.def @NestedCopyPreservesStructHandle {
+    struct.member @out : !felt.type {llzk.pub}
+    function.def @compute(%component: !struct.type<@NestedCopyPreservesStructHandle>)
+        -> !struct.type<@NestedCopyPreservesStructHandle> {
+      %self = struct.new : !struct.type<@NestedCopyPreservesStructHandle>
+      function.return %self : !struct.type<@NestedCopyPreservesStructHandle>
+    }
+    function.def @constrain(
+        %self: !struct.type<@NestedCopyPreservesStructHandle>,
+        %component: !struct.type<@NestedCopyPreservesStructHandle> {function.arg_name = "component"}
+    ) {
+      %source = pod.new { @child = %component }
+          : !pod.type<[@child: !struct.type<@NestedCopyPreservesStructHandle>]>
+      %holder = pod.new { @nested = %source }
+          : !pod.type<[@nested: !pod.type<[@child: !struct.type<@NestedCopyPreservesStructHandle>]>]>
+      %copy = pod.read %holder[@nested]
+          : !pod.type<[@nested: !pod.type<[@child: !struct.type<@NestedCopyPreservesStructHandle>]>]>,
+            !pod.type<[@child: !struct.type<@NestedCopyPreservesStructHandle>]>
+      %child = pod.read %copy[@child]
+          : !pod.type<[@child: !struct.type<@NestedCopyPreservesStructHandle>]>,
+            !struct.type<@NestedCopyPreservesStructHandle>
+      %observed = struct.readm %child[@out] : !struct.type<@NestedCopyPreservesStructHandle>, !felt.type
+      %expected = felt.const 0
+      constrain.eq %observed, %expected : !felt.type
+      function.return
+    }
+  }
+}
+
+// CHECK-LABEL: @NestedCopyPreservesStructHandle ConstraintDependencyGraph {
+// CHECK-NEXT:      { component.out, <felt.const: 0> }
+// CHECK-NEXT:  }
+
+// -----
+
+// The selected array contents depend on the live selector when used as a whole value.
+!A = !array.type<1 x !felt.type>
+module attributes {llzk.lang} {
+  struct.def @AggregateSelect {
+    function.def @compute(%flag: i1, %x: !A, %y: !A, %z: !A, %deadFlag: i1, %dead: !A) -> !struct.type<@AggregateSelect> {
+      %self = struct.new : !struct.type<@AggregateSelect>
+      function.return %self : !struct.type<@AggregateSelect>
+    }
+    function.def @constrain(%self: !struct.type<@AggregateSelect>, %flag: i1, %x: !A, %y: !A, %z: !A, %deadFlag: i1, %dead: !A) {
+      %sel = arith.select %flag, %x, %y : !A
+      %unused = arith.select %deadFlag, %dead, %y : !A
+      %false = arith.constant false
+      %observed = arith.select %false, %unused, %sel : !A
+      constrain.eq %observed, %z : !A, !A
+      function.return
+    }
+  }
+}
+
+// CHECK-LABEL: @AggregateSelect ConstraintDependencyGraph {
+// CHECK-NEXT:      { %arg1, %arg2, %arg3, %arg4 }
+// CHECK-NEXT:  }
+
+// -----
+
+// A copied cell retains each live selector and the corresponding source cells at the insert.
+// Overwriting the selector's storage or the intermediate copy cannot change that observation.
+!A = !array.type<2 x !felt.type>
+!P = !pod.type<[@flag: i1]>
+module attributes {llzk.lang} {
+  struct.def @CopiedAggregateSelect {
+    function.def @compute(%outer: i1, %inner: i1, %left: !A, %middle: !A, %right: !A,
+                          %deadFlag: i1, %dead: !A, %witness: !felt.type)
+        -> !struct.type<@CopiedAggregateSelect> {
+      %self = struct.new : !struct.type<@CopiedAggregateSelect>
+      function.return %self : !struct.type<@CopiedAggregateSelect>
+    }
+    function.def @constrain(%self: !struct.type<@CopiedAggregateSelect>,
+        %outer: i1 {function.arg_name = "outer"}, %inner: i1 {function.arg_name = "inner"},
+        %left: !A {function.arg_name = "left"}, %middle: !A {function.arg_name = "middle"},
+        %right: !A {function.arg_name = "right"}, %deadFlag: i1, %dead: !A,
+        %witness: !felt.type {function.arg_name = "witness"}) {
+      %c1 = arith.constant 1 : index
+      %false = arith.constant false
+      %flags = pod.new { @flag = %outer } : !P
+      %flag = pod.read %flags[@flag] : !P, i1
+      %nested = arith.select %inner, %left, %middle : !A
+      %live = arith.select %flag, %nested, %right : !A
+      %unused = arith.select %deadFlag, %dead, %right : !A
+      %selected = arith.select %false, %unused, %live : !A
+      pod.write %flags[@flag] = %deadFlag : !P, i1
+      %first = array.new : !A
+      array.insert %first[] = %selected : !A, !A
+      %second = array.new : !A
+      array.insert %second[] = %first : !A, !A
+      array.write %first[%c1] = %witness : !A, !felt.type
+      %cell = array.read %second[%c1] : !A, !felt.type
+      constrain.eq %cell, %witness : !felt.type
+      function.return
+    }
+  }
+}
+
+// CHECK-LABEL: @CopiedAggregateSelect ConstraintDependencyGraph {
+// CHECK-NEXT:      { outer, inner, left[1], middle[1], right[1], witness }
+// CHECK-NEXT:  }
+
+// -----
+
+// The predicate chooses the captured component. Only the two component identities supply @out.
+!H = !struct.type<@CopiedSelectedHandle>
+!A = !array.type<1 x !H>
+module attributes {llzk.lang} {
+  struct.def @CopiedSelectedHandle {
+    struct.member @out : !felt.type {llzk.pub}
+    function.def @compute(%flag: i1, %left: !A, %right: !A, %replacement: !H, %witness: !felt.type) -> !H {
+      %self = struct.new : !H
+      function.return %self : !H
+    }
+    function.def @constrain(%self: !H, %flag: i1 {function.arg_name = "flag"},
+        %left: !A {function.arg_name = "left"}, %right: !A {function.arg_name = "right"},
+        %replacement: !H {function.arg_name = "replacement"}, %witness: !felt.type {function.arg_name = "witness"}) {
+      %c0 = arith.constant 0 : index
+      %selected = arith.select %flag, %left, %right : !A
+      %first = array.new : !A
+      array.insert %first[] = %selected : !A, !A
+      %second = array.new : !A
+      array.insert %second[] = %first : !A, !A
+      %handle = array.read %second[%c0] : !A, !H
+      array.write %second[%c0] = %replacement : !A, !H
+      %out = struct.readm %handle[@out] : !H, !felt.type
+      constrain.eq %out, %witness : !felt.type
+      function.return
+    }
+  }
+}
+
+// CHECK-LABEL: @CopiedSelectedHandle ConstraintDependencyGraph {
+// CHECK-NEXT:      { flag, left[0].out, right[0].out, witness }
+// CHECK-NEXT:  }
+
+// -----
+
+// A returned selected row is copied into the caller's storage at the return.
+!A = !array.type<2 x !felt.type>
+module attributes {llzk.lang} {
+  function.def @select_row(%flag: i1, %left: !A, %right: !A) -> !A {
+    %selected = arith.select %flag, %left, %right : !A
+    function.return %selected : !A
+  }
+  struct.def @ReturnedAggregateSelect {
+    function.def @compute(%flag: i1, %left: !A, %right: !A, %witness: !felt.type) -> !struct.type<@ReturnedAggregateSelect> {
+      %self = struct.new : !struct.type<@ReturnedAggregateSelect>
+      function.return %self : !struct.type<@ReturnedAggregateSelect>
+    }
+    function.def @constrain(%self: !struct.type<@ReturnedAggregateSelect>,
+        %flag: i1 {function.arg_name = "flag"}, %left: !A {function.arg_name = "left"},
+        %right: !A {function.arg_name = "right"}, %witness: !felt.type {function.arg_name = "witness"}) {
+      %row = function.call @select_row(%flag, %left, %right) : (i1, !A, !A) -> !A
+      %c1 = arith.constant 1 : index
+      %cell = array.read %row[%c1] : !A, !felt.type
+      constrain.eq %cell, %witness : !felt.type
+      function.return
+    }
+  }
+}
+
+// CHECK-LABEL: @ReturnedAggregateSelect ConstraintDependencyGraph {
+// CHECK-NEXT:      { flag, left[1], right[1], witness }
+// CHECK-NEXT:  }
+
+// -----
+
+// A scalar helper reading a selected row depends on its live selectors and the cells at index 1.
+!A = !array.type<2 x !felt.type>
+!S = !struct.type<@ScalarReadOfSelectedArray>
+module attributes {llzk.lang} {
+  function.def @read_cell(%unused: !A, %row: !A) -> !felt.type {
+    %c1 = arith.constant 1 : index
+    %cell = array.read %row[%c1] : !A, !felt.type
+    function.return %cell : !felt.type
+  }
+  struct.def @ScalarReadOfSelectedArray {
+    function.def @compute(%outer: i1, %inner: i1, %left: !A, %middle: !A, %right: !A,
+                          %unusedFlag: i1, %unusedRow: !A, %witness: !felt.type) -> !S {
+      %self = struct.new : !S
+      function.return %self : !S
+    }
+    function.def @constrain(%self: !S,
+        %outer: i1 {function.arg_name = "outer"}, %inner: i1 {function.arg_name = "inner"},
+        %left: !A {function.arg_name = "left"}, %middle: !A {function.arg_name = "middle"},
+        %right: !A {function.arg_name = "right"}, %unusedFlag: i1, %unusedRow: !A,
+        %witness: !felt.type {function.arg_name = "witness"}) {
+      %nested = arith.select %inner, %left, %middle : !A
+      %row = arith.select %outer, %nested, %right : !A
+      %unused = arith.select %unusedFlag, %unusedRow, %right : !A
+      %cell = function.call @read_cell(%unused, %row) : (!A, !A) -> !felt.type
+      constrain.eq %cell, %witness : !felt.type
+      function.return
+    }
+  }
+}
+
+// CHECK-LABEL: @ScalarReadOfSelectedArray ConstraintDependencyGraph {
+// CHECK-NEXT:      { outer, inner, left[1], middle[1], right[1], witness }
+// CHECK-NEXT:  }
