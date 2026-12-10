@@ -213,6 +213,15 @@ static std::optional<SourceRef> getDirectReference(DataFlowSolver &solver, Value
   return ref;
 }
 
+/// Read the final constant and return-site facts for an array access after solver convergence.
+static SourceRef::Path getGraphArrayIndices(DataFlowSolver &solver, ArrayAccessOpInterface access) {
+  return getProvenArrayAccessIndices(access, [&](Value value) {
+    return solver.lookupState<ConstantValueLattice>(value);
+  }, [&](Operation *call) {
+    return solver.lookupState<mlir::dataflow::PredecessorState>(solver.getProgramPointAfter(call));
+  });
+}
+
 /// Prove correspondence only for single-source reads of the same SSA indices. Matching ranges
 /// alone do not prove correspondence: independent loop variables can have identical bounds.
 static bool haveCorrespondingArrayIndices(Operation *emitOp, DataFlowSolver &solver) {
@@ -229,9 +238,7 @@ static bool haveCorrespondingArrayIndices(Operation *emitOp, DataFlowSolver &sol
     if (!value.isSingleValue()) {
       return false;
     }
-    auto indices = getArrayAccessIndices(read, [&solver](Value index) {
-      return SourceRefAnalysis::getValueState(solver, index).getConstantValue();
-    }, getStaticLoopIndexRange);
+    auto indices = getGraphArrayIndices(solver, read);
     if (!llvm::equal(indices, getReferenceArrayIndices(value.getSingleValue()))) {
       return false;
     }
@@ -323,11 +330,7 @@ SourceRefAnalysis::getWriteTargetState(DataFlowSolver &solver, Operation *op) {
       ensure(it != operandVals.end(), "improperly constructed operandVals map");
       const auto &currVals = it->second;
 
-      auto indices = getArrayAccessIndices(arrayAccessOp, [&](Value index) {
-        auto idxIt = operandVals.find(index);
-        ensure(idxIt != operandVals.end(), "improperly constructed operandVals map");
-        return idxIt->second.getConstantValue();
-      }, getStaticLoopIndexRange);
+      auto indices = getGraphArrayIndices(solver, arrayAccessOp);
 
       auto newValsRes = currVals.extract(indices);
       ensure(succeeded(newValsRes), "could not create SourceRef child for array access");
@@ -555,11 +558,13 @@ SourceRefLatticeValue SourceRefAnalysis::arraySubdivisionOpUpdate(
   ensure(it != operandVals.end(), "improperly constructed operandVals map");
   const auto &currVals = it->second->getValue();
 
-  auto indices = getArrayAccessIndices(arrayAccessOp, [&](Value index) {
-    auto idxIt = operandVals.find(index);
-    ensure(idxIt != operandVals.end(), "improperly constructed operandVals map");
-    return idxIt->second->getValue().getConstantValue();
-  }, getStaticLoopIndexRange);
+  auto indices = getProvenArrayAccessIndices(arrayAccessOp, [&](Value value) {
+    return getOrCreateFor<ConstantValueLattice>(getProgramPointAfter(arrayAccessOp), value);
+  }, [&](Operation *call) {
+    return getOrCreateFor<mlir::dataflow::PredecessorState>(
+        getProgramPointAfter(arrayAccessOp), getProgramPointAfter(call)
+    );
+  });
 
   auto newValsRes = currVals.extract(indices);
   ensure(succeeded(newValsRes), "could not create SourceRef child for array access");
