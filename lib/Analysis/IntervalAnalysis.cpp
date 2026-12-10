@@ -1641,9 +1641,13 @@ SourceRefLatticeValue IntervalDataFlowAnalysis::getSourceRefState(Value val, boo
 
 SourceRef::Path
 IntervalDataFlowAnalysis::getArrayAccessIndices(ArrayAccessOpInterface arrayAccessOp) {
-  return llzk::getArrayAccessIndices(arrayAccessOp, [this](Value index) {
-    return getSourceRefState(index).getConstantValue(field.get());
-  }, getStaticLoopIndexRange);
+  return getProvenArrayAccessIndices(arrayAccessOp, [this](Value value) {
+    return getOrCreateFor<ConstantValueLattice>(getProgramPointAfter(currentConsumer), value);
+  }, [&](Operation *call) {
+    return getOrCreateFor<mlir::dataflow::PredecessorState>(
+        getProgramPointAfter(currentConsumer), getProgramPointAfter(call)
+    );
+  }, &field.get());
 }
 
 mlir::FailureOr<SourceRef>

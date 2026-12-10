@@ -13,6 +13,7 @@
 #include "llzk/Analysis/Matchers.h"
 #include "llzk/Dialect/Array/IR/Ops.h"
 #include "llzk/Dialect/Cast/IR/Ops.h"
+#include "llzk/Dialect/Cast/Util/OverflowSemantics.h"
 #include "llzk/Dialect/Felt/IR/Ops.h"
 #include "llzk/Dialect/Function/IR/Ops.h"
 #include "llzk/Dialect/Global/IR/Ops.h"
@@ -26,6 +27,7 @@
 #include <mlir/Dialect/Arith/IR/Arith.h>
 #include <mlir/Dialect/SCF/IR/SCF.h>
 #include <mlir/Dialect/Utils/IndexingUtils.h>
+#include <mlir/IR/Matchers.h>
 #include <mlir/IR/Value.h>
 
 #include <llvm/ADT/STLExtras.h>
@@ -342,13 +344,86 @@ SourceRef::Path getArrayAccessIndices(
         continue;
       }
     }
-    if (auto constant = getConstantIndex(index); succeeded(constant)) {
+    if (auto constant = getConstantIndex(index);
+        succeeded(constant) && *constant >= 0 &&
+        (ShapedType::isDynamic(dimSize) || *constant < dimSize)) {
       indices.emplace_back(*constant);
       continue;
     }
     indices.push_back(SourceRefIndex::forArrayDimension(dimSize));
   }
   return indices;
+}
+
+SourceRef::Path getProvenArrayAccessIndices(
+    ArrayAccessOpInterface access, llvm::function_ref<const ConstantValueLattice *(Value)> lookup,
+    llvm::function_ref<const mlir::dataflow::PredecessorState *(Operation *)> returnSites,
+    const Field *field
+) {
+  auto constant = [&](Value value) -> Attribute {
+    Attribute literal;
+    if (matchPattern(value, m_Constant(&literal))) {
+      return literal;
+    }
+    const auto *state = lookup(value);
+    return state && !state->getValue().isUninitialized() ? state->getValue().getConstantValue()
+                                                         : Attribute();
+  };
+  auto foldedIndex = [&](Value value) -> FailureOr<DynamicAPInt> {
+    if (auto attr = llvm::dyn_cast_if_present<IntegerAttr>(constant(value))) {
+      return DynamicAPInt(attr.getInt());
+    }
+    if (auto cast = value.getDefiningOp<cast::FeltToIndexOp>(); field && cast) {
+      if (auto felt = llvm::dyn_cast_if_present<FeltConstAttr>(constant(cast.getValue()));
+          felt && !felt.getType().hasField()) {
+        if (auto index = cast::applyFeltToIndexOverflow(
+                field->reduce(felt.getRawValue()), IndexType::kInternalStorageBitWidth,
+                cast.getOverflow()
+            )) {
+          return *index;
+        }
+      }
+    }
+    return failure();
+  };
+  // The solver can run intraprocedurally. Follow call returns and forwarded formals in
+  // their invocation context. Recursive calls and disagreeing returns have no proven index.
+  auto resolve = [&](auto &self, Value value,
+                     ArrayRef<function::CallOp> calls) -> FailureOr<DynamicAPInt> {
+    if (auto known = foldedIndex(value); succeeded(known)) {
+      return known;
+    }
+    if (auto arg = llvm::dyn_cast<BlockArgument>(value); arg && !calls.empty()) {
+      auto caller = calls.back();
+      auto callee = llvm::dyn_cast_if_present<function::FuncDefOp>(caller.resolveCallable());
+      if (callee && arg.getOwner() == &callee.getBody().front()) {
+        return self(self, caller.getArgOperands()[arg.getArgNumber()], calls.drop_back());
+      }
+    }
+    auto call = value.getDefiningOp<function::CallOp>();
+    if (!call || llvm::is_contained(calls, call)) {
+      return failure();
+    }
+    const auto *returns = returnSites(call);
+    if (!returns || !returns->allPredecessorsKnown()) {
+      return failure();
+    }
+    SmallVector<function::CallOp, 4> nested(calls);
+    nested.push_back(call);
+    unsigned result = llvm::cast<OpResult>(value).getResultNumber();
+    FailureOr<DynamicAPInt> common = failure();
+    for (Operation *ret : returns->getKnownPredecessors()) {
+      auto known = self(self, ret->getOperand(result), nested);
+      if (failed(known) || (succeeded(common) && *common != *known)) {
+        return failure();
+      }
+      common = known;
+    }
+    return common;
+  };
+  return getArrayAccessIndices(access, [&](Value index) {
+    return resolve(resolve, index, {});
+  }, getStaticLoopIndexRange);
 }
 
 SourceRefSet translateRef(const SourceRef &ref, const SourceRefRemappings &translations) {

@@ -1,0 +1,51 @@
+// RUN: llzk-opt -llzk-print-constraint-dependency-graphs %s -o /dev/null 2>&1 | FileCheck --match-full-lines %s
+// RUN: llzk-opt -llzk-print-constraint-dependency-graphs=intraprocedural %s -o /dev/null 2>&1 | FileCheck --match-full-lines %s
+
+// The returned index depends only on 1. Its value, and hence the selected coordinate, is 2.
+!Inputs = !array.type<3 x !felt.type>
+module attributes {llzk.lang} {
+  function.def @computedTwo() -> index {
+    %one = arith.constant 1 : index
+    %two = arith.addi %one, %one : index
+    function.return %two : index
+  }
+
+  function.def @identity(%arg: index) -> index {
+    function.return %arg : index
+  }
+
+  function.def @forward() -> index {
+    %two = function.call @computedTwo() : () -> index
+    %result = function.call @identity(%two) : (index) -> index
+    function.return %result : index
+  }
+
+  struct.def @ComputedIndex {
+    function.def @compute(%inputs: !Inputs, %computed: !felt.type, %literal: !felt.type, %source: !felt.type)
+        -> !struct.type<@ComputedIndex> {
+      %self = struct.new : !struct.type<@ComputedIndex>
+      function.return %self : !struct.type<@ComputedIndex>
+    }
+
+    function.def @constrain(%self: !struct.type<@ComputedIndex>,
+                            %inputs: !Inputs {function.arg_name = "inputs"},
+                            %computed: !felt.type {function.arg_name = "computed"},
+                            %literal: !felt.type {function.arg_name = "literal"},
+                            %source: !felt.type {function.arg_name = "source"}) {
+      %returned = function.call @forward() : () -> index
+      %asFelt = cast.tofelt %returned : index
+      constrain.eq %source, %asFelt : !felt.type
+      %selected = array.read %inputs[%returned] : !Inputs, !felt.type
+      constrain.eq %computed, %selected : !felt.type
+      %two = arith.constant 2 : index
+      %control = array.read %inputs[%two] : !Inputs, !felt.type
+      constrain.eq %literal, %control : !felt.type
+      function.return
+    }
+  }
+}
+
+// CHECK-LABEL: @ComputedIndex ConstraintDependencyGraph {
+// CHECK-NEXT:      { inputs[2], computed, literal },
+// CHECK-NEXT:      { source, <index: 1> }
+// CHECK-NEXT:  }
