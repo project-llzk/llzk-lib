@@ -110,7 +110,13 @@ public:
     if (isIndex() && rhs.isIndex()) {
       return getIndex() == rhs.getIndex();
     }
-    return index == rhs.index;
+    if (isPodRecord() && rhs.isPodRecord()) {
+      return getPodRecordNameAttr() == rhs.getPodRecordNameAttr();
+    }
+    if (isIndexRange() && rhs.isIndexRange()) {
+      return std::get<IndexRange>(index) == std::get<IndexRange>(rhs.index);
+    }
+    return false;
   }
 
   /// Return true when these path components select any common storage.
