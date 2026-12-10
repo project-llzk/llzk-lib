@@ -14,6 +14,7 @@
 #include "llzk/Analysis/SparseAnalysis.h"
 #include "llzk/Util/ErrorHelper.h"
 
+#include <mlir/Analysis/DataFlow/ConstantPropagationAnalysis.h>
 #include <mlir/Analysis/DataFlow/DenseAnalysis.h>
 
 #include <llvm/ADT/DenseMap.h>
@@ -167,6 +168,17 @@ SourceRef::Path getArrayAccessIndices(
     llvm::function_ref<mlir::FailureOr<llvm::DynamicAPInt>(mlir::Value)> getConstantIndex,
     llvm::function_ref<std::optional<SourceRefIndex::IndexRange>(mlir::Value)> getIndexRange =
         nullptr
+);
+
+using ConstantValueLattice = mlir::dataflow::Lattice<mlir::dataflow::ConstantValue>;
+
+/// Select coordinates from folded SSA values and the executable returns of defined calls.
+/// The optional field gives fieldless felt literals a representative for cast.toindex.
+SourceRef::Path getProvenArrayAccessIndices(
+    array::ArrayAccessOpInterface access,
+    llvm::function_ref<const ConstantValueLattice *(mlir::Value)> lookup,
+    llvm::function_ref<const mlir::dataflow::PredecessorState *(mlir::Operation *)> returnSites,
+    const Field *field = nullptr
 );
 
 using SourceRefRemappings = std::vector<std::pair<SourceRef, SourceRefLatticeValue>>;

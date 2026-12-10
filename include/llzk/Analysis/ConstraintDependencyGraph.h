@@ -92,7 +92,7 @@ protected:
   // Create the references for either an array.read op or an array.extract op, which
   // operate very similarly: index into the first operand using a variable number
   // of provided indices.
-  static SourceRefLatticeValue
+  SourceRefLatticeValue
   arraySubdivisionOpUpdate(array::ArrayAccessOpInterface op, const OperandValues &operandVals);
 
 private:
