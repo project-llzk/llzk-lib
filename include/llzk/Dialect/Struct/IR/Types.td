@@ -45,10 +45,11 @@ def LLZK_StructType : StructDialectType<"Struct", "type"> {
       - TypeAttr, specifying a type; a `!poly.tvar` restriction also accepts a
         symbol naming a type-valued `poly.param`.
 
-    Untyped local template bindings remain deferred until their values are resolved during
-    instantiation; the resolved arguments must then satisfy the parameter restrictions. A type variable cannot reference a parameter
-    explicitly restricted to a value type such as `index`, `i1`, or felt.
-    Constant globals must match the declared parameter type, allowing a specific felt field
+    Symbolic arguments referencing template bindings without a type restriction are checked during
+    instantiation, once their values are resolved; the resolved arguments must then satisfy the
+    parameter restrictions. A type variable within the `poly.template` body can only reference
+    parameters with a `!poly.tvar` restriction or no restriction.
+    A constant global used as a parameter must match the declared parameter type, allowing a specific felt field
     to refine a fieldless felt restriction; they do not use the cross-type numeric conversions
     described below.
     A local `poly.param` or `poly.expr` binding typed as `i1` or felt may still be passed as an
@@ -61,13 +62,14 @@ def LLZK_StructType : StructDialectType<"Struct", "type"> {
     fieldless or explicitly fielded felt constants and symbols. A concrete field supplied
     to a fieldless parameter refines every fieldless felt type in the specialized definition,
     including nested aggregate types, constants, function signatures, and region arguments.
-    Untyped felt bindings also supply this field when resolved. The concrete field is retained
-    in specialization identity; conflicting fields for a shared fieldless type are rejected.
-    Partial instantiations retain this default type in `poly.felt_type` so later
+    A felt constant resolved from an untyped binding can also select this field. The concrete
+    field remains part of the specialized arguments and types, distinguishing specializations
+    using different fields. Conflicting fields for a shared fieldless type are rejected.
+    Partial instantiations retain this default type by adding a `poly.felt_type` attribute so later
     instantiation passes also refine newly resolved type arguments.
-    A fielded felt restriction accepts fieldless felt constants; explicitly fielded constants
-    and typed felt symbols must have the matching field. A symbol typed as fieldless felt
-    cannot satisfy it.
+    A fielded felt restriction accepts a fieldless felt literal by assigning it the required field.
+    Explicitly fielded constants and typed felt symbols must already have the matching field;
+    a symbol declared with a fieldless felt type therefore cannot satisfy a fielded restriction.
     Restrictions also apply recursively to type arguments, including in `llzk.main`.
 
     ```llzk

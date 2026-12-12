@@ -1,6 +1,7 @@
 // RUN: llzk-opt %s --split-input-file --llzk-monomorphize-templates --verify-diagnostics
 
 // One shared fieldless type cannot acquire two conflicting concrete fields.
+// Note: it may be possible to relax this restriction in the future if necessary.
 module attributes {llzk.lang, llzk.main = !struct.type<@Root::@Main<[#felt<const 1 : !felt.type<"bn128">>, #felt<const 1 : !felt.type<"goldilocks">>]>>} {
   // expected-error@+1 {{conflicting fields for fieldless felt parameters}}
   poly.template @Root {
@@ -24,7 +25,7 @@ module attributes {llzk.lang, llzk.main = !struct.type<@Root::@Main<[#felt<const
     poly.param @N
     struct.def @Main {
       function.def @compute() -> !struct.type<@Root::@Main<[@N]>> {
-        // expected-error@+1 {{cannot read felt template binding}}
+        // expected-error@+1 {{cannot read felt template binding @N of type '!felt.type<"bn128">' as '!felt.type<"goldilocks">'; read the binding using its declared felt type}}
         %n = poly.read_const @N : !felt.type<"goldilocks">
         %self = struct.new : !struct.type<@Root::@Main<[@N]>>
         function.return %self : !struct.type<@Root::@Main<[@N]>>

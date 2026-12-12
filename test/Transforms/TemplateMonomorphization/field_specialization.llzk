@@ -117,7 +117,6 @@ module attributes {llzk.lang, llzk.main = !struct.type<@Outer::@Parent<[#felt<co
 // MONO-NEXT:    }
 // MONO-NEXT:  }
 
-
 // FLAT-LABEL: module attributes {llzk.lang, llzk.main = !struct.type<@"Outer_f<2013265924:8:babybear>_Parent">} {
 // FLAT-NEXT:    function.def @"Fixed_f<35>_fixed"() -> !felt.type<"goldilocks"> {
 // FLAT-NEXT:      %[[VAL_0:[0-9a-zA-Z_.-]+]] = felt.const  35 : <"goldilocks">

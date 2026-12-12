@@ -549,7 +549,7 @@ LogicalResult verifyResolvedTemplateParamSymbolCompatibility(
   }
   // Fielded symbols refine a fieldless felt restriction during specialization.
   // Other resolved symbol restrictions retain ordinary type unification.
-  auto compatibleType = [&](Type type) {
+  auto compatibleType = [&declaredType](Type type) {
     auto feltRestriction = dyn_cast<FeltType>(*declaredType);
     return (feltRestriction && !feltRestriction.hasField() && isa<FeltType>(type)) ||
            typesUnify(type, *declaredType);
@@ -642,7 +642,7 @@ FailureOr<Type> refineTemplateFeltType(
 
 LogicalResult
 verifyTemplateParamSymbol(SymbolTableCollection &tables, SymbolRefAttr symbol, Operation *origin) {
-  return succeeded(resolveTemplateParamSymbol(tables, symbol, origin)) ? success() : failure();
+  return resolveTemplateParamSymbol(tables, symbol, origin);
 }
 
 LogicalResult verifyTemplateParamValueCompatibility(

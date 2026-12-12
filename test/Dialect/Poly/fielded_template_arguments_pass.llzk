@@ -1,13 +1,11 @@
-// RUN: llzk-opt %s --split-input-file --verify-diagnostics
+// RUN: llzk-opt %s --split-input-file | FileCheck %s
 
-// Fielded globals, constants, and local bindings may refine a fieldless restriction.
 // A fielded constant global can refine a fieldless felt call parameter.
 module attributes {llzk.lang} {
 
   global.def const @FieldedGlobal : !felt.type<"bn128"> = 35
 
   poly.template @Target {
-
     poly.param @N : !felt.type
     function.def @id() -> index {
       %zero = arith.constant 0 : index
@@ -16,18 +14,31 @@ module attributes {llzk.lang} {
   }
 
   function.def @use() -> index {
-
     %value = function.call @Target::@id<[@FieldedGlobal]>() : () -> index
     function.return %value : index
   }
 }
+
+// CHECK-LABEL: module attributes {llzk.lang} {
+// CHECK-NEXT:    global.def const @FieldedGlobal : !felt.type<"bn128"> =  35 : <"bn128">
+// CHECK-NEXT:    poly.template @Target {
+// CHECK-NEXT:      poly.param @N : !felt.type
+// CHECK-NEXT:      function.def @id() -> index {
+// CHECK-NEXT:        %[[VAL_0:[0-9a-zA-Z_.-]+]] = arith.constant 0 : index
+// CHECK-NEXT:        function.return %[[VAL_0]] : index
+// CHECK-NEXT:      }
+// CHECK-NEXT:    }
+// CHECK-NEXT:    function.def @use() -> index {
+// CHECK-NEXT:      %[[VAL_1:[0-9a-zA-Z_.-]+]] = function.call @Target::@id<[@FieldedGlobal]>() : () -> index
+// CHECK-NEXT:      function.return %[[VAL_1]] : index
+// CHECK-NEXT:    }
+// CHECK-NEXT:  }
 
 // -----
 
 // A fielded local template binding can refine a fieldless felt call parameter.
 module attributes {llzk.lang} {
   poly.template @Target {
-
     poly.param @N : !felt.type
     function.def @id() -> index {
       %zero = arith.constant 0 : index
@@ -36,7 +47,6 @@ module attributes {llzk.lang} {
   }
 
   poly.template @Caller {
-
     poly.param @LocalValue : !felt.type<"bn128">
     function.def @use() -> index {
 
@@ -44,7 +54,26 @@ module attributes {llzk.lang} {
       function.return %value : index
     }
   }
-}// -----
+}
+
+// CHECK-LABEL: module attributes {llzk.lang} {
+// CHECK-NEXT:    poly.template @Target {
+// CHECK-NEXT:      poly.param @N : !felt.type
+// CHECK-NEXT:      function.def @id() -> index {
+// CHECK-NEXT:        %[[VAL_0:[0-9a-zA-Z_.-]+]] = arith.constant 0 : index
+// CHECK-NEXT:        function.return %[[VAL_0]] : index
+// CHECK-NEXT:      }
+// CHECK-NEXT:    }
+// CHECK-NEXT:    poly.template @Caller {
+// CHECK-NEXT:      poly.param @LocalValue : !felt.type<"bn128">
+// CHECK-NEXT:      function.def @use() -> index {
+// CHECK-NEXT:        %[[VAL_1:[0-9a-zA-Z_.-]+]] = function.call @Target::@id<[@LocalValue]>() : () -> index
+// CHECK-NEXT:        function.return %[[VAL_1]] : index
+// CHECK-NEXT:      }
+// CHECK-NEXT:    }
+// CHECK-NEXT:  }
+
+// -----
 
 // A fielded felt constant can refine a fieldless felt struct parameter in a member type.
 module attributes {llzk.lang} {
@@ -60,7 +89,6 @@ module attributes {llzk.lang} {
   }
 
   struct.def @Use {
-
     struct.member @value : !struct.type<@Target::@S<[#felt<const 35 : !felt.type<"bn128">>]>>
     function.def @compute() -> !struct.type<@Use> {
       %self = struct.new : !struct.type<@Use>
@@ -70,10 +98,34 @@ module attributes {llzk.lang} {
   }
 }
 
+// CHECK-LABEL: module attributes {llzk.lang} {
+// CHECK-NEXT:    poly.template @Target {
+// CHECK-NEXT:      poly.param @N : !felt.type
+// CHECK-NEXT:      struct.def @S {
+// CHECK-NEXT:        function.def @compute() -> !struct.type<@Target::@S<[@N]>> attributes {function.allow_witness} {
+// CHECK-NEXT:          %[[VAL_0:[0-9a-zA-Z_.-]+]] = struct.new : <@Target::@S<[@N]>>
+// CHECK-NEXT:          function.return %[[VAL_0]] : !struct.type<@Target::@S<[@N]>>
+// CHECK-NEXT:        }
+// CHECK-NEXT:        function.def @constrain(%[[VAL_1:[0-9a-zA-Z_.-]+]]: !struct.type<@Target::@S<[@N]>>) attributes {function.allow_constraint} {
+// CHECK-NEXT:          function.return
+// CHECK-NEXT:        }
+// CHECK-NEXT:      }
+// CHECK-NEXT:    }
+// CHECK-NEXT:    struct.def @Use {
+// CHECK-NEXT:      struct.member @value : !struct.type<@Target::@S<[#felt<const 35 : <"bn128">>]>>
+// CHECK-NEXT:      function.def @compute() -> !struct.type<@Use> attributes {function.allow_witness} {
+// CHECK-NEXT:        %[[VAL_2:[0-9a-zA-Z_.-]+]] = struct.new : <@Use>
+// CHECK-NEXT:        function.return %[[VAL_2]] : !struct.type<@Use>
+// CHECK-NEXT:      }
+// CHECK-NEXT:      function.def @constrain(%[[VAL_3:[0-9a-zA-Z_.-]+]]: !struct.type<@Use>) attributes {function.allow_constraint} {
+// CHECK-NEXT:        function.return
+// CHECK-NEXT:      }
+// CHECK-NEXT:    }
+// CHECK-NEXT:  }
+
 // -----
 
 // A fielded felt constant can refine a fieldless felt struct parameter in llzk.main.
-
 module attributes {llzk.lang, llzk.main = !struct.type<@Target::@S<[#felt<const 35 : !felt.type<"bn128">>]>>} {
   poly.template @Target {
     poly.param @N : !felt.type
@@ -87,6 +139,21 @@ module attributes {llzk.lang, llzk.main = !struct.type<@Target::@S<[#felt<const 
   }
 }
 
+// CHECK-LABEL: module attributes {llzk.lang, llzk.main = !struct.type<@Target::@S<[#felt<const 35 : <"bn128">>]>>} {
+// CHECK-NEXT:    poly.template @Target {
+// CHECK-NEXT:      poly.param @N : !felt.type
+// CHECK-NEXT:      struct.def @S {
+// CHECK-NEXT:        function.def @compute() -> !struct.type<@Target::@S<[@N]>> attributes {function.allow_witness} {
+// CHECK-NEXT:          %[[VAL_0:[0-9a-zA-Z_.-]+]] = struct.new : <@Target::@S<[@N]>>
+// CHECK-NEXT:          function.return %[[VAL_0]] : !struct.type<@Target::@S<[@N]>>
+// CHECK-NEXT:        }
+// CHECK-NEXT:        function.def @constrain(%[[VAL_1:[0-9a-zA-Z_.-]+]]: !struct.type<@Target::@S<[@N]>>) attributes {function.allow_constraint} {
+// CHECK-NEXT:          function.return
+// CHECK-NEXT:        }
+// CHECK-NEXT:      }
+// CHECK-NEXT:    }
+// CHECK-NEXT:  }
+
 // -----
 
 // A fielded constant global can refine a fieldless felt struct parameter.
@@ -95,7 +162,6 @@ module attributes {llzk.lang} {
   global.def const @FieldedGlobal : !felt.type<"bn128"> = 35
 
   poly.template @Target {
-
     poly.param @N : !felt.type
     struct.def @S {
       function.def @compute() -> !struct.type<@Target::@S<[@N]>> {
@@ -107,7 +173,6 @@ module attributes {llzk.lang} {
   }
 
   struct.def @Use {
-
     struct.member @value : !struct.type<@Target::@S<[@FieldedGlobal]>>
     function.def @compute() -> !struct.type<@Use> {
       %self = struct.new : !struct.type<@Use>
@@ -117,12 +182,37 @@ module attributes {llzk.lang} {
   }
 }
 
+// CHECK-LABEL: module attributes {llzk.lang} {
+// CHECK-NEXT:    global.def const @FieldedGlobal : !felt.type<"bn128"> =  35 : <"bn128">
+// CHECK-NEXT:    poly.template @Target {
+// CHECK-NEXT:      poly.param @N : !felt.type
+// CHECK-NEXT:      struct.def @S {
+// CHECK-NEXT:        function.def @compute() -> !struct.type<@Target::@S<[@N]>> attributes {function.allow_witness} {
+// CHECK-NEXT:          %[[VAL_0:[0-9a-zA-Z_.-]+]] = struct.new : <@Target::@S<[@N]>>
+// CHECK-NEXT:          function.return %[[VAL_0]] : !struct.type<@Target::@S<[@N]>>
+// CHECK-NEXT:        }
+// CHECK-NEXT:        function.def @constrain(%[[VAL_1:[0-9a-zA-Z_.-]+]]: !struct.type<@Target::@S<[@N]>>) attributes {function.allow_constraint} {
+// CHECK-NEXT:          function.return
+// CHECK-NEXT:        }
+// CHECK-NEXT:      }
+// CHECK-NEXT:    }
+// CHECK-NEXT:    struct.def @Use {
+// CHECK-NEXT:      struct.member @value : !struct.type<@Target::@S<[@FieldedGlobal]>>
+// CHECK-NEXT:      function.def @compute() -> !struct.type<@Use> attributes {function.allow_witness} {
+// CHECK-NEXT:        %[[VAL_2:[0-9a-zA-Z_.-]+]] = struct.new : <@Use>
+// CHECK-NEXT:        function.return %[[VAL_2]] : !struct.type<@Use>
+// CHECK-NEXT:      }
+// CHECK-NEXT:      function.def @constrain(%[[VAL_3:[0-9a-zA-Z_.-]+]]: !struct.type<@Use>) attributes {function.allow_constraint} {
+// CHECK-NEXT:        function.return
+// CHECK-NEXT:      }
+// CHECK-NEXT:    }
+// CHECK-NEXT:  }
+
 // -----
 
 // A fielded local template binding can refine a fieldless felt struct parameter.
 module attributes {llzk.lang} {
   poly.template @Target {
-
     poly.param @N : !felt.type
     struct.def @S {
       function.def @compute() -> !struct.type<@Target::@S<[@N]>> {
@@ -134,10 +224,8 @@ module attributes {llzk.lang} {
   }
 
   poly.template @Caller {
-
     poly.param @Value : !felt.type<"bn128">
     struct.def @Use {
-
       struct.member @value : !struct.type<@Target::@S<[@Value]>>
       function.def @compute() -> !struct.type<@Caller::@Use<[@Value]>> {
         %self = struct.new : !struct.type<@Caller::@Use<[@Value]>>
@@ -148,12 +236,39 @@ module attributes {llzk.lang} {
   }
 }
 
+// CHECK-LABEL: module attributes {llzk.lang} {
+// CHECK-NEXT:    poly.template @Target {
+// CHECK-NEXT:      poly.param @N : !felt.type
+// CHECK-NEXT:      struct.def @S {
+// CHECK-NEXT:        function.def @compute() -> !struct.type<@Target::@S<[@N]>> attributes {function.allow_witness} {
+// CHECK-NEXT:          %[[VAL_0:[0-9a-zA-Z_.-]+]] = struct.new : <@Target::@S<[@N]>>
+// CHECK-NEXT:          function.return %[[VAL_0]] : !struct.type<@Target::@S<[@N]>>
+// CHECK-NEXT:        }
+// CHECK-NEXT:        function.def @constrain(%[[VAL_1:[0-9a-zA-Z_.-]+]]: !struct.type<@Target::@S<[@N]>>) attributes {function.allow_constraint} {
+// CHECK-NEXT:          function.return
+// CHECK-NEXT:        }
+// CHECK-NEXT:      }
+// CHECK-NEXT:    }
+// CHECK-NEXT:    poly.template @Caller {
+// CHECK-NEXT:      poly.param @Value : !felt.type<"bn128">
+// CHECK-NEXT:      struct.def @Use {
+// CHECK-NEXT:        struct.member @value : !struct.type<@Target::@S<[@Value]>>
+// CHECK-NEXT:        function.def @compute() -> !struct.type<@Caller::@Use<[@Value]>> attributes {function.allow_witness} {
+// CHECK-NEXT:          %[[VAL_2:[0-9a-zA-Z_.-]+]] = struct.new : <@Caller::@Use<[@Value]>>
+// CHECK-NEXT:          function.return %[[VAL_2]] : !struct.type<@Caller::@Use<[@Value]>>
+// CHECK-NEXT:        }
+// CHECK-NEXT:        function.def @constrain(%[[VAL_3:[0-9a-zA-Z_.-]+]]: !struct.type<@Caller::@Use<[@Value]>>) attributes {function.allow_constraint} {
+// CHECK-NEXT:          function.return
+// CHECK-NEXT:        }
+// CHECK-NEXT:      }
+// CHECK-NEXT:    }
+// CHECK-NEXT:  }
+
 // -----
 
 // A well-formed poly.expr with a fielded felt type can refine a fieldless felt parameter.
 module attributes {llzk.lang} {
   poly.template @Target {
-
     poly.param @N : !felt.type
     struct.def @S {
       function.def @compute() -> !struct.type<@Target::@S<[@N]>> {
@@ -172,7 +287,6 @@ module attributes {llzk.lang} {
       poly.yield %v : !felt.type<"bn128">
     }
     struct.def @Use {
-
       struct.member @value : !struct.type<@Target::@S<[@ExprFielded]>>
       function.def @compute() -> !struct.type<@Caller::@Use<[@LocalValue]>> {
         %self = struct.new : !struct.type<@Caller::@Use<[@LocalValue]>>
@@ -181,7 +295,41 @@ module attributes {llzk.lang} {
       function.def @constrain(%self: !struct.type<@Caller::@Use<[@LocalValue]>>) { function.return }
     }
   }
-}// -----
+}
+
+// CHECK-LABEL: module attributes {llzk.lang} {
+// CHECK-NEXT:    poly.template @Target {
+// CHECK-NEXT:      poly.param @N : !felt.type
+// CHECK-NEXT:      struct.def @S {
+// CHECK-NEXT:        function.def @compute() -> !struct.type<@Target::@S<[@N]>> attributes {function.allow_witness} {
+// CHECK-NEXT:          %[[VAL_0:[0-9a-zA-Z_.-]+]] = struct.new : <@Target::@S<[@N]>>
+// CHECK-NEXT:          function.return %[[VAL_0]] : !struct.type<@Target::@S<[@N]>>
+// CHECK-NEXT:        }
+// CHECK-NEXT:        function.def @constrain(%[[VAL_1:[0-9a-zA-Z_.-]+]]: !struct.type<@Target::@S<[@N]>>) attributes {function.allow_constraint} {
+// CHECK-NEXT:          function.return
+// CHECK-NEXT:        }
+// CHECK-NEXT:      }
+// CHECK-NEXT:    }
+// CHECK-NEXT:    poly.template @Caller {
+// CHECK-NEXT:      poly.param @LocalValue : !felt.type<"bn128">
+// CHECK-NEXT:      poly.expr @ExprFielded {
+// CHECK-NEXT:        %[[VAL_2:[0-9a-zA-Z_.-]+]] = poly.read_const @LocalValue : !felt.type<"bn128">
+// CHECK-NEXT:        poly.yield %[[VAL_2]] : !felt.type<"bn128">
+// CHECK-NEXT:      }
+// CHECK-NEXT:      struct.def @Use {
+// CHECK-NEXT:        struct.member @value : !struct.type<@Target::@S<[@ExprFielded]>>
+// CHECK-NEXT:        function.def @compute() -> !struct.type<@Caller::@Use<[@LocalValue]>> attributes {function.allow_witness} {
+// CHECK-NEXT:          %[[VAL_3:[0-9a-zA-Z_.-]+]] = struct.new : <@Caller::@Use<[@LocalValue]>>
+// CHECK-NEXT:          function.return %[[VAL_3]] : !struct.type<@Caller::@Use<[@LocalValue]>>
+// CHECK-NEXT:        }
+// CHECK-NEXT:        function.def @constrain(%[[VAL_4:[0-9a-zA-Z_.-]+]]: !struct.type<@Caller::@Use<[@LocalValue]>>) attributes {function.allow_constraint} {
+// CHECK-NEXT:          function.return
+// CHECK-NEXT:        }
+// CHECK-NEXT:      }
+// CHECK-NEXT:    }
+// CHECK-NEXT:  }
+
+// -----
 
 // A fielded constant global can refine a fieldless felt include parameter.
 module attributes {llzk.lang} {
@@ -189,7 +337,6 @@ module attributes {llzk.lang} {
   global.def const @FieldedGlobal : !felt.type<"bn128"> = 35
 
   poly.template @Spec {
-
     poly.param @N : !felt.type
     function.def @token() { function.return }
     verif.contract @Base for @Spec::@token () {
@@ -201,17 +348,35 @@ module attributes {llzk.lang} {
   function.def @entry() { function.return }
 
   verif.contract @Wrapper for @entry () {
-
     verif.include @Spec::@Base<[@FieldedGlobal]>() : () -> ()
   }
 }
+
+// CHECK-LABEL: module attributes {llzk.lang} {
+// CHECK-NEXT:    global.def const @FieldedGlobal : !felt.type<"bn128"> =  35 : <"bn128">
+// CHECK-NEXT:    poly.template @Spec {
+// CHECK-NEXT:      poly.param @N : !felt.type
+// CHECK-NEXT:      function.def @token() {
+// CHECK-NEXT:        function.return
+// CHECK-NEXT:      }
+// CHECK-NEXT:      verif.contract @Base for @Spec::@token () {
+// CHECK-NEXT:        %[[VAL_0:[0-9a-zA-Z_.-]+]] = arith.constant true
+// CHECK-NEXT:        verif.ensure_compute %[[VAL_0]]
+// CHECK-NEXT:      }
+// CHECK-NEXT:    }
+// CHECK-NEXT:    function.def @entry() {
+// CHECK-NEXT:      function.return
+// CHECK-NEXT:    }
+// CHECK-NEXT:    verif.contract @Wrapper for @entry () {
+// CHECK-NEXT:      verif.include @Spec::@Base<[@FieldedGlobal]>() : () -> ()
+// CHECK-NEXT:    }
+// CHECK-NEXT:  }
 
 // -----
 
 // A fielded local template binding can refine a fieldless felt include parameter.
 module attributes {llzk.lang} {
   poly.template @Spec {
-
     poly.param @N : !felt.type
     function.def @token() { function.return }
     verif.contract @Base for @Spec::@token () {
@@ -221,12 +386,32 @@ module attributes {llzk.lang} {
   }
 
   poly.template @Caller {
-
     poly.param @LocalValue : !felt.type<"bn128">
     function.def @local_entry() { function.return }
     verif.contract @LocalWrapper for @Caller::@local_entry () {
-
       verif.include @Spec::@Base<[@LocalValue]>() : () -> ()
     }
   }
 }
+
+// CHECK-LABEL: module attributes {llzk.lang} {
+// CHECK-NEXT:    poly.template @Spec {
+// CHECK-NEXT:      poly.param @N : !felt.type
+// CHECK-NEXT:      function.def @token() {
+// CHECK-NEXT:        function.return
+// CHECK-NEXT:      }
+// CHECK-NEXT:      verif.contract @Base for @Spec::@token () {
+// CHECK-NEXT:        %[[VAL_0:[0-9a-zA-Z_.-]+]] = arith.constant true
+// CHECK-NEXT:        verif.ensure_compute %[[VAL_0]]
+// CHECK-NEXT:      }
+// CHECK-NEXT:    }
+// CHECK-NEXT:    poly.template @Caller {
+// CHECK-NEXT:      poly.param @LocalValue : !felt.type<"bn128">
+// CHECK-NEXT:      function.def @local_entry() {
+// CHECK-NEXT:        function.return
+// CHECK-NEXT:      }
+// CHECK-NEXT:      verif.contract @LocalWrapper for @Caller::@local_entry () {
+// CHECK-NEXT:        verif.include @Spec::@Base<[@LocalValue]>() : () -> ()
+// CHECK-NEXT:      }
+// CHECK-NEXT:    }
+// CHECK-NEXT:  }

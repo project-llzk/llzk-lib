@@ -72,7 +72,6 @@ module attributes {llzk.lang} {
 // PARTIAL-NEXT:    }
 // PARTIAL-NEXT:  }
 
-
 // FINAL-LABEL: module attributes {llzk.lang, llzk.main = !struct.type<@"Outer_f<2:10:goldilocks>_f_Parent">} {
 // FINAL-NEXT:    struct.def @"Child_f<1:10:goldilocks>_f<2:10:goldilocks>_f_Child" {
 // FINAL-NEXT:      struct.member @value : !array.type<1 x !felt.type<"goldilocks">>

@@ -565,8 +565,9 @@ class DiscoveryRun {
 
   /// Use existing arithmetic semantics when every operand is known. Unfoldable
   /// results stay unknown; a fold returning an SSA operand reuses its known value.
-  void
-  evaluateFoldableOp(Operation &op, const Environment &env, SmallVector<DiscoveryValue> &results) {
+  void evaluateFoldableOp(
+      Operation &op, const Environment &env, SmallVector<DiscoveryValue> &results
+  ) const {
     SmallVector<Attribute> operands;
     for (Value operand : op.getOperands()) {
       operands.push_back(env.lookup(operand).constant);
