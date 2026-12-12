@@ -24,6 +24,9 @@
 
 namespace llzk::polymorphic {
 
+/// Concrete default felt type retained by partially specialized templates.
+inline constexpr llvm::StringLiteral TEMPLATE_FELT_TYPE_ATTR = "poly.felt_type";
+
 /// Metadata carried across transformation passes preserving the literal chunks of a
 /// partially-instantiated template's logical name.
 ///

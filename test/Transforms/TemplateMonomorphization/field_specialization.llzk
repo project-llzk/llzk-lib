@@ -1,0 +1,503 @@
+// RUN: llzk-opt %s --split-input-file --llzk-monomorphize-templates --verify-diagnostics | FileCheck %s --check-prefix=MONO --enable-var-scope
+// RUN: llzk-opt %s --split-input-file --llzk-flatten --verify-diagnostics | FileCheck %s --check-prefix=FLAT --enable-var-scope
+
+// Deferred forwarding preserves the field in expressions, signatures, constants,
+// arithmetic, and loop-carried values without changing the source template.
+module attributes {llzk.lang, llzk.main = !struct.type<@Outer::@Parent<[#felt<const 2013265924 : !felt.type<"babybear">>]>>} {
+  poly.template @Fixed {
+    poly.param @M : !felt.type<"goldilocks">
+    function.def @fixed() -> !felt.type<"goldilocks"> {
+      %m = poly.read_const @M : !felt.type<"goldilocks">
+      function.return %m : !felt.type<"goldilocks">
+    }
+  }
+  poly.template @ValueFunction {
+    poly.param @N : !felt.type
+    poly.expr @PlusOne {
+      %n = poly.read_const @N : !felt.type
+      %one = felt.const 1
+      %sum = felt.add %n, %one : !felt.type, !felt.type
+      poly.yield %sum : !felt.type
+    }
+    function.def @value(%input: !felt.type) -> !felt.type {
+      // This literal belongs to the receiving parameter's explicit field.
+      %fixed = function.call @Fixed::@fixed<[#felt<const 35>]>() : () -> !felt.type<"goldilocks">
+      %n = poly.read_const @PlusOne : !felt.type
+      %zero = arith.constant 0 : index
+      %one = arith.constant 1 : index
+      %result = scf.for %i = %zero to %one step %one iter_args(%acc = %input) -> (!felt.type) {
+        %sum = felt.add %acc, %n : !felt.type, !felt.type
+        scf.yield %sum : !felt.type
+      }
+      function.return %result : !felt.type
+    }
+  }
+  poly.template @Outer {
+    poly.param @Deferred
+    struct.def @Parent {
+      function.def @compute() -> !struct.type<@Outer::@Parent<[@Deferred]>> {
+        %self = struct.new : !struct.type<@Outer::@Parent<[@Deferred]>>
+
+        %zero = felt.const 0
+        %v = function.call @ValueFunction::@value<[@Deferred]>(%zero) : (!felt.type) -> !felt.type
+        function.return %self : !struct.type<@Outer::@Parent<[@Deferred]>>
+      }
+      function.def @constrain(%self: !struct.type<@Outer::@Parent<[@Deferred]>>) { function.return }
+    }
+  }
+}
+
+// MONO-LABEL: module attributes {llzk.lang, llzk.main = !struct.type<@Parent__spec_0>} {
+// MONO-NEXT:    poly.template @Fixed {
+// MONO-NEXT:      poly.param @M : !felt.type<"goldilocks">
+// MONO-NEXT:      function.def @fixed() -> !felt.type<"goldilocks"> {
+// MONO-NEXT:        %[[VAL_0:[0-9a-zA-Z_.-]+]] = poly.read_const @M : !felt.type<"goldilocks">
+// MONO-NEXT:        function.return %[[VAL_0]] : !felt.type<"goldilocks">
+// MONO-NEXT:      }
+// MONO-NEXT:    }
+// MONO-NEXT:    poly.template @ValueFunction {
+// MONO-NEXT:      poly.param @N : !felt.type
+// MONO-NEXT:      poly.expr @PlusOne {
+// MONO-NEXT:        %[[VAL_1:[0-9a-zA-Z_.-]+]] = poly.read_const @N : !felt.type
+// MONO-NEXT:        %[[VAL_2:[0-9a-zA-Z_.-]+]] = felt.const  1
+// MONO-NEXT:        %[[VAL_3:[0-9a-zA-Z_.-]+]] = felt.add %[[VAL_1]], %[[VAL_2]] : !felt.type, !felt.type
+// MONO-NEXT:        poly.yield %[[VAL_3]] : !felt.type
+// MONO-NEXT:      }
+// MONO-NEXT:      function.def @value(%[[VAL_4:[0-9a-zA-Z_.-]+]]: !felt.type) -> !felt.type {
+// MONO-NEXT:        %[[VAL_5:[0-9a-zA-Z_.-]+]] = function.call @Fixed::@fixed<[#felt<const 35>]>() : () -> !felt.type<"goldilocks">
+// MONO-NEXT:        %[[VAL_6:[0-9a-zA-Z_.-]+]] = poly.read_const @PlusOne : !felt.type
+// MONO-NEXT:        %[[VAL_7:[0-9a-zA-Z_.-]+]] = arith.constant 0 : index
+// MONO-NEXT:        %[[VAL_8:[0-9a-zA-Z_.-]+]] = arith.constant 1 : index
+// MONO-NEXT:        %[[VAL_9:[0-9a-zA-Z_.-]+]] = scf.for %[[VAL_10:[0-9a-zA-Z_.-]+]] = %[[VAL_7]] to %[[VAL_8]] step %[[VAL_8]] iter_args(%[[VAL_11:[0-9a-zA-Z_.-]+]] = %[[VAL_4]]) -> (!felt.type) {
+// MONO-NEXT:          %[[VAL_12:[0-9a-zA-Z_.-]+]] = felt.add %[[VAL_11]], %[[VAL_6]] : !felt.type, !felt.type
+// MONO-NEXT:          scf.yield %[[VAL_12]] : !felt.type
+// MONO-NEXT:        }
+// MONO-NEXT:        function.return %[[VAL_9]] : !felt.type
+// MONO-NEXT:      }
+// MONO-NEXT:    }
+// MONO-NEXT:    poly.template @Outer {
+// MONO-NEXT:      poly.param @Deferred
+// MONO-NEXT:      struct.def @Parent {
+// MONO-NEXT:        function.def @compute() -> !struct.type<@Outer::@Parent<[@Deferred]>> attributes {function.allow_witness} {
+// MONO-NEXT:          %[[VAL_13:[0-9a-zA-Z_.-]+]] = struct.new : <@Outer::@Parent<[@Deferred]>>
+// MONO-NEXT:          %[[VAL_14:[0-9a-zA-Z_.-]+]] = felt.const  0
+// MONO-NEXT:          %[[VAL_15:[0-9a-zA-Z_.-]+]] = function.call @ValueFunction::@value<[@Deferred]>(%[[VAL_14]]) : (!felt.type) -> !felt.type
+// MONO-NEXT:          function.return %[[VAL_13]] : !struct.type<@Outer::@Parent<[@Deferred]>>
+// MONO-NEXT:        }
+// MONO-NEXT:        function.def @constrain(%[[VAL_16:[0-9a-zA-Z_.-]+]]: !struct.type<@Outer::@Parent<[@Deferred]>>) attributes {function.allow_constraint} {
+// MONO-NEXT:          function.return
+// MONO-NEXT:        }
+// MONO-NEXT:      }
+// MONO-NEXT:    }
+// MONO-NEXT:    struct.def @Parent__spec_0 {
+// MONO-NEXT:      function.def @compute() -> !struct.type<@Parent__spec_0> attributes {function.allow_witness} {
+// MONO-NEXT:        %[[VAL_17:[0-9a-zA-Z_.-]+]] = struct.new : <@Parent__spec_0>
+// MONO-NEXT:        %[[VAL_18:[0-9a-zA-Z_.-]+]] = felt.const  0 : <"babybear">
+// MONO-NEXT:        %[[VAL_19:[0-9a-zA-Z_.-]+]] = function.call @value__spec_0(%[[VAL_18]]) : (!felt.type<"babybear">) -> !felt.type<"babybear">
+// MONO-NEXT:        function.return %[[VAL_17]] : !struct.type<@Parent__spec_0>
+// MONO-NEXT:      }
+// MONO-NEXT:      function.def @constrain(%[[VAL_20:[0-9a-zA-Z_.-]+]]: !struct.type<@Parent__spec_0>) attributes {function.allow_constraint} {
+// MONO-NEXT:        function.return
+// MONO-NEXT:      }
+// MONO-NEXT:    } {poly.arguments = [#felt<const 2013265924 : <"babybear">> : !felt.type<"babybear">], poly.origin = @Outer::@Parent, poly.specialization_id = 0 : i64}
+// MONO-NEXT:    function.def @value__spec_0(%[[VAL_21:[0-9a-zA-Z_.-]+]]: !felt.type<"babybear">) -> !felt.type<"babybear"> attributes {poly.arguments = [#felt<const 3 : <"babybear">> : !felt.type<"babybear">], poly.origin = @ValueFunction::@value} {
+// MONO-NEXT:      %[[VAL_22:[0-9a-zA-Z_.-]+]] = function.call @fixed__spec_1() : () -> !felt.type<"goldilocks">
+// MONO-NEXT:      %[[VAL_23:[0-9a-zA-Z_.-]+]] = felt.const  4 : <"babybear">
+// MONO-NEXT:      %[[VAL_24:[0-9a-zA-Z_.-]+]] = arith.constant 0 : index
+// MONO-NEXT:      %[[VAL_25:[0-9a-zA-Z_.-]+]] = arith.constant 1 : index
+// MONO-NEXT:      %[[VAL_26:[0-9a-zA-Z_.-]+]] = scf.for %[[VAL_27:[0-9a-zA-Z_.-]+]] = %[[VAL_24]] to %[[VAL_25]] step %[[VAL_25]] iter_args(%[[VAL_28:[0-9a-zA-Z_.-]+]] = %[[VAL_21]]) -> (!felt.type<"babybear">) {
+// MONO-NEXT:        %[[VAL_29:[0-9a-zA-Z_.-]+]] = felt.add %[[VAL_28]], %[[VAL_23]] : !felt.type<"babybear">, !felt.type<"babybear">
+// MONO-NEXT:        scf.yield %[[VAL_29]] : !felt.type<"babybear">
+// MONO-NEXT:      }
+// MONO-NEXT:      function.return %[[VAL_26]] : !felt.type<"babybear">
+// MONO-NEXT:    }
+// MONO-NEXT:    function.def @fixed__spec_1() -> !felt.type<"goldilocks"> attributes {poly.arguments = [#felt<const 35 : <"goldilocks">> : !felt.type<"goldilocks">], poly.origin = @Fixed::@fixed} {
+// MONO-NEXT:      %[[VAL_30:[0-9a-zA-Z_.-]+]] = felt.const  35 : <"goldilocks">
+// MONO-NEXT:      function.return %[[VAL_30]] : !felt.type<"goldilocks">
+// MONO-NEXT:    }
+// MONO-NEXT:  }
+
+// FLAT-LABEL: module attributes {llzk.lang, llzk.main = !struct.type<@"Outer_f<2013265924:8:babybear>_Parent">} {
+// FLAT-NEXT:    function.def @"Fixed_f<35>_fixed"() -> !felt.type<"goldilocks"> {
+// FLAT-NEXT:      %[[VAL_0:[0-9a-zA-Z_.-]+]] = felt.const  35 : <"goldilocks">
+// FLAT-NEXT:      function.return %[[VAL_0]] : !felt.type<"goldilocks">
+// FLAT-NEXT:    }
+// FLAT-NEXT:    function.def @"ValueFunction_f<2013265924:8:babybear>_value"(%[[VAL_1:[0-9a-zA-Z_.-]+]]: !felt.type<"babybear">) -> !felt.type<"babybear"> {
+// FLAT-NEXT:      %[[VAL_2:[0-9a-zA-Z_.-]+]] = felt.const  4 : <"babybear">
+// FLAT-NEXT:      %[[VAL_3:[0-9a-zA-Z_.-]+]] = function.call @"Fixed_f<35>_fixed"() : () -> !felt.type<"goldilocks">
+// FLAT-NEXT:      %[[VAL_4:[0-9a-zA-Z_.-]+]] = felt.add %[[VAL_1]], %[[VAL_2]] : !felt.type<"babybear">, !felt.type<"babybear">
+// FLAT-NEXT:      function.return %[[VAL_4]] : !felt.type<"babybear">
+// FLAT-NEXT:    }
+// FLAT-NEXT:    struct.def @"Outer_f<2013265924:8:babybear>_Parent" {
+// FLAT-NEXT:      function.def @compute() -> !struct.type<@"Outer_f<2013265924:8:babybear>_Parent"> attributes {function.allow_witness} {
+// FLAT-NEXT:        %[[VAL_5:[0-9a-zA-Z_.-]+]] = felt.const  0 : <"babybear">
+// FLAT-NEXT:        %[[VAL_6:[0-9a-zA-Z_.-]+]] = struct.new : <@"Outer_f<2013265924:8:babybear>_Parent">
+// FLAT-NEXT:        %[[VAL_7:[0-9a-zA-Z_.-]+]] = function.call @"ValueFunction_f<2013265924:8:babybear>_value"(%[[VAL_5]]) : (!felt.type<"babybear">) -> !felt.type<"babybear">
+// FLAT-NEXT:        function.return %[[VAL_6]] : !struct.type<@"Outer_f<2013265924:8:babybear>_Parent">
+// FLAT-NEXT:      }
+// FLAT-NEXT:      function.def @constrain(%[[VAL_8:[0-9a-zA-Z_.-]+]]: !struct.type<@"Outer_f<2013265924:8:babybear>_Parent">) attributes {function.allow_constraint} {
+// FLAT-NEXT:        function.return
+// FLAT-NEXT:      }
+// FLAT-NEXT:    }
+// FLAT-NEXT:  }
+
+// -----
+
+// Equal numeric values in different fields have distinct specializations, while
+// duplicate requests reuse one clone. Nested fieldless types refine recursively;
+// already fielded members keep their explicit type.
+module attributes {llzk.lang, llzk.main = !struct.type<@Main>} {
+  poly.template @Child {
+    poly.param @N : !felt.type
+    poly.param @Ty : !poly.tvar<@Ty>
+    struct.def @Child {
+      struct.member @values : !pod.type<[@items: !array.type<2 x !poly.tvar<@Ty>>]>
+      struct.member @fixed : !felt.type<"goldilocks">
+      function.def @compute(%input: !felt.type) -> !struct.type<@Child::@Child<[@N, @Ty]>> {
+        %n = poly.read_const @N : !felt.type
+        %self = struct.new : !struct.type<@Child::@Child<[@N, @Ty]>>
+        function.return %self : !struct.type<@Child::@Child<[@N, @Ty]>>
+      }
+      function.def @constrain(%self: !struct.type<@Child::@Child<[@N, @Ty]>>, %input: !felt.type) {
+        function.return
+      }
+    }
+  }
+  struct.def @Main {
+    struct.member @first : !struct.type<@Child::@Child<[#felt<const 35 : !felt.type<"bn128">>, !felt.type]>>
+    struct.member @again : !struct.type<@Child::@Child<[#felt<const 35 : !felt.type<"bn128">>, !felt.type]>>
+    struct.member @other : !struct.type<@Child::@Child<[#felt<const 35 : !felt.type<"goldilocks">>, !felt.type]>>
+    function.def @compute() -> !struct.type<@Main> {
+      %self = struct.new : !struct.type<@Main>
+      %zero = felt.const 0 : <"bn128">
+      %child = function.call @Child::@Child::@compute(%zero) : (!felt.type<"bn128">) -> !struct.type<@Child::@Child<[#felt<const 35 : !felt.type<"bn128">>, !felt.type]>>
+      struct.writem %self[@first] = %child : <@Main>, !struct.type<@Child::@Child<[#felt<const 35 : !felt.type<"bn128">>, !felt.type]>>
+      function.return %self : !struct.type<@Main>
+    }
+    function.def @constrain(%self: !struct.type<@Main>) {
+      %zero = felt.const 0 : <"bn128">
+      %child = struct.readm %self[@first] : <@Main>, !struct.type<@Child::@Child<[#felt<const 35 : !felt.type<"bn128">>, !felt.type]>>
+      function.call @Child::@Child::@constrain(%child, %zero) : (!struct.type<@Child::@Child<[#felt<const 35 : !felt.type<"bn128">>, !felt.type]>>, !felt.type<"bn128">) -> ()
+      function.return
+    }
+  }
+}
+
+// MONO-LABEL: module attributes {llzk.lang, llzk.main = !struct.type<@Main__spec_0>} {
+// MONO-NEXT:    poly.template @Child {
+// MONO-NEXT:      poly.param @N : !felt.type
+// MONO-NEXT:      poly.param @Ty : !poly.tvar<@Ty>
+// MONO-NEXT:      struct.def @Child {
+// MONO-NEXT:        struct.member @values : !pod.type<[@items: !array.type<2 x !poly.tvar<@Ty>>]>
+// MONO-NEXT:        struct.member @fixed : !felt.type<"goldilocks">
+// MONO-NEXT:        function.def @compute(%[[VAL_0:[0-9a-zA-Z_.-]+]]: !felt.type) -> !struct.type<@Child::@Child<[@N, @Ty]>> attributes {function.allow_witness} {
+// MONO-NEXT:          %[[VAL_1:[0-9a-zA-Z_.-]+]] = poly.read_const @N : !felt.type
+// MONO-NEXT:          %[[VAL_2:[0-9a-zA-Z_.-]+]] = struct.new : <@Child::@Child<[@N, @Ty]>>
+// MONO-NEXT:          function.return %[[VAL_2]] : !struct.type<@Child::@Child<[@N, @Ty]>>
+// MONO-NEXT:        }
+// MONO-NEXT:        function.def @constrain(%[[VAL_3:[0-9a-zA-Z_.-]+]]: !struct.type<@Child::@Child<[@N, @Ty]>>, %[[VAL_4:[0-9a-zA-Z_.-]+]]: !felt.type) attributes {function.allow_constraint} {
+// MONO-NEXT:          function.return
+// MONO-NEXT:        }
+// MONO-NEXT:      }
+// MONO-NEXT:    }
+// MONO-NEXT:    struct.def @Main {
+// MONO-NEXT:      struct.member @first : !struct.type<@Child::@Child<[#felt<const 35 : <"bn128">>, !felt.type]>>
+// MONO-NEXT:      struct.member @again : !struct.type<@Child::@Child<[#felt<const 35 : <"bn128">>, !felt.type]>>
+// MONO-NEXT:      struct.member @other : !struct.type<@Child::@Child<[#felt<const 35 : <"goldilocks">>, !felt.type]>>
+// MONO-NEXT:      function.def @compute() -> !struct.type<@Main> attributes {function.allow_witness} {
+// MONO-NEXT:        %[[VAL_5:[0-9a-zA-Z_.-]+]] = struct.new : <@Main>
+// MONO-NEXT:        %[[VAL_6:[0-9a-zA-Z_.-]+]] = felt.const  0 : <"bn128">
+// MONO-NEXT:        %[[VAL_7:[0-9a-zA-Z_.-]+]] = function.call @Child::@Child::@compute(%[[VAL_6]]) : (!felt.type<"bn128">) -> !struct.type<@Child::@Child<[#felt<const 35 : <"bn128">>, !felt.type]>>
+// MONO-NEXT:        struct.writem %[[VAL_5]][@first] = %[[VAL_7]] : <@Main>, !struct.type<@Child::@Child<[#felt<const 35 : <"bn128">>, !felt.type]>>
+// MONO-NEXT:        function.return %[[VAL_5]] : !struct.type<@Main>
+// MONO-NEXT:      }
+// MONO-NEXT:      function.def @constrain(%[[VAL_8:[0-9a-zA-Z_.-]+]]: !struct.type<@Main>) attributes {function.allow_constraint} {
+// MONO-NEXT:        %[[VAL_9:[0-9a-zA-Z_.-]+]] = felt.const  0 : <"bn128">
+// MONO-NEXT:        %[[VAL_10:[0-9a-zA-Z_.-]+]] = struct.readm %[[VAL_8]][@first] : <@Main>, !struct.type<@Child::@Child<[#felt<const 35 : <"bn128">>, !felt.type]>>
+// MONO-NEXT:        function.call @Child::@Child::@constrain(%[[VAL_10]], %[[VAL_9]]) : (!struct.type<@Child::@Child<[#felt<const 35 : <"bn128">>, !felt.type]>>, !felt.type<"bn128">) -> ()
+// MONO-NEXT:        function.return
+// MONO-NEXT:      }
+// MONO-NEXT:    }
+// MONO-NEXT:    struct.def @Main__spec_0 {
+// MONO-NEXT:      struct.member @first : !struct.type<@Child__spec_1>
+// MONO-NEXT:      struct.member @again : !struct.type<@Child__spec_1>
+// MONO-NEXT:      struct.member @other : !struct.type<@Child__spec_2>
+// MONO-NEXT:      function.def @compute() -> !struct.type<@Main__spec_0> attributes {function.allow_witness} {
+// MONO-NEXT:        %[[VAL_11:[0-9a-zA-Z_.-]+]] = struct.new : <@Main__spec_0>
+// MONO-NEXT:        %[[VAL_12:[0-9a-zA-Z_.-]+]] = felt.const  0 : <"bn128">
+// MONO-NEXT:        %[[VAL_13:[0-9a-zA-Z_.-]+]] = function.call @Child__spec_1::@compute(%[[VAL_12]]) : (!felt.type<"bn128">) -> !struct.type<@Child__spec_1>
+// MONO-NEXT:        struct.writem %[[VAL_11]][@first] = %[[VAL_13]] : <@Main__spec_0>, !struct.type<@Child__spec_1>
+// MONO-NEXT:        function.return %[[VAL_11]] : !struct.type<@Main__spec_0>
+// MONO-NEXT:      }
+// MONO-NEXT:      function.def @constrain(%[[VAL_14:[0-9a-zA-Z_.-]+]]: !struct.type<@Main__spec_0>) attributes {function.allow_constraint} {
+// MONO-NEXT:        %[[VAL_15:[0-9a-zA-Z_.-]+]] = felt.const  0 : <"bn128">
+// MONO-NEXT:        %[[VAL_16:[0-9a-zA-Z_.-]+]] = struct.readm %[[VAL_14]][@first] : <@Main__spec_0>, !struct.type<@Child__spec_1>
+// MONO-NEXT:        function.call @Child__spec_1::@constrain(%[[VAL_16]], %[[VAL_15]]) : (!struct.type<@Child__spec_1>, !felt.type<"bn128">) -> ()
+// MONO-NEXT:        function.return
+// MONO-NEXT:      }
+// MONO-NEXT:    } {poly.arguments = [], poly.origin = @Main, poly.specialization_id = 0 : i64}
+// MONO-NEXT:    struct.def @Child__spec_1 {
+// MONO-NEXT:      struct.member @values : !pod.type<[@items: !array.type<2 x !felt.type<"bn128">>]>
+// MONO-NEXT:      struct.member @fixed : !felt.type<"goldilocks">
+// MONO-NEXT:      function.def @compute(%[[VAL_17:[0-9a-zA-Z_.-]+]]: !felt.type<"bn128">) -> !struct.type<@Child__spec_1> attributes {function.allow_witness} {
+// MONO-NEXT:        %[[VAL_18:[0-9a-zA-Z_.-]+]] = felt.const  35 : <"bn128">
+// MONO-NEXT:        %[[VAL_19:[0-9a-zA-Z_.-]+]] = struct.new : <@Child__spec_1>
+// MONO-NEXT:        function.return %[[VAL_19]] : !struct.type<@Child__spec_1>
+// MONO-NEXT:      }
+// MONO-NEXT:      function.def @constrain(%[[VAL_20:[0-9a-zA-Z_.-]+]]: !struct.type<@Child__spec_1>, %[[VAL_21:[0-9a-zA-Z_.-]+]]: !felt.type<"bn128">) attributes {function.allow_constraint} {
+// MONO-NEXT:        function.return
+// MONO-NEXT:      }
+// MONO-NEXT:    } {poly.arguments = [#felt<const 35 : <"bn128">> : !felt.type<"bn128">, !felt.type], poly.origin = @Child::@Child, poly.specialization_id = 1 : i64}
+// MONO-NEXT:    struct.def @Child__spec_2 {
+// MONO-NEXT:      struct.member @values : !pod.type<[@items: !array.type<2 x !felt.type<"goldilocks">>]>
+// MONO-NEXT:      struct.member @fixed : !felt.type<"goldilocks">
+// MONO-NEXT:      function.def @compute(%[[VAL_22:[0-9a-zA-Z_.-]+]]: !felt.type<"goldilocks">) -> !struct.type<@Child__spec_2> attributes {function.allow_witness} {
+// MONO-NEXT:        %[[VAL_23:[0-9a-zA-Z_.-]+]] = felt.const  35 : <"goldilocks">
+// MONO-NEXT:        %[[VAL_24:[0-9a-zA-Z_.-]+]] = struct.new : <@Child__spec_2>
+// MONO-NEXT:        function.return %[[VAL_24]] : !struct.type<@Child__spec_2>
+// MONO-NEXT:      }
+// MONO-NEXT:      function.def @constrain(%[[VAL_25:[0-9a-zA-Z_.-]+]]: !struct.type<@Child__spec_2>, %[[VAL_26:[0-9a-zA-Z_.-]+]]: !felt.type<"goldilocks">) attributes {function.allow_constraint} {
+// MONO-NEXT:        function.return
+// MONO-NEXT:      }
+// MONO-NEXT:    } {poly.arguments = [#felt<const 35 : <"goldilocks">> : !felt.type<"goldilocks">, !felt.type], poly.origin = @Child::@Child, poly.specialization_id = 2 : i64}
+// MONO-NEXT:  }
+
+
+// FLAT-LABEL: module attributes {llzk.lang, llzk.main = !struct.type<@Main>} {
+// FLAT-NEXT:    struct.def @"Child_f<35:5:bn128>_f_Child" {
+// FLAT-NEXT:      struct.member @values : !pod.type<[@items: !array.type<2 x !felt.type<"bn128">>]>
+// FLAT-NEXT:      struct.member @fixed : !felt.type<"goldilocks">
+// FLAT-NEXT:      function.def @compute(%[[VAL_0:[0-9a-zA-Z_.-]+]]: !felt.type<"bn128">) -> !struct.type<@"Child_f<35:5:bn128>_f_Child"> attributes {function.allow_witness} {
+// FLAT-NEXT:        %[[VAL_1:[0-9a-zA-Z_.-]+]] = struct.new : <@"Child_f<35:5:bn128>_f_Child">
+// FLAT-NEXT:        function.return %[[VAL_1]] : !struct.type<@"Child_f<35:5:bn128>_f_Child">
+// FLAT-NEXT:      }
+// FLAT-NEXT:      function.def @constrain(%[[VAL_2:[0-9a-zA-Z_.-]+]]: !struct.type<@"Child_f<35:5:bn128>_f_Child">, %[[VAL_3:[0-9a-zA-Z_.-]+]]: !felt.type<"bn128">) attributes {function.allow_constraint} {
+// FLAT-NEXT:        function.return
+// FLAT-NEXT:      }
+// FLAT-NEXT:    }
+// FLAT-NEXT:    struct.def @"Child_f<35:10:goldilocks>_f_Child" {
+// FLAT-NEXT:      struct.member @values : !pod.type<[@items: !array.type<2 x !felt.type<"goldilocks">>]>
+// FLAT-NEXT:      struct.member @fixed : !felt.type<"goldilocks">
+// FLAT-NEXT:      function.def @compute(%[[VAL_4:[0-9a-zA-Z_.-]+]]: !felt.type<"goldilocks">) -> !struct.type<@"Child_f<35:10:goldilocks>_f_Child"> attributes {function.allow_witness} {
+// FLAT-NEXT:        %[[VAL_5:[0-9a-zA-Z_.-]+]] = struct.new : <@"Child_f<35:10:goldilocks>_f_Child">
+// FLAT-NEXT:        function.return %[[VAL_5]] : !struct.type<@"Child_f<35:10:goldilocks>_f_Child">
+// FLAT-NEXT:      }
+// FLAT-NEXT:      function.def @constrain(%[[VAL_6:[0-9a-zA-Z_.-]+]]: !struct.type<@"Child_f<35:10:goldilocks>_f_Child">, %[[VAL_7:[0-9a-zA-Z_.-]+]]: !felt.type<"goldilocks">) attributes {function.allow_constraint} {
+// FLAT-NEXT:        function.return
+// FLAT-NEXT:      }
+// FLAT-NEXT:    }
+// FLAT-NEXT:    struct.def @Main {
+// FLAT-NEXT:      struct.member @first : !struct.type<@"Child_f<35:5:bn128>_f_Child">
+// FLAT-NEXT:      struct.member @again : !struct.type<@"Child_f<35:5:bn128>_f_Child">
+// FLAT-NEXT:      struct.member @other : !struct.type<@"Child_f<35:10:goldilocks>_f_Child">
+// FLAT-NEXT:      function.def @compute() -> !struct.type<@Main> attributes {function.allow_witness} {
+// FLAT-NEXT:        %[[VAL_8:[0-9a-zA-Z_.-]+]] = felt.const  0 : <"bn128">
+// FLAT-NEXT:        %[[VAL_9:[0-9a-zA-Z_.-]+]] = struct.new : <@Main>
+// FLAT-NEXT:        %[[VAL_10:[0-9a-zA-Z_.-]+]] = function.call @"Child_f<35:5:bn128>_f_Child"::@compute(%[[VAL_8]]) : (!felt.type<"bn128">) -> !struct.type<@"Child_f<35:5:bn128>_f_Child">
+// FLAT-NEXT:        struct.writem %[[VAL_9]][@first] = %[[VAL_10]] : <@Main>, !struct.type<@"Child_f<35:5:bn128>_f_Child">
+// FLAT-NEXT:        function.return %[[VAL_9]] : !struct.type<@Main>
+// FLAT-NEXT:      }
+// FLAT-NEXT:      function.def @constrain(%[[VAL_11:[0-9a-zA-Z_.-]+]]: !struct.type<@Main>) attributes {function.allow_constraint} {
+// FLAT-NEXT:        %[[VAL_12:[0-9a-zA-Z_.-]+]] = felt.const  0 : <"bn128">
+// FLAT-NEXT:        %[[VAL_13:[0-9a-zA-Z_.-]+]] = struct.readm %[[VAL_11]][@first] : <@Main>, !struct.type<@"Child_f<35:5:bn128>_f_Child">
+// FLAT-NEXT:        function.call @"Child_f<35:5:bn128>_f_Child"::@constrain(%[[VAL_13]], %[[VAL_12]]) : (!struct.type<@"Child_f<35:5:bn128>_f_Child">, !felt.type<"bn128">) -> ()
+// FLAT-NEXT:        function.return
+// FLAT-NEXT:      }
+// FLAT-NEXT:    }
+// FLAT-NEXT:  }
+
+// -----
+
+// A fielded untyped binding refines fieldless reads and arithmetic.
+module attributes {llzk.lang, llzk.main = !struct.type<@Main>, test.scenario = "untyped_felt_unspecified_field_read"} {
+  poly.template @ChildTemplate {
+    poly.param @N
+    struct.def @Child {
+      function.def @compute() -> !struct.type<@ChildTemplate::@Child<[@N]>> {
+
+        %n = poly.read_const @N : !felt.type
+        %next = felt.add %n, %n : !felt.type, !felt.type
+        %s = struct.new : !struct.type<@ChildTemplate::@Child<[@N]>>
+        function.return %s : !struct.type<@ChildTemplate::@Child<[@N]>>
+      }
+      function.def @constrain(%s: !struct.type<@ChildTemplate::@Child<[@N]>>) { function.return }
+    }
+  }
+  struct.def @Main {
+    struct.member @b : !struct.type<@ChildTemplate::@Child<[#felt<const 3 : !felt.type<"babybear">>]>>
+    function.def @compute() -> !struct.type<@Main> {
+      %s = struct.new : !struct.type<@Main>
+      function.return %s : !struct.type<@Main>
+    }
+    function.def @constrain(%s: !struct.type<@Main>) { function.return }
+  }
+}
+
+// MONO-LABEL: module attributes {llzk.lang, llzk.main = !struct.type<@Main__spec_0>, test.scenario = "untyped_felt_unspecified_field_read"} {
+// MONO-NEXT:    poly.template @ChildTemplate {
+// MONO-NEXT:      poly.param @N
+// MONO-NEXT:      struct.def @Child {
+// MONO-NEXT:        function.def @compute() -> !struct.type<@ChildTemplate::@Child<[@N]>> attributes {function.allow_witness} {
+// MONO-NEXT:          %[[VAL_0:[0-9a-zA-Z_.-]+]] = poly.read_const @N : !felt.type
+// MONO-NEXT:          %[[VAL_1:[0-9a-zA-Z_.-]+]] = felt.add %[[VAL_0]], %[[VAL_0]] : !felt.type, !felt.type
+// MONO-NEXT:          %[[VAL_2:[0-9a-zA-Z_.-]+]] = struct.new : <@ChildTemplate::@Child<[@N]>>
+// MONO-NEXT:          function.return %[[VAL_2]] : !struct.type<@ChildTemplate::@Child<[@N]>>
+// MONO-NEXT:        }
+// MONO-NEXT:        function.def @constrain(%[[VAL_3:[0-9a-zA-Z_.-]+]]: !struct.type<@ChildTemplate::@Child<[@N]>>) attributes {function.allow_constraint} {
+// MONO-NEXT:          function.return
+// MONO-NEXT:        }
+// MONO-NEXT:      }
+// MONO-NEXT:    }
+// MONO-NEXT:    struct.def @Main {
+// MONO-NEXT:      struct.member @b : !struct.type<@ChildTemplate::@Child<[#felt<const 3 : <"babybear">>]>>
+// MONO-NEXT:      function.def @compute() -> !struct.type<@Main> attributes {function.allow_witness} {
+// MONO-NEXT:        %[[VAL_4:[0-9a-zA-Z_.-]+]] = struct.new : <@Main>
+// MONO-NEXT:        function.return %[[VAL_4]] : !struct.type<@Main>
+// MONO-NEXT:      }
+// MONO-NEXT:      function.def @constrain(%[[VAL_5:[0-9a-zA-Z_.-]+]]: !struct.type<@Main>) attributes {function.allow_constraint} {
+// MONO-NEXT:        function.return
+// MONO-NEXT:      }
+// MONO-NEXT:    }
+// MONO-NEXT:    struct.def @Main__spec_0 {
+// MONO-NEXT:      struct.member @b : !struct.type<@Child__spec_1>
+// MONO-NEXT:      function.def @compute() -> !struct.type<@Main__spec_0> attributes {function.allow_witness} {
+// MONO-NEXT:        %[[VAL_6:[0-9a-zA-Z_.-]+]] = struct.new : <@Main__spec_0>
+// MONO-NEXT:        function.return %[[VAL_6]] : !struct.type<@Main__spec_0>
+// MONO-NEXT:      }
+// MONO-NEXT:      function.def @constrain(%[[VAL_7:[0-9a-zA-Z_.-]+]]: !struct.type<@Main__spec_0>) attributes {function.allow_constraint} {
+// MONO-NEXT:        function.return
+// MONO-NEXT:      }
+// MONO-NEXT:    } {poly.arguments = [], poly.origin = @Main, poly.specialization_id = 0 : i64}
+// MONO-NEXT:    struct.def @Child__spec_1 {
+// MONO-NEXT:      function.def @compute() -> !struct.type<@Child__spec_1> attributes {function.allow_witness} {
+// MONO-NEXT:        %[[VAL_8:[0-9a-zA-Z_.-]+]] = felt.const  3 : <"babybear">
+// MONO-NEXT:        %[[VAL_9:[0-9a-zA-Z_.-]+]] = felt.add %[[VAL_8]], %[[VAL_8]] : !felt.type<"babybear">, !felt.type<"babybear">
+// MONO-NEXT:        %[[VAL_10:[0-9a-zA-Z_.-]+]] = struct.new : <@Child__spec_1>
+// MONO-NEXT:        function.return %[[VAL_10]] : !struct.type<@Child__spec_1>
+// MONO-NEXT:      }
+// MONO-NEXT:      function.def @constrain(%[[VAL_11:[0-9a-zA-Z_.-]+]]: !struct.type<@Child__spec_1>) attributes {function.allow_constraint} {
+// MONO-NEXT:        function.return
+// MONO-NEXT:      }
+// MONO-NEXT:    } {poly.arguments = [#felt<const 3 : <"babybear">> : !felt.type<"babybear">], poly.origin = @ChildTemplate::@Child, poly.specialization_id = 1 : i64}
+// MONO-NEXT:  }
+
+
+// FLAT-LABEL: module attributes {llzk.lang, llzk.main = !struct.type<@Main>, test.scenario = "untyped_felt_unspecified_field_read"} {
+// FLAT-NEXT:    struct.def @"ChildTemplate_f<3:8:babybear>_Child" {
+// FLAT-NEXT:      function.def @compute() -> !struct.type<@"ChildTemplate_f<3:8:babybear>_Child"> attributes {function.allow_witness} {
+// FLAT-NEXT:        %[[VAL_0:[0-9a-zA-Z_.-]+]] = struct.new : <@"ChildTemplate_f<3:8:babybear>_Child">
+// FLAT-NEXT:        function.return %[[VAL_0]] : !struct.type<@"ChildTemplate_f<3:8:babybear>_Child">
+// FLAT-NEXT:      }
+// FLAT-NEXT:      function.def @constrain(%[[VAL_1:[0-9a-zA-Z_.-]+]]: !struct.type<@"ChildTemplate_f<3:8:babybear>_Child">) attributes {function.allow_constraint} {
+// FLAT-NEXT:        function.return
+// FLAT-NEXT:      }
+// FLAT-NEXT:    }
+// FLAT-NEXT:    struct.def @Main {
+// FLAT-NEXT:      struct.member @b : !struct.type<@"ChildTemplate_f<3:8:babybear>_Child">
+// FLAT-NEXT:      function.def @compute() -> !struct.type<@Main> attributes {function.allow_witness} {
+// FLAT-NEXT:        %[[VAL_2:[0-9a-zA-Z_.-]+]] = struct.new : <@Main>
+// FLAT-NEXT:        function.return %[[VAL_2]] : !struct.type<@Main>
+// FLAT-NEXT:      }
+// FLAT-NEXT:      function.def @constrain(%[[VAL_3:[0-9a-zA-Z_.-]+]]: !struct.type<@Main>) attributes {function.allow_constraint} {
+// FLAT-NEXT:        function.return
+// FLAT-NEXT:      }
+// FLAT-NEXT:    }
+// FLAT-NEXT:  }
+
+// -----
+
+// An untyped local forwarding binding preserves its field during struct monomorphization.
+module attributes {llzk.lang, llzk.main = !struct.type<@Outer::@Parent<[#felt<const 2013265924 : !felt.type<"babybear">>]>>} {
+  poly.template @Inner {
+    poly.param @N : !felt.type
+    struct.def @Child {
+      function.def @compute() -> !struct.type<@Inner::@Child<[@N]>> {
+        %self = struct.new : !struct.type<@Inner::@Child<[@N]>>
+        function.return %self : !struct.type<@Inner::@Child<[@N]>>
+      }
+      function.def @constrain(%self: !struct.type<@Inner::@Child<[@N]>>) { function.return }
+    }
+  }
+  poly.template @Outer {
+    poly.param @Deferred
+    struct.def @Parent {
+
+      struct.member @child : !struct.type<@Inner::@Child<[@Deferred]>>
+      function.def @compute() -> !struct.type<@Outer::@Parent<[@Deferred]>> {
+        %self = struct.new : !struct.type<@Outer::@Parent<[@Deferred]>>
+        function.return %self : !struct.type<@Outer::@Parent<[@Deferred]>>
+      }
+      function.def @constrain(%self: !struct.type<@Outer::@Parent<[@Deferred]>>) { function.return }
+    }
+  }
+}
+
+// MONO-LABEL: module attributes {llzk.lang, llzk.main = !struct.type<@Parent__spec_0>} {
+// MONO-NEXT:    poly.template @Inner {
+// MONO-NEXT:      poly.param @N : !felt.type
+// MONO-NEXT:      struct.def @Child {
+// MONO-NEXT:        function.def @compute() -> !struct.type<@Inner::@Child<[@N]>> attributes {function.allow_witness} {
+// MONO-NEXT:          %[[VAL_0:[0-9a-zA-Z_.-]+]] = struct.new : <@Inner::@Child<[@N]>>
+// MONO-NEXT:          function.return %[[VAL_0]] : !struct.type<@Inner::@Child<[@N]>>
+// MONO-NEXT:        }
+// MONO-NEXT:        function.def @constrain(%[[VAL_1:[0-9a-zA-Z_.-]+]]: !struct.type<@Inner::@Child<[@N]>>) attributes {function.allow_constraint} {
+// MONO-NEXT:          function.return
+// MONO-NEXT:        }
+// MONO-NEXT:      }
+// MONO-NEXT:    }
+// MONO-NEXT:    poly.template @Outer {
+// MONO-NEXT:      poly.param @Deferred
+// MONO-NEXT:      struct.def @Parent {
+// MONO-NEXT:        struct.member @child : !struct.type<@Inner::@Child<[@Deferred]>>
+// MONO-NEXT:        function.def @compute() -> !struct.type<@Outer::@Parent<[@Deferred]>> attributes {function.allow_witness} {
+// MONO-NEXT:          %[[VAL_2:[0-9a-zA-Z_.-]+]] = struct.new : <@Outer::@Parent<[@Deferred]>>
+// MONO-NEXT:          function.return %[[VAL_2]] : !struct.type<@Outer::@Parent<[@Deferred]>>
+// MONO-NEXT:        }
+// MONO-NEXT:        function.def @constrain(%[[VAL_3:[0-9a-zA-Z_.-]+]]: !struct.type<@Outer::@Parent<[@Deferred]>>) attributes {function.allow_constraint} {
+// MONO-NEXT:          function.return
+// MONO-NEXT:        }
+// MONO-NEXT:      }
+// MONO-NEXT:    }
+// MONO-NEXT:    struct.def @Parent__spec_0 {
+// MONO-NEXT:      struct.member @child : !struct.type<@Child__spec_1>
+// MONO-NEXT:      function.def @compute() -> !struct.type<@Parent__spec_0> attributes {function.allow_witness} {
+// MONO-NEXT:        %[[VAL_4:[0-9a-zA-Z_.-]+]] = struct.new : <@Parent__spec_0>
+// MONO-NEXT:        function.return %[[VAL_4]] : !struct.type<@Parent__spec_0>
+// MONO-NEXT:      }
+// MONO-NEXT:      function.def @constrain(%[[VAL_5:[0-9a-zA-Z_.-]+]]: !struct.type<@Parent__spec_0>) attributes {function.allow_constraint} {
+// MONO-NEXT:        function.return
+// MONO-NEXT:      }
+// MONO-NEXT:    } {poly.arguments = [#felt<const 2013265924 : <"babybear">> : !felt.type<"babybear">], poly.origin = @Outer::@Parent, poly.specialization_id = 0 : i64}
+// MONO-NEXT:    struct.def @Child__spec_1 {
+// MONO-NEXT:      function.def @compute() -> !struct.type<@Child__spec_1> attributes {function.allow_witness} {
+// MONO-NEXT:        %[[VAL_6:[0-9a-zA-Z_.-]+]] = struct.new : <@Child__spec_1>
+// MONO-NEXT:        function.return %[[VAL_6]] : !struct.type<@Child__spec_1>
+// MONO-NEXT:      }
+// MONO-NEXT:      function.def @constrain(%[[VAL_7:[0-9a-zA-Z_.-]+]]: !struct.type<@Child__spec_1>) attributes {function.allow_constraint} {
+// MONO-NEXT:        function.return
+// MONO-NEXT:      }
+// MONO-NEXT:    } {poly.arguments = [#felt<const 3 : <"babybear">> : !felt.type<"babybear">], poly.origin = @Inner::@Child, poly.specialization_id = 1 : i64}
+// MONO-NEXT:  }
+
+
+// FLAT-LABEL: module attributes {llzk.lang, llzk.main = !struct.type<@"Outer_f<2013265924:8:babybear>_Parent">} {
+// FLAT-NEXT:    struct.def @"Inner_f<2013265924:8:babybear>_Child" {
+// FLAT-NEXT:      function.def @compute() -> !struct.type<@"Inner_f<2013265924:8:babybear>_Child"> attributes {function.allow_witness} {
+// FLAT-NEXT:        %[[VAL_0:[0-9a-zA-Z_.-]+]] = struct.new : <@"Inner_f<2013265924:8:babybear>_Child">
+// FLAT-NEXT:        function.return %[[VAL_0]] : !struct.type<@"Inner_f<2013265924:8:babybear>_Child">
+// FLAT-NEXT:      }
+// FLAT-NEXT:      function.def @constrain(%[[VAL_1:[0-9a-zA-Z_.-]+]]: !struct.type<@"Inner_f<2013265924:8:babybear>_Child">) attributes {function.allow_constraint} {
+// FLAT-NEXT:        function.return
+// FLAT-NEXT:      }
+// FLAT-NEXT:    }
+// FLAT-NEXT:    struct.def @"Outer_f<2013265924:8:babybear>_Parent" {
+// FLAT-NEXT:      struct.member @child : !struct.type<@"Inner_f<2013265924:8:babybear>_Child">
+// FLAT-NEXT:      function.def @compute() -> !struct.type<@"Outer_f<2013265924:8:babybear>_Parent"> attributes {function.allow_witness} {
+// FLAT-NEXT:        %[[VAL_2:[0-9a-zA-Z_.-]+]] = struct.new : <@"Outer_f<2013265924:8:babybear>_Parent">
+// FLAT-NEXT:        function.return %[[VAL_2]] : !struct.type<@"Outer_f<2013265924:8:babybear>_Parent">
+// FLAT-NEXT:      }
+// FLAT-NEXT:      function.def @constrain(%[[VAL_3:[0-9a-zA-Z_.-]+]]: !struct.type<@"Outer_f<2013265924:8:babybear>_Parent">) attributes {function.allow_constraint} {
+// FLAT-NEXT:        function.return
+// FLAT-NEXT:      }
+// FLAT-NEXT:    }
+// FLAT-NEXT:  }

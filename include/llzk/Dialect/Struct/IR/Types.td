@@ -27,21 +27,50 @@ class StructDialectType<string name, string typeMnemonic,
 def LLZK_StructType : StructDialectType<"Struct", "type"> {
   let summary = "circuit component";
   let description = [{
-    Type of a `struct` op instance. Struct values are identity-bearing, pointer-like
+    Type of a `struct.def` instance. Struct values are identity-bearing, pointer-like
     handles to mutable component instances rather than bags of member values. Copying
     a struct value copies the handle and preserves the identity of the referenced
     component; it does not duplicate the component's members, signals, or tables.
 
-    For structs that contain template parameters,
-    the type must contain a list of attributes that instantiate the template
-    parameters, one per parameter. Each attribute must be one of the following:
-      - IntegerAttr (with IndexType), specifying a fixed parameter value; the
+    A supplied argument list has one entry per `poly.param` in the `poly.template`
+    containing the referenced `struct.def`, in declaration order. For a definition
+    with no template parameters, the list may be omitted or written as `[]`.
+    Each argument must be one of the following:
+      - IntegerAttr (with index or i1 type), specifying a fixed parameter value; the
         wildcard (`?`) is not allowed
-      - SymbolRefAttr, specifying a parameter value defined by a struct parameter
-        or global constant
-      - AffineMapAttr, for an array of struct elements whose template parameters
-        vary based on some fixed pattern.
-      - TypeAttr, for specifying a type parameter.
+      - FeltConstAttr, specifying a finite-field parameter value.
+      - SymbolRefAttr, referencing a template binding or a constant `global.def`.
+      - AffineMapAttr, for a varying parameter that is unrestricted or restricted
+        to `index` or `i1`.
+      - TypeAttr, specifying a type; a `!poly.tvar` restriction also accepts a
+        symbol naming a type-valued `poly.param`.
+
+    Symbolic arguments referencing template bindings without a type restriction are checked during
+    instantiation, once their values are resolved; the resolved arguments must then satisfy the
+    parameter restrictions. A type variable within the `poly.template` body can only reference
+    parameters with a `!poly.tvar` restriction or no restriction.
+    A constant global used as a parameter must match the declared parameter type, allowing a specific felt field
+    to refine a fieldless felt restriction; they do not use the cross-type numeric conversions
+    described below.
+    A local `poly.param` or `poly.expr` binding typed as `i1` or felt may still be passed as an
+    argument to an `index` parameter (and an `index` binding to an `i1` or felt parameter),
+    deferring value conversion and range checks to monomorphization.
+    Monomorphization checks conversion values: felt-to-index requires a known field and a reduced
+    value in the nonnegative signed 64-bit range, and index-to-`i1` requires zero or one.
+
+    A felt restriction accepts integer literals. A fieldless felt restriction also accepts
+    fieldless or explicitly fielded felt constants and symbols. A concrete field supplied
+    to a fieldless parameter refines every fieldless felt type in the specialized definition,
+    including nested aggregate types, constants, function signatures, and region arguments.
+    A felt constant resolved from an untyped binding can also select this field. The concrete
+    field remains part of the specialized arguments and types, distinguishing specializations
+    using different fields. Conflicting fields for a shared fieldless type are rejected.
+    Partial instantiations retain this default type by adding a `poly.felt_type` attribute so later
+    instantiation passes also refine newly resolved type arguments.
+    A fielded felt restriction accepts a fieldless felt literal by assigning it the required field.
+    Explicitly fielded constants and typed felt symbols must already have the matching field;
+    a symbol declared with a fieldless felt type therefore cannot satisfy a fielded restriction.
+    Restrictions also apply recursively to type arguments, including in `llzk.main`.
 
     ```llzk
     // Type for struct `A` with no parameters.

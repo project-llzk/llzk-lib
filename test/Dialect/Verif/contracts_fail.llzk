@@ -253,7 +253,7 @@ module attributes {llzk.lang} {
     }
 
     verif.contract @Wrapper for @SpecTemplate::@token () {
-      // expected-error@+1 {{'verif.include' op instantiation value '#felt<const 9> : !felt.type' is not compatible with parameter "@N" type restriction 'index'}}
+      // expected-error@+1 {{'verif.include' op instantiation argument '#felt<const 9> : !felt.type' is not compatible with parameter "@N" type restriction 'index'}}
       verif.include @SpecTemplate::@Base<[#felt<const 9>]>() : () -> ()
     }
   }
@@ -266,7 +266,9 @@ module attributes {llzk.lang} {
 // target's function signature.
 module attributes {llzk.lang} {
   poly.template @IncludeLocalParamTypeMismatch {
+    // expected-note@+1 {{instantiation argument symbol defined here}}
     poly.param @N : index
+    // expected-note@+1 {{parameter restriction declared here}}
     poly.param @F : !felt.type
 
     function.def @token() {
@@ -279,7 +281,7 @@ module attributes {llzk.lang} {
     }
 
     verif.contract @Wrapper for @IncludeLocalParamTypeMismatch::@token () {
-      // expected-error@+1 {{'verif.include' op instantiation value '@N' is not compatible with parameter "@F" type restriction '!felt.type'}}
+      // expected-error@+1 {{'verif.include' op instantiation argument '@N' is not compatible with parameter "@F" type restriction '!felt.type'}}
       verif.include @IncludeLocalParamTypeMismatch::@Base<[@N, @N]>() : () -> ()
     }
   }
@@ -291,8 +293,10 @@ module attributes {llzk.lang} {
 // poly.param.
 module attributes {llzk.lang} {
   poly.template @IncludeLocalExprTypeMismatch {
+    // expected-note@+1 {{parameter restriction declared here}}
     poly.param @F : !felt.type
 
+    // expected-note@+1 {{instantiation argument symbol defined here}}
     poly.expr @Index {
       %index = arith.constant 0 : index
       poly.yield %index : index
@@ -308,7 +312,7 @@ module attributes {llzk.lang} {
     }
 
     verif.contract @Wrapper for @IncludeLocalExprTypeMismatch::@token () {
-      // expected-error@+1 {{'verif.include' op instantiation value '@Index' is not compatible with parameter "@F" type restriction '!felt.type'}}
+      // expected-error@+1 {{'verif.include' op instantiation argument '@Index' is not compatible with parameter "@F" type restriction '!felt.type'}}
       verif.include @IncludeLocalExprTypeMismatch::@Base<[@Index]>() : () -> ()
     }
   }
@@ -1336,9 +1340,11 @@ module attributes {llzk.lang} {
 // A constant global must satisfy a template parameter restriction even when
 // that parameter cannot be inferred from the included contract's signature.
 module attributes {llzk.lang} {
+  // expected-note@+1 {{instantiation argument symbol defined here}}
   global.def const @F : !felt.type = 7
 
   poly.template @SpecTemplate {
+    // expected-note@+1 {{parameter restriction declared here}}
     poly.param @N : index
 
     function.def @token() {
@@ -1356,7 +1362,7 @@ module attributes {llzk.lang} {
   }
 
   verif.contract @Wrapper for @wrapper_entry () {
-    // expected-error@+1 {{'verif.include' op instantiation value '@F' is not compatible with parameter "@N" type restriction 'index'}}
+    // expected-error@+1 {{'verif.include' op instantiation argument '@F' is not compatible with parameter "@N" type restriction 'index'}}
     verif.include @SpecTemplate::@Base<[@F]>() : () -> ()
   }
 }

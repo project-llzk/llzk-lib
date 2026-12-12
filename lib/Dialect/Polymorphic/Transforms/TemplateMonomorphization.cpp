@@ -12,14 +12,13 @@
 #include "TemplateInstantiation.h"
 
 #include "llzk/Dialect/Array/IR/Types.h"
-#include "llzk/Dialect/Felt/IR/Ops.h"
+#include "llzk/Dialect/Felt/IR/Attrs.h"
 #include "llzk/Dialect/Polymorphic/Transforms/TransformationPasses.h"
 #include "llzk/Util/Compare.h"
 #include "llzk/Util/DynamicAPIntHelper.h"
 #include "llzk/Util/SymbolHelper.h"
 #include "llzk/Util/Walk.h"
 
-#include <mlir/Dialect/Arith/IR/Arith.h>
 #include <mlir/IR/AttrTypeSubElements.h>
 #include <mlir/IR/Builders.h>
 #include <mlir/IR/Diagnostics.h>
@@ -118,7 +117,8 @@ FailureOr<ArrayAttr> normalizeTypedArguments(
           }
         } else if (
             auto felt = dyn_cast<FeltConstAttr>(argument);
-            felt && (felt.getType() == feltType || !felt.getType().getFieldName())
+            felt &&
+            (felt.getType() == feltType || !felt.getType().hasField() || !feltType.hasField())
         ) {
           // Fieldless arguments acquire the parameter's field below when known;
           // otherwise their exact raw literals must survive specialization.
@@ -126,14 +126,18 @@ FailureOr<ArrayAttr> normalizeTypedArguments(
           if (feltType.hasField()) {
             number = feltType.getField().reduce(number);
           }
-          value = FeltConstAttr::get(source->getContext(), number, feltType);
+          value = FeltConstAttr::get(
+              source->getContext(), number, feltType.hasField() ? feltType : felt.getType()
+          );
         }
       }
       bool matches = false;
       if (isa<TypeVarType>(*expected)) {
         matches = isa<TypeAttr>(value);
       } else if (auto typed = dyn_cast<TypedAttr>(value)) {
-        matches = typed.getType() == *expected;
+        matches = typed.getType() == *expected ||
+                  (isa<FeltType>(*expected) && !cast<FeltType>(*expected).hasField() &&
+                   isa<FeltType>(typed.getType()));
       }
       if (!matches) {
         return site->emitError() << kind << " argument " << argument
@@ -349,8 +353,11 @@ class TemplateInstantiationWorklist {
         return classifyAttrConcreteness(arg) == AttrConcreteness::Wildcard;
       });
       if (needsInference) {
-        auto result =
-            call.unifyTypeSignatureWithNamespace(source.getFunctionType(), targetNamespace);
+        auto targetType = getTemplateCallType(call, source);
+        if (failed(targetType)) {
+          return failure();
+        }
+        auto result = call.unifyTypeSignatureWithNamespace(*targetType, targetNamespace);
         if (failed(result)) {
           return call.emitError("cannot infer concrete function specialization");
         }
@@ -387,21 +394,6 @@ class TemplateInstantiationWorklist {
       return failure();
     }
     return SpecializationKey(source.getOperation(), *normalized);
-  }
-
-  /// Substitute explicit arguments on nested calls before discovering their targets.
-  static void
-  convertCallArguments(Operation *clone, const StructSpecializationDiscovery::Bindings &bindings) {
-    TemplateTypeConverter converter(bindings);
-    clone->walk([&converter](function::CallOp call) {
-      if (auto parameters = call.getTemplateParamsAttr()) {
-        SmallVector<Attribute> values;
-        for (Attribute parameter : parameters) {
-          values.push_back(converter.convertAttr(parameter));
-        }
-        call.setTemplateParamsAttr(ArrayAttr::get(call.getContext(), values));
-      }
-    });
   }
 
   /// Bind concrete template parameters and evaluate the source's template
@@ -550,9 +542,8 @@ class TemplateInstantiationWorklist {
       functionCloneToId[clone.getOperation()] = id;
       functionEntries.push_back({source, clone, {}, active, false, call.getLoc()});
       convertCalleesInPlace(clone, bindings);
-      convertCallArguments(clone, bindings);
       SmallVector<Diagnostic> diagnostics;
-      if (failed(substituteFunctionBody(clone, bindings, diagnostics))) {
+      if (failed(substituteFunctionBody(clone, bindings, diagnostics, templ))) {
         return failure();
       }
       if (failed(diagnoseUnresolvedBinding(
@@ -619,7 +610,11 @@ class TemplateInstantiationWorklist {
       return failure();
     }
     auto bindings = std::move(*evaluated);
-    TemplateTypeConverter parameterConverter(bindings);
+    auto fieldType = getTemplateFeltType(templ, bindings);
+    if (failed(fieldType)) {
+      return failure();
+    }
+    TemplateTypeConverter parameterConverter(bindings, *fieldType);
     auto reads = source.walk([&bindings, &parameterConverter](ConstReadOp read) -> WalkResult {
       return WalkResult(resolveConstReadBinding(
           read, bindings.lookup(read.getConstNameAttr()),
@@ -638,15 +633,6 @@ class TemplateInstantiationWorklist {
     structCloneToId[clone.getOperation()] = id;
     structEntries.push_back({source, clone, {}});
     convertCalleesInPlace(clone, bindings);
-    clone.walk([&parameterConverter](function::CallOp call) {
-      if (auto parameters = call.getTemplateParamsAttr()) {
-        SmallVector<Attribute> values;
-        for (Attribute parameter : parameters) {
-          values.push_back(parameterConverter.convertAttr(parameter));
-        }
-        call.setTemplateParamsAttr(ArrayAttr::get(call.getContext(), values));
-      }
-    });
     if (!names || names.empty()) {
       StructType canonicalSelf = source.getType();
       AttrTypeReplacer selfTypes;
@@ -661,34 +647,8 @@ class TemplateInstantiationWorklist {
       );
       selfTypes.recursivelyReplaceElementsIn(clone, true, false, true);
     }
-    // Materialize reads with the same conversions used by expression discovery.
-    auto constants = clone.walk([&bindings, &parameterConverter](ConstReadOp read) -> WalkResult {
-      auto value = resolveConstReadBinding(
-          read, bindings.lookup(read.getConstNameAttr()),
-          parameterConverter.convertType(read.getType())
-      );
-      if (failed(value)) {
-        return WalkResult::interrupt();
-      }
-      if (!*value) {
-        return WalkResult::advance();
-      }
-      OpBuilder builder(read);
-      Value constant;
-      if (auto felt = dyn_cast<FeltConstAttr>(*value)) {
-        constant = FeltConstantOp::create(builder, read.getLoc(), felt);
-      } else {
-        constant = arith::ConstantOp::create(builder, read.getLoc(), cast<TypedAttr>(*value));
-      }
-      read.replaceAllUsesWith(constant);
-      read.erase();
-      return WalkResult::advance();
-    });
-    if (constants.wasInterrupted()) {
-      return failure();
-    }
     SmallVector<Diagnostic> diagnostics;
-    if (failed(substituteStructBody(clone, source.getType(), bindings, diagnostics))) {
+    if (failed(substituteStructBody(clone, source.getType(), bindings, diagnostics, templ))) {
       return failure();
     }
     if (failed(diagnoseUnresolvedBinding(

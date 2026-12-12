@@ -174,9 +174,14 @@ static FuncDefOp cloneFunctionWithConvertedCallees(
 
 /// Create a partial template with its remaining parameters in binding order.
 /// The caller owns insertion and populating the specialized definitions and expressions.
-static TemplateOp createPartialInstantiationTemplate(
-    TemplateOp sourceTemplate, const InstantiationLayout &layout, SymbolTableCollection &tables
+static FailureOr<TemplateOp> createPartialInstantiationTemplate(
+    TemplateOp sourceTemplate, const InstantiationLayout &layout, SymbolTableCollection &tables,
+    const DenseMap<Attribute, Attribute> &bindings
 ) {
+  auto fieldType = getTemplateFeltType(sourceTemplate, bindings);
+  if (failed(fieldType)) {
+    return failure();
+  }
   TemplateOp newTemplate = sourceTemplate.cloneWithoutRegions();
   newTemplate.setSymName(layout.templateNameWithAttrs);
   setInstantiationNamePattern(newTemplate, layout.namePattern);
@@ -187,6 +192,10 @@ static TemplateOp createPartialInstantiationTemplate(
     Operation *paramOp = tables.getSymbolTable(sourceTemplate).lookup(nameSym.getAttr());
     assert(paramOp && "symbol must exist");
     body.push_back(paramOp->clone());
+  }
+  if (*fieldType) {
+    newTemplate->setAttr(TEMPLATE_FELT_TYPE_ATTR, TypeAttr::get(*fieldType));
+    specializeFeltTypes(newTemplate, *fieldType);
   }
   return newTemplate;
 }
@@ -808,7 +817,9 @@ class StructCloner {
 
     // Evaluate any poly.expr symbols whose param dependencies are now concrete; add them to the
     // map so ClonedBodyConstReadOpPattern can replace uses of those symbols too.
-    evaluateTemplateExprs(parentTemplate, paramNameToConcrete);
+    if (failed(evaluateTemplateExprs(parentTemplate, paramNameToConcrete))) {
+      return failure();
+    }
 
     // Clone the original struct.
     StructDefOp newStruct = origStruct.clone();
@@ -827,8 +838,14 @@ class StructCloner {
       typeAtCallerSymPieces.pop_back();
     } else { // PARTIAL INSTANTIATION CASE
       // Clone the template and set instantiated name.
-      TemplateOp newTemplate =
-          createPartialInstantiationTemplate(parentTemplate, layout, symTables);
+      auto partial = createPartialInstantiationTemplate(
+          parentTemplate, layout, symTables, paramNameToConcrete
+      );
+      if (failed(partial)) {
+        newStruct->erase();
+        return failure();
+      }
+      TemplateOp newTemplate = *partial;
 
       // Insert the struct into the template and the template into the module. Use the
       // `SymbolTable::insert()` function so that the name will be made unique if necessary.
@@ -864,7 +881,8 @@ class StructCloner {
             newStruct, typeAtDef, paramNameToConcrete,
             tracker_.delayedDiagnosticSet(
                 llvm::cast<StructType>(tracker_.scopeType(newRemoteType, rootMod))
-            )
+            ),
+            parentTemplate
         ))) {
       LLVM_DEBUG(llvm::dbgs() << "[StructCloner]   instantiating body of struct failed \n");
       assert(insertedCloneRoot && "clone root must have been inserted before body conversion");
@@ -1638,10 +1656,13 @@ private:
 /// that `CallOp` in the converted function are valid for their respective targets (we can emit a
 /// more helpful error at this point rather than discovering it later when verifying the module).
 static LogicalResult applyBodyConversions(
-    CallOp op, FuncDefOp newFunc, const DenseMap<Attribute, Attribute> &paramNameToConcrete
+    CallOp op, FuncDefOp newFunc, const DenseMap<Attribute, Attribute> &paramNameToConcrete,
+    TemplateOp sourceTemplate
 ) {
   SmallVector<Diagnostic> delayedDiagnostics;
-  if (failed(substituteFunctionBody(newFunc, paramNameToConcrete, delayedDiagnostics))) {
+  if (failed(
+          substituteFunctionBody(newFunc, paramNameToConcrete, delayedDiagnostics, sourceTemplate)
+      )) {
     return failure();
   }
   LLVM_DEBUG(llvm::dbgs() << "[InstantiateFuncAtCallOp]   instantiated clone: " << newFunc << '\n');
@@ -1696,7 +1717,9 @@ static LogicalResult copyReferencedTemplateExprs(
     }
 
     auto clonedExpr = llvm::cast<TemplateExprOp>(expr->clone());
-    if (failed(substituteTemplateExprBody(clonedExpr, paramNameToConcrete, delayedDiagnostics))) {
+    if (failed(substituteTemplateExprBody(
+            clonedExpr, paramNameToConcrete, delayedDiagnostics, parentTemplate
+        ))) {
       clonedExpr->erase();
       return failure();
     }
@@ -1836,7 +1859,9 @@ public:
       return failure();
     }
 
-    evaluateTemplateExprs(parentTemplate, paramNameToConcrete);
+    if (failed(evaluateTemplateExprs(parentTemplate, paramNameToConcrete))) {
+      return failure();
+    }
 
     FailureOr<InstantiationLayout> layoutResult =
         buildInstantiationLayout(parentTemplate, op.getTemplateParamsAttr(), paramNameToConcrete);
@@ -1886,18 +1911,23 @@ private:
   FailureOr<UnificationMap> unifyTypeSignature(
       CallOp op, FuncDefOp callTgt, ArrayRef<StringRef> calleeNamespace, PatternRewriter &rewriter
   ) const {
+    auto specialized = getTemplateCallType(op, callTgt);
+    if (failed(specialized)) {
+      return failure();
+    }
+    FunctionType targetType = *specialized;
     FailureOr<UnificationMap> unifyResult =
-        op.unifyTypeSignatureWithNamespace(callTgt.getFunctionType(), calleeNamespace);
+        op.unifyTypeSignatureWithNamespace(targetType, calleeNamespace);
     if (succeeded(unifyResult)) {
       if (!callSignatureUnifies(
-              op.getTypeSignature(), callTgt.getFunctionType(), calleeNamespace, tracker_,
+              op.getTypeSignature(), targetType, calleeNamespace, tracker_,
               /*allowUnresolvedStructs=*/true, op
           )) {
         return rewriter.notifyMatchFailure(op, [&](Diagnostic &diag) {
           diag.append("cannot instantiate function because the complete call signature has ")
               .append("conflicting template bindings");
           appendCallBindingConflictLocation(
-              diag, op.getTypeSignature(), callTgt.getFunctionType(), calleeNamespace, tracker_,
+              diag, op.getTypeSignature(), targetType, calleeNamespace, tracker_,
               /*allowUnresolvedStructs=*/true, op
           );
           diag.attachNote(callTgt.getLoc()).append("target function declared here");
@@ -2092,7 +2122,7 @@ private:
         llvm::dbgs() << "[InstantiateFuncAtCallOp]  created full instantiation function: "
                      << actualNewFuncName << '\n'
     );
-    if (failed(applyBodyConversions(op, newFunc, paramNameToConcrete))) {
+    if (failed(applyBodyConversions(op, newFunc, paramNameToConcrete, parentTemplate))) {
       LLVM_DEBUG(
           llvm::dbgs() << "[InstantiateFuncAtCallOp]   body conversion failed for "
                        << actualNewFuncName << '\n'
@@ -2138,7 +2168,12 @@ private:
       );
       return cachedCallee;
     }
-    TemplateOp newTemplate = createPartialInstantiationTemplate(parentTemplate, layout, symTables);
+    auto partial =
+        createPartialInstantiationTemplate(parentTemplate, layout, symTables, paramNameToConcrete);
+    if (failed(partial)) {
+      return failure();
+    }
+    TemplateOp newTemplate = *partial;
     Block &newTemplateBody = newTemplate.getBodyRegion().front();
 
     // Clone and partially convert the function (concretize only the concrete params).
@@ -2181,7 +2216,7 @@ private:
       }
     }
     for (FuncDefOp copiedFunc : copiedFuncs) {
-      if (succeeded(applyBodyConversions(op, copiedFunc, paramNameToConcrete))) {
+      if (succeeded(applyBodyConversions(op, copiedFunc, paramNameToConcrete, parentTemplate))) {
         continue;
       }
       StringAttr newFuncName = copiedFunc.getSymNameAttr();
