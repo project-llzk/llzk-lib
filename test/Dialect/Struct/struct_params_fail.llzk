@@ -1096,36 +1096,6 @@ module attributes {llzk.lang} {
 
 // -----
 
-// A felt-restricted parameter cannot defer an affine map.
-#map = affine_map<(i) -> (i)>
-module attributes {llzk.lang} {
-  poly.template @T {
-    poly.param @N : !felt.type<"bn128">
-
-    struct.def @S {
-      function.def @compute() -> !struct.type<@T::@S<[@N]>> {
-        %self = struct.new : !struct.type<@T::@S<[@N]>>
-        function.return %self : !struct.type<@T::@S<[@N]>>
-      }
-      function.def @constrain(%self: !struct.type<@T::@S<[@N]>>) { function.return }
-    }
-  }
-
-  struct.def @Use {
-    // expected-error@+1 {{instantiation argument 'affine_map<(d0) -> (d0)>' is not compatible with parameter "@N" type restriction '!felt.type<"bn128">'}}
-    struct.member @value : !struct.type<@T::@S<[#map]>>
-
-    function.def @compute() -> !struct.type<@Use> {
-      %self = struct.new : !struct.type<@Use>
-      function.return %self : !struct.type<@Use>
-    }
-    function.def @constrain(%self: !struct.type<@Use>) { function.return }
-  }
-}
-
-
-// -----
-
 // Global symbols retain strict types rather than local numeric forwarding.
 module attributes {llzk.lang} {
   // expected-note@+1 {{instantiation argument symbol defined here}}

@@ -41,7 +41,8 @@ def LLZK_StructType : StructDialectType<"Struct", "type"> {
       - FeltConstAttr, specifying a finite-field parameter value.
       - SymbolRefAttr, referencing a template binding or a constant `global.def`.
       - AffineMapAttr, for a varying parameter that is unrestricted or restricted
-        to `index` or `i1`.
+        to `index`, `i1`, or felt. Its integer result is converted to the declared
+        parameter type during specialization using the same rules as a concrete integer argument.
       - TypeAttr, specifying a type; a `!poly.tvar` restriction also accepts a
         symbol naming a type-valued `poly.param`.
 

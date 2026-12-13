@@ -22,7 +22,7 @@ namespace llzk::component {
 namespace {
 
 /// Check a concrete struct argument against its declared restriction. With a restriction,
-/// affine maps are valid only for index or integer parameters; a fieldless felt constant
+/// affine maps are valid for numeric parameters; a fieldless felt constant
 /// satisfies any felt restriction, while a fielded felt constant requires a fieldless or matching
 /// field restriction. StructType::verify has already checked IntegerAttr types. Numeric argument
 /// values are converted and checked during template normalization.
@@ -32,7 +32,7 @@ bool isCompatibleTemplateArgument(Attribute value, Type restriction) {
   }
 
   if (isa<AffineMapAttr>(value)) {
-    return isa<IndexType, IntegerType>(restriction);
+    return isa<IndexType, IntegerType, felt::FeltType>(restriction);
   }
 
   if (felt::FeltType feltType = dyn_cast<felt::FeltType>(restriction)) {
