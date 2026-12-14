@@ -184,8 +184,11 @@ class PassImpl : public llzk::impl::InferDeterminismAttributePassBase<PassImpl> 
 
     // Assuming this skips function declarations
     for (const auto *node : llvm::post_order(callGraph)) {
-      if (!node->isExternal()) {
-        processCallable(node->getCalledFunction(), solver, tables);
+      if (node->isExternal()) {
+        continue;
+      }
+      if (auto funcDef = mlir::dyn_cast<function::FuncDefOp>(node->getCalledFunction())) {
+        processCallable(funcDef, solver, tables);
       }
     }
   }
