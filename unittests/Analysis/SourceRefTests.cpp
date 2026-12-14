@@ -38,6 +38,7 @@
 #include <gtest/gtest.h>
 #include <set>
 #include <string>
+#include <type_traits>
 #include <utility>
 
 using namespace mlir;
@@ -52,6 +53,9 @@ static_assert(CanGetSuffix<SourceRef &>);
 static_assert(CanGetSuffix<const SourceRef &>);
 static_assert(!CanGetSuffix<SourceRef &&>);
 static_assert(!CanGetSuffix<const SourceRef &&>);
+
+static_assert(!std::is_copy_constructible_v<TranslationMap::Index>);
+static_assert(!std::is_copy_assignable_v<TranslationMap::Index>);
 
 class SourceRefTests : public LLZKTest {
 protected:

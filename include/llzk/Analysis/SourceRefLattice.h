@@ -194,8 +194,15 @@ public:
   };
 
   /// Folded translation entries indexed by prefix root.
+  /// The root lists point into this index's own entries, so copying them would
+  /// leave the copy pointing into the original index.
   class Index {
   public:
+    Index() = default;
+    Index(const Index &) = delete;
+    Index &operator=(const Index &) = delete;
+
+    /// The returned view and its entry pointers are valid only for the lifetime of this index.
     llvm::ArrayRef<const Entry *> getEntriesForRoot(mlir::Value root) const;
 
   private:
@@ -223,7 +230,9 @@ public:
   Storage::const_iterator end() const { return entries.end(); }
   size_t size() const { return entries.size(); }
 
-  /// Return the lazily constructed folded and root-indexed translations.
+  /// Return the lazily constructed index owned by this map.
+  /// Calling set(), assigning to the map, moving from it, or destroying it invalidates
+  /// this reference and all views and entry pointers obtained from the index.
   const Index &getIndex() const;
 
 private:
