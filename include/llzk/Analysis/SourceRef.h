@@ -523,6 +523,8 @@ mlir::raw_ostream &operator<<(mlir::raw_ostream &os, const SourceRef &rhs);
 
 /* SourceRefSet */
 
+/// Pre-size at construction to keep small sets compact. Reserve capacity before
+/// bulk inserts of known size to avoid repeated rehashing.
 class SourceRefSet : public llvm::DenseSet<SourceRef> {
   using Base = llvm::DenseSet<SourceRef>;
 
