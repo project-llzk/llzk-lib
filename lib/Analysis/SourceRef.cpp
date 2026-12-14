@@ -118,6 +118,11 @@ bool SourceRefIndex::hasUnboundedUpperBound() const {
   return isIndexRange() && getIndexRange().second == ShapedType::kDynamic;
 }
 
+bool SourceRefIndex::isNonEmptyRange() const {
+  const auto *range = std::get_if<IndexRange>(&index);
+  return range && (hasUnboundedUpperBound() || range->first < range->second);
+}
+
 void SourceRefIndex::print(raw_ostream &os) const {
   if (isMember()) {
     os << '@' << getMember().getName();
@@ -200,16 +205,33 @@ bool SourceRefIndex::overlaps(const SourceRefIndex &rhs) const {
     return rhs.overlaps(*this);
   }
   if (isIndexRange() && rhs.isIndexRange()) {
-    auto [lhsLow, lhsHigh] = getIndexRange();
-    auto [rhsLow, rhsHigh] = rhs.getIndexRange();
-    if ((!hasUnboundedUpperBound() && lhsLow >= lhsHigh) ||
-        (!rhs.hasUnboundedUpperBound() && rhsLow >= rhsHigh)) {
+    if (!isNonEmptyRange() || !rhs.isNonEmptyRange()) {
       return false;
     }
+    auto [lhsLow, lhsHigh] = getIndexRange();
+    auto [rhsLow, rhsHigh] = rhs.getIndexRange();
     return (rhs.hasUnboundedUpperBound() || lhsLow < rhsHigh) &&
            (hasUnboundedUpperBound() || rhsLow < lhsHigh);
   }
   return *this == rhs;
+}
+
+std::optional<SourceRefIndex> SourceRefIndex::intersect(const SourceRefIndex &rhs) const {
+  if (!overlaps(rhs)) {
+    return std::nullopt;
+  }
+  if (!isIndexRange()) {
+    return *this;
+  }
+  if (!rhs.isIndexRange()) {
+    return rhs;
+  }
+  auto [low, high] = getIndexRange();
+  auto [rhsLow, rhsHigh] = rhs.getIndexRange();
+  if (hasUnboundedUpperBound() || (!rhs.hasUnboundedUpperBound() && rhsHigh < high)) {
+    high = rhsHigh;
+  }
+  return SourceRefIndex(std::max(low, rhsLow), high);
 }
 
 /* SourceRef */
@@ -419,34 +441,34 @@ bool SourceRef::hasOverlappingPrefix(const SourceRef &prefix) const {
          hasOverlappingPathPrefix(path, prefix.path);
 }
 
+llvm::PointerUnion<Value, Operation *> SourceRef::getOverlapRoot() const {
+  if (isConstant()) {
+    return {};
+  }
+  FuncDefOp selfFunction;
+  if (auto createOp = dyn_cast_if_present<CreateStructOp>(value.getDefiningOp())) {
+    auto func = createOp->getParentOfType<FuncDefOp>();
+    if (func && func.isStructCompute() && func.getSelfValueFromCompute() == value) {
+      selfFunction = func;
+    }
+  } else if (auto arg = getBlockArgument(); succeeded(arg) && arg->getArgNumber() == 0) {
+    auto func = dyn_cast_if_present<FuncDefOp>(arg->getOwner()->getParentOp());
+    if (func && func.isStructConstrain() && func.getSelfValueFromConstrain() == *arg) {
+      selfFunction = func;
+    }
+  }
+  if (selfFunction) {
+    if (auto owner = selfFunction->getParentOfType<StructDefOp>()) {
+      return owner.getOperation();
+    }
+  }
+  return value;
+}
+
 bool SourceRef::overlaps(const SourceRef &rhs) const {
-  auto getSelfStruct = [](const SourceRef &ref) -> StructDefOp {
-    if (auto createOp = dyn_cast_if_present<CreateStructOp>(ref.value.getDefiningOp())) {
-      auto func = createOp->getParentOfType<FuncDefOp>();
-      if (!func || !func.isStructCompute() || func.getSelfValueFromCompute() != ref.value) {
-        return nullptr;
-      }
-      return func->getParentOfType<StructDefOp>();
-    }
-    auto blockArg = ref.getBlockArgument();
-    if (failed(blockArg)) {
-      return nullptr;
-    }
-    auto func = dyn_cast_if_present<FuncDefOp>(blockArg->getOwner()->getParentOp());
-    return func && func.isStructConstrain() && func.getSelfValueFromConstrain() == *blockArg
-               ? func->getParentOfType<StructDefOp>()
-               : nullptr;
-  };
-  bool sameRoot = value == rhs.value;
-  if (!sameRoot) {
-    StructDefOp lhsStruct = getSelfStruct(*this);
-    StructDefOp rhsStruct = getSelfStruct(rhs);
-    sameRoot = lhsStruct && lhsStruct == rhsStruct;
-  }
-  if (isConstant() || rhs.isConstant() || !sameRoot || path.size() != rhs.path.size()) {
-    return false;
-  }
-  return hasOverlappingPathPrefix(path, rhs.path);
+  return isRooted() && rhs.isRooted() && path.size() == rhs.path.size() &&
+         (value == rhs.value || getOverlapRoot() == rhs.getOverlapRoot()) &&
+         hasOverlappingPathPrefix(path, rhs.path);
 }
 
 SourceRef SourceRef::narrowRanges(const SourceRef &rhs) const {
@@ -466,6 +488,29 @@ SourceRef SourceRef::narrowRanges(const SourceRef &rhs) const {
       index = selections[dimension];
     }
     ++dimension;
+  }
+  return result;
+}
+
+std::optional<SourceRef>
+SourceRef::intersectElementwiseIndices(const SourceRef &source, const SourceRef &query) const {
+  auto isArrayIndex = [](const SourceRefIndex &index) {
+    return index.isIndex() || index.isIndexRange();
+  };
+  SourceRef result = *this;
+  auto targetIndices = llvm::make_filter_range(result.path, isArrayIndex);
+  auto sourceIndices = llvm::make_filter_range(source.path, isArrayIndex);
+  auto queryIndices = llvm::make_filter_range(query.path, isArrayIndex);
+  auto selected = queryIndices.begin();
+  for (auto [targetIndex, sourceIndex] : llvm::zip_equal(targetIndices, sourceIndices)) {
+    auto common = targetIndex.intersect(sourceIndex);
+    if (common && selected != queryIndices.end()) {
+      common = common->intersect(*selected++);
+    }
+    if (!common) {
+      return std::nullopt;
+    }
+    targetIndex = std::move(*common);
   }
   return result;
 }

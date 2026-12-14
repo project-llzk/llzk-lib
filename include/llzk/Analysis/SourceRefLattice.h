@@ -159,7 +159,7 @@ std::optional<SourceRefIndex::IndexRange> getStaticLoopIndexRange(mlir::Value in
 /// Build a SourceRef path from an array access. For a static dimension, prefer a half-open
 /// range from getIndexRange and clamp it to the dimension. Otherwise use getConstantIndex
 /// if available, or select the whole dimension.
-std::vector<SourceRefIndex> getArrayAccessIndices(
+SourceRef::Path getArrayAccessIndices(
     array::ArrayAccessOpInterface access,
     llvm::function_ref<mlir::FailureOr<llvm::DynamicAPInt>(mlir::Value)> getConstantIndex,
     llvm::function_ref<std::optional<SourceRefIndex::IndexRange>(mlir::Value)> getIndexRange =
