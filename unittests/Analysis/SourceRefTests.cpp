@@ -3532,6 +3532,8 @@ module attributes {llzk.lang} {
   }
 };
 
+TEST_F(ConstraintCallTests, CorrespondingScalarOperands) { checkMemberOperands(false, 1); }
+TEST_F(ConstraintCallTests, CorrespondingExtractedOperands) { checkMemberOperands(true, 1); }
 TEST_F(ConstraintCallTests, StridedScalarOperands) { checkMemberOperands(false, 2); }
 
 TEST_F(ConstraintCallTests, StridedExtractedOperands) { checkMemberOperands(true, 2); }

@@ -3487,6 +3487,7 @@ ConstraintDependencyGraph::computeConstraints(DataFlowSolver &solver, AnalysisMa
         }
       }
       SourceRefRemappings translations, storageIdentities;
+      IndexedCallOperands indexedOperands;
       SmallVector<unsigned> perIteration;
       SmallVector<SmallVector<SourceRefLatticeValue, 0>> observed(operands.size());
       for (auto [arg, operand, selected] :
@@ -3499,6 +3500,17 @@ ConstraintDependencyGraph::computeConstraints(DataFlowSolver &solver, AnalysisMa
                          : SourceRefAnalysis::getDependencyState(solver, operand);
         translations.emplace_back(SourceRef(arg), std::move(value));
         if (!selected) {
+          // Keep contiguous reads and extracts compact. Equal ranges alone do not prove
+          // that two operands select the same cell or row on each iteration.
+          if (auto read = operand.getDefiningOp<ArrayAccessOpInterface>(); read && read.isRead()) {
+            if (auto address = getDirectReference(solver, operand);
+                address && hasIndexRange(*address) &&
+                llvm::equal(
+                    getGraphArrayIndices(solver, read), getReferenceArrayIndices(*address)
+                )) {
+              indexedOperands.try_emplace(arg, IndexedCallOperand {read.getIndices(), *address});
+            }
+          }
           if (preservesSourceIdentity(operand, storage)) {
             auto &identity =
                 llvm::isa<StructType>(operand.getType()) ? translations.back().second : storage;
@@ -3541,7 +3553,9 @@ ConstraintDependencyGraph::computeConstraints(DataFlowSolver &solver, AnalysisMa
           }
         }
         mergeTranslatedGraph(
-            child.translateWithIdentities(translations, callStorageIdentities, resolve),
+            child.translateWithIdentities(
+                translations, callStorageIdentities, resolve, indexedOperands
+            ),
             isInFunctionEntryBlock(fnCall)
         );
       }
@@ -3756,7 +3770,8 @@ ConstraintDependencyGraph ConstraintDependencyGraph::translate(
 
 ConstraintDependencyGraph ConstraintDependencyGraph::translateWithIdentities(
     const SourceRefRemappings &translation, const SourceRefRemappings &storageIdentities,
-    const std::function<SourceRefLatticeValue(const SourceRef &, const SourceRef &)> &resolve
+    const std::function<SourceRefLatticeValue(const SourceRef &, const SourceRef &)> &resolve,
+    const IndexedCallOperands &indexedOperands
 ) const {
   ConstraintDependencyGraph res(mod, structDef, ctx);
   // Within one call site, every occurrence of a child reference has the same translation.
@@ -3885,6 +3900,25 @@ ConstraintDependencyGraph ConstraintDependencyGraph::translateWithIdentities(
     remainingMatches -= scratch.size();
     return internalEdges.try_emplace(selection, std::move(scratch)).first->second;
   };
+  // Storage resolution can replace a read with a stored value or add selector dependencies.
+  // Only correlate endpoints that still name the selected argument or its corresponding cells.
+  auto getCallIndices = [&](const SourceRef &formal, const SourceRefSet &actuals) -> ValueRange {
+    if (indexedOperands.empty() || !formal.isRooted()) {
+      return {};
+    }
+    auto it = indexedOperands.find(*formal.getRoot());
+    if (it == indexedOperands.end()) {
+      return {};
+    }
+    auto address = it->second.address.withSuffix(formal.getPath());
+    if (!llvm::all_of(actuals, [&](const SourceRef &actual) {
+      return actual.getPath().size() == address.getPath().size() &&
+             containsSelection(address, actual);
+    })) {
+      return {};
+    }
+    return it->second.indices;
+  };
   // Contract vertices without a caller signal using their original identities in the child.
   for (const auto &[source, targets] : dependencyEdges) {
     if (targets.pairs.empty() && llvm::all_of(targets.groups, [&](unsigned id) {
@@ -3939,6 +3973,13 @@ ConstraintDependencyGraph ConstraintDependencyGraph::translateWithIdentities(
       }
       const auto &sources =
           path.source == source ? translatedSources : getTranslatedRefs(path.source);
+      auto from = getCallIndices(path.source, sources);
+      // A shared caller index pairs extracted rows. Any ranged child indices also need
+      // their own elementwise proof before we can narrow all dimensions together.
+      const bool paired =
+          !from.empty() && llvm::equal(from, getCallIndices(path.target, translatedTargets)) &&
+          (path.elementwise || !hasIndexRange(path.source)) &&
+          getReferenceArrayIndices(path.source) == getReferenceArrayIndices(path.target);
       for (const SourceRef &translatedSource : sources) {
         if (translatedSource.isConstant()) {
           continue;
@@ -3952,6 +3993,14 @@ ConstraintDependencyGraph ConstraintDependencyGraph::translateWithIdentities(
             }
             it->second.insert(translatedTarget);
           } else if (translatedSource != translatedTarget) {
+            if (paired) {
+              if (translatedTarget.intersectElementwiseIndices(
+                      translatedSource, translatedSource
+                  )) {
+                res.addDependencyEdge(translatedSource, translatedTarget, true);
+              }
+              continue;
+            }
             // Prefix translation may add or remove array dimensions. Preserve the proof
             // only when both endpoints retain their original array selections.
             res.addDependencyEdge(

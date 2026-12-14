@@ -330,10 +330,19 @@ private:
   /// @return mlir::success() if no issues were encountered, mlir::failure() otherwise
   mlir::LogicalResult computeConstraints(mlir::DataFlowSolver &solver, mlir::AnalysisManager &am);
 
+  /// A contiguous call operand and the SSA indices selecting its logical address.
+  struct IndexedCallOperand {
+    mlir::ValueRange indices;
+    SourceRef address;
+  };
+  using IndexedCallOperands = mlir::DenseMap<mlir::Value, IndexedCallOperand>;
+
   /// Translate dependencies, preserving direct aliases only through proven storage identities.
   ConstraintDependencyGraph translateWithIdentities(
       const SourceRefRemappings &translation, const SourceRefRemappings &storageIdentities,
-      const std::function<SourceRefLatticeValue(const SourceRef &, const SourceRef &)> &resolve = {}
+      const std::function<SourceRefLatticeValue(const SourceRef &, const SourceRef &)> &resolve =
+          {},
+      const IndexedCallOperands &indexedOperands = IndexedCallOperands()
   ) const;
 
   /// Merge the translated dependencies for one constrain call.
