@@ -51,7 +51,10 @@ bool isInitialized(
 ) {
   auto memberDef = read.getMemberDefOp(tables);
   const auto *state = solver.lookupState<WriteLattice>(solver.getProgramPointBefore(read));
-  return succeeded(memberDef) && state &&
+
+  // Conservatively reject a column read because it might be a different offset than what was
+  // written?
+  return succeeded(memberDef) && !memberDef->get().getColumn() && state &&
          state->checkWritten(read.getComponent(), memberDef->get());
 }
 
