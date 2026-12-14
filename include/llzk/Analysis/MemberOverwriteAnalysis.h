@@ -9,9 +9,11 @@
 
 #pragma once
 
+#include "llzk/Dialect/POD/IR/Ops.h"
 #include "llzk/Dialect/Struct/IR/Ops.h"
 
 #include <mlir/Analysis/DataFlow/DenseAnalysis.h>
+#include <mlir/Analysis/DataFlowFramework.h>
 
 #include <llvm/Support/Debug.h>
 
@@ -20,19 +22,22 @@ namespace llzk {
 /// Identifies a member of an exact struct SSA value; aliases are not resolved.
 using StructMember = std::pair<mlir::Value, llvm::StringRef>;
 
+/// Identifies a record of an exact POD SSA value
+using PodRecord = std::pair<mlir::Value, llvm::StringRef>;
+
 /// @brief Represents a set where the membership predicate can take three values: true, false, and
 /// "unknown". This is useful for building a lattice for intersection analysis. Internally, we
 /// represent the set as a mapping of struct/member pairs to "present/not present" Booleans; any
 /// element for which this mapping doesn't exist is in the default "don't know" state.
-class FuzzySet {
+template <class KeyT> class FuzzySet {
 
   using Present = bool;
 
-  llvm::DenseMap<StructMember, Present> isPresent;
-  bool _value_is(StructMember key, Present present) const {
+  llvm::DenseMap<KeyT, Present> isPresent;
+  bool _value_is(KeyT key, Present present) const {
     return isPresent.contains(key) && isPresent.at(key) == present;
   }
-  bool _set_to(StructMember key, Present present) {
+  bool _set_to(KeyT key, Present present) {
     bool changed = !_value_is(key, present);
     isPresent[key] = present;
     return changed;
@@ -43,19 +48,19 @@ class FuzzySet {
 public:
   /// @brief `key \in *this` == true (key is definitely present)
   /// @param key
-  bool contains(StructMember key) const { return _value_is(key, true); }
+  bool contains(KeyT key) const { return _value_is(key, true); }
 
   /// @brief `key \in *this` == false (key is definitely not present)
   /// @param key
-  bool doesNotContain(StructMember key) const { return _value_is(key, false); }
+  bool doesNotContain(KeyT key) const { return _value_is(key, false); }
 
   /// @brief Mark `key` as definitely present
   /// @param key
-  bool insert(StructMember key) { return _set_to(key, true); }
+  bool insert(KeyT key) { return _set_to(key, true); }
 
   /// @brief Mark `key` as definitely not present
   /// @param key
-  bool remove(StructMember key) { return _set_to(key, false); }
+  bool remove(KeyT key) { return _set_to(key, false); }
 
   /// @brief Perform an intersection in-place. If an element is only known about in one of the two
   /// sets being intersected, keep it as-is; otherwise, intersect it as normal.
@@ -64,7 +69,7 @@ public:
   bool intersect(const FuzzySet &other) {
     bool changed = false;
 
-    llvm::DenseSet<StructMember> allKeys;
+    llvm::DenseSet<KeyT> allKeys;
 
     for (auto [key, _] : isPresent) {
       allKeys.insert(key);
@@ -87,7 +92,7 @@ public:
   bool operator==(const FuzzySet &other) const = default;
 };
 
-inline llvm::raw_ostream &operator<<(llvm::raw_ostream &os, const FuzzySet &set) {
+inline llvm::raw_ostream &operator<<(llvm::raw_ostream &os, const FuzzySet<StructMember> &set) {
   os << "[ ";
   for (auto [key, c] : set.isPresent) {
     os << (c ? "" : "x") << key.first << "[@" << key.second << "] ";
@@ -96,32 +101,33 @@ inline llvm::raw_ostream &operator<<(llvm::raw_ostream &os, const FuzzySet &set)
   return os;
 }
 
-class MemberOverwriteAnalysis;
+class MemberWriteAnalysis;
 
 using Overwrite = std::pair<component::MemberWriteOp, component::MemberWriteOp>;
 
 /// Analyze the compute/product function and return overwrites and instance/member writes
 /// at its final return. The write set uses exact SSA identity, without alias resolution.
-llvm::FailureOr<std::pair<llvm::SetVector<Overwrite>, FuzzySet>>
+llvm::FailureOr<std::pair<llvm::SetVector<Overwrite>, FuzzySet<StructMember>>>
     analyzeStruct(component::StructDefOp);
 
-class MemberOverwriteLattice : public mlir::dataflow::AbstractDenseLattice {
+class WriteLattice : public mlir::dataflow::AbstractDenseLattice {
   llvm::DenseMap<StructMember, component::MemberWriteOp> mayWrites;
   llvm::SetVector<Overwrite> overwrites;
 
-  FuzzySet mustWrites;
+  FuzzySet<StructMember> memberMustWrites;
+  FuzzySet<PodRecord> podMustWrites;
 
-  friend llvm::raw_ostream &operator<<(llvm::raw_ostream &os, const MemberOverwriteLattice &lat);
-  friend llvm::FailureOr<std::pair<llvm::SetVector<Overwrite>, FuzzySet>>
+  friend llvm::raw_ostream &operator<<(llvm::raw_ostream &os, const WriteLattice &lat);
+  friend llvm::FailureOr<std::pair<llvm::SetVector<Overwrite>, FuzzySet<StructMember>>>
       analyzeStruct(component::StructDefOp);
 
 public:
   using AbstractDenseLattice::AbstractDenseLattice;
   mlir::ChangeResult join(const mlir::dataflow::AbstractDenseLattice &other) override;
 
-  bool operator==(const MemberOverwriteLattice &other) const {
-    return std::tie(mayWrites, overwrites, mustWrites) ==
-           std::tie(other.mayWrites, other.overwrites, mustWrites);
+  bool operator==(const WriteLattice &other) const {
+    return std::tie(mayWrites, overwrites, memberMustWrites) ==
+           std::tie(other.mayWrites, other.overwrites, memberMustWrites);
   }
 
   void print(llvm::raw_ostream &os) const override;
@@ -130,23 +136,27 @@ public:
   void entry();
 
   mlir::ChangeResult record(component::MemberWriteOp write);
+  mlir::ChangeResult record(pod::WritePodOp write);
 
   bool hasOverwrites() const;
   llvm::SetVector<Overwrite> getOverwrites() const;
+
   /// Whether this exact instance's member has been written on every incoming path.
   bool checkWritten(mlir::Value instance, component::MemberDefOp member) const;
+
+  /// Whether this POD's record has been written on every incoming path
+  bool checkWritten(mlir::Value pod, llvm::StringRef recordName) const;
 };
 
-/// Tracks possible overwrites and definite writes per struct SSA value and member.
-class MemberOverwriteAnalysis
-    : public mlir::dataflow::DenseForwardDataFlowAnalysis<MemberOverwriteLattice> {
+/// Tracks possible overwrites and definite writes per struct SSA value and member, as well as
+/// definite writes per pod SSA value and record
+class MemberWriteAnalysis : public mlir::dataflow::DenseForwardDataFlowAnalysis<WriteLattice> {
 public:
   using DenseForwardDataFlowAnalysis::DenseForwardDataFlowAnalysis;
-  mlir::LogicalResult visitOperation(
-      mlir::Operation *op, const MemberOverwriteLattice &before, MemberOverwriteLattice *after
-  ) override;
+  mlir::LogicalResult
+  visitOperation(mlir::Operation *op, const WriteLattice &before, WriteLattice *after) override;
 
-  void setToEntryState(MemberOverwriteLattice *lattice) override { lattice->entry(); }
+  void setToEntryState(WriteLattice *lattice) override { lattice->entry(); }
 };
 
 } // namespace llzk

@@ -46,10 +46,14 @@ bool isInitialized(
     component::MemberReadOp read, mlir::DataFlowSolver &solver, mlir::SymbolTableCollection &tables
 ) {
   auto memberDef = read.getMemberDefOp(tables);
-  const auto *state =
-      solver.lookupState<MemberOverwriteLattice>(solver.getProgramPointBefore(read));
+  const auto *state = solver.lookupState<WriteLattice>(solver.getProgramPointBefore(read));
   return succeeded(memberDef) && state &&
          state->checkWritten(read.getComponent(), memberDef->get());
+}
+
+bool isInitialized(pod::ReadPodOp read, mlir::DataFlowSolver &solver) {
+  const auto *state = solver.lookupState<WriteLattice>(solver.getProgramPointBefore(read));
+  return state && state->checkWritten(read.getPodRef(), read.getRecordName());
 }
 
 bool isLocalRead(component::MemberReadOp read) {
@@ -83,6 +87,12 @@ bool isNondeterministicOp(
     }
     if (!isInitialized(structRead, solver, tables)) {
       reporter("uninitialized struct member read");
+      return true;
+    }
+  }
+  if (auto podRead = dyn_cast<pod::ReadPodOp>(op)) {
+    if (!isInitialized(podRead, solver)) {
+      reporter("uninitialized POD member read");
       return true;
     }
   }
@@ -142,7 +152,7 @@ class PassImpl : public llzk::impl::InferDeterminismAttributePassBase<PassImpl> 
     mlir::DataFlowSolver solver;
     llzk::dataflow::loadRequiredAnalyses(solver);
 
-    solver.load<MemberOverwriteAnalysis>();
+    solver.load<MemberWriteAnalysis>();
     if (failed(solver.initializeAndRun(getOperation()))) {
       return signalPassFailure();
     }

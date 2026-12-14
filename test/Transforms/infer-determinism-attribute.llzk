@@ -92,6 +92,13 @@ module attributes {llzk.lang} {
     function.return %result : !felt.type
   }
 
+  // Writing another record does not initialize the record being read.
+  function.def @uninitialized_pod_record(%x: !felt.type) -> !felt.type {
+    %p = pod.new : !pod.type<[@initialized: !felt.type, @uninitialized: !felt.type]>
+    pod.write %p[@initialized] = %x : !pod.type<[@initialized: !felt.type, @uninitialized: !felt.type]>, !felt.type
+    %result = pod.read %p[@uninitialized] : !pod.type<[@initialized: !felt.type, @uninitialized: !felt.type]>, !felt.type
+    function.return %result : !felt.type
+  }
 }
 
 // CHECK-LABEL: module attributes {llzk.lang} {
@@ -164,6 +171,13 @@ module attributes {llzk.lang} {
 // CHECK-NEXT:    function.def @ram_load_marked(%[[VAL_30:[0-9a-zA-Z_.-]+]]: index) -> !felt.type attributes {function.allow_witness} {
 // CHECK-NEXT:      %[[VAL_31:[0-9a-zA-Z_.-]+]] = ram.load %[[VAL_30]] : !felt.type
 // CHECK-NEXT:      function.return %[[VAL_31]] : !felt.type
+// CHECK-NEXT:    }
+// CHECK-LABEL:   function.def @uninitialized_pod_record(
+// CHECK-SAME:                                           %[[VAL_0:[0-9a-zA-Z_.-]+]]: !felt.type) -> !felt.type {
+// CHECK-NEXT:      %[[VAL_1:[0-9a-zA-Z_.-]+]] = pod.new : <[@initialized: !felt.type, @uninitialized: !felt.type]>
+// CHECK-NEXT:      pod.write %[[VAL_1]][@initialized] = %[[VAL_0]] : <[@initialized: !felt.type, @uninitialized: !felt.type]>, !felt.type
+// CHECK-NEXT:      %[[VAL_2:[0-9a-zA-Z_.-]+]] = pod.read %[[VAL_1]][@uninitialized] : <[@initialized: !felt.type, @uninitialized: !felt.type]>, !felt.type
+// CHECK-NEXT:      function.return %[[VAL_2]] : !felt.type
 // CHECK-NEXT:    }
 // CHECK-NEXT:  }
 
