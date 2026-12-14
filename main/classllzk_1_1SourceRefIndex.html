@@ -162,6 +162,8 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:ad01ad534c696d0d1ce96f1d3f4c37c9c" id="r_ad01ad534c696d0d1ce96f1d3f4c37c9c"><td class="memItemLeft">&#160;</td><td class="memItemRight"><a class="el" href="#ad01ad534c696d0d1ce96f1d3f4c37c9c">SourceRefIndex</a> (<a class="el" href="#aab4ef4b7eaa659094577a744425dc6df">IndexRange</a> r)</td></tr>
 <tr class="memitem:a94e446243bdb94db3b95849e924c84b6" id="r_a94e446243bdb94db3b95849e924c84b6"><td class="memItemLeft">bool&#160;</td><td class="memItemRight"><a class="el" href="#a94e446243bdb94db3b95849e924c84b6">hasUnboundedUpperBound</a> () const</td></tr>
 <tr class="memdesc:a94e446243bdb94db3b95849e924c84b6"><td class="mdescLeft">&#160;</td><td class="mdescRight">Whether this range has no finite upper bound.  <br /></td></tr>
+<tr class="memitem:af8a0d7a4dafec182a04a6dd1bbd64ed3" id="r_af8a0d7a4dafec182a04a6dd1bbd64ed3"><td class="memItemLeft">bool&#160;</td><td class="memItemRight"><a class="el" href="#af8a0d7a4dafec182a04a6dd1bbd64ed3">isNonEmptyRange</a> () const</td></tr>
+<tr class="memdesc:af8a0d7a4dafec182a04a6dd1bbd64ed3"><td class="mdescLeft">&#160;</td><td class="mdescRight">Whether this component is a half-open index range containing at least one index.  <br /></td></tr>
 <tr class="memitem:a373bef0ab8d60663d938d86f3315c0ca" id="r_a373bef0ab8d60663d938d86f3315c0ca"><td class="memItemLeft">bool&#160;</td><td class="memItemRight"><a class="el" href="#a373bef0ab8d60663d938d86f3315c0ca">isMember</a> () const</td></tr>
 <tr class="memitem:abcb58d89ccfda2fd30e9c92535f069a1" id="r_abcb58d89ccfda2fd30e9c92535f069a1"><td class="memItemLeft"><a class="el" href="classllzk_1_1component_1_1MemberDefOp.html">component::MemberDefOp</a>&#160;</td><td class="memItemRight"><a class="el" href="#abcb58d89ccfda2fd30e9c92535f069a1">getMember</a> () const</td></tr>
 <tr class="memitem:a37ed68a585165086f55b59af53e75571" id="r_a37ed68a585165086f55b59af53e75571"><td class="memItemLeft">bool&#160;</td><td class="memItemRight"><a class="el" href="#a37ed68a585165086f55b59af53e75571">isPodRecord</a> () const</td></tr>
@@ -176,6 +178,8 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:a1e0f193c8efafd7cef0230a5d780b3e1" id="r_a1e0f193c8efafd7cef0230a5d780b3e1"><td class="memItemLeft">bool&#160;</td><td class="memItemRight"><a class="el" href="#a1e0f193c8efafd7cef0230a5d780b3e1">operator==</a> (const <a class="el" href="#adc1a6bf8c296ac89b20f91dd778cb34b">SourceRefIndex</a> &amp;rhs) const</td></tr>
 <tr class="memitem:ab5568af3d68c368f637d72a059527306" id="r_ab5568af3d68c368f637d72a059527306"><td class="memItemLeft">bool&#160;</td><td class="memItemRight"><a class="el" href="#ab5568af3d68c368f637d72a059527306">overlaps</a> (const <a class="el" href="#adc1a6bf8c296ac89b20f91dd778cb34b">SourceRefIndex</a> &amp;rhs) const</td></tr>
 <tr class="memdesc:ab5568af3d68c368f637d72a059527306"><td class="mdescLeft">&#160;</td><td class="mdescRight">Return true when these path components select any common storage.  <br /></td></tr>
+<tr class="memitem:ae294041949f463e7304f30e23ff17d63" id="r_ae294041949f463e7304f30e23ff17d63"><td class="memItemLeft">std::optional&lt; <a class="el" href="#adc1a6bf8c296ac89b20f91dd778cb34b">SourceRefIndex</a> &gt;&#160;</td><td class="memItemRight"><a class="el" href="#ae294041949f463e7304f30e23ff17d63">intersect</a> (const <a class="el" href="#adc1a6bf8c296ac89b20f91dd778cb34b">SourceRefIndex</a> &amp;rhs) const</td></tr>
+<tr class="memdesc:ae294041949f463e7304f30e23ff17d63"><td class="mdescLeft">&#160;</td><td class="mdescRight">Return the common selection, or no value when the selections are disjoint.  <br /></td></tr>
 <tr class="memitem:a1d6036549b476aa2b7f2c18fc2d53847" id="r_a1d6036549b476aa2b7f2c18fc2d53847"><td class="memItemLeft">std::strong_ordering&#160;</td><td class="memItemRight"><a class="el" href="#a1d6036549b476aa2b7f2c18fc2d53847">operator&lt;=&gt;</a> (const <a class="el" href="#adc1a6bf8c296ac89b20f91dd778cb34b">SourceRefIndex</a> &amp;rhs) const</td></tr>
 <tr class="memitem:a29651943856b55e37c47b126a2f4ba12" id="r_a29651943856b55e37c47b126a2f4ba12"><td class="memItemLeft">size_t&#160;</td><td class="memItemRight"><a class="el" href="#a29651943856b55e37c47b126a2f4ba12">getHash</a> () const</td></tr>
 </table><table class="memberdecls">
@@ -188,7 +192,7 @@ Static Public Member Functions</h2></td></tr>
 <div class="textblock"><p>Defines an index into an LLZK object. </p>
 <p>For structs, this is a member definition, and for arrays, this is an element index. Effectively a wrapper around a std::variant with extra utility methods. </p>
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00043">43</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00045">45</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
 </div><a name="doc-typedef-members" id="doc-typedef-members"></a><h2 id="header-doc-typedef-members" class="groupheader">Member Typedef Documentation</h2>
 <a id="aab4ef4b7eaa659094577a744425dc6df" name="aab4ef4b7eaa659094577a744425dc6df"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#aab4ef4b7eaa659094577a744425dc6df">&#9670;&#160;</a></span>IndexRange</h2>
@@ -202,7 +206,7 @@ Static Public Member Functions</h2></td></tr>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00045">45</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00047">47</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
 
 </div>
 </div>
@@ -230,7 +234,7 @@ Static Public Member Functions</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00047">47</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00049">49</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
 
 </div>
 </div>
@@ -257,7 +261,7 @@ Static Public Member Functions</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00048">48</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00050">50</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
 
 </div>
 </div>
@@ -284,7 +288,7 @@ Static Public Member Functions</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00049">49</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00051">51</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
 
 </div>
 </div>
@@ -311,7 +315,7 @@ Static Public Member Functions</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00050">50</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00052">52</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
 
 </div>
 </div>
@@ -338,7 +342,7 @@ Static Public Member Functions</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00051">51</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00053">53</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
 
 </div>
 </div>
@@ -371,7 +375,7 @@ Static Public Member Functions</h2></td></tr>
 
 <p>Construct a half-open range; a high bound of ShapedType::kDynamic means unbounded. </p>
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00053">53</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00055">55</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
 
 </div>
 </div>
@@ -398,7 +402,7 @@ Static Public Member Functions</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00055">55</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00057">57</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
 
 </div>
 </div>
@@ -426,7 +430,7 @@ Static Public Member Functions</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00094">94</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00099">99</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
 
 </div>
 </div>
@@ -482,7 +486,7 @@ Static Public Member Functions</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00119">119</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00127">127</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
 
 </div>
 </div>
@@ -509,7 +513,7 @@ Static Public Member Functions</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00083">83</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00088">88</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
 
 </div>
 </div>
@@ -536,7 +540,7 @@ Static Public Member Functions</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00089">89</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00094">94</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
 
 </div>
 </div>
@@ -563,7 +567,7 @@ Static Public Member Functions</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00067">67</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00072">72</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
 
 </div>
 </div>
@@ -590,7 +594,7 @@ Static Public Member Functions</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00080">80</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00085">85</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
 
 </div>
 </div>
@@ -617,7 +621,7 @@ Static Public Member Functions</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00076">76</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00081">81</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
 
 </div>
 </div>
@@ -639,6 +643,27 @@ Static Public Member Functions</h2></td></tr>
 <p>Whether this range has no finite upper bound. </p>
 
 <p class="definition">Definition at line <a class="el" href="SourceRef_8cpp_source.html#l00117">117</a> of file <a class="el" href="SourceRef_8cpp_source.html">SourceRef.cpp</a>.</p>
+
+</div>
+</div>
+<a id="ae294041949f463e7304f30e23ff17d63" name="ae294041949f463e7304f30e23ff17d63"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ae294041949f463e7304f30e23ff17d63">&#9670;&#160;</a></span>intersect()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">std::optional&lt; <a class="el" href="#adc1a6bf8c296ac89b20f91dd778cb34b">SourceRefIndex</a> &gt; llzk::SourceRefIndex::intersect </td>
+          <td>(</td>
+          <td class="paramtype">const <a class="el" href="#adc1a6bf8c296ac89b20f91dd778cb34b">SourceRefIndex</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>rhs</em></span></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Return the common selection, or no value when the selections are disjoint. </p>
+
+<p class="definition">Definition at line <a class="el" href="SourceRef_8cpp_source.html#l00219">219</a> of file <a class="el" href="SourceRef_8cpp_source.html">SourceRef.cpp</a>.</p>
 
 </div>
 </div>
@@ -665,7 +690,7 @@ Static Public Member Functions</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00082">82</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00087">87</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
 
 </div>
 </div>
@@ -692,7 +717,7 @@ Static Public Member Functions</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00088">88</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00093">93</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
 
 </div>
 </div>
@@ -719,7 +744,28 @@ Static Public Member Functions</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00063">63</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00068">68</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
+
+</div>
+</div>
+<a id="af8a0d7a4dafec182a04a6dd1bbd64ed3" name="af8a0d7a4dafec182a04a6dd1bbd64ed3"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#af8a0d7a4dafec182a04a6dd1bbd64ed3">&#9670;&#160;</a></span>isNonEmptyRange()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool llzk::SourceRefIndex::isNonEmptyRange </td>
+          <td>(</td>
+          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Whether this component is a half-open index range containing at least one index. </p>
+
+<p class="definition">Definition at line <a class="el" href="SourceRef_8cpp_source.html#l00121">121</a> of file <a class="el" href="SourceRef_8cpp_source.html">SourceRef.cpp</a>.</p>
 
 </div>
 </div>
@@ -746,7 +792,7 @@ Static Public Member Functions</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00075">75</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00080">80</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
 
 </div>
 </div>
@@ -765,7 +811,7 @@ Static Public Member Functions</h2></td></tr>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8cpp_source.html#l00138">138</a> of file <a class="el" href="SourceRef_8cpp_source.html">SourceRef.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8cpp_source.html#l00143">143</a> of file <a class="el" href="SourceRef_8cpp_source.html">SourceRef.cpp</a>.</p>
 
 </div>
 </div>
@@ -792,7 +838,7 @@ Static Public Member Functions</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00097">97</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00102">102</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
 
 </div>
 </div>
@@ -814,7 +860,7 @@ Static Public Member Functions</h2></td></tr>
 <p>Return true when these path components select any common storage. </p>
 <p>Index ranges are half-open. </p>
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8cpp_source.html#l00194">194</a> of file <a class="el" href="SourceRef_8cpp_source.html">SourceRef.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8cpp_source.html#l00199">199</a> of file <a class="el" href="SourceRef_8cpp_source.html">SourceRef.cpp</a>.</p>
 
 </div>
 </div>
@@ -833,7 +879,7 @@ Static Public Member Functions</h2></td></tr>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8cpp_source.html#l00121">121</a> of file <a class="el" href="SourceRef_8cpp_source.html">SourceRef.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8cpp_source.html#l00126">126</a> of file <a class="el" href="SourceRef_8cpp_source.html">SourceRef.cpp</a>.</p>
 
 </div>
 </div>

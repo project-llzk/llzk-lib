@@ -722,6 +722,7 @@ var hierarchy =
       [ "llzk::pod::NewPodOpGenericAdaptor< RangeT >", "classllzk_1_1pod_1_1NewPodOpGenericAdaptor.html", null ]
     ] ],
     [ "llzk::NoContext", "structllzk_1_1NoContext.html", null ],
+    [ "llzk::ConstraintDependencyGraph::QuerySourceIndex::Node", "structllzk_1_1ConstraintDependencyGraph_1_1QuerySourceIndex_1_1Node.html", null ],
     [ "llzk::detail::NonDetOpGenericAdaptorBase", "classllzk_1_1detail_1_1NonDetOpGenericAdaptorBase.html", [
       [ "llzk::NonDetOpGenericAdaptor<::llvm::ArrayRef<::mlir::Attribute > >", "classllzk_1_1NonDetOpGenericAdaptor.html", null ],
       [ "llzk::NonDetOpGenericAdaptor<::mlir::ValueRange >", "classllzk_1_1NonDetOpGenericAdaptor.html", [
@@ -974,6 +975,8 @@ var hierarchy =
       ] ],
       [ "llzk::verif::ProveDetOpGenericAdaptor< RangeT >", "classllzk_1_1verif_1_1ProveDetOpGenericAdaptor.html", null ]
     ] ],
+    [ "llzk::ConstraintDependencyGraph::QuerySourceIndex", "structllzk_1_1ConstraintDependencyGraph_1_1QuerySourceIndex.html", null ],
+    [ "llzk::ConstraintDependencyGraph::QuerySourceIndex::Node::RangeEntry", "structllzk_1_1ConstraintDependencyGraph_1_1QuerySourceIndex_1_1Node_1_1RangeEntry.html", null ],
     [ "llvm::raw_ostream", null, [
       [ "llzk::filtered_raw_ostream", "classllzk_1_1filtered__raw__ostream.html", null ]
     ] ],
