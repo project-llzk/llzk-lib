@@ -2037,6 +2037,54 @@ module attributes {llzk.lang} {
   EXPECT_FALSE(dependencies.contains(SourceRef(constants[1])));
 }
 
+TEST_F(SourceRefTests, ConstrainCallsMergeAllReferenceValues) {
+  static constexpr auto source = R"mlir(
+module attributes {llzk.lang} {
+  struct.def @Child {
+    function.def @compute(%a: !felt.type, %b: !felt.type) -> !struct.type<@Child> {
+      %self = struct.new : !struct.type<@Child>
+      function.return %self : !struct.type<@Child>
+    }
+    function.def @constrain(%self: !struct.type<@Child>, %a: !felt.type, %b: !felt.type) {
+      %sum = felt.add %a, %b
+      constrain.eq %a, %sum : !felt.type
+      function.return
+    }
+  }
+  struct.def @Caller {
+    function.def @compute(%child: !struct.type<@Child>, %out: !felt.type) -> !struct.type<@Caller> {
+      %self = struct.new : !struct.type<@Caller>
+      function.return %self : !struct.type<@Caller>
+    }
+    function.def @constrain(%self: !struct.type<@Caller>, %child: !struct.type<@Child>, %out: !felt.type) {
+      function.call @Child::@constrain(%child, %out, %out)
+          : (!struct.type<@Child>, !felt.type, !felt.type) -> ()
+      function.return
+    }
+  }
+}
+)mlir";
+  auto mod = parseSourceString<ModuleOp>(source, ParserConfig(&ctx));
+  ASSERT_TRUE(mod);
+  auto caller = mod->lookupSymbol<StructDefOp>("Caller");
+  auto child = mod->lookupSymbol<StructDefOp>("Child").getConstrainFuncOp();
+  auto out = caller.getConstrainFuncOp().getArgument(2);
+  auto sum = *child.getOps<felt::AddFeltOp>().begin();
+  ModuleAnalysisManager mam(*mod, nullptr);
+  AnalysisManager am = mam;
+  ConstraintDependencyGraphModuleAnalysis analysis(mod->getOperation());
+  ASSERT_TRUE(succeeded(analysis.ensureAnalysisRun(am)));
+
+  // Both child arguments and their sum translate to the caller's existing reference.
+  const auto &refs = analysis.getResult(caller).getRef2Val();
+  auto it = refs.find(SourceRef(out));
+  ASSERT_NE(it, refs.end());
+  EXPECT_TRUE(it->second.contains(out));
+  EXPECT_TRUE(it->second.contains(child.getArgument(1)));
+  EXPECT_TRUE(it->second.contains(child.getArgument(2)));
+  EXPECT_TRUE(it->second.contains(sum.getResult()));
+}
+
 TEST_F(SourceRefTests, ConstraintTranslationRetainsAliasesOnlyForIdentityArguments) {
   static constexpr auto source = R"mlir(
 module attributes {llzk.lang} {
