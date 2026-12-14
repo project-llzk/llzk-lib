@@ -19,6 +19,8 @@
 
 #include <llvm/ADT/EquivalenceClasses.h>
 
+#include <memory>
+
 namespace mlir {
 
 class DataFlowSolver;
@@ -170,6 +172,7 @@ public:
   /// @return A CDG that contains only translated references. Non-constant references with
   /// no translation are omitted. This omissions allows calling components to ignore internal
   /// references within subcomponents that are inaccessible to the caller.
+  /// Paths through omitted references still connect their translated endpoints.
   ConstraintDependencyGraph translate(SourceRefRemappings translation) const;
 
   /// @brief Get the values that are connected to the given ref via emitted constraints.
@@ -184,28 +187,18 @@ public:
 
   const SourceRefLattice::Ref2Val &getRef2Val() const { return ref2Val; }
 
-  /*
-  Rule of three, needed for the mlir::SymbolTableCollection, which has no copy constructor.
-  Since the mlir::SymbolTableCollection is a caching mechanism, we simply allow default, empty
-  construction for copies.
-  */
-
-  ConstraintDependencyGraph(const ConstraintDependencyGraph &other)
-      : mod(other.mod), structDef(other.structDef), ctx(other.ctx), signalSets(other.signalSets),
-        constantSets(other.constantSets), ref2Val(other.ref2Val), tables() {}
-
-  ConstraintDependencyGraph &operator=(const ConstraintDependencyGraph &other) {
-    mod = other.mod;
-    structDef = other.structDef;
-    ctx = other.ctx;
-    signalSets = other.signalSets;
-    constantSets = other.constantSets;
-    ref2Val = other.ref2Val;
-    return *this;
-  }
+  ConstraintDependencyGraph(const ConstraintDependencyGraph &) = default;
+  // LLVM's EquivalenceClasses is copied even when the rest of the graph is moved.
+  // NOLINTNEXTLINE(bugprone-exception-escape,performance-noexcept-move-constructor)
+  ConstraintDependencyGraph(ConstraintDependencyGraph &&) = default;
+  ConstraintDependencyGraph &operator=(const ConstraintDependencyGraph &) = default;
+  // NOLINTNEXTLINE(bugprone-exception-escape,performance-noexcept-move-constructor)
+  ConstraintDependencyGraph &operator=(ConstraintDependencyGraph &&) = default;
   virtual ~ConstraintDependencyGraph() = default;
 
 private:
+  friend class ConstraintGroupTranslationTest;
+
   mlir::ModuleOp mod;
   // Using mutable because many operations are not const by default, even for "const"-like
   // operations, like "getName()", and this reduces const_casts.
@@ -214,6 +207,18 @@ private:
 
   // Transitive closure only over signals.
   llvm::EquivalenceClasses<SourceRef> signalSets;
+  // Pairwise dependency edges retain the origin of relationships that an equivalence-class
+  // closure would otherwise erase, especially for control-flow-selected aggregate alternatives.
+  // A target's flag is true only when every contributing constraint proves that the source
+  // and target array indices correspond, permitting per-element range narrowing.
+  struct DependencyTargets {
+    std::unordered_map<SourceRef, bool, SourceRef::Hash> pairs;
+    llvm::SmallVector<unsigned, 1> groups;
+  };
+  std::unordered_map<SourceRef, DependencyTargets, SourceRef::Hash> dependencyEdges;
+  // A constraint with three or more distinct signals connects all of them independently
+  // of array index. Store its members once instead of creating an edge for every pair.
+  std::vector<llvm::SmallVector<SourceRef>> dependencyGroups;
   // A simple set mapping of constants, as we do not want to compute a transitive closure over
   // constants.
   std::unordered_map<SourceRef, SourceRefSet, SourceRef::Hash> constantSets;
@@ -221,8 +226,16 @@ private:
   // Maps references to the values where they are found.
   SourceRefLattice::Ref2Val ref2Val;
 
-  // Also mutable for caching within otherwise const lookup operations.
-  mutable mlir::SymbolTableCollection tables;
+  // Finalized graphs and their copies share an immutable index of constraint sources.
+  struct QuerySourceIndex;
+  std::shared_ptr<const QuerySourceIndex> queryIndex;
+  void buildQueryIndex();
+
+  /// Visit sources overlapping the selection, optionally including its descendants.
+  void forEachQuerySource(
+      const SourceRef &selection, bool includeDescendants,
+      llvm::function_ref<void(const SourceRef &)> visit
+  ) const;
 
   /// @brief Constructs an empty CDG. The CDG is populated using computeConstraints.
   /// @param m The parent LLZK-compliant module.
@@ -238,6 +251,15 @@ private:
   /// @param am The module-level AnalysisManager.
   /// @return mlir::success() if no issues were encountered, mlir::failure() otherwise
   mlir::LogicalResult computeConstraints(mlir::DataFlowSolver &solver, mlir::AnalysisManager &am);
+
+  /// Merge an edge, retaining index correspondence only if all occurrences prove it.
+  void addDependencyEdge(const SourceRef &source, const SourceRef &target, bool elementwise);
+
+  /// Record the distinct signals of an emitted or translated constraint.
+  void addDependencyGroup(llvm::ArrayRef<SourceRef> signals, bool elementwise = false);
+
+  /// An unrestricted group overrides any elementwise edge between two of its members.
+  void finalizeDependencyGroups();
 
   /// @brief Update the signalSets EquivalenceClasses based on the given
   /// emit operation. Relies on the caller to verify that `emitOp` is either

@@ -28,9 +28,11 @@
 #include <llvm/ADT/ArrayRef.h>
 #include <llvm/ADT/DynamicAPInt.h>
 #include <llvm/ADT/EquivalenceClasses.h>
+#include <llvm/ADT/PointerUnion.h>
 #include <llvm/ADT/TypeSwitch.h>
 
 #include <compare>
+#include <optional>
 #include <unordered_set>
 #include <variant>
 #include <vector>
@@ -59,6 +61,9 @@ public:
 
   /// Whether this range has no finite upper bound.
   bool hasUnboundedUpperBound() const;
+
+  /// Whether this component is a half-open index range containing at least one index.
+  bool isNonEmptyRange() const;
 
   bool isMember() const {
     return std::holds_alternative<SymbolLookupResult<component::MemberDefOp>>(index) ||
@@ -109,6 +114,9 @@ public:
   /// Return true when these path components select any common storage.
   /// Index ranges are half-open.
   bool overlaps(const SourceRefIndex &rhs) const;
+
+  /// Return the common selection, or no value when the selections are disjoint.
+  std::optional<SourceRefIndex> intersect(const SourceRefIndex &rhs) const;
 
   std::strong_ordering operator<=>(const SourceRefIndex &rhs) const;
 
@@ -345,6 +353,10 @@ public:
   /// Roots must be identical; compute/constrain self references remain distinct.
   bool hasOverlappingPrefix(const SourceRef &prefix) const;
 
+  /// The root used for storage overlap, shared by the compute and constrain self of one struct.
+  /// A constant has no storage root.
+  llvm::PointerUnion<mlir::Value, mlir::Operation *> getOverlapRoot() const;
+
   /// Return true when both references select overlapping storage at the same path depth.
   bool overlaps(const SourceRef &rhs) const;
 
@@ -356,6 +368,11 @@ public:
   /// For example, narrowing `%self.out[0:4].values[0:8]` with `%arg0[2][5]` produces
   /// `%self.out[2].values[5]`.
   SourceRef narrowRanges(const SourceRef &rhs) const;
+
+  /// Project a query across an elementwise edge from source to this target. Corresponding
+  /// array dimensions must intersect at both endpoints and, when present, in the query.
+  std::optional<SourceRef>
+  intersectElementwiseIndices(const SourceRef &source, const SourceRef &query) const;
 
   /// @brief If `prefix` is a valid prefix of this reference, return a view of the suffix that
   /// remains after removing the prefix. I.e., `this` = `prefix` + `suffix`.
