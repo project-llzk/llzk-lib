@@ -184,7 +184,8 @@ class PassImpl : public llzk::impl::InferDeterminismAttributePassBase<PassImpl> 
       if (node->isExternal()) {
         continue;
       }
-      if (auto funcDef = mlir::dyn_cast<function::FuncDefOp>(node->getCalledFunction())) {
+      auto callable = node->getCalledFunction();
+      if (auto funcDef = mlir::dyn_cast<function::FuncDefOp>(callable.getOperation())) {
         processCallable(funcDef, solver, tables);
       }
     }
