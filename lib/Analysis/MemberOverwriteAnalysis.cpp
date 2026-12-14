@@ -74,6 +74,7 @@ ChangeResult WriteLattice::join(const AbstractDenseLattice &other) {
 
   // "Intersect" the mustWrites
   changed |= memberMustWrites.intersect(rhs->memberMustWrites);
+  changed |= podMustWrites.intersect(rhs->podMustWrites);
 
   return ChangeResult {changed};
 }
