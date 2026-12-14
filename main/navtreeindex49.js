@@ -1,5 +1,7 @@
 var NAVTREEINDEX49 =
 {
+"classllzk_1_1impl_1_1PolyLoweringPassBase.html#a224d8aadca1e2dc4c19dddba64dd9de3":[13,0,1,10,9,4],
+"classllzk_1_1impl_1_1PolyLoweringPassBase.html#a26f4ad51aab4a8841db2675dc1f9db7b":[11,0,3,13,9,2],
 "classllzk_1_1impl_1_1PolyLoweringPassBase.html#a26f4ad51aab4a8841db2675dc1f9db7b":[13,0,1,10,9,2],
 "classllzk_1_1impl_1_1PolyLoweringPassBase.html#a2c75d7d87b6d63d647615f83f7c759dc":[11,0,3,13,9,17],
 "classllzk_1_1impl_1_1PolyLoweringPassBase.html#a2c75d7d87b6d63d647615f83f7c759dc":[13,0,1,10,9,17],
@@ -247,7 +249,5 @@ var NAVTREEINDEX49 =
 "classllzk_1_1impl_1_1UnusedDeclarationEliminationPassBase.html#a4fd06acdb71999f2d1654bb3c3cd393b":[13,0,1,10,16,6],
 "classllzk_1_1impl_1_1UnusedDeclarationEliminationPassBase.html#a5bbb5f5efc448f50ff2dc9fac5de77bf":[11,0,3,13,16,14],
 "classllzk_1_1impl_1_1UnusedDeclarationEliminationPassBase.html#a5bbb5f5efc448f50ff2dc9fac5de77bf":[13,0,1,10,16,14],
-"classllzk_1_1impl_1_1UnusedDeclarationEliminationPassBase.html#a5ff9690cde9f92edf3bb33dcf21444c1":[11,0,3,13,16,0],
-"classllzk_1_1impl_1_1UnusedDeclarationEliminationPassBase.html#a5ff9690cde9f92edf3bb33dcf21444c1":[13,0,1,10,16,0],
-"classllzk_1_1impl_1_1UnusedDeclarationEliminationPassBase.html#a61d074d97ebd3cd2ab08a9a72e74d150":[11,0,3,13,16,4]
+"classllzk_1_1impl_1_1UnusedDeclarationEliminationPassBase.html#a5ff9690cde9f92edf3bb33dcf21444c1":[11,0,3,13,16,0]
 };

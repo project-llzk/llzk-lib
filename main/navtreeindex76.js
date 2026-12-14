@@ -1,5 +1,7 @@
 var NAVTREEINDEX76 =
 {
+"structHeaderGenerator.html#adda6cb28d56591e986424cb87a1ee0e0":[13,0,58,1],
+"structHeaderGenerator.html#af55bea69ad04c7bb3ceec5d9dddab60b":[13,0,58,4],
 "structImplementationGenerator.html":[13,0,59],
 "structImplementationGenerator.html#a1cdb9d1afae2bad3067118d5b47c8989":[13,0,59,1],
 "structImplementationGenerator.html#a8230efdf8474265e4e9118fc10c243fe":[13,0,59,3],
@@ -247,7 +249,5 @@ var NAVTREEINDEX76 =
 "structllvm_1_1DenseMapInfo_3_01ReferenceID_01_4.html":[13,0,0,7],
 "structllvm_1_1DenseMapInfo_3_01llzk_1_1ExpressionValue_01_4.html":[11,0,2,2],
 "structllvm_1_1DenseMapInfo_3_01llzk_1_1ExpressionValue_01_4.html":[13,0,0,2],
-"structllvm_1_1DenseMapInfo_3_01llzk_1_1Side_01_4.html":[11,0,2,3],
-"structllvm_1_1DenseMapInfo_3_01llzk_1_1Side_01_4.html":[13,0,0,3],
-"structllvm_1_1DenseMapInfo_3_01llzk_1_1Side_01_4.html#a9aeee883f66cfeac116bf9daafdfb0d6":[11,0,2,3,0]
+"structllvm_1_1DenseMapInfo_3_01llzk_1_1Side_01_4.html":[11,0,2,3]
 };

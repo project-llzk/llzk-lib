@@ -1,5 +1,7 @@
 var NAVTREEINDEX84 =
 {
+"tools.html#autotoc_md-llzk-full-inlining":[3,0,0,3,4],
+"tools.html#autotoc_md-llzk-full-poly-lowering":[3,0,0,3,5],
 "tools.html#autotoc_md-llzk-full-r1cs-lowering":[3,0,0,3,6],
 "tools.html#autotoc_md-llzk-full-struct-inlining":[3,0,0,3,3],
 "tools.html#autotoc_md-llzk-fuse-product-control-flow":[3,0,0,1,4],

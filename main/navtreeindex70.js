@@ -1,5 +1,7 @@
 var NAVTREEINDEX70 =
 {
+"globals_func_d.html":[14,1,1,2],
+"globals_func_e.html":[14,1,1,3],
 "globals_func_g.html":[14,1,1,4],
 "globals_func_i.html":[14,1,1,5],
 "globals_func_l.html":[14,1,1,6],
@@ -247,7 +249,5 @@ var NAVTREEINDEX70 =
 "namespacellzk.html#a2de2a95f4fd67e14caa528a032aa00a3":[11,0,3,380],
 "namespacellzk.html#a2e5122183c36be89ee3a9b8df87b5223":[11,0,3,323],
 "namespacellzk.html#a2f8a71dfb6e51b036866af1a090b066a":[11,0,3,401],
-"namespacellzk.html#a301a571a8339726388d6173ba81b5283":[11,0,3,291],
-"namespacellzk.html#a3073035b30825ce363ac236f14fe289a":[11,0,3,398],
-"namespacellzk.html#a3090cacdb4d9a097aeaa4daa98739243":[11,0,3,297]
+"namespacellzk.html#a301a571a8339726388d6173ba81b5283":[11,0,3,291]
 };

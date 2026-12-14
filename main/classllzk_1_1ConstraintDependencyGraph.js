@@ -10,6 +10,7 @@ var classllzk_1_1ConstraintDependencyGraph =
     [ "operator=", "classllzk_1_1ConstraintDependencyGraph.html#a69774df463cd70c5f56f16821531ba97", null ],
     [ "operator=", "classllzk_1_1ConstraintDependencyGraph.html#a2b6ebbb8b850afe52a1aecfe8a0d17dd", null ],
     [ "print", "classllzk_1_1ConstraintDependencyGraph.html#a6fa8b0a1d1d1258548174e1f61ed723e", null ],
+    [ "translate", "classllzk_1_1ConstraintDependencyGraph.html#a6bba542da922f279cfae31893ef07373", null ],
     [ "translate", "classllzk_1_1ConstraintDependencyGraph.html#afcf144ca19e3449fbfdfb93bf9070f33", null ],
     [ "ConstraintGroupTranslationTest", "classllzk_1_1ConstraintDependencyGraph.html#a51b9ee2dc1ec97b3c0618cbbbf32b48e", null ]
 ];
