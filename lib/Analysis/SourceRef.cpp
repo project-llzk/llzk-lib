@@ -889,6 +889,13 @@ raw_ostream &operator<<(raw_ostream &os, const SourceRef &rhs) {
 /* SourceRefSet */
 
 SourceRefSet &SourceRefSet::join(const SourceRefSet &rhs) {
+  if (!rhs.empty() && getMemorySize() == 0) {
+    // The sizing constructor can allocate a smaller table than reserve().
+    *this = SourceRefSet(rhs.size());
+  } else if (rhs.size() > size()) {
+    // The union contains at least the larger input, even if the sets overlap.
+    reserveForBulkInsert(rhs.size());
+  }
   insert(rhs.begin(), rhs.end());
   return *this;
 }

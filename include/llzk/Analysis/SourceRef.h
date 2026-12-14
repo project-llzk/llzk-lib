@@ -529,6 +529,15 @@ class SourceRefSet : public llvm::DenseSet<SourceRef> {
 public:
   using Base::Base;
 
+  /// Reserve for a batch whose output size is uncertain. With LLVM 23, the
+  /// default 64 buckets first need to grow at the 48th distinct key.
+  void reserveForBulkInsert(size_t count) {
+    if (count >= 48) {
+      reserve(count);
+    }
+  }
+
+  /// Insert all references from rhs, retaining any existing references.
   SourceRefSet &join(const SourceRefSet &rhs);
 
   friend mlir::raw_ostream &operator<<(mlir::raw_ostream &os, const SourceRefSet &rhs);
