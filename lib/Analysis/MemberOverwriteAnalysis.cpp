@@ -26,7 +26,7 @@ namespace llzk {
 using namespace component;
 
 llvm::raw_ostream &operator<<(llvm::raw_ostream &os, const WriteLattice &lat) {
-  os << lat.memberMustWrites;
+  lat.memberMustWrites.print(os);
   return os;
 }
 

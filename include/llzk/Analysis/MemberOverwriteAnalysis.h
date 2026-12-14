@@ -43,9 +43,15 @@ template <class KeyT> class FuzzySet {
     return changed;
   }
 
-  friend llvm::raw_ostream &operator<<(llvm::raw_ostream &os, const FuzzySet &set);
-
 public:
+  void print(llvm::raw_ostream &os) const {
+    os << "[ ";
+    for (auto [key, c] : isPresent) {
+      os << (c ? "" : "x") << key.first << "[@" << key.second << "] ";
+    }
+    os << ']';
+  }
+
   /// @brief `key \in *this` == true (key is definitely present)
   /// @param key
   bool contains(KeyT key) const { return _value_is(key, true); }
@@ -91,15 +97,6 @@ public:
 
   bool operator==(const FuzzySet &other) const = default;
 };
-
-inline llvm::raw_ostream &operator<<(llvm::raw_ostream &os, const FuzzySet<StructMember> &set) {
-  os << "[ ";
-  for (auto [key, c] : set.isPresent) {
-    os << (c ? "" : "x") << key.first << "[@" << key.second << "] ";
-  }
-  os << ']';
-  return os;
-}
 
 class MemberWriteAnalysis;
 
