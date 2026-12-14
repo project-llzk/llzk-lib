@@ -20,11 +20,14 @@
 #include "llzk/Dialect/Function/IR/Ops.h"
 #include "llzk/Dialect/Global/IR/Ops.h"
 #include "llzk/Dialect/LLZK/IR/Ops.h"
+#include "llzk/Dialect/POD/IR/Ops.h"
 #include "llzk/Dialect/RAM/IR/Ops.h"
 #include "llzk/Dialect/Struct/IR/Ops.h"
 #include "llzk/Transforms/LLZKTransformationPasses.h"
 
 #include <mlir/Analysis/DataFlowFramework.h>
+#include <mlir/IR/Attributes.h>
+#include <mlir/IR/BuiltinAttributes.h>
 #include <mlir/IR/Diagnostics.h>
 #include <mlir/IR/SymbolTable.h>
 #include <mlir/IR/Value.h>
@@ -32,7 +35,11 @@
 #include <mlir/Support/WalkResult.h>
 
 #include <llvm/ADT/PostOrderIterator.h>
+#include <llvm/ADT/STLExtras.h>
 #include <llvm/ADT/StringRef.h>
+
+#include <ranges>
+#include <vector>
 
 namespace llzk {
 #define GEN_PASS_DEF_INFERDETERMINISMATTRIBUTEPASS
@@ -53,7 +60,20 @@ bool isInitialized(
 
 bool isInitialized(pod::ReadPodOp read, mlir::DataFlowSolver &solver) {
   const auto *state = solver.lookupState<WriteLattice>(solver.getProgramPointBefore(read));
-  return state && state->checkWritten(read.getPodRef(), read.getRecordName());
+  if (state && state->checkWritten(read.getPodRef(), read.getRecordName())) {
+    return true;
+  }
+
+  // If the analysis says it hasn't been written to, check if it was initialized with a default
+  // value on allocation
+  auto alloc = read.getPodRef().getDefiningOp<pod::NewPodOp>();
+  if (!alloc) {
+    return false;
+  }
+
+  return llvm::any_of(alloc.getInitializedRecords(), [&read](mlir::Attribute attr) {
+    return llvm::cast<mlir::StringAttr>(attr).getValue() == read.getRecordName();
+  });
 }
 
 bool isLocalRead(component::MemberReadOp read) {

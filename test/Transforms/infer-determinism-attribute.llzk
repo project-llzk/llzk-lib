@@ -99,6 +99,14 @@ module attributes {llzk.lang} {
     %result = pod.read %p[@uninitialized] : !pod.type<[@initialized: !felt.type, @uninitialized: !felt.type]>, !felt.type
     function.return %result : !felt.type
   }
+
+  // An explicit initializer makes this record deterministic without a pod.write.
+  function.def @initialized_pod_record() -> !felt.type {
+    %one = felt.const 1
+    %pod = pod.new { @foo = %one } : !pod.type<[@foo: !felt.type]>
+    %result = pod.read %pod[@foo] : !pod.type<[@foo: !felt.type]>, !felt.type
+    function.return %result : !felt.type
+  }
 }
 
 // CHECK-LABEL: module attributes {llzk.lang} {
@@ -177,6 +185,12 @@ module attributes {llzk.lang} {
 // CHECK-NEXT:      %[[VAL_1:[0-9a-zA-Z_.-]+]] = pod.new : <[@initialized: !felt.type, @uninitialized: !felt.type]>
 // CHECK-NEXT:      pod.write %[[VAL_1]][@initialized] = %[[VAL_0]] : <[@initialized: !felt.type, @uninitialized: !felt.type]>, !felt.type
 // CHECK-NEXT:      %[[VAL_2:[0-9a-zA-Z_.-]+]] = pod.read %[[VAL_1]][@uninitialized] : <[@initialized: !felt.type, @uninitialized: !felt.type]>, !felt.type
+// CHECK-NEXT:      function.return %[[VAL_2]] : !felt.type
+// CHECK-NEXT:    }
+// CHECK-LABEL:   function.def @initialized_pod_record() -> !felt.type attributes {function.deterministic} {
+// CHECK-NEXT:      %[[VAL_0:[0-9a-zA-Z_.-]+]] = felt.const  1
+// CHECK-NEXT:      %[[VAL_1:[0-9a-zA-Z_.-]+]] = pod.new { @foo = %[[VAL_0]] }  : <[@foo: !felt.type]>
+// CHECK-NEXT:      %[[VAL_2:[0-9a-zA-Z_.-]+]] = pod.read %[[VAL_1]][@foo] : <[@foo: !felt.type]>, !felt.type
 // CHECK-NEXT:      function.return %[[VAL_2]] : !felt.type
 // CHECK-NEXT:    }
 // CHECK-NEXT:  }
