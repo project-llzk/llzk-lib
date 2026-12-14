@@ -1258,12 +1258,16 @@ TEST_F(SourceRefTests, ConstantLiteralMatchesIdentityWithoutRequiringAField) {
   OpBuilder builder(&ctx);
   builder.setInsertionPointToEnd(&block);
   auto makeFelt = [&](int64_t value, StringRef field = {}) {
-    auto attr = felt::FeltConstAttr::get(&ctx, DynamicAPInt(value), field);
+    DynamicAPInt rawValue(value);
+    auto attr = field.empty() ? felt::FeltConstAttr::get(&ctx, rawValue)
+                              : felt::FeltConstAttr::get(&ctx, rawValue, field);
     return SourceRef(felt::FeltConstantOp::create(builder, loc, attr));
   };
   for (int64_t literal : {-1, 0, 1, 7}) {
-    EXPECT_TRUE(makeFelt(literal).isConstantLiteral(literal));
-    EXPECT_FALSE(makeFelt(literal).isConstantLiteral(literal + 1));
+    auto feltRef = makeFelt(literal);
+    EXPECT_EQ(feltRef.getType(), felt::FeltType::get(&ctx));
+    EXPECT_TRUE(feltRef.isConstantLiteral(literal));
+    EXPECT_FALSE(feltRef.isConstantLiteral(literal + 1));
     SourceRef index(arith::ConstantIndexOp::create(builder, loc, literal));
     EXPECT_TRUE(index.isConstantLiteral(literal));
     EXPECT_FALSE(index.isConstantLiteral(literal + 1));
