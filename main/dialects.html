@@ -2697,7 +2697,7 @@ Operations</h2>
 <p>Syntax:</p>
 <div class="fragment"><div class="line">operation ::= `llzk.nondet` `:` type($res) attr-dict</div>
 </div><!-- fragment --><p>This operation produces an SSA variable of the specified type but with nondeterministic value.</p>
-<p>This op can be used in <span class="tt">@constrain()</span> functions in place of expressions that cannot be included in constraints. It may also be generated for a frontend language that supports uninitialized variables and can also be introduced by the <span class="tt">llzk-array-to-scalar</span> pass if there is a read from an array index that was not dominated by an earlier write to that same index.</p>
+<p>This op can be used in <span class="tt">@constrain()</span> functions in place of expressions that cannot be included in constraints or it may also be generated for a frontend language that supports uninitialized variables. Additionally, aggregates such as array and pod types that are created without complete initialization have nondeterministic values for their uninitialized elements.</p>
 <p>Example:</p>
 <div class="fragment"><div class="line">%0 = llzk.nondet : !felt.type</div>
 </div><!-- fragment --><p>Note that <span class="tt">llzk.nondet</span> does not have the <span class="tt">ConstantLike</span> or <span class="tt">NoMemoryEffect</span> traits because different SSA variables initialized with <span class="tt">llzk.nondet</span> may be constrained in different ways so they cannot be treated as identical values. However, it does have the <span class="tt">AlwaysSpeculatable</span> trait to denote that it is free to move, hoist, and sick without changing the semantics.</p>
