@@ -11,6 +11,7 @@
 
 #include "llzk/Analysis/AnalysisUtil.h"
 #include "llzk/Dialect/Function/IR/Ops.h"
+#include "llzk/Dialect/POD/IR/Attrs.h"
 #include "llzk/Dialect/POD/IR/Ops.h"
 #include "llzk/Dialect/Struct/IR/Ops.h"
 
@@ -30,7 +31,7 @@ llvm::raw_ostream &operator<<(llvm::raw_ostream &os, const WriteLattice &lat) {
   return os;
 }
 
-ChangeResult WriteLattice::record(MemberWriteOp write) {
+ChangeResult WriteLattice::visit(MemberWriteOp write) {
   StructMember name {write.getComponent(), write.getMemberName()};
 
   bool changed = false;
@@ -48,9 +49,21 @@ ChangeResult WriteLattice::record(MemberWriteOp write) {
   return ChangeResult {changed};
 }
 
-mlir::ChangeResult WriteLattice::record(pod::WritePodOp write) {
+mlir::ChangeResult WriteLattice::visit(pod::WritePodOp write) {
   PodRecord name {write.getPodRef(), write.getRecordName()};
   return ChangeResult {podMustWrites.insert(name)};
+}
+
+void WriteLattice::visit(pod::NewPodOp alloc) {
+  // Clear all records
+  for (auto record : alloc.getType().getRecords()) {
+    podMustWrites.remove({alloc.getResult(), record.getName().getValue()});
+  }
+
+  // Add back the ones that are initialized
+  for (auto [record, _] : alloc.getInitializedRecordValues()) {
+    podMustWrites.insert({alloc.getResult(), record});
+  }
 }
 
 ChangeResult WriteLattice::join(const AbstractDenseLattice &other) {
@@ -118,10 +131,13 @@ LogicalResult MemberWriteAnalysis::visitOperation(
   LLVM_DEBUG(llvm::dbgs() << "Visiting operation: " << *op << ": " << before << '\n');
 
   if (auto write = dyn_cast<MemberWriteOp>(op)) {
-    result |= after->record(write);
+    result |= after->visit(write);
   }
   if (auto write = dyn_cast<pod::WritePodOp>(op)) {
-    result |= after->record(write);
+    result |= after->visit(write);
+  }
+  if (auto podAlloc = dyn_cast<pod::NewPodOp>(op)) {
+    after->visit(podAlloc);
   }
 
   propagateIfChanged(after, result);

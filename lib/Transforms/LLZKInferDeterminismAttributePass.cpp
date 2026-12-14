@@ -57,20 +57,7 @@ bool isInitialized(
 
 bool isInitialized(pod::ReadPodOp read, mlir::DataFlowSolver &solver) {
   const auto *state = solver.lookupState<WriteLattice>(solver.getProgramPointBefore(read));
-  if (state && state->checkWritten(read.getPodRef(), read.getRecordName())) {
-    return true;
-  }
-
-  // If the analysis says it hasn't been written to, check if it was initialized with a default
-  // value on allocation
-  auto alloc = read.getPodRef().getDefiningOp<pod::NewPodOp>();
-  if (!alloc) {
-    return false;
-  }
-
-  return llvm::any_of(alloc.getInitializedRecords(), [&read](mlir::Attribute attr) {
-    return llvm::cast<mlir::StringAttr>(attr).getValue() == read.getRecordName();
-  });
+  return state && state->checkWritten(read.getPodRef(), read.getRecordName());
 }
 
 bool isLocalRead(component::MemberReadOp read) {

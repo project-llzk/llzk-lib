@@ -132,8 +132,9 @@ public:
   /// Mark every locally constructed instance's members unwritten at function entry.
   void entry();
 
-  mlir::ChangeResult record(component::MemberWriteOp write);
-  mlir::ChangeResult record(pod::WritePodOp write);
+  mlir::ChangeResult visit(component::MemberWriteOp write);
+  mlir::ChangeResult visit(pod::WritePodOp write);
+  void visit(pod::NewPodOp alloc);
 
   bool hasOverwrites() const;
   llvm::SetVector<Overwrite> getOverwrites() const;
