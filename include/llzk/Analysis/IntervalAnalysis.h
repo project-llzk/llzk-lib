@@ -691,12 +691,11 @@ private:
   /// Use static loop bounds or exact constants when available, and the whole dimension otherwise.
   SourceRef::Path getArrayAccessIndices(array::ArrayAccessOpInterface arrayAccessOp);
 
-  /// @brief Build the SourceRef addressed by an array access op when its base is a
-  /// block argument or rooted SSA value.
-  mlir::FailureOr<SourceRef> getArrayAccessRef(array::ArrayAccessOpInterface arrayAccessOp);
+  /// Build the address of the array access relative to its SSA operand.
+  SourceRef getArrayAccessRef(array::ArrayAccessOpInterface arrayAccessOp);
 
-  /// Publish the source row's leaf bounds under each possible destination prefix.
-  void visitArrayInsert(array::InsertArrayOp insert);
+  /// Publish an element or row to its observed array and each possible backing allocation.
+  void visitArrayWrite(array::ArrayAccessOpInterface write, const ExpressionValue &value);
 
   /// Copy aggregate leaves into an array, joining the values from every possible source.
   void recordAggregateArrayWrite(

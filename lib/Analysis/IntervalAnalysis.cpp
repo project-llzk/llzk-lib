@@ -93,6 +93,14 @@ bool hasNonSingletonRange(const SourceRef &ref, size_t prefixLength = 0) {
   });
 }
 
+/// Form a storage address directly from the SSA value, without following aliases.
+SourceRef getStorageRef(Value root, SourceRef::Path path = {}) {
+  if (auto argument = llvm::dyn_cast<BlockArgument>(root)) {
+    return SourceRef(argument, std::move(path));
+  }
+  return SourceRef(llvm::cast<OpResult>(root), std::move(path));
+}
+
 /// Group potentially overlapping leaves by root and field path, independent of array indices.
 SourceRef getStorageGroupKey(const SourceRef &ref) {
   if (ref.isConstant()) {
@@ -103,11 +111,7 @@ SourceRef getStorageGroupKey(const SourceRef &ref) {
   for (const SourceRefIndex &index : ref.getPath()) {
     path.push_back(index.isIndex() || index.isIndexRange() ? SourceRefIndex(0) : index);
   }
-  Value root = *ref.getRoot();
-  if (auto argument = llvm::dyn_cast<BlockArgument>(root)) {
-    return SourceRef(argument, std::move(path));
-  }
-  return SourceRef(llvm::cast<OpResult>(root), std::move(path));
+  return getStorageRef(*ref.getRoot(), std::move(path));
 }
 
 /// Recognize operations that preserve storage, including nested reads and assertion checks.
@@ -166,8 +170,8 @@ Operation *getObservedArrayAllocation(Operation *copy, const SourceRef &ref) {
 /// A write on an optional path or a backedge need not precede the first observation.
 enum class SnapshotWriteOrder : std::uint8_t { MayPrecede, MayBeAbsent, After };
 
-/// Prove that the first operation runs before the second, including writes inside
-/// single-block execute regions that complete before the second operation.
+/// Prove that the first operation runs before the second, including writes that
+/// dominate every reachable exit of an enclosing execute region.
 bool isGuaranteedBefore(Operation *first, Operation *second, const DominanceInfo &dominance) {
   for (;;) {
     Region *parent = first->getParentRegion();
@@ -179,7 +183,10 @@ bool isGuaranteedBefore(Operation *first, Operation *second, const DominanceInfo
              dominance.dominates(first->getBlock(), enclosing->getBlock());
     }
     auto region = llvm::dyn_cast<scf::ExecuteRegionOp>(first->getParentOp());
-    if (!region || !llvm::hasSingleElement(region.getRegion())) {
+    if (!region || llvm::any_of(*parent, [&](Block &exit) {
+      return !exit.getNumSuccessors() && dominance.isReachableFromEntry(&exit) &&
+             !dominance.dominates(first->getBlock(), &exit);
+    })) {
       return false;
     }
     first = region;
@@ -187,8 +194,9 @@ bool isGuaranteedBefore(Operation *first, Operation *second, const DominanceInfo
 }
 
 /// Order a writer and a copy in their common region, including writes from earlier iterations.
-SnapshotWriteOrder
-getSnapshotWriteOrder(Operation *writer, Operation *observation, const SourceRef &ref) {
+SnapshotWriteOrder getSnapshotWriteOrder(
+    Operation *writer, Operation *observation, const SourceRef &ref, const DominanceInfo &dominance
+) {
   if (!writer || !observation) {
     return SnapshotWriteOrder::MayPrecede;
   }
@@ -201,14 +209,13 @@ getSnapshotWriteOrder(Operation *writer, Operation *observation, const SourceRef
     }
     Block *observedBlock = scope->getBlock();
     Block *writtenBlock = enclosing->getBlock();
-    if (writtenBlock == observedBlock) {
-      if (enclosing == scope || !scope->isBeforeInBlock(enclosing)) {
-        return SnapshotWriteOrder::MayPrecede;
-      }
-    } else if (writtenBlock->isReachable(observedBlock)) {
-      return DominanceInfo().properlyDominates(writer, observation)
-                 ? SnapshotWriteOrder::MayPrecede
-                 : SnapshotWriteOrder::MayBeAbsent;
+    if (enclosing == scope) {
+      return SnapshotWriteOrder::MayPrecede;
+    }
+    if (writtenBlock == observedBlock ? enclosing->isBeforeInBlock(scope)
+                                      : writtenBlock->isReachable(observedBlock)) {
+      return isGuaranteedBefore(writer, observation, dominance) ? SnapshotWriteOrder::MayPrecede
+                                                                : SnapshotWriteOrder::MayBeAbsent;
     }
     // The write cannot reach this observation on the current path. Test whether
     // a surrounding loop can begin another execution with the same allocation.
@@ -1620,7 +1627,8 @@ SourceRefLatticeValue IntervalDataFlowAnalysis::getSourceRefState(Value val, boo
     // analysis has only propagated one branch's storage identity so far.
     return SourceRefLatticeValue(SourceRef(llvm::cast<OpResult>(val)));
   }
-  if (getAggregateForwarder(val)) {
+  if (getAggregateForwarder(val) ||
+      (llvm::isa<ArrayType>(val.getType()) && val.getDefiningOp<arith::SelectOp>())) {
     return SourceRefLatticeValue(getForwardedAggregateRoots(val, observeResult));
   }
   // Components copy handles, so constraints must retain their original storage identity.
@@ -1701,17 +1709,8 @@ IntervalDataFlowAnalysis::getArrayAccessIndices(ArrayAccessOpInterface arrayAcce
   }, &field.get());
 }
 
-mlir::FailureOr<SourceRef>
-IntervalDataFlowAnalysis::getArrayAccessRef(ArrayAccessOpInterface arrayAccessOp) {
-  SourceRef::Path indices = getArrayAccessIndices(arrayAccessOp);
-  Value arrayVal = arrayAccessOp.getArrRef();
-  if (auto blockArg = llvm::dyn_cast<BlockArgument>(arrayVal)) {
-    return SourceRef(blockArg, std::move(indices));
-  }
-  if (auto result = llvm::dyn_cast<OpResult>(arrayVal)) {
-    return SourceRef(result, std::move(indices));
-  }
-  return failure();
+SourceRef IntervalDataFlowAnalysis::getArrayAccessRef(ArrayAccessOpInterface arrayAccessOp) {
+  return getStorageRef(arrayAccessOp.getArrRef(), getArrayAccessIndices(arrayAccessOp));
 }
 
 Interval IntervalDataFlowAnalysis::getRefInterval(const SourceRef &ref) {
@@ -1868,9 +1867,9 @@ ExpressionValue IntervalDataFlowAnalysis::getRefValue(const SourceRef &ref, Valu
   if (auto arrayRead = llvm::dyn_cast_if_present<ArrayAccessOpInterface>(copy)) {
     // Only a singleton selection identifies the source of an unwritten field.
     auto selection = getArrayAccessRef(arrayRead);
-    if (succeeded(selection) && !hasNonSingletonRange(*selection) &&
-        isFreshStorage(arrayRead.getArrRef()) && !writeResults.contains(ref)) {
-      copiedUnwrittenField = selection->withSuffix(ref.getPath());
+    if (!hasNonSingletonRange(selection) && isFreshStorage(arrayRead.getArrRef()) &&
+        !writeResults.contains(ref)) {
+      copiedUnwrittenField = selection.withSuffix(ref.getPath());
     }
   }
   auto stored = getRefValue(ref, selectionSymbol, storageRead ? definition : nullptr, observeCopy);
@@ -1918,7 +1917,7 @@ std::optional<ExpressionValue> IntervalDataFlowAnalysis::getStoredRefValue(
       std::optional<ExpressionValue> combined;
       bool allWritesMayBeSkipped = true;
       for (const auto &[writer, contribution] : contributions) {
-        auto order = getSnapshotWriteOrder(writer, readSite, written);
+        auto order = getSnapshotWriteOrder(writer, readSite, written, dominance);
         if ((excludedWriter && writer == excludedWriter) || order == SnapshotWriteOrder::After) {
           continue;
         }
@@ -2080,9 +2079,9 @@ std::optional<ExpressionValue> IntervalDataFlowAnalysis::getStoredRefValue(
       }
     } else {
       for (const auto &[writer, contribution] : writeContributions.at(writtenRef)) {
-        if (!snapshot ||
-            ((!excludedWriter || writer != excludedWriter) &&
-             getSnapshotWriteOrder(writer, readSite, writtenRef) != SnapshotWriteOrder::After)) {
+        if (!snapshot || ((!excludedWriter || writer != excludedWriter) &&
+                          getSnapshotWriteOrder(writer, readSite, writtenRef, dominance) !=
+                              SnapshotWriteOrder::After)) {
           joinWrite(contribution.value);
         }
       }
@@ -2251,7 +2250,8 @@ IntervalDataFlowAnalysis::AggregateCopyLeaves IntervalDataFlowAnalysis::collectA
       continue;
     }
     if (atFreshLoopExit && llvm::all_of(writeContributions.at(writtenRef), [&](const auto &entry) {
-      return getSnapshotWriteOrder(entry.first, copySite, writtenRef) == SnapshotWriteOrder::After;
+      return getSnapshotWriteOrder(entry.first, copySite, writtenRef, dominance) ==
+             SnapshotWriteOrder::After;
     })) {
       // A later write has no value to publish at this loop exit.
       continue;
@@ -2264,7 +2264,8 @@ IntervalDataFlowAnalysis::AggregateCopyLeaves IntervalDataFlowAnalysis::collectA
     // retain complete alternatives because each may leave different elements unwritten.
     if (!mergesAlternatives && hasNonSingletonRange(writtenRef, source.getPath().size())) {
       for (const auto &[writer, entry] : writeContributions.at(writtenRef)) {
-        if (getSnapshotWriteOrder(writer, copySite, writtenRef) == SnapshotWriteOrder::After) {
+        if (getSnapshotWriteOrder(writer, copySite, writtenRef, dominance) ==
+            SnapshotWriteOrder::After) {
           continue;
         }
         const auto &contribution = entry.value;
@@ -2448,18 +2449,18 @@ IntervalDataFlowAnalysis::getAggregateRoots(Value aggregate, bool observeResult)
     }
   }
   // An incoming value without a known address can still select an unwritten allocation.
-  if (auto arg = llvm::dyn_cast<BlockArgument>(aggregate)) {
-    roots.insert(SourceRef(arg));
-  } else {
-    roots.insert(SourceRef(llvm::cast<OpResult>(aggregate)));
-  }
+  roots.insert(getStorageRef(aggregate));
   return {std::move(roots), true};
 }
 
-void IntervalDataFlowAnalysis::visitArrayInsert(InsertArrayOp insert) {
-  Value array = insert.getArrRef();
-  const bool forwarded =
-      hasConditionalAggregateYields(array.getDefiningOp()) || getAggregateForwarder(array);
+void IntervalDataFlowAnalysis::visitArrayWrite(
+    ArrayAccessOpInterface write, const ExpressionValue &value
+) {
+  Value array = write.getArrRef();
+  Value source = write->getOperands().back();
+  const bool forwarded = hasConditionalAggregateYields(array.getDefiningOp()) ||
+                         getAggregateForwarder(array) || array.getDefiningOp<arith::SelectOp>();
+  // Select allocations before indexing. A select's lattice can be shaped by its elements.
   auto [arrays, unknownTarget] = getAggregateRoots(array, /*observeResult=*/forwarded);
   bool ambiguousTarget = unknownTarget || arrays.size() > 1;
   std::optional<SourceRef> mergedTarget;
@@ -2475,17 +2476,23 @@ void IntervalDataFlowAnalysis::visitArrayInsert(InsertArrayOp insert) {
     ambiguousTarget = unknownTarget || aliases.size() != 1;
     arrays.insert(aliases.begin(), aliases.end());
   }
-  const auto indices = getArrayAccessIndices(insert);
-  const bool conditionalInsert = dataflow::isInMaybeSkippedScfRegion(insert);
-  for (SourceRef destination : arrays) {
+  const auto indices = getArrayAccessIndices(write);
+  const bool conditional = dataflow::isInMaybeSkippedScfRegion(write);
+  // Scalar access constraints also use the array's original SSA address.
+  std::optional<SourceRef> directTarget;
+  if (llvm::isa<WriteArrayOp>(write)) {
+    directTarget = getStorageRef(array);
+    arrays.insert(*directTarget);
+  }
+  for (const SourceRef &root : arrays) {
     const bool mayBeSkipped =
-        conditionalInsert || (ambiguousTarget && (!mergedTarget || destination != *mergedTarget));
-    for (const SourceRefIndex &index : indices) {
-      auto child = destination.createChild(index);
-      ensure(succeeded(child), "could not select array.insert destination");
-      destination = *child;
+        conditional || (ambiguousTarget && root != directTarget && root != mergedTarget);
+    auto destination = root.withSuffix(indices);
+    if (llvm::isa<ArrayType, StructType, pod::PodType>(source.getType())) {
+      recordAggregateArrayWrite(source, destination, write, mayBeSkipped);
+    } else {
+      recordRefWrite(destination, value, write, mayBeSkipped);
     }
-    recordAggregateArrayWrite(insert.getRvalue(), destination, insert, mayBeSkipped);
   }
 }
 
@@ -3482,45 +3489,8 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
         }
       }
     }
-  } else if (auto insert = llvm::dyn_cast<InsertArrayOp>(op)) {
-    visitArrayInsert(insert);
-  } else if (auto writeArr = llvm::dyn_cast<WriteArrayOp>(op)) {
-    ExpressionValue writeVal = operandVals.back().getScalarValue();
-    auto recordArrayWrite = [&](const SourceRef &target, bool mayBeSkipped) {
-      if (llvm::isa<ArrayType, StructType, pod::PodType>(writeArr.getRvalue().getType())) {
-        recordAggregateArrayWrite(writeArr.getRvalue(), target, op, mayBeSkipped);
-      } else {
-        recordRefWrite(target, writeVal, op, mayBeSkipped);
-      }
-    };
-    auto arrayRef = getArrayAccessRef(writeArr);
-    // A non-singleton range may miss each candidate even when the operation always executes.
-    const bool maySkipWrite = dataflow::isInMaybeSkippedScfRegion(op) ||
-                              (succeeded(arrayRef) && hasNonSingletonRange(*arrayRef));
-    if (succeeded(arrayRef)) {
-      recordArrayWrite(*arrayRef, maySkipWrite);
-    }
-
-    // The SSA result received the write above. Live transfers determine which backing
-    // allocations also receive it, and whether a particular allocation can be missed.
-    Value array = writeArr.getArrRef();
-    SourceRefLatticeValue arrayVals =
-        hasConditionalAggregateYields(array.getDefiningOp())
-            ? SourceRefLatticeValue(getForwardedAggregateRoots(array, /*observeResult=*/false))
-            : getSourceRefState(array);
-    if (arrayVals.isScalar()) {
-      SourceRef::Path indices = getArrayAccessIndices(writeArr);
-      auto targetRefsRes = arrayVals.extract(indices);
-      ensure(succeeded(targetRefsRes), "could not create SourceRef child for array write");
-      auto [targetRefs, _] = *targetRefsRes;
-      ensure(targetRefs.isScalar(), "array write must resolve to scalar references");
-      for (const SourceRef &ref : targetRefs.getScalarValue()) {
-        // The SSA array itself is a definite target even if it also has possible aliases.
-        if (failed(arrayRef) || ref != *arrayRef) {
-          recordArrayWrite(ref, maySkipWrite || !targetRefs.isSingleValue());
-        }
-      }
-    }
+  } else if (auto write = llvm::dyn_cast<ArrayAccessOpInterface>(op); write && !write.isRead()) {
+    visitArrayWrite(write, operandVals.back().getScalarValue());
   } else if (auto createArray = llvm::dyn_cast<CreateArrayOp>(op)) {
     const auto &elements = createArray.getElements();
     ArrayType arrayTy = createArray.getType();
@@ -3719,7 +3689,9 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
             loop && (count != alternatives || possiblyUnwritten.contains(translatedRef));
         // The loop materializes its result before its users; distinct branch yields retain
         // their own publications, even when they share a parent result.
-        recordRefWrite(translatedRef, value, loop ? parent : op, mayBeUnwritten);
+        recordRefWrite(
+            translatedRef, value, isa<LoopLikeOpInterface>(parent) ? parent : op, mayBeUnwritten
+        );
       }
     }
   } else if (
@@ -4279,15 +4251,12 @@ void IntervalDataFlowAnalysis::applyInterval(Operation *valUser, Value val, Inte
 
   auto readArrCase = [&](ReadArrayOp read) {
     auto arrayRef = getArrayAccessRef(read);
-    if (succeeded(arrayRef)) {
-      propagateRead(*arrayRef);
-    }
+    propagateRead(arrayRef);
 
     SourceRefLatticeValue sourceRefVal = getSourceRefState(val);
 
     // Equivalent aggregate copies have different SSA roots but the same resolved selection.
-    if (sourceRefVal.isSingleValue() &&
-        (failed(arrayRef) || sourceRefVal.getSingleValue() != *arrayRef)) {
+    if (sourceRefVal.isSingleValue() && sourceRefVal.getSingleValue() != arrayRef) {
       propagateRead(sourceRefVal.getSingleValue());
     }
   };

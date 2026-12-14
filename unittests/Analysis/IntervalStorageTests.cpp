@@ -124,7 +124,9 @@ protected:
   }
 
   /// Check definite and optional writes through arrays yielded by live conditional branches.
-  void checkConditionalArrayMutation(StringRef mutation, int64_t replacement);
+  void checkConditionalArrayMutation(
+      StringRef mutation, int64_t replacement, StringRef observed = "%selected"
+  );
 
   /// Complete references, then initialize interval analysis normally through the solver.
   void
@@ -2250,6 +2252,43 @@ module attributes {llzk.lang} {
   }
 }
 
+TEST_F(IntervalStorageTests, SubarraySnapshotPreservesBypassedCFGWrite) {
+  ctx.getOrLoadDialect<cf::ControlFlowDialect>();
+  auto mod = parseModule(R"mlir(
+!M = !array.type<1,2 x !felt.type>
+!R = !array.type<2 x !felt.type>
+module attributes {llzk.lang} {
+  function.def @test(%condition: i1) {
+    %zero = arith.constant 0 : index
+    %one = arith.constant 1 : index
+    %seven = felt.const 7
+    %matrix = array.new : !M
+    scf.execute_region {
+      cf.cond_br %condition, ^write, ^done
+    ^write:
+      array.write %matrix[%zero, %zero] = %seven : !M, !felt.type
+      cf.br ^done
+    ^done:
+      array.write %matrix[%zero, %one] = %seven : !M, !felt.type
+      scf.yield
+    }
+    %row = array.extract %matrix[%zero] : !M
+    %optional = array.read %row[%zero] : !R, !felt.type
+    %definite = array.read %row[%one] : !R, !felt.type
+    function.return
+  }
+}
+)mlir");
+  ASSERT_TRUE(mod);
+  run(*mod, [&](IntervalDataFlowAnalysis &, DataFlowSolver &solver) {
+    auto fn = *mod->getOps<function::FuncDefOp>().begin();
+    auto reads = llvm::to_vector(fn.getOps<array::ReadArrayOp>());
+    ASSERT_EQ(reads.size(), 2u);
+    expectValue(solver, reads[0].getResult(), Interval::Entire(field).firstUnreduced());
+    expectValue(solver, reads[1].getResult(), UnreducedInterval(7, 7));
+  });
+}
+
 TEST_F(IntervalStorageTests, ExtractedStaticRowStaysSparse) {
   auto mod = parseModule(R"mlir(
 !Matrix = !array.type<1,256 x i1>
@@ -2497,7 +2536,9 @@ constexpr StringLiteral conditionalAggregateSelections[] = {
     })mlir",
 };
 
-void IntervalStorageTests::checkConditionalArrayMutation(StringRef mutation, int64_t replacement) {
+void IntervalStorageTests::checkConditionalArrayMutation(
+    StringRef mutation, int64_t replacement, StringRef observed
+) {
   ctx.getOrLoadDialect<cf::ControlFlowDialect>();
   for (StringRef selection : conditionalAggregateSelections) {
     SCOPED_TRACE(selection.str());
@@ -2521,7 +2562,7 @@ module attributes {llzk.lang} {
     array.write %lhs[%one, %zero] = %seven : !T, !felt.type
     // SELECT
     // MUTATE
-    %merged = array.read %selected[%zero, %zero] : !T, !felt.type
+    %merged = array.read OBSERVED[%zero, %zero] : !T, !felt.type
     %left = array.read %lhs[%zero, %zero] : !T, !felt.type
     %right = array.read %rhs[%zero, %zero] : !T, !felt.type
     %leftUnwritten = array.read %lhs[%zero, %one] : !T, !felt.type
@@ -2536,6 +2577,7 @@ module attributes {llzk.lang} {
       );
       source.replace(source.find("// SELECT"), StringRef("// SELECT").size(), selection.str());
       source.replace(source.find("// MUTATE"), StringRef("// MUTATE").size(), mutation.str());
+      source.replace(source.find("OBSERVED"), StringRef("OBSERVED").size(), observed.str());
       source.replace(source.find("OTHER"), StringRef("OTHER").size(), sameMatrix ? "%lhs" : "%rhs");
       auto mod = parseModule(source);
       ASSERT_TRUE(mod);
@@ -2602,6 +2644,52 @@ TEST_F(IntervalStorageTests, ScalarWriteThroughConditionalArrayUpdatesYieldedAll
 )mlir",
       9
   );
+}
+
+TEST_F(IntervalStorageTests, ScalarWriteThroughForwardedConditionalArray) {
+  checkConditionalArrayMutation(
+      R"mlir(
+    %forwarded = scf.for %i = %zero to %one step %one
+        iter_args(%carry = %selected) -> (!T) {
+      scf.yield %carry : !T
+    }
+    array.write %forwarded[%zero, %zero] = %replacement : !T, !felt.type
+    array.write %forwarded[%zero, %one] = %replacement : !T, !felt.type
+)mlir",
+      13, "%forwarded"
+  );
+}
+
+TEST_F(IntervalStorageTests, ScalarWriteThroughSelectedStaticArrays) {
+  auto mod = parseModule(R"mlir(
+!A = !array.type<2 x !felt.type>
+module attributes {llzk.lang} {
+  function.def @test(%condition: i1) {
+    %zero = arith.constant 0 : index
+    %five = felt.const 5
+    %nine = felt.const 9
+    %left = array.new : !A
+    %right = array.new : !A
+    array.write %left[%zero] = %five : !A, !felt.type
+    array.write %right[%zero] = %five : !A, !felt.type
+    %selected = arith.select %condition, %left, %right : !A
+    array.write %selected[%zero] = %nine : !A, !felt.type
+    %value = array.read %selected[%zero] : !A, !felt.type
+    %lhs = array.read %left[%zero] : !A, !felt.type
+    %rhs = array.read %right[%zero] : !A, !felt.type
+    function.return
+  }
+}
+)mlir");
+  ASSERT_TRUE(mod);
+  run(*mod, [&](IntervalDataFlowAnalysis &, DataFlowSolver &solver) {
+    auto fn = *mod->getOps<function::FuncDefOp>().begin();
+    auto reads = llvm::to_vector(fn.getOps<array::ReadArrayOp>());
+    ASSERT_EQ(reads.size(), 3u);
+    for (auto read : reads) {
+      expectValue(solver, read.getResult(), UnreducedInterval(5, 9));
+    }
+  });
 }
 
 TEST_F(IntervalStorageTests, PodWriteThroughConditionalResultUpdatesYieldedObjects) {

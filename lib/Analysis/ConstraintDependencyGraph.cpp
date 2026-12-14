@@ -421,14 +421,16 @@ static SourceRef::Path getGraphArrayIndices(DataFlowSolver &solver, ArrayAccessO
   });
 }
 
+/// Only unmodified copies can be replaced with their original source coordinates.
+static bool preservesCopyContents(Value value) {
+  return llvm::all_of(value.getUsers(), [](Operation *use) {
+    return keepsArrayInitializers(use) || isa<ReadPodOp>(use);
+  });
+}
+
 /// Follow an unmodified array or POD copy to the storage selected at its definition.
 static std::optional<SourceRef> getReadOnlyCopySource(DataFlowSolver &solver, Value copy) {
-  auto readOnly = [](Value value) {
-    return llvm::all_of(value.getUsers(), [](Operation *use) {
-      return keepsArrayInitializers(use) || isa<ReadPodOp>(use);
-    });
-  };
-  if (!SourceRefLattice::isCopiedAggregateRead(copy) || !readOnly(copy)) {
+  if (!SourceRefLattice::isCopiedAggregateRead(copy) || !preservesCopyContents(copy)) {
     return std::nullopt;
   }
   SourceRefLatticeValue source;
@@ -442,7 +444,7 @@ static std::optional<SourceRef> getReadOnlyCopySource(DataFlowSolver &solver, Va
     return owner.getSingleValue().withSuffix({SourceRefIndex(*field)});
   }
   if (auto record = copy.getDefiningOp<ReadPodOp>()) {
-    if (!readOnly(record.getPodRef())) {
+    if (!preservesCopyContents(record.getPodRef())) {
       return std::nullopt;
     }
     auto parent = SourceRefAnalysis::getValueState(solver, record.getPodRef());
@@ -451,7 +453,7 @@ static std::optional<SourceRef> getReadOnlyCopySource(DataFlowSolver &solver, Va
       source = std::move(selected->first);
     }
   } else if (auto access = copy.getDefiningOp<ArrayAccessOpInterface>()) {
-    if (!access.isRead() || !readOnly(access.getArrRef())) {
+    if (!access.isRead() || !preservesCopyContents(access.getArrRef())) {
       return std::nullopt;
     }
     auto indices = getGraphArrayIndices(solver, access);
@@ -629,6 +631,10 @@ static std::optional<SmallVector<SourceRef>> getSparseReadSelections(
 ) {
   auto read = operand.getDefiningOp<ArrayAccessOpInterface>();
   if (!read || !read.isRead()) {
+    return std::nullopt;
+  }
+  // A child must observe writes to the extracted value's own storage at the call.
+  if (isMutableAggregateType(operand.getType()) && !preservesCopyContents(operand)) {
     return std::nullopt;
   }
   SmallVector<Value> indices;
@@ -2997,13 +3003,13 @@ void SourceRefAnalysis::visitExternalCall(
       );
     } else if (isAggregate) {
       auto blockArgument = llvm::dyn_cast<BlockArgument>(call->getOperand(i));
-      const bool isRegionArgument =
+      const bool isForwardedArgument =
           blockArgument &&
-          llvm::isa_and_present<RegionBranchOpInterface>(blockArgument.getOwner()->getParentOp());
+          (!blockArgument.getOwner()->isEntryBlock() ||
+           llvm::isa_and_present<RegionBranchOpInterface>(blockArgument.getOwner()->getParentOp()));
       auto storageArgumentRef = SourceRefLattice::getSourceRef(call->getOperand(i));
-      // Region arguments inherit storage from incoming values, as in setToEntryState.
-      // A fresh block-argument root would discard those contents at the call boundary.
-      if (!isRegionArgument && succeeded(storageArgumentRef)) {
+      // CFG and region arguments inherit the storage carried by their incoming operands.
+      if (!isForwardedArgument && succeeded(storageArgumentRef)) {
         storageTranslation.insert_or_assign(
             argumentRef, SourceRefLatticeValue(*storageArgumentRef)
         );
@@ -3513,15 +3519,13 @@ ConstraintDependencyGraph::computeConstraints(DataFlowSolver &solver, AnalysisMa
               isMutableAggregateType(prefix.getType()) ? ref.withoutComponentCapture() : ref;
           auto dependencies =
               SourceRefAnalysis::getDependencyState(solver, SourceRefLatticeValue(entryRef), call);
-          if (isMutableAggregateType(prefix.getType())) {
-            auto formal = llvm::cast<BlockArgument>(*prefix.getRoot());
-            // Selectors choose the argument value and must not receive the child's storage path.
-            (void)dependencies.update(
-                SourceRefAnalysis::getSelectDependencies(
-                    solver, call->getOperand(formal.getArgNumber())
-                )
-            );
-          }
+          auto formal = llvm::cast<BlockArgument>(*prefix.getRoot());
+          // Apply the child path only to storage, then add selectors of the payload or handle.
+          (void)dependencies.update(
+              SourceRefAnalysis::getSelectDependencies(
+                  solver, call->getOperand(formal.getArgNumber())
+              )
+          );
           return dependencies;
         }
         return SourceRefLatticeValue(ref);

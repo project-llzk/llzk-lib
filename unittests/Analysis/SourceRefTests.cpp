@@ -1745,6 +1745,59 @@ module attributes {llzk.lang} {
   EXPECT_FALSE(dependencies.contains(SourceRef(fn.getArgument(2), {SourceRefIndex(0)})));
 }
 
+TEST_F(SourceRefTests, SparseCallObservesWritesToExtractedRow) {
+  constexpr auto source = R"mlir(
+!Matrix = !array.type<4,2 x !felt.type>
+!Row = !array.type<2 x !felt.type>
+!Child = !struct.type<@Child>
+!Caller = !struct.type<@Caller>
+module attributes {llzk.lang} {
+  struct.def @Child {
+    function.def @compute(%row: !Row, %witness: !felt.type) -> !Child {
+      %self = struct.new : !Child
+      function.return %self : !Child
+    }
+    function.def @constrain(%self: !Child, %row: !Row, %witness: !felt.type) {
+      %zero = arith.constant 0 : index
+      %cell = array.read %row[%zero] : !Row, !felt.type
+      constrain.eq %cell, %witness : !felt.type
+      function.return
+    }
+  }
+  struct.def @Caller {
+    function.def @compute(%child: !Child, %matrix: !Matrix, %replacement: !felt.type,
+                          %witness: !felt.type) -> !Caller {
+      %self = struct.new : !Caller
+      function.return %self : !Caller
+    }
+    function.def @constrain(%self: !Caller, %child: !Child, %matrix: !Matrix,
+                            %replacement: !felt.type, %witness: !felt.type) {
+      %zero = arith.constant 0 : index
+      %two = arith.constant 2 : index
+      %four = arith.constant 4 : index
+      scf.for %i = %zero to %four step %two {
+        %row = array.extract %matrix[%i] : !Matrix
+        array.write %row[%zero] = %replacement : !Row, !felt.type
+        function.call @Child::@constrain(%child, %row, %witness) : (!Child, !Row, !felt.type) -> ()
+      }
+      function.return
+    }
+  }
+}
+)mlir";
+  auto mod = parseSourceString<ModuleOp>(source, ParserConfig(&ctx));
+  ASSERT_TRUE(mod);
+  auto caller = mod->lookupSymbol<StructDefOp>("Caller");
+  auto fn = caller.getConstrainFuncOp();
+  ModuleAnalysisManager mam(*mod, nullptr);
+  AnalysisManager am = mam;
+  ConstraintDependencyGraphModuleAnalysis analysis(mod->getOperation());
+  ASSERT_TRUE(succeeded(analysis.ensureAnalysisRun(am)));
+  const auto &graph = analysis.getResult(caller);
+  EXPECT_TRUE(graph.getConstrainingValues(SourceRef(fn.getArgument(4)))
+                  .contains(SourceRef(fn.getArgument(3))));
+}
+
 TEST_F(SourceRefTests, ArrayElementDependsOnExplicitlyConstrainedPodRecord) {
   static constexpr auto source = R"mlir(
 !Pair = !pod.type<[@a: !felt.type, @b: !felt.type]>
@@ -2907,6 +2960,93 @@ module attributes {llzk.lang} {
   for (Value value : {Value(region.getRegion().back().getArgument(0)), region.getResult(0)}) {
     EXPECT_EQ(SourceRefAnalysis::getDependencyState(solver, value).foldToScalar(), expected);
   }
+}
+
+TEST_F(SourceRefTests, HelperReadsIncomingArrayStorageFromFunctionCFGArgument) {
+  ctx.getOrLoadDialect<cf::ControlFlowDialect>();
+  constexpr auto source = R"mlir(
+!A = !array.type<2 x !felt.type>
+module attributes {llzk.lang} {
+  function.def @first(%array: !A) -> !felt.type {
+    %zero = arith.constant 0 : index
+    %cell = array.read %array[%zero] : !A, !felt.type
+    function.return %cell : !felt.type
+  }
+  function.def @caller(%seed: !felt.type, %other: !felt.type) -> !felt.type {
+    %array = array.new %seed, %other : !A
+    cf.br ^next(%array : !A)
+  ^next(%forwarded: !A):
+    %cell = function.call @first(%forwarded) : (!A) -> !felt.type
+    function.return %cell : !felt.type
+  }
+}
+)mlir";
+  auto mod = parseSourceString<ModuleOp>(source, ParserConfig(&ctx));
+  ASSERT_TRUE(mod);
+  DataFlowSolver solver(DataFlowConfig().setInterprocedural(false));
+  ASSERT_TRUE(succeeded(runSourceRefAnalysis(solver, *mod)));
+  auto caller = mod->lookupSymbol<function::FuncDefOp>("caller");
+  Value cell = caller.getBody().back().getTerminator()->getOperand(0);
+  EXPECT_EQ(
+      SourceRefAnalysis::getDependencyState(solver, cell).foldToScalar(),
+      SourceRefSet({SourceRef(caller.getArgument(0))})
+  );
+}
+
+TEST_F(SourceRefTests, ChildConstraintRetainsSelectorOfCapturedComponent) {
+  constexpr auto source = R"mlir(
+!Cell = !struct.type<@Cell>
+!Cells = !array.type<2 x !Cell>
+!Parent = !struct.type<@Parent>
+module attributes {llzk.lang} {
+  struct.def @Cell {
+    struct.member @value : !felt.type
+    function.def @compute(%witness: !felt.type) -> !Cell {
+      %self = struct.new : !Cell
+      function.return %self : !Cell
+    }
+    function.def @constrain(%self: !Cell, %witness: !felt.type) {
+      %value = struct.readm %self[@value] : !Cell, !felt.type
+      constrain.eq %value, %witness : !felt.type
+      function.return
+    }
+  }
+  struct.def @Parent {
+    function.def @compute(%flag: i1, %left: !Cells, %right: !Cells, %witness: !felt.type) -> !Parent {
+      %self = struct.new : !Parent
+      function.return %self : !Parent
+    }
+    function.def @constrain(%self: !Parent, %flag: i1, %left: !Cells, %right: !Cells,
+                            %witness: !felt.type) {
+      %zero = arith.constant 0 : index
+      %selected = arith.select %flag, %left, %right : !Cells
+      %cell = array.read %selected[%zero] : !Cells, !Cell
+      function.call @Cell::@constrain(%cell, %witness) : (!Cell, !felt.type) -> ()
+      function.return
+    }
+  }
+}
+)mlir";
+  auto mod = parseSourceString<ModuleOp>(source, ParserConfig(&ctx));
+  ASSERT_TRUE(mod);
+  auto parent = mod->lookupSymbol<StructDefOp>("Parent");
+  auto fn = parent.getConstrainFuncOp();
+  ModuleAnalysisManager mam(*mod, nullptr);
+  AnalysisManager am = mam;
+  ConstraintDependencyGraphModuleAnalysis analysis(mod->getOperation());
+  ASSERT_TRUE(succeeded(analysis.ensureAnalysisRun(am)));
+  const auto &graph = analysis.getResult(parent);
+  auto dependencies = graph.getConstrainingValues(SourceRef(fn.getArgument(4)));
+  auto cell = mod->lookupSymbol<StructDefOp>("Cell");
+  SourceRefIndex member(*cell.getOps<MemberDefOp>().begin());
+  auto capturedValue = [&](unsigned arg) {
+    return SourceRef(fn.getArgument(arg), {SourceRefIndex(0)})
+        .captureComponent()
+        .withSuffix({member});
+  };
+  EXPECT_EQ(
+      dependencies, SourceRefSet({SourceRef(fn.getArgument(1)), capturedValue(2), capturedValue(3)})
+  );
 }
 
 TEST_F(SourceRefTests, SelectedArrayCFGArgumentsRetainOnlyLiveSelectorDependencies) {
