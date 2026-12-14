@@ -38,9 +38,6 @@
 #include <llvm/ADT/STLExtras.h>
 #include <llvm/ADT/StringRef.h>
 
-#include <ranges>
-#include <vector>
-
 namespace llzk {
 #define GEN_PASS_DEF_INFERDETERMINISMATTRIBUTEPASS
 #include "llzk/Transforms/LLZKTransformationPasses.h.inc"
