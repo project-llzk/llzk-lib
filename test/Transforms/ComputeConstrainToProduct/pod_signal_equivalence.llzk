@@ -1,5 +1,8 @@
 // RUN: llzk-opt -split-input-file --llzk-compute-constrain-to-product="root-struct=Root" %s | FileCheck --enable-var-scope %s
 
+// Even equivalent POD inputs do not prove identity of a child reloaded from a member.
+// Preserve both calls, including the cases whose inputs the equivalence analysis can match.
+
 !Inputs = !pod.type<[@value: !felt.type]>
 
 module attributes {llzk.lang} {
@@ -31,9 +34,44 @@ module attributes {llzk.lang} {
   }
 }
 
-// CHECK-LABEL: struct.def @Root {
-// CHECK:         function.def @product
-// CHECK:           function.call @SameRecord::@product(
+
+// CHECK-LABEL: module attributes {llzk.lang} {
+// CHECK-NEXT:    struct.def @SameRecord {
+// CHECK-NEXT:      function.def @compute(%[[VAL_0:[0-9a-zA-Z_.-]+]]: !felt.type) -> !struct.type<@SameRecord> attributes {function.allow_witness} {
+// CHECK-NEXT:        %[[VAL_1:[0-9a-zA-Z_.-]+]] = struct.new : <@SameRecord>
+// CHECK-NEXT:        function.return %[[VAL_1]] : !struct.type<@SameRecord>
+// CHECK-NEXT:      }
+// CHECK-NEXT:      function.def @constrain(%[[VAL_2:[0-9a-zA-Z_.-]+]]: !struct.type<@SameRecord>, %[[VAL_3:[0-9a-zA-Z_.-]+]]: !felt.type) attributes {function.allow_constraint} {
+// CHECK-NEXT:        function.return
+// CHECK-NEXT:      }
+// CHECK-NEXT:    }
+// CHECK-NEXT:    struct.def @Root {
+// CHECK-NEXT:      struct.member @child : !struct.type<@SameRecord>
+// CHECK-NEXT:      function.def @product(%[[VAL_4:[0-9a-zA-Z_.-]+]]: !pod.type<[@value: !felt.type]>) -> !struct.type<@Root> attributes {function.allow_constraint, function.allow_witness, llzk.derived} {
+// CHECK-NEXT:        %[[VAL_5:[0-9a-zA-Z_.-]+]] = struct.new : <@Root> {product_source = "compute"}
+// CHECK-NEXT:        %[[VAL_6:[0-9a-zA-Z_.-]+]] = pod.read %[[VAL_4]][@value] : <[@value: !felt.type]>, !felt.type {product_source = "compute"}
+// CHECK-NEXT:        %[[VAL_7:[0-9a-zA-Z_.-]+]] = function.call @SameRecord::@compute(%[[VAL_6]]) : (!felt.type) -> !struct.type<@SameRecord>  {product_source = "compute"}
+// CHECK-NEXT:        struct.writem %[[VAL_5]][@child] = %[[VAL_7]] : <@Root>, !struct.type<@SameRecord> {product_source = "compute"}
+// CHECK-NEXT:        %[[VAL_8:[0-9a-zA-Z_.-]+]] = struct.readm %[[VAL_5]][@child] : <@Root>, !struct.type<@SameRecord> {product_source = "constrain"}
+// CHECK-NEXT:        %[[VAL_9:[0-9a-zA-Z_.-]+]] = pod.read %[[VAL_4]][@value] : <[@value: !felt.type]>, !felt.type {product_source = "constrain"}
+// CHECK-NEXT:        function.call @SameRecord::@constrain(%[[VAL_8]], %[[VAL_9]]) : (!struct.type<@SameRecord>, !felt.type) -> ()  {product_source = "constrain"}
+// CHECK-NEXT:        function.return %[[VAL_5]] : !struct.type<@Root>
+// CHECK-NEXT:      }
+// CHECK-NEXT:      function.def @compute(%[[VAL_10:[0-9a-zA-Z_.-]+]]: !pod.type<[@value: !felt.type]>) -> !struct.type<@Root> attributes {function.allow_witness, product_source = "compute"} {
+// CHECK-NEXT:        %[[VAL_11:[0-9a-zA-Z_.-]+]] = struct.new : <@Root> {product_source = "compute"}
+// CHECK-NEXT:        %[[VAL_12:[0-9a-zA-Z_.-]+]] = pod.read %[[VAL_10]][@value] : <[@value: !felt.type]>, !felt.type {product_source = "compute"}
+// CHECK-NEXT:        %[[VAL_13:[0-9a-zA-Z_.-]+]] = function.call @SameRecord::@compute(%[[VAL_12]]) : (!felt.type) -> !struct.type<@SameRecord>  {product_source = "compute"}
+// CHECK-NEXT:        struct.writem %[[VAL_11]][@child] = %[[VAL_13]] : <@Root>, !struct.type<@SameRecord> {product_source = "compute"}
+// CHECK-NEXT:        function.return {product_source = "compute"} %[[VAL_11]] : !struct.type<@Root>
+// CHECK-NEXT:      }
+// CHECK-NEXT:      function.def @constrain(%[[VAL_14:[0-9a-zA-Z_.-]+]]: !struct.type<@Root>, %[[VAL_15:[0-9a-zA-Z_.-]+]]: !pod.type<[@value: !felt.type]>) attributes {function.allow_constraint, product_source = "constrain"} {
+// CHECK-NEXT:        %[[VAL_16:[0-9a-zA-Z_.-]+]] = struct.readm %[[VAL_14]][@child] : <@Root>, !struct.type<@SameRecord> {product_source = "constrain"}
+// CHECK-NEXT:        %[[VAL_17:[0-9a-zA-Z_.-]+]] = pod.read %[[VAL_15]][@value] : <[@value: !felt.type]>, !felt.type {product_source = "constrain"}
+// CHECK-NEXT:        function.call @SameRecord::@constrain(%[[VAL_16]], %[[VAL_17]]) : (!struct.type<@SameRecord>, !felt.type) -> ()  {product_source = "constrain"}
+// CHECK-NEXT:        function.return {product_source = "constrain"}
+// CHECK-NEXT:      }
+// CHECK-NEXT:    }
+// CHECK-NEXT:  }
 
 // -----
 
@@ -70,11 +108,46 @@ module attributes {llzk.lang} {
   }
 }
 
-// CHECK-LABEL: struct.def @Root {
-// CHECK:         function.def @product
-// CHECK-NOT:       function.call @ClobberedRecord::@product(
-// CHECK:           function.call @ClobberedRecord::@compute(
-// CHECK:           function.call @ClobberedRecord::@constrain(
+
+// CHECK-LABEL: module attributes {llzk.lang} {
+// CHECK-NEXT:    struct.def @ClobberedRecord {
+// CHECK-NEXT:      function.def @compute(%[[VAL_0:[0-9a-zA-Z_.-]+]]: !felt.type) -> !struct.type<@ClobberedRecord> attributes {function.allow_witness} {
+// CHECK-NEXT:        %[[VAL_1:[0-9a-zA-Z_.-]+]] = struct.new : <@ClobberedRecord>
+// CHECK-NEXT:        function.return %[[VAL_1]] : !struct.type<@ClobberedRecord>
+// CHECK-NEXT:      }
+// CHECK-NEXT:      function.def @constrain(%[[VAL_2:[0-9a-zA-Z_.-]+]]: !struct.type<@ClobberedRecord>, %[[VAL_3:[0-9a-zA-Z_.-]+]]: !felt.type) attributes {function.allow_constraint} {
+// CHECK-NEXT:        function.return
+// CHECK-NEXT:      }
+// CHECK-NEXT:    }
+// CHECK-NEXT:    struct.def @Root {
+// CHECK-NEXT:      struct.member @child : !struct.type<@ClobberedRecord>
+// CHECK-NEXT:      function.def @product(%[[VAL_4:[0-9a-zA-Z_.-]+]]: !pod.type<[@value: !felt.type]>, %[[VAL_5:[0-9a-zA-Z_.-]+]]: !felt.type) -> !struct.type<@Root> attributes {function.allow_constraint, function.allow_witness, llzk.derived} {
+// CHECK-NEXT:        %[[VAL_6:[0-9a-zA-Z_.-]+]] = struct.new : <@Root> {product_source = "compute"}
+// CHECK-NEXT:        %[[VAL_7:[0-9a-zA-Z_.-]+]] = pod.read %[[VAL_4]][@value] : <[@value: !felt.type]>, !felt.type {product_source = "compute"}
+// CHECK-NEXT:        %[[VAL_8:[0-9a-zA-Z_.-]+]] = function.call @ClobberedRecord::@compute(%[[VAL_7]]) : (!felt.type) -> !struct.type<@ClobberedRecord>  {product_source = "compute"}
+// CHECK-NEXT:        struct.writem %[[VAL_6]][@child] = %[[VAL_8]] : <@Root>, !struct.type<@ClobberedRecord> {product_source = "compute"}
+// CHECK-NEXT:        %[[VAL_9:[0-9a-zA-Z_.-]+]] = struct.readm %[[VAL_6]][@child] : <@Root>, !struct.type<@ClobberedRecord> {product_source = "constrain"}
+// CHECK-NEXT:        pod.write %[[VAL_4]][@value] = %[[VAL_5]] : <[@value: !felt.type]>, !felt.type {product_source = "constrain"}
+// CHECK-NEXT:        %[[VAL_10:[0-9a-zA-Z_.-]+]] = pod.read %[[VAL_4]][@value] : <[@value: !felt.type]>, !felt.type {product_source = "constrain"}
+// CHECK-NEXT:        function.call @ClobberedRecord::@constrain(%[[VAL_9]], %[[VAL_10]]) : (!struct.type<@ClobberedRecord>, !felt.type) -> ()  {product_source = "constrain"}
+// CHECK-NEXT:        function.return %[[VAL_6]] : !struct.type<@Root>
+// CHECK-NEXT:      }
+// CHECK-NEXT:      function.def @compute(%[[VAL_11:[0-9a-zA-Z_.-]+]]: !pod.type<[@value: !felt.type]>, %[[VAL_12:[0-9a-zA-Z_.-]+]]: !felt.type) -> !struct.type<@Root> attributes {function.allow_witness, product_source = "compute"} {
+// CHECK-NEXT:        %[[VAL_13:[0-9a-zA-Z_.-]+]] = struct.new : <@Root> {product_source = "compute"}
+// CHECK-NEXT:        %[[VAL_14:[0-9a-zA-Z_.-]+]] = pod.read %[[VAL_11]][@value] : <[@value: !felt.type]>, !felt.type {product_source = "compute"}
+// CHECK-NEXT:        %[[VAL_15:[0-9a-zA-Z_.-]+]] = function.call @ClobberedRecord::@compute(%[[VAL_14]]) : (!felt.type) -> !struct.type<@ClobberedRecord>  {product_source = "compute"}
+// CHECK-NEXT:        struct.writem %[[VAL_13]][@child] = %[[VAL_15]] : <@Root>, !struct.type<@ClobberedRecord> {product_source = "compute"}
+// CHECK-NEXT:        function.return {product_source = "compute"} %[[VAL_13]] : !struct.type<@Root>
+// CHECK-NEXT:      }
+// CHECK-NEXT:      function.def @constrain(%[[VAL_16:[0-9a-zA-Z_.-]+]]: !struct.type<@Root>, %[[VAL_17:[0-9a-zA-Z_.-]+]]: !pod.type<[@value: !felt.type]>, %[[VAL_18:[0-9a-zA-Z_.-]+]]: !felt.type) attributes {function.allow_constraint, product_source = "constrain"} {
+// CHECK-NEXT:        %[[VAL_19:[0-9a-zA-Z_.-]+]] = struct.readm %[[VAL_16]][@child] : <@Root>, !struct.type<@ClobberedRecord> {product_source = "constrain"}
+// CHECK-NEXT:        pod.write %[[VAL_17]][@value] = %[[VAL_18]] : <[@value: !felt.type]>, !felt.type {product_source = "constrain"}
+// CHECK-NEXT:        %[[VAL_20:[0-9a-zA-Z_.-]+]] = pod.read %[[VAL_17]][@value] : <[@value: !felt.type]>, !felt.type {product_source = "constrain"}
+// CHECK-NEXT:        function.call @ClobberedRecord::@constrain(%[[VAL_19]], %[[VAL_20]]) : (!struct.type<@ClobberedRecord>, !felt.type) -> ()  {product_source = "constrain"}
+// CHECK-NEXT:        function.return {product_source = "constrain"}
+// CHECK-NEXT:      }
+// CHECK-NEXT:    }
+// CHECK-NEXT:  }
 
 // -----
 
@@ -109,11 +182,44 @@ module attributes {llzk.lang} {
   }
 }
 
-// CHECK-LABEL: struct.def @Root {
-// CHECK:         function.def @product
-// CHECK-NOT:       function.call @DifferentRecords::@product(
-// CHECK:           function.call @DifferentRecords::@compute(
-// CHECK:           function.call @DifferentRecords::@constrain(
+
+// CHECK-LABEL: module attributes {llzk.lang} {
+// CHECK-NEXT:    struct.def @DifferentRecords {
+// CHECK-NEXT:      function.def @compute(%[[VAL_0:[0-9a-zA-Z_.-]+]]: !felt.type) -> !struct.type<@DifferentRecords> attributes {function.allow_witness} {
+// CHECK-NEXT:        %[[VAL_1:[0-9a-zA-Z_.-]+]] = struct.new : <@DifferentRecords>
+// CHECK-NEXT:        function.return %[[VAL_1]] : !struct.type<@DifferentRecords>
+// CHECK-NEXT:      }
+// CHECK-NEXT:      function.def @constrain(%[[VAL_2:[0-9a-zA-Z_.-]+]]: !struct.type<@DifferentRecords>, %[[VAL_3:[0-9a-zA-Z_.-]+]]: !felt.type) attributes {function.allow_constraint} {
+// CHECK-NEXT:        function.return
+// CHECK-NEXT:      }
+// CHECK-NEXT:    }
+// CHECK-NEXT:    struct.def @Root {
+// CHECK-NEXT:      struct.member @child : !struct.type<@DifferentRecords>
+// CHECK-NEXT:      function.def @product(%[[VAL_4:[0-9a-zA-Z_.-]+]]: !pod.type<[@left: !felt.type, @right: !felt.type]>) -> !struct.type<@Root> attributes {function.allow_constraint, function.allow_witness, llzk.derived} {
+// CHECK-NEXT:        %[[VAL_5:[0-9a-zA-Z_.-]+]] = struct.new : <@Root> {product_source = "compute"}
+// CHECK-NEXT:        %[[VAL_6:[0-9a-zA-Z_.-]+]] = pod.read %[[VAL_4]][@left] : <[@left: !felt.type, @right: !felt.type]>, !felt.type {product_source = "compute"}
+// CHECK-NEXT:        %[[VAL_7:[0-9a-zA-Z_.-]+]] = function.call @DifferentRecords::@compute(%[[VAL_6]]) : (!felt.type) -> !struct.type<@DifferentRecords>  {product_source = "compute"}
+// CHECK-NEXT:        struct.writem %[[VAL_5]][@child] = %[[VAL_7]] : <@Root>, !struct.type<@DifferentRecords> {product_source = "compute"}
+// CHECK-NEXT:        %[[VAL_8:[0-9a-zA-Z_.-]+]] = struct.readm %[[VAL_5]][@child] : <@Root>, !struct.type<@DifferentRecords> {product_source = "constrain"}
+// CHECK-NEXT:        %[[VAL_9:[0-9a-zA-Z_.-]+]] = pod.read %[[VAL_4]][@right] : <[@left: !felt.type, @right: !felt.type]>, !felt.type {product_source = "constrain"}
+// CHECK-NEXT:        function.call @DifferentRecords::@constrain(%[[VAL_8]], %[[VAL_9]]) : (!struct.type<@DifferentRecords>, !felt.type) -> ()  {product_source = "constrain"}
+// CHECK-NEXT:        function.return %[[VAL_5]] : !struct.type<@Root>
+// CHECK-NEXT:      }
+// CHECK-NEXT:      function.def @compute(%[[VAL_10:[0-9a-zA-Z_.-]+]]: !pod.type<[@left: !felt.type, @right: !felt.type]>) -> !struct.type<@Root> attributes {function.allow_witness, product_source = "compute"} {
+// CHECK-NEXT:        %[[VAL_11:[0-9a-zA-Z_.-]+]] = struct.new : <@Root> {product_source = "compute"}
+// CHECK-NEXT:        %[[VAL_12:[0-9a-zA-Z_.-]+]] = pod.read %[[VAL_10]][@left] : <[@left: !felt.type, @right: !felt.type]>, !felt.type {product_source = "compute"}
+// CHECK-NEXT:        %[[VAL_13:[0-9a-zA-Z_.-]+]] = function.call @DifferentRecords::@compute(%[[VAL_12]]) : (!felt.type) -> !struct.type<@DifferentRecords>  {product_source = "compute"}
+// CHECK-NEXT:        struct.writem %[[VAL_11]][@child] = %[[VAL_13]] : <@Root>, !struct.type<@DifferentRecords> {product_source = "compute"}
+// CHECK-NEXT:        function.return {product_source = "compute"} %[[VAL_11]] : !struct.type<@Root>
+// CHECK-NEXT:      }
+// CHECK-NEXT:      function.def @constrain(%[[VAL_14:[0-9a-zA-Z_.-]+]]: !struct.type<@Root>, %[[VAL_15:[0-9a-zA-Z_.-]+]]: !pod.type<[@left: !felt.type, @right: !felt.type]>) attributes {function.allow_constraint, product_source = "constrain"} {
+// CHECK-NEXT:        %[[VAL_16:[0-9a-zA-Z_.-]+]] = struct.readm %[[VAL_14]][@child] : <@Root>, !struct.type<@DifferentRecords> {product_source = "constrain"}
+// CHECK-NEXT:        %[[VAL_17:[0-9a-zA-Z_.-]+]] = pod.read %[[VAL_15]][@right] : <[@left: !felt.type, @right: !felt.type]>, !felt.type {product_source = "constrain"}
+// CHECK-NEXT:        function.call @DifferentRecords::@constrain(%[[VAL_16]], %[[VAL_17]]) : (!struct.type<@DifferentRecords>, !felt.type) -> ()  {product_source = "constrain"}
+// CHECK-NEXT:        function.return {product_source = "constrain"}
+// CHECK-NEXT:      }
+// CHECK-NEXT:    }
+// CHECK-NEXT:  }
 
 // -----
 
@@ -151,9 +257,48 @@ module attributes {llzk.lang} {
   }
 }
 
-// CHECK-LABEL: struct.def @Root {
-// CHECK:         function.def @product
-// CHECK:           function.call @NestedSamePath::@product(
+
+// CHECK-LABEL: module attributes {llzk.lang} {
+// CHECK-NEXT:    struct.def @NestedSamePath {
+// CHECK-NEXT:      function.def @compute(%[[VAL_0:[0-9a-zA-Z_.-]+]]: !felt.type) -> !struct.type<@NestedSamePath> attributes {function.allow_witness} {
+// CHECK-NEXT:        %[[VAL_1:[0-9a-zA-Z_.-]+]] = struct.new : <@NestedSamePath>
+// CHECK-NEXT:        function.return %[[VAL_1]] : !struct.type<@NestedSamePath>
+// CHECK-NEXT:      }
+// CHECK-NEXT:      function.def @constrain(%[[VAL_2:[0-9a-zA-Z_.-]+]]: !struct.type<@NestedSamePath>, %[[VAL_3:[0-9a-zA-Z_.-]+]]: !felt.type) attributes {function.allow_constraint} {
+// CHECK-NEXT:        function.return
+// CHECK-NEXT:      }
+// CHECK-NEXT:    }
+// CHECK-NEXT:    struct.def @Root {
+// CHECK-NEXT:      struct.member @child : !struct.type<@NestedSamePath>
+// CHECK-NEXT:      function.def @product(%[[VAL_4:[0-9a-zA-Z_.-]+]]: !pod.type<[@inner: !pod.type<[@value: !felt.type]>]>) -> !struct.type<@Root> attributes {function.allow_constraint, function.allow_witness, llzk.derived} {
+// CHECK-NEXT:        %[[VAL_5:[0-9a-zA-Z_.-]+]] = struct.new : <@Root> {product_source = "compute"}
+// CHECK-NEXT:        %[[VAL_6:[0-9a-zA-Z_.-]+]] = pod.read %[[VAL_4]][@inner] : <[@inner: !pod.type<[@value: !felt.type]>]>, !pod.type<[@value: !felt.type]> {product_source = "compute"}
+// CHECK-NEXT:        %[[VAL_7:[0-9a-zA-Z_.-]+]] = pod.read %[[VAL_6]][@value] : <[@value: !felt.type]>, !felt.type {product_source = "compute"}
+// CHECK-NEXT:        %[[VAL_8:[0-9a-zA-Z_.-]+]] = function.call @NestedSamePath::@compute(%[[VAL_7]]) : (!felt.type) -> !struct.type<@NestedSamePath>  {product_source = "compute"}
+// CHECK-NEXT:        struct.writem %[[VAL_5]][@child] = %[[VAL_8]] : <@Root>, !struct.type<@NestedSamePath> {product_source = "compute"}
+// CHECK-NEXT:        %[[VAL_9:[0-9a-zA-Z_.-]+]] = struct.readm %[[VAL_5]][@child] : <@Root>, !struct.type<@NestedSamePath> {product_source = "constrain"}
+// CHECK-NEXT:        %[[VAL_10:[0-9a-zA-Z_.-]+]] = pod.read %[[VAL_4]][@inner] : <[@inner: !pod.type<[@value: !felt.type]>]>, !pod.type<[@value: !felt.type]> {product_source = "constrain"}
+// CHECK-NEXT:        %[[VAL_11:[0-9a-zA-Z_.-]+]] = pod.read %[[VAL_10]][@value] : <[@value: !felt.type]>, !felt.type {product_source = "constrain"}
+// CHECK-NEXT:        function.call @NestedSamePath::@constrain(%[[VAL_9]], %[[VAL_11]]) : (!struct.type<@NestedSamePath>, !felt.type) -> ()  {product_source = "constrain"}
+// CHECK-NEXT:        function.return %[[VAL_5]] : !struct.type<@Root>
+// CHECK-NEXT:      }
+// CHECK-NEXT:      function.def @compute(%[[VAL_12:[0-9a-zA-Z_.-]+]]: !pod.type<[@inner: !pod.type<[@value: !felt.type]>]>) -> !struct.type<@Root> attributes {function.allow_witness, product_source = "compute"} {
+// CHECK-NEXT:        %[[VAL_13:[0-9a-zA-Z_.-]+]] = struct.new : <@Root> {product_source = "compute"}
+// CHECK-NEXT:        %[[VAL_14:[0-9a-zA-Z_.-]+]] = pod.read %[[VAL_12]][@inner] : <[@inner: !pod.type<[@value: !felt.type]>]>, !pod.type<[@value: !felt.type]> {product_source = "compute"}
+// CHECK-NEXT:        %[[VAL_15:[0-9a-zA-Z_.-]+]] = pod.read %[[VAL_14]][@value] : <[@value: !felt.type]>, !felt.type {product_source = "compute"}
+// CHECK-NEXT:        %[[VAL_16:[0-9a-zA-Z_.-]+]] = function.call @NestedSamePath::@compute(%[[VAL_15]]) : (!felt.type) -> !struct.type<@NestedSamePath>  {product_source = "compute"}
+// CHECK-NEXT:        struct.writem %[[VAL_13]][@child] = %[[VAL_16]] : <@Root>, !struct.type<@NestedSamePath> {product_source = "compute"}
+// CHECK-NEXT:        function.return {product_source = "compute"} %[[VAL_13]] : !struct.type<@Root>
+// CHECK-NEXT:      }
+// CHECK-NEXT:      function.def @constrain(%[[VAL_17:[0-9a-zA-Z_.-]+]]: !struct.type<@Root>, %[[VAL_18:[0-9a-zA-Z_.-]+]]: !pod.type<[@inner: !pod.type<[@value: !felt.type]>]>) attributes {function.allow_constraint, product_source = "constrain"} {
+// CHECK-NEXT:        %[[VAL_19:[0-9a-zA-Z_.-]+]] = struct.readm %[[VAL_17]][@child] : <@Root>, !struct.type<@NestedSamePath> {product_source = "constrain"}
+// CHECK-NEXT:        %[[VAL_20:[0-9a-zA-Z_.-]+]] = pod.read %[[VAL_18]][@inner] : <[@inner: !pod.type<[@value: !felt.type]>]>, !pod.type<[@value: !felt.type]> {product_source = "constrain"}
+// CHECK-NEXT:        %[[VAL_21:[0-9a-zA-Z_.-]+]] = pod.read %[[VAL_20]][@value] : <[@value: !felt.type]>, !felt.type {product_source = "constrain"}
+// CHECK-NEXT:        function.call @NestedSamePath::@constrain(%[[VAL_19]], %[[VAL_21]]) : (!struct.type<@NestedSamePath>, !felt.type) -> ()  {product_source = "constrain"}
+// CHECK-NEXT:        function.return {product_source = "constrain"}
+// CHECK-NEXT:      }
+// CHECK-NEXT:    }
+// CHECK-NEXT:  }
 
 // -----
 
@@ -191,11 +336,48 @@ module attributes {llzk.lang} {
   }
 }
 
-// CHECK-LABEL: struct.def @Root {
-// CHECK:         function.def @product
-// CHECK-NOT:       function.call @NestedDifferentPaths::@product(
-// CHECK:           function.call @NestedDifferentPaths::@compute(
-// CHECK:           function.call @NestedDifferentPaths::@constrain(
+
+// CHECK-LABEL: module attributes {llzk.lang} {
+// CHECK-NEXT:    struct.def @NestedDifferentPaths {
+// CHECK-NEXT:      function.def @compute(%[[VAL_0:[0-9a-zA-Z_.-]+]]: !felt.type) -> !struct.type<@NestedDifferentPaths> attributes {function.allow_witness} {
+// CHECK-NEXT:        %[[VAL_1:[0-9a-zA-Z_.-]+]] = struct.new : <@NestedDifferentPaths>
+// CHECK-NEXT:        function.return %[[VAL_1]] : !struct.type<@NestedDifferentPaths>
+// CHECK-NEXT:      }
+// CHECK-NEXT:      function.def @constrain(%[[VAL_2:[0-9a-zA-Z_.-]+]]: !struct.type<@NestedDifferentPaths>, %[[VAL_3:[0-9a-zA-Z_.-]+]]: !felt.type) attributes {function.allow_constraint} {
+// CHECK-NEXT:        function.return
+// CHECK-NEXT:      }
+// CHECK-NEXT:    }
+// CHECK-NEXT:    struct.def @Root {
+// CHECK-NEXT:      struct.member @child : !struct.type<@NestedDifferentPaths>
+// CHECK-NEXT:      function.def @product(%[[VAL_4:[0-9a-zA-Z_.-]+]]: !pod.type<[@left: !pod.type<[@value: !felt.type]>, @right: !pod.type<[@value: !felt.type]>]>) -> !struct.type<@Root> attributes {function.allow_constraint, function.allow_witness, llzk.derived} {
+// CHECK-NEXT:        %[[VAL_5:[0-9a-zA-Z_.-]+]] = struct.new : <@Root> {product_source = "compute"}
+// CHECK-NEXT:        %[[VAL_6:[0-9a-zA-Z_.-]+]] = pod.read %[[VAL_4]][@left] : <[@left: !pod.type<[@value: !felt.type]>, @right: !pod.type<[@value: !felt.type]>]>, !pod.type<[@value: !felt.type]> {product_source = "compute"}
+// CHECK-NEXT:        %[[VAL_7:[0-9a-zA-Z_.-]+]] = pod.read %[[VAL_6]][@value] : <[@value: !felt.type]>, !felt.type {product_source = "compute"}
+// CHECK-NEXT:        %[[VAL_8:[0-9a-zA-Z_.-]+]] = function.call @NestedDifferentPaths::@compute(%[[VAL_7]]) : (!felt.type) -> !struct.type<@NestedDifferentPaths>  {product_source = "compute"}
+// CHECK-NEXT:        struct.writem %[[VAL_5]][@child] = %[[VAL_8]] : <@Root>, !struct.type<@NestedDifferentPaths> {product_source = "compute"}
+// CHECK-NEXT:        %[[VAL_9:[0-9a-zA-Z_.-]+]] = struct.readm %[[VAL_5]][@child] : <@Root>, !struct.type<@NestedDifferentPaths> {product_source = "constrain"}
+// CHECK-NEXT:        %[[VAL_10:[0-9a-zA-Z_.-]+]] = pod.read %[[VAL_4]][@right] : <[@left: !pod.type<[@value: !felt.type]>, @right: !pod.type<[@value: !felt.type]>]>, !pod.type<[@value: !felt.type]> {product_source = "constrain"}
+// CHECK-NEXT:        %[[VAL_11:[0-9a-zA-Z_.-]+]] = pod.read %[[VAL_10]][@value] : <[@value: !felt.type]>, !felt.type {product_source = "constrain"}
+// CHECK-NEXT:        function.call @NestedDifferentPaths::@constrain(%[[VAL_9]], %[[VAL_11]]) : (!struct.type<@NestedDifferentPaths>, !felt.type) -> ()  {product_source = "constrain"}
+// CHECK-NEXT:        function.return %[[VAL_5]] : !struct.type<@Root>
+// CHECK-NEXT:      }
+// CHECK-NEXT:      function.def @compute(%[[VAL_12:[0-9a-zA-Z_.-]+]]: !pod.type<[@left: !pod.type<[@value: !felt.type]>, @right: !pod.type<[@value: !felt.type]>]>) -> !struct.type<@Root> attributes {function.allow_witness, product_source = "compute"} {
+// CHECK-NEXT:        %[[VAL_13:[0-9a-zA-Z_.-]+]] = struct.new : <@Root> {product_source = "compute"}
+// CHECK-NEXT:        %[[VAL_14:[0-9a-zA-Z_.-]+]] = pod.read %[[VAL_12]][@left] : <[@left: !pod.type<[@value: !felt.type]>, @right: !pod.type<[@value: !felt.type]>]>, !pod.type<[@value: !felt.type]> {product_source = "compute"}
+// CHECK-NEXT:        %[[VAL_15:[0-9a-zA-Z_.-]+]] = pod.read %[[VAL_14]][@value] : <[@value: !felt.type]>, !felt.type {product_source = "compute"}
+// CHECK-NEXT:        %[[VAL_16:[0-9a-zA-Z_.-]+]] = function.call @NestedDifferentPaths::@compute(%[[VAL_15]]) : (!felt.type) -> !struct.type<@NestedDifferentPaths>  {product_source = "compute"}
+// CHECK-NEXT:        struct.writem %[[VAL_13]][@child] = %[[VAL_16]] : <@Root>, !struct.type<@NestedDifferentPaths> {product_source = "compute"}
+// CHECK-NEXT:        function.return {product_source = "compute"} %[[VAL_13]] : !struct.type<@Root>
+// CHECK-NEXT:      }
+// CHECK-NEXT:      function.def @constrain(%[[VAL_17:[0-9a-zA-Z_.-]+]]: !struct.type<@Root>, %[[VAL_18:[0-9a-zA-Z_.-]+]]: !pod.type<[@left: !pod.type<[@value: !felt.type]>, @right: !pod.type<[@value: !felt.type]>]>) attributes {function.allow_constraint, product_source = "constrain"} {
+// CHECK-NEXT:        %[[VAL_19:[0-9a-zA-Z_.-]+]] = struct.readm %[[VAL_17]][@child] : <@Root>, !struct.type<@NestedDifferentPaths> {product_source = "constrain"}
+// CHECK-NEXT:        %[[VAL_20:[0-9a-zA-Z_.-]+]] = pod.read %[[VAL_18]][@right] : <[@left: !pod.type<[@value: !felt.type]>, @right: !pod.type<[@value: !felt.type]>]>, !pod.type<[@value: !felt.type]> {product_source = "constrain"}
+// CHECK-NEXT:        %[[VAL_21:[0-9a-zA-Z_.-]+]] = pod.read %[[VAL_20]][@value] : <[@value: !felt.type]>, !felt.type {product_source = "constrain"}
+// CHECK-NEXT:        function.call @NestedDifferentPaths::@constrain(%[[VAL_19]], %[[VAL_21]]) : (!struct.type<@NestedDifferentPaths>, !felt.type) -> ()  {product_source = "constrain"}
+// CHECK-NEXT:        function.return {product_source = "constrain"}
+// CHECK-NEXT:      }
+// CHECK-NEXT:    }
+// CHECK-NEXT:  }
 
 // -----
 
@@ -232,11 +414,48 @@ module attributes {llzk.lang} {
   }
 }
 
-// CHECK-LABEL: struct.def @Root {
-// CHECK:         function.def @product
-// CHECK-NOT:       function.call @DistinctPods::@product(
-// CHECK:           function.call @DistinctPods::@compute(
-// CHECK:           function.call @DistinctPods::@constrain(
+
+// CHECK-LABEL: module attributes {llzk.lang} {
+// CHECK-NEXT:    struct.def @DistinctPods {
+// CHECK-NEXT:      function.def @compute(%[[VAL_0:[0-9a-zA-Z_.-]+]]: !felt.type) -> !struct.type<@DistinctPods> attributes {function.allow_witness} {
+// CHECK-NEXT:        %[[VAL_1:[0-9a-zA-Z_.-]+]] = struct.new : <@DistinctPods>
+// CHECK-NEXT:        function.return %[[VAL_1]] : !struct.type<@DistinctPods>
+// CHECK-NEXT:      }
+// CHECK-NEXT:      function.def @constrain(%[[VAL_2:[0-9a-zA-Z_.-]+]]: !struct.type<@DistinctPods>, %[[VAL_3:[0-9a-zA-Z_.-]+]]: !felt.type) attributes {function.allow_constraint} {
+// CHECK-NEXT:        function.return
+// CHECK-NEXT:      }
+// CHECK-NEXT:    }
+// CHECK-NEXT:    struct.def @Root {
+// CHECK-NEXT:      struct.member @child : !struct.type<@DistinctPods>
+// CHECK-NEXT:      function.def @product(%[[VAL_4:[0-9a-zA-Z_.-]+]]: !felt.type) -> !struct.type<@Root> attributes {function.allow_constraint, function.allow_witness, llzk.derived} {
+// CHECK-NEXT:        %[[VAL_5:[0-9a-zA-Z_.-]+]] = struct.new : <@Root> {product_source = "compute"}
+// CHECK-NEXT:        %[[VAL_6:[0-9a-zA-Z_.-]+]] = pod.new { @value = %[[VAL_4]] }  : <[@value: !felt.type]> {product_source = "compute"}
+// CHECK-NEXT:        %[[VAL_7:[0-9a-zA-Z_.-]+]] = pod.read %[[VAL_6]][@value] : <[@value: !felt.type]>, !felt.type {product_source = "compute"}
+// CHECK-NEXT:        %[[VAL_8:[0-9a-zA-Z_.-]+]] = function.call @DistinctPods::@compute(%[[VAL_7]]) : (!felt.type) -> !struct.type<@DistinctPods>  {product_source = "compute"}
+// CHECK-NEXT:        struct.writem %[[VAL_5]][@child] = %[[VAL_8]] : <@Root>, !struct.type<@DistinctPods> {product_source = "compute"}
+// CHECK-NEXT:        %[[VAL_9:[0-9a-zA-Z_.-]+]] = struct.readm %[[VAL_5]][@child] : <@Root>, !struct.type<@DistinctPods> {product_source = "constrain"}
+// CHECK-NEXT:        %[[VAL_10:[0-9a-zA-Z_.-]+]] = pod.new { @value = %[[VAL_4]] }  : <[@value: !felt.type]> {product_source = "constrain"}
+// CHECK-NEXT:        %[[VAL_11:[0-9a-zA-Z_.-]+]] = pod.read %[[VAL_10]][@value] : <[@value: !felt.type]>, !felt.type {product_source = "constrain"}
+// CHECK-NEXT:        function.call @DistinctPods::@constrain(%[[VAL_9]], %[[VAL_11]]) : (!struct.type<@DistinctPods>, !felt.type) -> ()  {product_source = "constrain"}
+// CHECK-NEXT:        function.return %[[VAL_5]] : !struct.type<@Root>
+// CHECK-NEXT:      }
+// CHECK-NEXT:      function.def @compute(%[[VAL_12:[0-9a-zA-Z_.-]+]]: !felt.type) -> !struct.type<@Root> attributes {function.allow_witness, product_source = "compute"} {
+// CHECK-NEXT:        %[[VAL_13:[0-9a-zA-Z_.-]+]] = struct.new : <@Root> {product_source = "compute"}
+// CHECK-NEXT:        %[[VAL_14:[0-9a-zA-Z_.-]+]] = pod.new { @value = %[[VAL_12]] }  : <[@value: !felt.type]> {product_source = "compute"}
+// CHECK-NEXT:        %[[VAL_15:[0-9a-zA-Z_.-]+]] = pod.read %[[VAL_14]][@value] : <[@value: !felt.type]>, !felt.type {product_source = "compute"}
+// CHECK-NEXT:        %[[VAL_16:[0-9a-zA-Z_.-]+]] = function.call @DistinctPods::@compute(%[[VAL_15]]) : (!felt.type) -> !struct.type<@DistinctPods>  {product_source = "compute"}
+// CHECK-NEXT:        struct.writem %[[VAL_13]][@child] = %[[VAL_16]] : <@Root>, !struct.type<@DistinctPods> {product_source = "compute"}
+// CHECK-NEXT:        function.return {product_source = "compute"} %[[VAL_13]] : !struct.type<@Root>
+// CHECK-NEXT:      }
+// CHECK-NEXT:      function.def @constrain(%[[VAL_17:[0-9a-zA-Z_.-]+]]: !struct.type<@Root>, %[[VAL_18:[0-9a-zA-Z_.-]+]]: !felt.type) attributes {function.allow_constraint, product_source = "constrain"} {
+// CHECK-NEXT:        %[[VAL_19:[0-9a-zA-Z_.-]+]] = struct.readm %[[VAL_17]][@child] : <@Root>, !struct.type<@DistinctPods> {product_source = "constrain"}
+// CHECK-NEXT:        %[[VAL_20:[0-9a-zA-Z_.-]+]] = pod.new { @value = %[[VAL_18]] }  : <[@value: !felt.type]> {product_source = "constrain"}
+// CHECK-NEXT:        %[[VAL_21:[0-9a-zA-Z_.-]+]] = pod.read %[[VAL_20]][@value] : <[@value: !felt.type]>, !felt.type {product_source = "constrain"}
+// CHECK-NEXT:        function.call @DistinctPods::@constrain(%[[VAL_19]], %[[VAL_21]]) : (!struct.type<@DistinctPods>, !felt.type) -> ()  {product_source = "constrain"}
+// CHECK-NEXT:        function.return {product_source = "constrain"}
+// CHECK-NEXT:      }
+// CHECK-NEXT:    }
+// CHECK-NEXT:  }
 
 // -----
 
@@ -273,9 +492,46 @@ module attributes {llzk.lang} {
   }
 }
 
-// CHECK-LABEL: struct.def @Root {
-// CHECK:         function.def @product
-// CHECK:           function.call @DisjointWrite::@product(
+
+// CHECK-LABEL: module attributes {llzk.lang} {
+// CHECK-NEXT:    struct.def @DisjointWrite {
+// CHECK-NEXT:      function.def @compute(%[[VAL_0:[0-9a-zA-Z_.-]+]]: !felt.type) -> !struct.type<@DisjointWrite> attributes {function.allow_witness} {
+// CHECK-NEXT:        %[[VAL_1:[0-9a-zA-Z_.-]+]] = struct.new : <@DisjointWrite>
+// CHECK-NEXT:        function.return %[[VAL_1]] : !struct.type<@DisjointWrite>
+// CHECK-NEXT:      }
+// CHECK-NEXT:      function.def @constrain(%[[VAL_2:[0-9a-zA-Z_.-]+]]: !struct.type<@DisjointWrite>, %[[VAL_3:[0-9a-zA-Z_.-]+]]: !felt.type) attributes {function.allow_constraint} {
+// CHECK-NEXT:        function.return
+// CHECK-NEXT:      }
+// CHECK-NEXT:    }
+// CHECK-NEXT:    struct.def @Root {
+// CHECK-NEXT:      struct.member @child : !struct.type<@DisjointWrite>
+// CHECK-NEXT:      function.def @product(%[[VAL_4:[0-9a-zA-Z_.-]+]]: !pod.type<[@selected: !felt.type, @other: !felt.type]>, %[[VAL_5:[0-9a-zA-Z_.-]+]]: !felt.type) -> !struct.type<@Root> attributes {function.allow_constraint, function.allow_witness, llzk.derived} {
+// CHECK-NEXT:        %[[VAL_6:[0-9a-zA-Z_.-]+]] = struct.new : <@Root> {product_source = "compute"}
+// CHECK-NEXT:        %[[VAL_7:[0-9a-zA-Z_.-]+]] = pod.read %[[VAL_4]][@selected] : <[@selected: !felt.type, @other: !felt.type]>, !felt.type {product_source = "compute"}
+// CHECK-NEXT:        %[[VAL_8:[0-9a-zA-Z_.-]+]] = function.call @DisjointWrite::@compute(%[[VAL_7]]) : (!felt.type) -> !struct.type<@DisjointWrite>  {product_source = "compute"}
+// CHECK-NEXT:        struct.writem %[[VAL_6]][@child] = %[[VAL_8]] : <@Root>, !struct.type<@DisjointWrite> {product_source = "compute"}
+// CHECK-NEXT:        %[[VAL_9:[0-9a-zA-Z_.-]+]] = struct.readm %[[VAL_6]][@child] : <@Root>, !struct.type<@DisjointWrite> {product_source = "constrain"}
+// CHECK-NEXT:        pod.write %[[VAL_4]][@other] = %[[VAL_5]] : <[@selected: !felt.type, @other: !felt.type]>, !felt.type {product_source = "constrain"}
+// CHECK-NEXT:        %[[VAL_10:[0-9a-zA-Z_.-]+]] = pod.read %[[VAL_4]][@selected] : <[@selected: !felt.type, @other: !felt.type]>, !felt.type {product_source = "constrain"}
+// CHECK-NEXT:        function.call @DisjointWrite::@constrain(%[[VAL_9]], %[[VAL_10]]) : (!struct.type<@DisjointWrite>, !felt.type) -> ()  {product_source = "constrain"}
+// CHECK-NEXT:        function.return %[[VAL_6]] : !struct.type<@Root>
+// CHECK-NEXT:      }
+// CHECK-NEXT:      function.def @compute(%[[VAL_11:[0-9a-zA-Z_.-]+]]: !pod.type<[@selected: !felt.type, @other: !felt.type]>, %[[VAL_12:[0-9a-zA-Z_.-]+]]: !felt.type) -> !struct.type<@Root> attributes {function.allow_witness, product_source = "compute"} {
+// CHECK-NEXT:        %[[VAL_13:[0-9a-zA-Z_.-]+]] = struct.new : <@Root> {product_source = "compute"}
+// CHECK-NEXT:        %[[VAL_14:[0-9a-zA-Z_.-]+]] = pod.read %[[VAL_11]][@selected] : <[@selected: !felt.type, @other: !felt.type]>, !felt.type {product_source = "compute"}
+// CHECK-NEXT:        %[[VAL_15:[0-9a-zA-Z_.-]+]] = function.call @DisjointWrite::@compute(%[[VAL_14]]) : (!felt.type) -> !struct.type<@DisjointWrite>  {product_source = "compute"}
+// CHECK-NEXT:        struct.writem %[[VAL_13]][@child] = %[[VAL_15]] : <@Root>, !struct.type<@DisjointWrite> {product_source = "compute"}
+// CHECK-NEXT:        function.return {product_source = "compute"} %[[VAL_13]] : !struct.type<@Root>
+// CHECK-NEXT:      }
+// CHECK-NEXT:      function.def @constrain(%[[VAL_16:[0-9a-zA-Z_.-]+]]: !struct.type<@Root>, %[[VAL_17:[0-9a-zA-Z_.-]+]]: !pod.type<[@selected: !felt.type, @other: !felt.type]>, %[[VAL_18:[0-9a-zA-Z_.-]+]]: !felt.type) attributes {function.allow_constraint, product_source = "constrain"} {
+// CHECK-NEXT:        %[[VAL_19:[0-9a-zA-Z_.-]+]] = struct.readm %[[VAL_16]][@child] : <@Root>, !struct.type<@DisjointWrite> {product_source = "constrain"}
+// CHECK-NEXT:        pod.write %[[VAL_17]][@other] = %[[VAL_18]] : <[@selected: !felt.type, @other: !felt.type]>, !felt.type {product_source = "constrain"}
+// CHECK-NEXT:        %[[VAL_20:[0-9a-zA-Z_.-]+]] = pod.read %[[VAL_17]][@selected] : <[@selected: !felt.type, @other: !felt.type]>, !felt.type {product_source = "constrain"}
+// CHECK-NEXT:        function.call @DisjointWrite::@constrain(%[[VAL_19]], %[[VAL_20]]) : (!struct.type<@DisjointWrite>, !felt.type) -> ()  {product_source = "constrain"}
+// CHECK-NEXT:        function.return {product_source = "constrain"}
+// CHECK-NEXT:      }
+// CHECK-NEXT:    }
+// CHECK-NEXT:  }
 
 // -----
 
@@ -316,11 +572,50 @@ module attributes {llzk.lang} {
   }
 }
 
-// CHECK-LABEL: struct.def @Root {
-// CHECK:         function.def @product
-// CHECK-NOT:       function.call @NestedOuterReplacement::@product(
-// CHECK:           function.call @NestedOuterReplacement::@compute(
-// CHECK:           function.call @NestedOuterReplacement::@constrain(
+
+// CHECK-LABEL: module attributes {llzk.lang} {
+// CHECK-NEXT:    struct.def @NestedOuterReplacement {
+// CHECK-NEXT:      function.def @compute(%[[VAL_0:[0-9a-zA-Z_.-]+]]: !felt.type) -> !struct.type<@NestedOuterReplacement> attributes {function.allow_witness} {
+// CHECK-NEXT:        %[[VAL_1:[0-9a-zA-Z_.-]+]] = struct.new : <@NestedOuterReplacement>
+// CHECK-NEXT:        function.return %[[VAL_1]] : !struct.type<@NestedOuterReplacement>
+// CHECK-NEXT:      }
+// CHECK-NEXT:      function.def @constrain(%[[VAL_2:[0-9a-zA-Z_.-]+]]: !struct.type<@NestedOuterReplacement>, %[[VAL_3:[0-9a-zA-Z_.-]+]]: !felt.type) attributes {function.allow_constraint} {
+// CHECK-NEXT:        function.return
+// CHECK-NEXT:      }
+// CHECK-NEXT:    }
+// CHECK-NEXT:    struct.def @Root {
+// CHECK-NEXT:      struct.member @child : !struct.type<@NestedOuterReplacement>
+// CHECK-NEXT:      function.def @product(%[[VAL_4:[0-9a-zA-Z_.-]+]]: !pod.type<[@inner: !pod.type<[@value: !felt.type]>]>, %[[VAL_5:[0-9a-zA-Z_.-]+]]: !pod.type<[@value: !felt.type]>) -> !struct.type<@Root> attributes {function.allow_constraint, function.allow_witness, llzk.derived} {
+// CHECK-NEXT:        %[[VAL_6:[0-9a-zA-Z_.-]+]] = struct.new : <@Root> {product_source = "compute"}
+// CHECK-NEXT:        %[[VAL_7:[0-9a-zA-Z_.-]+]] = pod.read %[[VAL_4]][@inner] : <[@inner: !pod.type<[@value: !felt.type]>]>, !pod.type<[@value: !felt.type]> {product_source = "compute"}
+// CHECK-NEXT:        %[[VAL_8:[0-9a-zA-Z_.-]+]] = pod.read %[[VAL_7]][@value] : <[@value: !felt.type]>, !felt.type {product_source = "compute"}
+// CHECK-NEXT:        %[[VAL_9:[0-9a-zA-Z_.-]+]] = function.call @NestedOuterReplacement::@compute(%[[VAL_8]]) : (!felt.type) -> !struct.type<@NestedOuterReplacement>  {product_source = "compute"}
+// CHECK-NEXT:        struct.writem %[[VAL_6]][@child] = %[[VAL_9]] : <@Root>, !struct.type<@NestedOuterReplacement> {product_source = "compute"}
+// CHECK-NEXT:        %[[VAL_10:[0-9a-zA-Z_.-]+]] = struct.readm %[[VAL_6]][@child] : <@Root>, !struct.type<@NestedOuterReplacement> {product_source = "constrain"}
+// CHECK-NEXT:        pod.write %[[VAL_4]][@inner] = %[[VAL_5]] : <[@inner: !pod.type<[@value: !felt.type]>]>, !pod.type<[@value: !felt.type]> {product_source = "constrain"}
+// CHECK-NEXT:        %[[VAL_11:[0-9a-zA-Z_.-]+]] = pod.read %[[VAL_4]][@inner] : <[@inner: !pod.type<[@value: !felt.type]>]>, !pod.type<[@value: !felt.type]> {product_source = "constrain"}
+// CHECK-NEXT:        %[[VAL_12:[0-9a-zA-Z_.-]+]] = pod.read %[[VAL_11]][@value] : <[@value: !felt.type]>, !felt.type {product_source = "constrain"}
+// CHECK-NEXT:        function.call @NestedOuterReplacement::@constrain(%[[VAL_10]], %[[VAL_12]]) : (!struct.type<@NestedOuterReplacement>, !felt.type) -> ()  {product_source = "constrain"}
+// CHECK-NEXT:        function.return %[[VAL_6]] : !struct.type<@Root>
+// CHECK-NEXT:      }
+// CHECK-NEXT:      function.def @compute(%[[VAL_13:[0-9a-zA-Z_.-]+]]: !pod.type<[@inner: !pod.type<[@value: !felt.type]>]>, %[[VAL_14:[0-9a-zA-Z_.-]+]]: !pod.type<[@value: !felt.type]>) -> !struct.type<@Root> attributes {function.allow_witness, product_source = "compute"} {
+// CHECK-NEXT:        %[[VAL_15:[0-9a-zA-Z_.-]+]] = struct.new : <@Root> {product_source = "compute"}
+// CHECK-NEXT:        %[[VAL_16:[0-9a-zA-Z_.-]+]] = pod.read %[[VAL_13]][@inner] : <[@inner: !pod.type<[@value: !felt.type]>]>, !pod.type<[@value: !felt.type]> {product_source = "compute"}
+// CHECK-NEXT:        %[[VAL_17:[0-9a-zA-Z_.-]+]] = pod.read %[[VAL_16]][@value] : <[@value: !felt.type]>, !felt.type {product_source = "compute"}
+// CHECK-NEXT:        %[[VAL_18:[0-9a-zA-Z_.-]+]] = function.call @NestedOuterReplacement::@compute(%[[VAL_17]]) : (!felt.type) -> !struct.type<@NestedOuterReplacement>  {product_source = "compute"}
+// CHECK-NEXT:        struct.writem %[[VAL_15]][@child] = %[[VAL_18]] : <@Root>, !struct.type<@NestedOuterReplacement> {product_source = "compute"}
+// CHECK-NEXT:        function.return {product_source = "compute"} %[[VAL_15]] : !struct.type<@Root>
+// CHECK-NEXT:      }
+// CHECK-NEXT:      function.def @constrain(%[[VAL_19:[0-9a-zA-Z_.-]+]]: !struct.type<@Root>, %[[VAL_20:[0-9a-zA-Z_.-]+]]: !pod.type<[@inner: !pod.type<[@value: !felt.type]>]>, %[[VAL_21:[0-9a-zA-Z_.-]+]]: !pod.type<[@value: !felt.type]>) attributes {function.allow_constraint, product_source = "constrain"} {
+// CHECK-NEXT:        %[[VAL_22:[0-9a-zA-Z_.-]+]] = struct.readm %[[VAL_19]][@child] : <@Root>, !struct.type<@NestedOuterReplacement> {product_source = "constrain"}
+// CHECK-NEXT:        pod.write %[[VAL_20]][@inner] = %[[VAL_21]] : <[@inner: !pod.type<[@value: !felt.type]>]>, !pod.type<[@value: !felt.type]> {product_source = "constrain"}
+// CHECK-NEXT:        %[[VAL_23:[0-9a-zA-Z_.-]+]] = pod.read %[[VAL_20]][@inner] : <[@inner: !pod.type<[@value: !felt.type]>]>, !pod.type<[@value: !felt.type]> {product_source = "constrain"}
+// CHECK-NEXT:        %[[VAL_24:[0-9a-zA-Z_.-]+]] = pod.read %[[VAL_23]][@value] : <[@value: !felt.type]>, !felt.type {product_source = "constrain"}
+// CHECK-NEXT:        function.call @NestedOuterReplacement::@constrain(%[[VAL_22]], %[[VAL_24]]) : (!struct.type<@NestedOuterReplacement>, !felt.type) -> ()  {product_source = "constrain"}
+// CHECK-NEXT:        function.return {product_source = "constrain"}
+// CHECK-NEXT:      }
+// CHECK-NEXT:    }
+// CHECK-NEXT:  }
 
 // -----
 
@@ -358,12 +653,49 @@ module attributes {llzk.lang} {
   }
 }
 
-// CHECK-LABEL: struct.def @Root {
-// CHECK:         function.def @product
-// CHECK:           function.call @StructSnapshot::@product(
-// CHECK-NOT:       function.call @StructSnapshot::@compute(
-// CHECK-NOT:       function.call @StructSnapshot::@constrain(
-// CHECK:           function.return
+
+// CHECK-LABEL: module attributes {llzk.lang} {
+// CHECK-NEXT:    struct.def @StructSnapshot {
+// CHECK-NEXT:      function.def @compute(%[[VAL_0:[0-9a-zA-Z_.-]+]]: !felt.type) -> !struct.type<@StructSnapshot> attributes {function.allow_witness} {
+// CHECK-NEXT:        %[[VAL_1:[0-9a-zA-Z_.-]+]] = struct.new : <@StructSnapshot>
+// CHECK-NEXT:        function.return %[[VAL_1]] : !struct.type<@StructSnapshot>
+// CHECK-NEXT:      }
+// CHECK-NEXT:      function.def @constrain(%[[VAL_2:[0-9a-zA-Z_.-]+]]: !struct.type<@StructSnapshot>, %[[VAL_3:[0-9a-zA-Z_.-]+]]: !felt.type) attributes {function.allow_constraint} {
+// CHECK-NEXT:        function.return
+// CHECK-NEXT:      }
+// CHECK-NEXT:    }
+// CHECK-NEXT:    struct.def @Root {
+// CHECK-NEXT:      struct.member @saved : !pod.type<[@value: !felt.type]>
+// CHECK-NEXT:      struct.member @child : !struct.type<@StructSnapshot>
+// CHECK-NEXT:      function.def @product(%[[VAL_4:[0-9a-zA-Z_.-]+]]: !pod.type<[@value: !felt.type]>) -> !struct.type<@Root> attributes {function.allow_constraint, function.allow_witness, llzk.derived} {
+// CHECK-NEXT:        %[[VAL_5:[0-9a-zA-Z_.-]+]] = struct.new : <@Root> {product_source = "compute"}
+// CHECK-NEXT:        %[[VAL_6:[0-9a-zA-Z_.-]+]] = pod.read %[[VAL_4]][@value] : <[@value: !felt.type]>, !felt.type {product_source = "compute"}
+// CHECK-NEXT:        struct.writem %[[VAL_5]][@saved] = %[[VAL_4]] : <@Root>, !pod.type<[@value: !felt.type]> {product_source = "compute"}
+// CHECK-NEXT:        %[[VAL_7:[0-9a-zA-Z_.-]+]] = function.call @StructSnapshot::@compute(%[[VAL_6]]) : (!felt.type) -> !struct.type<@StructSnapshot>  {product_source = "compute"}
+// CHECK-NEXT:        struct.writem %[[VAL_5]][@child] = %[[VAL_7]] : <@Root>, !struct.type<@StructSnapshot> {product_source = "compute"}
+// CHECK-NEXT:        %[[VAL_8:[0-9a-zA-Z_.-]+]] = struct.readm %[[VAL_5]][@child] : <@Root>, !struct.type<@StructSnapshot> {product_source = "constrain"}
+// CHECK-NEXT:        %[[VAL_9:[0-9a-zA-Z_.-]+]] = struct.readm %[[VAL_5]][@saved] : <@Root>, !pod.type<[@value: !felt.type]> {product_source = "constrain"}
+// CHECK-NEXT:        %[[VAL_10:[0-9a-zA-Z_.-]+]] = pod.read %[[VAL_9]][@value] : <[@value: !felt.type]>, !felt.type {product_source = "constrain"}
+// CHECK-NEXT:        function.call @StructSnapshot::@constrain(%[[VAL_8]], %[[VAL_10]]) : (!struct.type<@StructSnapshot>, !felt.type) -> ()  {product_source = "constrain"}
+// CHECK-NEXT:        function.return %[[VAL_5]] : !struct.type<@Root>
+// CHECK-NEXT:      }
+// CHECK-NEXT:      function.def @compute(%[[VAL_11:[0-9a-zA-Z_.-]+]]: !pod.type<[@value: !felt.type]>) -> !struct.type<@Root> attributes {function.allow_witness, product_source = "compute"} {
+// CHECK-NEXT:        %[[VAL_12:[0-9a-zA-Z_.-]+]] = struct.new : <@Root> {product_source = "compute"}
+// CHECK-NEXT:        %[[VAL_13:[0-9a-zA-Z_.-]+]] = pod.read %[[VAL_11]][@value] : <[@value: !felt.type]>, !felt.type {product_source = "compute"}
+// CHECK-NEXT:        struct.writem %[[VAL_12]][@saved] = %[[VAL_11]] : <@Root>, !pod.type<[@value: !felt.type]> {product_source = "compute"}
+// CHECK-NEXT:        %[[VAL_14:[0-9a-zA-Z_.-]+]] = function.call @StructSnapshot::@compute(%[[VAL_13]]) : (!felt.type) -> !struct.type<@StructSnapshot>  {product_source = "compute"}
+// CHECK-NEXT:        struct.writem %[[VAL_12]][@child] = %[[VAL_14]] : <@Root>, !struct.type<@StructSnapshot> {product_source = "compute"}
+// CHECK-NEXT:        function.return {product_source = "compute"} %[[VAL_12]] : !struct.type<@Root>
+// CHECK-NEXT:      }
+// CHECK-NEXT:      function.def @constrain(%[[VAL_15:[0-9a-zA-Z_.-]+]]: !struct.type<@Root>, %[[VAL_16:[0-9a-zA-Z_.-]+]]: !pod.type<[@value: !felt.type]>) attributes {function.allow_constraint, product_source = "constrain"} {
+// CHECK-NEXT:        %[[VAL_17:[0-9a-zA-Z_.-]+]] = struct.readm %[[VAL_15]][@child] : <@Root>, !struct.type<@StructSnapshot> {product_source = "constrain"}
+// CHECK-NEXT:        %[[VAL_18:[0-9a-zA-Z_.-]+]] = struct.readm %[[VAL_15]][@saved] : <@Root>, !pod.type<[@value: !felt.type]> {product_source = "constrain"}
+// CHECK-NEXT:        %[[VAL_19:[0-9a-zA-Z_.-]+]] = pod.read %[[VAL_18]][@value] : <[@value: !felt.type]>, !felt.type {product_source = "constrain"}
+// CHECK-NEXT:        function.call @StructSnapshot::@constrain(%[[VAL_17]], %[[VAL_19]]) : (!struct.type<@StructSnapshot>, !felt.type) -> ()  {product_source = "constrain"}
+// CHECK-NEXT:        function.return {product_source = "constrain"}
+// CHECK-NEXT:      }
+// CHECK-NEXT:    }
+// CHECK-NEXT:  }
 
 // -----
 
@@ -404,11 +736,51 @@ module attributes {llzk.lang} {
   }
 }
 
-// CHECK-LABEL: struct.def @Root {
-// CHECK:         function.def @product
-// CHECK-NOT:       function.call @OverwrittenStructSnapshot::@product(
-// CHECK:           function.call @OverwrittenStructSnapshot::@compute(
-// CHECK:           function.call @OverwrittenStructSnapshot::@constrain(
+
+// CHECK-LABEL: module attributes {llzk.lang} {
+// CHECK-NEXT:    struct.def @OverwrittenStructSnapshot {
+// CHECK-NEXT:      function.def @compute(%[[VAL_0:[0-9a-zA-Z_.-]+]]: !felt.type) -> !struct.type<@OverwrittenStructSnapshot> attributes {function.allow_witness} {
+// CHECK-NEXT:        %[[VAL_1:[0-9a-zA-Z_.-]+]] = struct.new : <@OverwrittenStructSnapshot>
+// CHECK-NEXT:        function.return %[[VAL_1]] : !struct.type<@OverwrittenStructSnapshot>
+// CHECK-NEXT:      }
+// CHECK-NEXT:      function.def @constrain(%[[VAL_2:[0-9a-zA-Z_.-]+]]: !struct.type<@OverwrittenStructSnapshot>, %[[VAL_3:[0-9a-zA-Z_.-]+]]: !felt.type) attributes {function.allow_constraint} {
+// CHECK-NEXT:        function.return
+// CHECK-NEXT:      }
+// CHECK-NEXT:    }
+// CHECK-NEXT:    struct.def @Root {
+// CHECK-NEXT:      struct.member @saved : !pod.type<[@value: !felt.type]>
+// CHECK-NEXT:      struct.member @child : !struct.type<@OverwrittenStructSnapshot>
+// CHECK-NEXT:      function.def @product(%[[VAL_4:[0-9a-zA-Z_.-]+]]: !pod.type<[@value: !felt.type]>, %[[VAL_5:[0-9a-zA-Z_.-]+]]: !pod.type<[@value: !felt.type]>) -> !struct.type<@Root> attributes {function.allow_constraint, function.allow_witness, llzk.derived} {
+// CHECK-NEXT:        %[[VAL_6:[0-9a-zA-Z_.-]+]] = struct.new : <@Root> {product_source = "compute"}
+// CHECK-NEXT:        %[[VAL_7:[0-9a-zA-Z_.-]+]] = pod.read %[[VAL_4]][@value] : <[@value: !felt.type]>, !felt.type {product_source = "compute"}
+// CHECK-NEXT:        struct.writem %[[VAL_6]][@saved] = %[[VAL_4]] : <@Root>, !pod.type<[@value: !felt.type]> {product_source = "compute"}
+// CHECK-NEXT:        %[[VAL_8:[0-9a-zA-Z_.-]+]] = function.call @OverwrittenStructSnapshot::@compute(%[[VAL_7]]) : (!felt.type) -> !struct.type<@OverwrittenStructSnapshot>  {product_source = "compute"}
+// CHECK-NEXT:        struct.writem %[[VAL_6]][@child] = %[[VAL_8]] : <@Root>, !struct.type<@OverwrittenStructSnapshot> {product_source = "compute"}
+// CHECK-NEXT:        struct.writem %[[VAL_6]][@saved] = %[[VAL_5]] : <@Root>, !pod.type<[@value: !felt.type]> {product_source = "compute"}
+// CHECK-NEXT:        %[[VAL_9:[0-9a-zA-Z_.-]+]] = struct.readm %[[VAL_6]][@child] : <@Root>, !struct.type<@OverwrittenStructSnapshot> {product_source = "constrain"}
+// CHECK-NEXT:        %[[VAL_10:[0-9a-zA-Z_.-]+]] = struct.readm %[[VAL_6]][@saved] : <@Root>, !pod.type<[@value: !felt.type]> {product_source = "constrain"}
+// CHECK-NEXT:        %[[VAL_11:[0-9a-zA-Z_.-]+]] = pod.read %[[VAL_10]][@value] : <[@value: !felt.type]>, !felt.type {product_source = "constrain"}
+// CHECK-NEXT:        function.call @OverwrittenStructSnapshot::@constrain(%[[VAL_9]], %[[VAL_11]]) : (!struct.type<@OverwrittenStructSnapshot>, !felt.type) -> ()  {product_source = "constrain"}
+// CHECK-NEXT:        function.return %[[VAL_6]] : !struct.type<@Root>
+// CHECK-NEXT:      }
+// CHECK-NEXT:      function.def @compute(%[[VAL_12:[0-9a-zA-Z_.-]+]]: !pod.type<[@value: !felt.type]>, %[[VAL_13:[0-9a-zA-Z_.-]+]]: !pod.type<[@value: !felt.type]>) -> !struct.type<@Root> attributes {function.allow_witness, product_source = "compute"} {
+// CHECK-NEXT:        %[[VAL_14:[0-9a-zA-Z_.-]+]] = struct.new : <@Root> {product_source = "compute"}
+// CHECK-NEXT:        %[[VAL_15:[0-9a-zA-Z_.-]+]] = pod.read %[[VAL_12]][@value] : <[@value: !felt.type]>, !felt.type {product_source = "compute"}
+// CHECK-NEXT:        struct.writem %[[VAL_14]][@saved] = %[[VAL_12]] : <@Root>, !pod.type<[@value: !felt.type]> {product_source = "compute"}
+// CHECK-NEXT:        %[[VAL_16:[0-9a-zA-Z_.-]+]] = function.call @OverwrittenStructSnapshot::@compute(%[[VAL_15]]) : (!felt.type) -> !struct.type<@OverwrittenStructSnapshot>  {product_source = "compute"}
+// CHECK-NEXT:        struct.writem %[[VAL_14]][@child] = %[[VAL_16]] : <@Root>, !struct.type<@OverwrittenStructSnapshot> {product_source = "compute"}
+// CHECK-NEXT:        struct.writem %[[VAL_14]][@saved] = %[[VAL_13]] : <@Root>, !pod.type<[@value: !felt.type]> {product_source = "compute"}
+// CHECK-NEXT:        function.return {product_source = "compute"} %[[VAL_14]] : !struct.type<@Root>
+// CHECK-NEXT:      }
+// CHECK-NEXT:      function.def @constrain(%[[VAL_17:[0-9a-zA-Z_.-]+]]: !struct.type<@Root>, %[[VAL_18:[0-9a-zA-Z_.-]+]]: !pod.type<[@value: !felt.type]>, %[[VAL_19:[0-9a-zA-Z_.-]+]]: !pod.type<[@value: !felt.type]>) attributes {function.allow_constraint, product_source = "constrain"} {
+// CHECK-NEXT:        %[[VAL_20:[0-9a-zA-Z_.-]+]] = struct.readm %[[VAL_17]][@child] : <@Root>, !struct.type<@OverwrittenStructSnapshot> {product_source = "constrain"}
+// CHECK-NEXT:        %[[VAL_21:[0-9a-zA-Z_.-]+]] = struct.readm %[[VAL_17]][@saved] : <@Root>, !pod.type<[@value: !felt.type]> {product_source = "constrain"}
+// CHECK-NEXT:        %[[VAL_22:[0-9a-zA-Z_.-]+]] = pod.read %[[VAL_21]][@value] : <[@value: !felt.type]>, !felt.type {product_source = "constrain"}
+// CHECK-NEXT:        function.call @OverwrittenStructSnapshot::@constrain(%[[VAL_20]], %[[VAL_22]]) : (!struct.type<@OverwrittenStructSnapshot>, !felt.type) -> ()  {product_source = "constrain"}
+// CHECK-NEXT:        function.return {product_source = "constrain"}
+// CHECK-NEXT:      }
+// CHECK-NEXT:    }
+// CHECK-NEXT:  }
 
 // -----
 
@@ -454,20 +826,53 @@ module attributes {llzk.lang} {
   }
 }
 
-// CHECK-LABEL: struct.def @Root {
-// CHECK: function.def @product(%[[VAL_4:[0-9a-zA-Z_.-]+]]: !pod.type<[@root: !struct.type<@Root>]>, %[[VAL_5:[0-9a-zA-Z_.-]+]]: !felt.type, %[[VAL_6:[0-9a-zA-Z_.-]+]]: !felt.type) -> !struct.type<@Root> attributes {function.allow_constraint, function.allow_witness, llzk.derived} {
-// CHECK-NEXT: %[[VAL_7:[0-9a-zA-Z_.-]+]] = struct.new : <@Root> {product_source = "compute"}
-// CHECK-NEXT: pod.write %[[VAL_4]][@root] = %[[VAL_7]] : <[@root: !struct.type<@Root>]>, !struct.type<@Root> {product_source = "compute"}
-// CHECK-NEXT: %[[VAL_8:[0-9a-zA-Z_.-]+]] = pod.read %[[VAL_4]][@root] : <[@root: !struct.type<@Root>]>, !struct.type<@Root> {product_source = "compute"}
-// CHECK-NEXT: struct.writem %[[VAL_7]][@value] = %[[VAL_5]] : <@Root>, !felt.type {product_source = "compute"}
-// CHECK-NEXT: %[[VAL_9:[0-9a-zA-Z_.-]+]] = struct.readm %[[VAL_8]][@value] : <@Root>, !felt.type {product_source = "compute"}
-// CHECK-NEXT: %[[VAL_10:[0-9a-zA-Z_.-]+]] = function.call @AliasedMemberRead::@compute(%[[VAL_9]]) : (!felt.type) -> !struct.type<@AliasedMemberRead>  {product_source = "compute"}
-// CHECK-NEXT: struct.writem %[[VAL_7]][@child] = %[[VAL_10]] : <@Root>, !struct.type<@AliasedMemberRead> {product_source = "compute"}
-// CHECK-NEXT: struct.writem %[[VAL_7]][@value] = %[[VAL_6]] : <@Root>, !felt.type {product_source = "compute"}
-// CHECK-NEXT: %[[VAL_11:[0-9a-zA-Z_.-]+]] = struct.readm %[[VAL_7]][@child] : <@Root>, !struct.type<@AliasedMemberRead> {product_source = "constrain"}
-// CHECK-NEXT: %[[VAL_12:[0-9a-zA-Z_.-]+]] = struct.readm %[[VAL_7]][@value] : <@Root>, !felt.type {product_source = "constrain"}
-// CHECK-NEXT: function.call @AliasedMemberRead::@constrain(%[[VAL_11]], %[[VAL_12]]) : (!struct.type<@AliasedMemberRead>, !felt.type) -> ()  {product_source = "constrain"}
-// CHECK-NEXT: function.return %[[VAL_7]] : !struct.type<@Root>
+
+// CHECK-LABEL: module attributes {llzk.lang} {
+// CHECK-NEXT:    struct.def @AliasedMemberRead {
+// CHECK-NEXT:      function.def @compute(%[[VAL_0:[0-9a-zA-Z_.-]+]]: !felt.type) -> !struct.type<@AliasedMemberRead> attributes {function.allow_witness} {
+// CHECK-NEXT:        %[[VAL_1:[0-9a-zA-Z_.-]+]] = struct.new : <@AliasedMemberRead>
+// CHECK-NEXT:        function.return %[[VAL_1]] : !struct.type<@AliasedMemberRead>
+// CHECK-NEXT:      }
+// CHECK-NEXT:      function.def @constrain(%[[VAL_2:[0-9a-zA-Z_.-]+]]: !struct.type<@AliasedMemberRead>, %[[VAL_3:[0-9a-zA-Z_.-]+]]: !felt.type) attributes {function.allow_constraint} {
+// CHECK-NEXT:        function.return
+// CHECK-NEXT:      }
+// CHECK-NEXT:    }
+// CHECK-NEXT:    struct.def @Root {
+// CHECK-NEXT:      struct.member @value : !felt.type
+// CHECK-NEXT:      struct.member @child : !struct.type<@AliasedMemberRead>
+// CHECK-NEXT:      function.def @product(%[[VAL_4:[0-9a-zA-Z_.-]+]]: !pod.type<[@root: !struct.type<@Root>]>, %[[VAL_5:[0-9a-zA-Z_.-]+]]: !felt.type, %[[VAL_6:[0-9a-zA-Z_.-]+]]: !felt.type) -> !struct.type<@Root> attributes {function.allow_constraint, function.allow_witness, llzk.derived} {
+// CHECK-NEXT:        %[[VAL_7:[0-9a-zA-Z_.-]+]] = struct.new : <@Root> {product_source = "compute"}
+// CHECK-NEXT:        pod.write %[[VAL_4]][@root] = %[[VAL_7]] : <[@root: !struct.type<@Root>]>, !struct.type<@Root> {product_source = "compute"}
+// CHECK-NEXT:        %[[VAL_8:[0-9a-zA-Z_.-]+]] = pod.read %[[VAL_4]][@root] : <[@root: !struct.type<@Root>]>, !struct.type<@Root> {product_source = "compute"}
+// CHECK-NEXT:        struct.writem %[[VAL_7]][@value] = %[[VAL_5]] : <@Root>, !felt.type {product_source = "compute"}
+// CHECK-NEXT:        %[[VAL_9:[0-9a-zA-Z_.-]+]] = struct.readm %[[VAL_8]][@value] : <@Root>, !felt.type {product_source = "compute"}
+// CHECK-NEXT:        %[[VAL_10:[0-9a-zA-Z_.-]+]] = function.call @AliasedMemberRead::@compute(%[[VAL_9]]) : (!felt.type) -> !struct.type<@AliasedMemberRead>  {product_source = "compute"}
+// CHECK-NEXT:        struct.writem %[[VAL_7]][@child] = %[[VAL_10]] : <@Root>, !struct.type<@AliasedMemberRead> {product_source = "compute"}
+// CHECK-NEXT:        struct.writem %[[VAL_7]][@value] = %[[VAL_6]] : <@Root>, !felt.type {product_source = "compute"}
+// CHECK-NEXT:        %[[VAL_11:[0-9a-zA-Z_.-]+]] = struct.readm %[[VAL_7]][@child] : <@Root>, !struct.type<@AliasedMemberRead> {product_source = "constrain"}
+// CHECK-NEXT:        %[[VAL_12:[0-9a-zA-Z_.-]+]] = struct.readm %[[VAL_7]][@value] : <@Root>, !felt.type {product_source = "constrain"}
+// CHECK-NEXT:        function.call @AliasedMemberRead::@constrain(%[[VAL_11]], %[[VAL_12]]) : (!struct.type<@AliasedMemberRead>, !felt.type) -> ()  {product_source = "constrain"}
+// CHECK-NEXT:        function.return %[[VAL_7]] : !struct.type<@Root>
+// CHECK-NEXT:      }
+// CHECK-NEXT:      function.def @compute(%[[VAL_13:[0-9a-zA-Z_.-]+]]: !pod.type<[@root: !struct.type<@Root>]>, %[[VAL_14:[0-9a-zA-Z_.-]+]]: !felt.type, %[[VAL_15:[0-9a-zA-Z_.-]+]]: !felt.type) -> !struct.type<@Root> attributes {function.allow_witness, product_source = "compute"} {
+// CHECK-NEXT:        %[[VAL_16:[0-9a-zA-Z_.-]+]] = struct.new : <@Root> {product_source = "compute"}
+// CHECK-NEXT:        pod.write %[[VAL_13]][@root] = %[[VAL_16]] : <[@root: !struct.type<@Root>]>, !struct.type<@Root> {product_source = "compute"}
+// CHECK-NEXT:        %[[VAL_17:[0-9a-zA-Z_.-]+]] = pod.read %[[VAL_13]][@root] : <[@root: !struct.type<@Root>]>, !struct.type<@Root> {product_source = "compute"}
+// CHECK-NEXT:        struct.writem %[[VAL_16]][@value] = %[[VAL_14]] : <@Root>, !felt.type {product_source = "compute"}
+// CHECK-NEXT:        %[[VAL_18:[0-9a-zA-Z_.-]+]] = struct.readm %[[VAL_17]][@value] : <@Root>, !felt.type {product_source = "compute"}
+// CHECK-NEXT:        %[[VAL_19:[0-9a-zA-Z_.-]+]] = function.call @AliasedMemberRead::@compute(%[[VAL_18]]) : (!felt.type) -> !struct.type<@AliasedMemberRead>  {product_source = "compute"}
+// CHECK-NEXT:        struct.writem %[[VAL_16]][@child] = %[[VAL_19]] : <@Root>, !struct.type<@AliasedMemberRead> {product_source = "compute"}
+// CHECK-NEXT:        struct.writem %[[VAL_16]][@value] = %[[VAL_15]] : <@Root>, !felt.type {product_source = "compute"}
+// CHECK-NEXT:        function.return {product_source = "compute"} %[[VAL_16]] : !struct.type<@Root>
+// CHECK-NEXT:      }
+// CHECK-NEXT:      function.def @constrain(%[[VAL_20:[0-9a-zA-Z_.-]+]]: !struct.type<@Root>, %[[VAL_21:[0-9a-zA-Z_.-]+]]: !pod.type<[@root: !struct.type<@Root>]>, %[[VAL_22:[0-9a-zA-Z_.-]+]]: !felt.type, %[[VAL_23:[0-9a-zA-Z_.-]+]]: !felt.type) attributes {function.allow_constraint, product_source = "constrain"} {
+// CHECK-NEXT:        %[[VAL_24:[0-9a-zA-Z_.-]+]] = struct.readm %[[VAL_20]][@child] : <@Root>, !struct.type<@AliasedMemberRead> {product_source = "constrain"}
+// CHECK-NEXT:        %[[VAL_25:[0-9a-zA-Z_.-]+]] = struct.readm %[[VAL_20]][@value] : <@Root>, !felt.type {product_source = "constrain"}
+// CHECK-NEXT:        function.call @AliasedMemberRead::@constrain(%[[VAL_24]], %[[VAL_25]]) : (!struct.type<@AliasedMemberRead>, !felt.type) -> ()  {product_source = "constrain"}
+// CHECK-NEXT:        function.return {product_source = "constrain"}
+// CHECK-NEXT:      }
+// CHECK-NEXT:    }
+// CHECK-NEXT:  }
 
 // -----
 
@@ -511,8 +916,48 @@ module attributes {llzk.lang} {
   }
 }
 
-// CHECK-LABEL: struct.def @Root {
-// CHECK:         function.def @product
-// CHECK-NOT:       function.call @MutableSnapshot::@product(
-// CHECK:           function.call @MutableSnapshot::@compute(
-// CHECK:           function.call @MutableSnapshot::@constrain(
+
+// CHECK-LABEL: module attributes {llzk.lang} {
+// CHECK-NEXT:    struct.def @MutableSnapshot {
+// CHECK-NEXT:      function.def @compute(%[[VAL_0:[0-9a-zA-Z_.-]+]]: !array.type<1 x !felt.type>) -> !struct.type<@MutableSnapshot> attributes {function.allow_witness} {
+// CHECK-NEXT:        %[[VAL_1:[0-9a-zA-Z_.-]+]] = struct.new : <@MutableSnapshot>
+// CHECK-NEXT:        function.return %[[VAL_1]] : !struct.type<@MutableSnapshot>
+// CHECK-NEXT:      }
+// CHECK-NEXT:      function.def @constrain(%[[VAL_2:[0-9a-zA-Z_.-]+]]: !struct.type<@MutableSnapshot>, %[[VAL_3:[0-9a-zA-Z_.-]+]]: !array.type<1 x !felt.type>) attributes {function.allow_constraint} {
+// CHECK-NEXT:        function.return
+// CHECK-NEXT:      }
+// CHECK-NEXT:    }
+// CHECK-NEXT:    struct.def @Root {
+// CHECK-NEXT:      struct.member @saved : !pod.type<[@values: !array.type<1 x !felt.type>]>
+// CHECK-NEXT:      struct.member @child : !struct.type<@MutableSnapshot>
+// CHECK-NEXT:      function.def @product(%[[VAL_4:[0-9a-zA-Z_.-]+]]: !pod.type<[@values: !array.type<1 x !felt.type>]>, %[[VAL_5:[0-9a-zA-Z_.-]+]]: index, %[[VAL_6:[0-9a-zA-Z_.-]+]]: !felt.type) -> !struct.type<@Root> attributes {function.allow_constraint, function.allow_witness, llzk.derived} {
+// CHECK-NEXT:        %[[VAL_7:[0-9a-zA-Z_.-]+]] = struct.new : <@Root> {product_source = "compute"}
+// CHECK-NEXT:        %[[VAL_8:[0-9a-zA-Z_.-]+]] = pod.read %[[VAL_4]][@values] : <[@values: !array.type<1 x !felt.type>]>, !array.type<1 x !felt.type> {product_source = "compute"}
+// CHECK-NEXT:        struct.writem %[[VAL_7]][@saved] = %[[VAL_4]] : <@Root>, !pod.type<[@values: !array.type<1 x !felt.type>]> {product_source = "compute"}
+// CHECK-NEXT:        array.write %[[VAL_8]]{{\[}}%[[VAL_5]]] = %[[VAL_6]] : <1 x !felt.type>, !felt.type {product_source = "compute"}
+// CHECK-NEXT:        %[[VAL_9:[0-9a-zA-Z_.-]+]] = function.call @MutableSnapshot::@compute(%[[VAL_8]]) : (!array.type<1 x !felt.type>) -> !struct.type<@MutableSnapshot>  {product_source = "compute"}
+// CHECK-NEXT:        struct.writem %[[VAL_7]][@child] = %[[VAL_9]] : <@Root>, !struct.type<@MutableSnapshot> {product_source = "compute"}
+// CHECK-NEXT:        %[[VAL_10:[0-9a-zA-Z_.-]+]] = struct.readm %[[VAL_7]][@child] : <@Root>, !struct.type<@MutableSnapshot> {product_source = "constrain"}
+// CHECK-NEXT:        %[[VAL_11:[0-9a-zA-Z_.-]+]] = struct.readm %[[VAL_7]][@saved] : <@Root>, !pod.type<[@values: !array.type<1 x !felt.type>]> {product_source = "constrain"}
+// CHECK-NEXT:        %[[VAL_12:[0-9a-zA-Z_.-]+]] = pod.read %[[VAL_11]][@values] : <[@values: !array.type<1 x !felt.type>]>, !array.type<1 x !felt.type> {product_source = "constrain"}
+// CHECK-NEXT:        function.call @MutableSnapshot::@constrain(%[[VAL_10]], %[[VAL_12]]) : (!struct.type<@MutableSnapshot>, !array.type<1 x !felt.type>) -> ()  {product_source = "constrain"}
+// CHECK-NEXT:        function.return %[[VAL_7]] : !struct.type<@Root>
+// CHECK-NEXT:      }
+// CHECK-NEXT:      function.def @compute(%[[VAL_13:[0-9a-zA-Z_.-]+]]: !pod.type<[@values: !array.type<1 x !felt.type>]>, %[[VAL_14:[0-9a-zA-Z_.-]+]]: index, %[[VAL_15:[0-9a-zA-Z_.-]+]]: !felt.type) -> !struct.type<@Root> attributes {function.allow_witness, product_source = "compute"} {
+// CHECK-NEXT:        %[[VAL_16:[0-9a-zA-Z_.-]+]] = struct.new : <@Root> {product_source = "compute"}
+// CHECK-NEXT:        %[[VAL_17:[0-9a-zA-Z_.-]+]] = pod.read %[[VAL_13]][@values] : <[@values: !array.type<1 x !felt.type>]>, !array.type<1 x !felt.type> {product_source = "compute"}
+// CHECK-NEXT:        struct.writem %[[VAL_16]][@saved] = %[[VAL_13]] : <@Root>, !pod.type<[@values: !array.type<1 x !felt.type>]> {product_source = "compute"}
+// CHECK-NEXT:        array.write %[[VAL_17]]{{\[}}%[[VAL_14]]] = %[[VAL_15]] : <1 x !felt.type>, !felt.type {product_source = "compute"}
+// CHECK-NEXT:        %[[VAL_18:[0-9a-zA-Z_.-]+]] = function.call @MutableSnapshot::@compute(%[[VAL_17]]) : (!array.type<1 x !felt.type>) -> !struct.type<@MutableSnapshot>  {product_source = "compute"}
+// CHECK-NEXT:        struct.writem %[[VAL_16]][@child] = %[[VAL_18]] : <@Root>, !struct.type<@MutableSnapshot> {product_source = "compute"}
+// CHECK-NEXT:        function.return {product_source = "compute"} %[[VAL_16]] : !struct.type<@Root>
+// CHECK-NEXT:      }
+// CHECK-NEXT:      function.def @constrain(%[[VAL_19:[0-9a-zA-Z_.-]+]]: !struct.type<@Root>, %[[VAL_20:[0-9a-zA-Z_.-]+]]: !pod.type<[@values: !array.type<1 x !felt.type>]>, %[[VAL_21:[0-9a-zA-Z_.-]+]]: index, %[[VAL_22:[0-9a-zA-Z_.-]+]]: !felt.type) attributes {function.allow_constraint, product_source = "constrain"} {
+// CHECK-NEXT:        %[[VAL_23:[0-9a-zA-Z_.-]+]] = struct.readm %[[VAL_19]][@child] : <@Root>, !struct.type<@MutableSnapshot> {product_source = "constrain"}
+// CHECK-NEXT:        %[[VAL_24:[0-9a-zA-Z_.-]+]] = struct.readm %[[VAL_19]][@saved] : <@Root>, !pod.type<[@values: !array.type<1 x !felt.type>]> {product_source = "constrain"}
+// CHECK-NEXT:        %[[VAL_25:[0-9a-zA-Z_.-]+]] = pod.read %[[VAL_24]][@values] : <[@values: !array.type<1 x !felt.type>]>, !array.type<1 x !felt.type> {product_source = "constrain"}
+// CHECK-NEXT:        function.call @MutableSnapshot::@constrain(%[[VAL_23]], %[[VAL_25]]) : (!struct.type<@MutableSnapshot>, !array.type<1 x !felt.type>) -> ()  {product_source = "constrain"}
+// CHECK-NEXT:        function.return {product_source = "constrain"}
+// CHECK-NEXT:      }
+// CHECK-NEXT:    }
+// CHECK-NEXT:  }

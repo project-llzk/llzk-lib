@@ -128,8 +128,11 @@ LogicalResult ProductAligner::alignCalls(FuncDefOp product) {
 
   llvm::SetVector<std::pair<CallOp, CallOp>> alignedCalls;
 
-  // A @compute matches a @constrain if they belong to the same struct and all their input signals
-  // are pairwise equivalent
+  // A product constrains the object returned by its own compute, immediately after computing it.
+  // Equal inputs alone do not establish that the original constrain targets that object, or
+  // observes the same state. Require the literal SSA result and adjacent calls in one block;
+  // member reads (including reads of witness-written fields) are not an identity proof across
+  // the separate witness and constraint stores. Leave unproven pairs intact.
   auto doCallsMatch = [&](CallOp compute, CallOp constrain) -> bool {
     LLVM_DEBUG({
       llvm::outs() << "Asking for equivalence between calls\n"
@@ -149,6 +152,15 @@ LogicalResult ProductAligner::alignCalls(FuncDefOp product) {
     if (constrainArgs.size() != computeArgs.size() + 1) {
       return false;
     }
+    if (compute->getNumResults() != 1 || constrainArgs.front() != compute.getResult(0) ||
+        compute->getNextNode() != constrain.getOperation()) {
+      return false;
+    }
+    // Template instantiation operands are part of the callee identity, not input signals.
+    if (compute.getNumDimsPerMapAttr() != constrain.getNumDimsPerMapAttr() ||
+        !llvm::equal(compute.getMapOperands(), constrain.getMapOperands())) {
+      return false;
+    }
     for (unsigned i = 0, e = computeArgs.size(); i < e; i++) {
       if (!equivalence.areSignalsEquivalent(computeArgs[i], constrainArgs[i + 1])) {
         return false;
@@ -158,8 +170,8 @@ LogicalResult ProductAligner::alignCalls(FuncDefOp product) {
     return true;
   };
 
-  for (auto compute : computeCalls) {
-    // If there is exactly one @compute that matches a given @constrain, we can align them
+  for (auto compute : llvm::to_vector(computeCalls)) {
+    // Do not mutate the SetVector while iterating over its backing storage.
     auto matches = llvm::filter_to_vector(constrainCalls, [&](CallOp constrain) {
       return doCallsMatch(compute, constrain);
     });

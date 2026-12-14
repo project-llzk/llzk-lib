@@ -1,4 +1,7 @@
-// RUN: not llzk-opt --llzk-compute-constrain-to-product='root-struct=Edwards2Montgomery' --llzk-to-smt-no-cf='field=babybear' %s 2>&1 | FileCheck %s
+// RUN: llzk-opt --llzk-compute-constrain-to-product='root-struct=Div' %s | not llzk-opt --llzk-compute-constrain-to-product='root-struct=Edwards2Montgomery' --llzk-to-smt-no-cf='field=babybear' 2>&1 | FileCheck %s
+
+// Build the child product explicitly: conservative parent alignment retains the child calls.
+// This test must reach the unsupported struct-valued write diagnostic in SMT lowering.
 
 module attributes {llzk.lang, llzk.main = !struct.type<@TEdwards2Montgomery::@Edwards2Montgomery<[]>>} {
   poly.template @TDiv {
@@ -61,4 +64,4 @@ module attributes {llzk.lang, llzk.main = !struct.type<@TEdwards2Montgomery::@Ed
   }
 }
 
-// CHECK: error: SMT lowering currently only supports felt- or array-of-felt-valued struct.writem
+// CHECK-LABEL: error: SMT lowering currently only supports felt- or array-of-felt-valued struct.writem
