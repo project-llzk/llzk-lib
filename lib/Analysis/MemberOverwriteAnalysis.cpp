@@ -56,7 +56,8 @@ mlir::ChangeResult WriteLattice::visit(pod::WritePodOp write) {
 
 void WriteLattice::visit(pod::NewPodOp alloc) {
   // Clear all records
-  for (auto record : alloc.getType().getRecords()) {
+  auto podType = alloc.getType();
+  for (auto record : podType.getRecords()) {
     podMustWrites.remove({alloc.getResult(), record.getName().getValue()});
   }
 
