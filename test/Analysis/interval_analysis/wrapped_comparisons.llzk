@@ -6,6 +6,7 @@ module attributes {llzk.lang} {
     function.def @product(%c: i1) -> !struct.type<@WrappedComparisons> {
       %self = struct.new : !struct.type<@WrappedComparisons>
       %zero = felt.const 0
+      %max = felt.const -1
       %three = felt.const 3
       %four = felt.const 4
       %five = felt.const 5
@@ -17,6 +18,9 @@ module attributes {llzk.lang} {
       %ge = bool.cmp ge(%four, %x)
       %nonnegative = bool.cmp ge(%x, %zero)
       %belowZero = bool.cmp lt(%x, %zero)
+      %leMax = bool.cmp le(%x, %max)
+      %gtMax = bool.cmp gt(%x, %max)
+      %ltMax = bool.cmp lt(%x, %max)
       function.return %self : !struct.type<@WrappedComparisons>
     }
   }
@@ -33,6 +37,36 @@ module attributes {llzk.lang} {
       %ok = bool.cmp gt(%four, %x)
       bool.assert %ok
       function.return %self : !struct.type<@WrappedRefinement>
+    }
+  }
+
+  struct.def @WrappedLowTail {
+    // Each difference of independent bits can be p - 1, 0 or 1.
+    function.def @product(%a: i1, %b: i1, %c: i1, %d: i1, %e: i1, %f: i1)
+        -> !struct.type<@WrappedLowTail> {
+      %self = struct.new : !struct.type<@WrappedLowTail>
+      %one = felt.const 1
+      %four = felt.const 4
+      %aFelt = cast.tofelt %a : i1
+      %bFelt = cast.tofelt %b : i1
+      %cFelt = cast.tofelt %c : i1
+      %dFelt = cast.tofelt %d : i1
+      %eFelt = cast.tofelt %e : i1
+      %fFelt = cast.tofelt %f : i1
+
+      // Only the inclusive comparison keeps 1.
+      %strict = felt.sub %aFelt, %bFelt
+      %ltOne = bool.cmp lt(%strict, %one)
+      bool.assert %ltOne
+      %inclusive = felt.sub %cFelt, %dFelt
+      %leOne = bool.cmp le(%inclusive, %one)
+      bool.assert %leOne
+
+      // Intersecting [0, 3] with the wrapped interval must keep exactly [0, 1].
+      %low = felt.sub %eFelt, %fFelt
+      %ltFour = bool.cmp lt(%low, %four)
+      bool.assert %ltFour
+      function.return %self : !struct.type<@WrappedLowTail>
     }
   }
 
@@ -60,10 +94,21 @@ module attributes {llzk.lang} {
 // CHECK-NEXT:          %[[GE:[0-9a-zA-Z_.-]+]] [bool.cmp] in TypeA:[ 0, 1 ]
 // CHECK-NEXT:          %[[NONNEGATIVE:[0-9a-zA-Z_.-]+]] [bool.cmp] in Degenerate(1)
 // CHECK-NEXT:          %[[BELOW_ZERO:[0-9a-zA-Z_.-]+]] [bool.cmp] in Degenerate(0)
+// CHECK-NEXT:          %[[LE_MAX:[0-9a-zA-Z_.-]+]] [bool.cmp] in Degenerate(1)
+// CHECK-NEXT:          %[[GT_MAX:[0-9a-zA-Z_.-]+]] [bool.cmp] in Degenerate(0)
+// CHECK-NEXT:          %[[LT_MAX:[0-9a-zA-Z_.-]+]] [bool.cmp] in TypeA:[ 0, 1 ]
 
 // CHECK-LABEL: @WrappedRefinement SSAIntervals {
 // CHECK:               %[[REFINED:[0-9a-zA-Z_.-]+]] [felt.sub] in Degenerate(1)
 // CHECK-NEXT:          %[[OK:[0-9a-zA-Z_.-]+]] [bool.cmp] in Degenerate(1)
+
+// CHECK-LABEL: @WrappedLowTail SSAIntervals {
+// CHECK:               %[[STRICT:[0-9a-zA-Z_.-]+]] [felt.sub] in Degenerate(0)
+// CHECK-NEXT:          %[[LT_ONE:[0-9a-zA-Z_.-]+]] [bool.cmp] in Degenerate(1)
+// CHECK-NEXT:          %[[INCLUSIVE:[0-9a-zA-Z_.-]+]] [felt.sub] in TypeA:[ 0, 1 ]
+// CHECK-NEXT:          %[[LE_ONE:[0-9a-zA-Z_.-]+]] [bool.cmp] in Degenerate(1)
+// CHECK-NEXT:          %[[LOW:[0-9a-zA-Z_.-]+]] [felt.sub] in TypeA:[ 0, 1 ]
+// CHECK-NEXT:          %[[LT_FOUR:[0-9a-zA-Z_.-]+]] [bool.cmp] in Degenerate(1)
 
 // CHECK-LABEL: @WrappedHighTail SSAIntervals {
 // CHECK:               %[[TAIL:[0-9a-zA-Z_.-]+]] [felt.sub] in Degenerate(2013265920)
