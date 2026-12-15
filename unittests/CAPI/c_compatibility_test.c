@@ -52,6 +52,16 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+/// Report a failure, appending the name only when it is nonempty.
+static void report_failure(const char *message, MlirStringRef name) {
+  fputs(message, stderr);
+  if (name.length != 0) {
+    fputc(' ', stderr);
+    fwrite(name.data, 1, name.length, stderr);
+  }
+  fputc('\n', stderr);
+}
+
 /// Check every individual dialect handle independently of bulk registration.
 static int test_dialect_handles(void) {
   MlirContext context = mlirContextCreate();
@@ -76,7 +86,7 @@ static int test_dialect_handles(void) {
   for (size_t i = 0; i < sizeof(handles) / sizeof(handles[0]); ++i) {
     MlirStringRef name = mlirDialectHandleGetNamespace(handles[i]);
     if (mlirDialectIsNull(mlirDialectHandleLoadDialect(handles[i], context))) {
-      fprintf(stderr, "Failed to load dialect %.*s\n", (int)name.length, name.data);
+      report_failure("Failed to load dialect", name);
       failed = 1;
     }
   }
@@ -161,7 +171,7 @@ static int test_passes(MlirContext context) {
     passes[i].registerPass();
     MlirPass pass = passes[i].createPass();
     if (pass.ptr == NULL) {
-      fprintf(stderr, "Failed to create pass %s\n", passes[i].name);
+      report_failure("Failed to create pass", mlirStringRefCreateFromCString(passes[i].name));
       failed = 1;
     } else if (passes[i].nestedOperation != NULL) {
       /* Operation-specific passes must be added under their matching anchor. */
@@ -181,10 +191,12 @@ static int test_passes(MlirContext context) {
  * Test basic C API functionality
  */
 int test_basic_api(void) {
+  const MlirStringRef noName = {0};
+
   /* Create context */
   MlirContext context = mlirContextCreate();
   if (mlirContextIsNull(context)) {
-    fprintf(stderr, "Failed to create MLIR context\n");
+    report_failure("Failed to create MLIR context", noName);
     return 1;
   }
 
@@ -215,10 +227,9 @@ int test_basic_api(void) {
   };
   int missingDialect = 0;
   for (size_t i = 0; i < sizeof(dialects) / sizeof(dialects[0]); ++i) {
-    if (mlirDialectIsNull(
-            mlirContextGetOrLoadDialect(context, mlirStringRefCreateFromCString(dialects[i]))
-        )) {
-      fprintf(stderr, "Failed to register dialect %s\n", dialects[i]);
+    MlirStringRef name = mlirStringRefCreateFromCString(dialects[i]);
+    if (mlirDialectIsNull(mlirContextGetOrLoadDialect(context, name))) {
+      report_failure("Failed to register dialect", name);
       missingDialect = 1;
     }
   }
@@ -230,7 +241,7 @@ int test_basic_api(void) {
   /* Test creating a simple attribute */
   MlirAttribute publicAttr = llzkLlzk_PublicAttrGet(context);
   if (mlirAttributeIsNull(publicAttr)) {
-    fprintf(stderr, "Failed to create PublicAttr\n");
+    report_failure("Failed to create PublicAttr", noName);
     mlirContextDestroy(context);
     return 1;
   }
@@ -238,7 +249,7 @@ int test_basic_api(void) {
   /* Test "isa" check */
   int isPublic = llzkAttributeIsA_Llzk_PublicAttr(publicAttr);
   if (!isPublic) {
-    fprintf(stderr, "PublicAttr type check failed\n");
+    report_failure("PublicAttr type check failed", noName);
     mlirContextDestroy(context);
     return 1;
   }
