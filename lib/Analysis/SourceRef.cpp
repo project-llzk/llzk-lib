@@ -11,7 +11,6 @@
 
 #include "llzk/Dialect/Array/IR/Ops.h"
 #include "llzk/Dialect/Function/IR/Ops.h"
-#include "llzk/Dialect/Global/IR/Ops.h"
 #include "llzk/Dialect/String/IR/Types.h"
 #include "llzk/Transforms/LoweringUtils.h"
 #include "llzk/Util/Compare.h"
@@ -267,17 +266,6 @@ SourceRef SourceRef::inCallContext(Operation *call) const {
   scoped.callContext.erase(repeated, scoped.callContext.end());
   scoped.callContext.push_back(call);
   return scoped;
-}
-
-bool SourceRef::isImmutableGlobal() const {
-  auto read = llvm::dyn_cast_if_present<global::GlobalReadOp>(value.getDefiningOp());
-  if (!read) {
-    return false;
-  }
-  SymbolTableCollection tables;
-  auto globalDef =
-      llvm::cast<global::GlobalRefOpInterface>(read.getOperation()).getGlobalDefOp(tables);
-  return succeeded(globalDef) && globalDef->get().isConstant();
 }
 
 SourceRef::SortCategory SourceRef::getSortCategory() const {

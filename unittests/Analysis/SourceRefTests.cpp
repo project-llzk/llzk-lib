@@ -2069,7 +2069,7 @@ module attributes {llzk.lang} {
   );
   SourceRefSet dependencies = graph.getConstrainingValues(output);
   EXPECT_TRUE(llvm::any_of(dependencies, [&](const SourceRef &dependency) {
-    return dependency.withoutComponentCapture() == logicalChild;
+    return dependency == logicalChild;
   })) << buildStringViaInsertionOp(dependencies);
   EXPECT_TRUE(dependencies.contains(SourceRef(constrainFn.getArgument(1))));
 }
