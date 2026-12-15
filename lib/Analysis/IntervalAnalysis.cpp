@@ -239,21 +239,9 @@ SnapshotWriteOrder getSnapshotWriteOrder(
   return SnapshotWriteOrder::MayPrecede;
 }
 
-/// Prove distinct allocations or storage that predates a fresh allocation disjoint.
-/// Different arguments and handles loaded after an allocation may still alias it.
-bool haveDisjointStorage(Value lhs, Value rhs, const DominanceInfo &dominance) {
-  if (lhs == rhs) {
-    return false;
-  }
-  if (isFreshStorage(lhs) && isFreshStorage(rhs)) {
-    return true;
-  }
-  auto predatesAllocation = [&](Value existing, Value fresh) {
-    Operation *allocation = fresh.getDefiningOp();
-    return isFreshStorage(fresh) && dominance.hasSSADominance(allocation->getBlock()) &&
-           dominance.properlyDominates(existing, allocation);
-  };
-  return predatesAllocation(lhs, rhs) || predatesAllocation(rhs, lhs);
+/// These operations forward the matching result slot of their region exits.
+bool forwardsYieldedValues(Operation *op) {
+  return llvm::isa_and_present<scf::ExecuteRegionOp, scf::IfOp, scf::IndexSwitchOp>(op);
 }
 
 /// Check direct effects only; callers inspect nested operations separately.
@@ -445,10 +433,48 @@ Region *getReadScope(Value read) {
   return arms.empty() ? nullptr : arms.front();
 }
 
+} // namespace
+
+bool IntervalDataFlowAnalysis::haveDisjointStorage(Value lhs, Value rhs) {
+  if (lhs == rhs) {
+    return false;
+  }
+  auto predatesAllocation = [&](Value existing, Value source, Value fresh) {
+    Operation *allocation = fresh.getDefiningOp();
+    if (!isFreshStorage(fresh) || !dominance.hasSSADominance(allocation->getBlock())) {
+      return false;
+    }
+    // A region result can dominate an allocation even when its source is local to the region.
+    return dominance.properlyDominates(existing, allocation) ||
+           (source != existing && dominance.properlyDominates(source, allocation));
+  };
+  auto disjoint = [&](Value a, Value b) {
+    return a != b && ((isFreshStorage(a) && isFreshStorage(b)) || predatesAllocation(lhs, a, b) ||
+                      predatesAllocation(rhs, b, a));
+  };
+  if (disjoint(lhs, rhs)) {
+    return true;
+  }
+  auto forwardsArray = [](Value v) {
+    return llvm::isa<ArrayType>(v.getType()) &&
+           (v.getDefiningOp<arith::SelectOp>() || forwardsYieldedValues(v.getDefiningOp()));
+  };
+  if (!forwardsArray(lhs) && !forwardsArray(rhs)) {
+    return false;
+  }
+  auto left = getForwardedAggregateRoots(lhs, RootQuery::AllBackings);
+  auto right = getForwardedAggregateRoots(rhs, RootQuery::AllBackings);
+  return !left.empty() && !right.empty() && llvm::all_of(left, [&](const SourceRef &a) {
+    return llvm::all_of(right, [&](const SourceRef &b) {
+      return disjoint(*a.getRoot(), *b.getRoot());
+    });
+  });
+}
+
 /// Check whether an operation leaves the direct storage of an array/member read unchanged.
 /// Aggregate writes copy values: replacing an array/POD element does not mutate a component
 /// handle stored there, and replacing a component member does not mutate an earlier array copy.
-bool preservesReadStorage(Operation *op, Operation *read, const DominanceInfo &dominance) {
+bool IntervalDataFlowAnalysis::preservesReadStorage(Operation *op, Operation *read) {
   if (llvm::isa<MemberReadOp, pod::ReadPodOp>(op)) {
     return true;
   }
@@ -457,8 +483,7 @@ bool preservesReadStorage(Operation *op, Operation *read, const DominanceInfo &d
       return true;
     }
     auto arrayRead = llvm::dyn_cast<ArrayAccessOpInterface>(read);
-    if (!arrayRead ||
-        haveDisjointStorage(arrayAccess.getArrRef(), arrayRead.getArrRef(), dominance)) {
+    if (!arrayRead || haveDisjointStorage(arrayAccess.getArrRef(), arrayRead.getArrRef())) {
       return true;
     }
     if (arrayAccess.getArrRef() == arrayRead.getArrRef()) {
@@ -477,12 +502,12 @@ bool preservesReadStorage(Operation *op, Operation *read, const DominanceInfo &d
   if (auto memberWrite = llvm::dyn_cast<MemberWriteOp>(op)) {
     auto memberRead = llvm::dyn_cast<MemberReadOp>(read);
     return !memberRead || memberWrite.getMemberNameAttr() != memberRead.getMemberNameAttr() ||
-           haveDisjointStorage(memberWrite.getComponent(), memberRead.getComponent(), dominance);
+           haveDisjointStorage(memberWrite.getComponent(), memberRead.getComponent());
   }
   if (auto podWrite = llvm::dyn_cast<pod::WritePodOp>(op)) {
     auto podRead = llvm::dyn_cast<pod::ReadPodOp>(read);
     return !podRead || podWrite.getRecordNameAttr() != podRead.getRecordNameAttr() ||
-           haveDisjointStorage(podWrite.getPodRef(), podRead.getPodRef(), dominance);
+           haveDisjointStorage(podWrite.getPodRef(), podRead.getPodRef());
   }
   if (llvm::isa<CreateArrayOp, CreateStructOp, pod::NewPodOp>(op)) {
     return true;
@@ -494,7 +519,7 @@ bool preservesReadStorage(Operation *op, Operation *read, const DominanceInfo &d
   for (Region &region : op->getRegions()) {
     for (Block &block : region) {
       if (!llvm::all_of(block, [&](Operation &nested) {
-        return preservesReadStorage(&nested, read, dominance);
+        return preservesReadStorage(&nested, read);
       })) {
         return false;
       }
@@ -502,6 +527,8 @@ bool preservesReadStorage(Operation *op, Operation *read, const DominanceInfo &d
   }
   return true;
 }
+
+namespace {
 
 /// Prove equal source observations across copies, allowing fresh aggregate allocations.
 /// Include the earlier endpoint because an aggregate assignment can itself mutate storage.
@@ -643,7 +670,7 @@ bool IntervalDataFlowAnalysis::isUnwrittenRead(
 bool IntervalDataFlowAnalysis::loopPreservesReadStorage(Operation *loop, Operation *read) {
   auto [it, inserted] = loopReadPreservation.try_emplace(std::make_pair(loop, read));
   if (inserted) {
-    it->second = preservesReadStorage(loop, read, dominance);
+    it->second = preservesReadStorage(loop, read);
   }
   return it->second;
 }
@@ -651,8 +678,7 @@ bool IntervalDataFlowAnalysis::loopPreservesReadStorage(Operation *loop, Operati
 bool IntervalDataFlowAnalysis::hasReadPreservingPath(Operation *first, Operation *second) {
   // Equivalent operands can be separate value copies; protect both read sources.
   auto preservesReads = [&](Operation *op) {
-    return preservesReadStorage(op, first, dominance) &&
-           preservesReadStorage(op, second, dominance);
+    return preservesReadStorage(op, first) && preservesReadStorage(op, second);
   };
   Operation *start = first;
   Operation *enclosing = start->getBlock()->findAncestorOpInBlock(*second);
@@ -783,8 +809,8 @@ IntervalDataFlowAnalysis::ReadRun IntervalDataFlowAnalysis::getReadRun(Value val
       run.family = prior.family;
       if (llvm::all_of(
               llvm::ArrayRef(writes).drop_front(writesBefore.at(*found)), [&](Operation *write) {
-        return preservesReadStorage(write, found->getDefiningOp(), dominance) &&
-               preservesReadStorage(write, &op, dominance);
+        return preservesReadStorage(write, found->getDefiningOp()) &&
+               preservesReadStorage(write, &op);
       }
           )) {
         run.start = prior.start;
@@ -1517,22 +1543,34 @@ IntervalDataFlowAnalysis::IntervalDataFlowAnalysis(
       trackUnreducedIntervals(shouldTrackUnreducedIntervals) {}
 
 SourceRefSet IntervalDataFlowAnalysis::getForwardedAggregateRoots(
-    Value aggregate, bool observeResult, SourceRefSet *mergedResults
+    Value aggregate, RootQuery query, SourceRefSet *mergedResults
 ) {
   // Region exits and CFG block arguments forward the aggregate allocation. The shaped
   // SourceRef lattice can instead contain only the dependencies of its initial elements.
   SourceRefSet roots;
-  if (!resolvingForwardedAggregates.insert(aggregate).second) {
+  const bool allPaths = query == RootQuery::AllBackings;
+  const bool observeResult = query == RootQuery::Result;
+  if (!allPaths && !resolvingForwardedAggregates.insert(aggregate).second) {
     return roots;
   }
-  auto cleanup = llvm::scope_exit([&] { resolvingForwardedAggregates.erase(aggregate); });
+  auto cleanup = llvm::scope_exit([&] {
+    if (!allPaths) {
+      resolvingForwardedAggregates.erase(aggregate);
+    }
+  });
   walkSlice(aggregate, [&](Value value) {
-    if (value.getDefiningOp<arith::SelectOp>()) {
+    if (allPaths && !dominance.hasSSADominance(value.getParentBlock())) {
+      roots.insert(getStorageRef(value));
+      return WalkContinuation::skip();
+    }
+    if (auto select = value.getDefiningOp<arith::SelectOp>()) {
+      if (allPaths) {
+        return WalkContinuation::advanceTo({select.getTrueValue(), select.getFalseValue()});
+      }
       return WalkContinuation::advanceTo(getSelectedAggregateValues(value));
     }
     if (auto result = llvm::dyn_cast<OpResult>(value);
-        result &&
-        llvm::isa<scf::ExecuteRegionOp, scf::IfOp, scf::IndexSwitchOp>(result.getOwner())) {
+        result && forwardsYieldedValues(result.getOwner())) {
       if (llvm::isa<ArrayType>(value.getType()) &&
           hasConditionalAggregateYields(result.getOwner())) {
         // Reads observe the merged array. Forwarded writes also reach the live backings.
@@ -1548,12 +1586,18 @@ SourceRefSet IntervalDataFlowAnalysis::getForwardedAggregateRoots(
       for (Region &region : result.getOwner()->getRegions()) {
         for (Block &block : region) {
           auto yield = llvm::dyn_cast<scf::YieldOp>(block.getTerminator());
-          if (yield && dataflow::isOperationLive(_dataflowSolver, yield)) {
+          if (yield && (allPaths || dataflow::isOperationLive(_dataflowSolver, yield))) {
             incoming.push_back(yield.getOperand(result.getResultNumber()));
           }
         }
       }
       return WalkContinuation::advanceTo(incoming);
+    }
+    // Keep CFG arguments, loop-carried values and other producers opaque for cached
+    // proofs. Only dataflow transfers can depend on live edges and lattice state.
+    if (allPaths) {
+      roots.insert(getStorageRef(value));
+      return WalkContinuation::skip();
     }
     if (auto arg = llvm::dyn_cast<BlockArgument>(value);
         arg && llvm::isa<scf::ExecuteRegionOp>(arg.getOwner()->getParentOp())) {
@@ -1613,12 +1657,13 @@ SourceRefSet IntervalDataFlowAnalysis::getForwardedAggregateRoots(
 }
 
 SourceRefLatticeValue IntervalDataFlowAnalysis::getSourceRefState(Value val, bool observeResult) {
+  auto query = observeResult ? RootQuery::Result : RootQuery::LiveBackings;
   if (llvm::isa<ArrayType, StructType, pod::PodType>(val.getType()) &&
       hasConditionalAggregateYields(val.getDefiningOp())) {
     if (llvm::isa<StructType>(val.getType())) {
       // Preserve a concrete handle's identity for constraints, using the same live incoming
       // operands as aggregate reads and writes.
-      auto roots = getForwardedAggregateRoots(val, observeResult);
+      auto roots = getForwardedAggregateRoots(val, query);
       if (roots.size() == 1 && !hasRangedSelection(*roots.begin())) {
         return SourceRefLatticeValue(std::move(roots));
       }
@@ -1629,7 +1674,7 @@ SourceRefLatticeValue IntervalDataFlowAnalysis::getSourceRefState(Value val, boo
   }
   if (getAggregateForwarder(val) ||
       (llvm::isa<ArrayType>(val.getType()) && val.getDefiningOp<arith::SelectOp>())) {
-    return SourceRefLatticeValue(getForwardedAggregateRoots(val, observeResult));
+    return SourceRefLatticeValue(getForwardedAggregateRoots(val, query));
   }
   // Components copy handles, so constraints must retain their original storage identity.
   if (llvm::isa<StructType>(val.getType())) {
@@ -2472,7 +2517,7 @@ void IntervalDataFlowAnalysis::visitArrayWrite(
     if (!ambiguousTarget) {
       mergedTarget = *arrays.begin();
     }
-    auto aliases = getForwardedAggregateRoots(array, /*observeResult=*/false, &arrays);
+    auto aliases = getForwardedAggregateRoots(array, RootQuery::LiveBackings, &arrays);
     ambiguousTarget = unknownTarget || aliases.size() != 1;
     arrays.insert(aliases.begin(), aliases.end());
   }
@@ -2877,7 +2922,7 @@ IntervalDataFlowAnalysis::getConditionalYieldSources(
     auto [it, firstVisit] = recursive.try_emplace(root, false);
     if (firstVisit) {
       SourceRefSet reachable;
-      (void)getForwardedAggregateRoots(root, /*observeResult=*/false, &reachable);
+      (void)getForwardedAggregateRoots(root, RootQuery::LiveBackings, &reachable);
       it->second = reachable.contains(SourceRef(result));
     }
     if (!it->second) {
@@ -3415,7 +3460,7 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
     bool mayMissBacking = !podRefs.isSingleValue();
     if (hasConditionalAggregateYields(pod.getDefiningOp())) {
       mergedRoot.emplace(llvm::cast<OpResult>(pod));
-      auto backings = getForwardedAggregateRoots(pod, /*observeResult=*/false);
+      auto backings = getForwardedAggregateRoots(pod, RootQuery::LiveBackings);
       // A single allocation is definite. A path into another object describes the
       // source of a copied POD, so its original field may still be unwritten.
       mayMissBacking = backings.size() != 1 || !backings.begin()->getPath().empty();

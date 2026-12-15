@@ -1,0 +1,118 @@
+// RUN: llzk-opt -split-input-file -llzk-print-interval-analysis="field=babybear print-ssa-intervals" %s -o /dev/null 2>&1 | FileCheck %s --match-full-lines --implicit-check-not=error:
+// RUN: llzk-opt -split-input-file -canonicalize -llzk-print-interval-analysis="field=babybear print-ssa-intervals" %s -o /dev/null 2>&1 | FileCheck %s --match-full-lines --implicit-check-not=error:
+
+// Canonicalization removes the wrapper but leaves the conditional allocation. The second
+// result always targets fresh storage. The first may write through the input itself.
+!A = !array.type<2 x !felt.type>
+module attributes {llzk.lang} {
+  struct.def @ForwardedArrayWrites {
+    function.def @product(%array: !A, %condition: i1, %i: index, %replacement: !felt.type) -> !struct.type<@ForwardedArrayWrites> {
+      %self = struct.new : !struct.type<@ForwardedArrayWrites>
+      %seven = felt.const 7
+      %nine = felt.const 9
+      %scratch = array.new : !A
+      %x = array.read %array[%i] : !A, !felt.type
+      %xBound = bool.cmp eq(%x, %seven)
+      bool.assert %xBound
+      %results:2 = scf.execute_region -> (!A, !A) {
+        %maybe = arith.select %condition, %array, %scratch : !A
+        %target = scf.if %condition -> (!A) {
+          %local = array.new : !A
+          scf.yield %local : !A
+        } else {
+          scf.yield %scratch : !A
+        }
+        scf.yield %maybe, %target : !A, !A
+      }
+      array.write %results#1[%i] = %replacement : !A, !felt.type
+      %y = array.read %array[%i] : !A, !felt.type
+      %yBound = bool.cmp le(%y, %nine)
+      bool.assert %yBound
+      array.write %results#0[%i] = %replacement : !A, !felt.type
+      %z = array.read %array[%i] : !A, !felt.type
+      %zBound = bool.cmp le(%z, %nine)
+      bool.assert %zBound
+      function.return %self : !struct.type<@ForwardedArrayWrites>
+    }
+  }
+}
+
+// CHECK-LABEL: @ForwardedArrayWrites SSAIntervals {
+// CHECK:               %{{[0-9a-zA-Z_.-]+}} [array.read] in Degenerate(7)
+// CHECK:               %{{[0-9a-zA-Z_.-]+}} [array.read] in Degenerate(7)
+// CHECK:               %{{[0-9a-zA-Z_.-]+}} [array.read] in TypeA:[ 0, 9 ]
+
+// -----
+
+// Both sides go through selections. The first write misses every read source.
+// The second can hit %b, even though all its targets are fresh allocations.
+!A = !array.type<2 x !felt.type>
+module attributes {llzk.lang} {
+  struct.def @ForwardedArrayOnBothSides {
+    function.def @product(%a: !A, %condition: i1, %i: index, %replacement: !felt.type) -> !struct.type<@ForwardedArrayOnBothSides> {
+      %self = struct.new : !struct.type<@ForwardedArrayOnBothSides>
+      %seven = felt.const 7
+      %nine = felt.const 9
+      %left = array.new : !A
+      %right = array.new : !A
+      %b = array.new : !A
+      %array = arith.select %condition, %a, %b : !A
+      %x = array.read %array[%i] : !A, !felt.type
+      %xBound = bool.cmp eq(%x, %seven)
+      bool.assert %xBound
+      %target, %maybe = scf.index_switch %i -> !A, !A
+      case 0 {
+        scf.yield %left, %right : !A, !A
+      }
+      default {
+        scf.yield %right, %b : !A, !A
+      }
+      array.write %target[%i] = %replacement : !A, !felt.type
+      %y = array.read %array[%i] : !A, !felt.type
+      %yBound = bool.cmp le(%y, %nine)
+      bool.assert %yBound
+      array.write %maybe[%i] = %replacement : !A, !felt.type
+      %z = array.read %array[%i] : !A, !felt.type
+      %zBound = bool.cmp le(%z, %nine)
+      bool.assert %zBound
+      function.return %self : !struct.type<@ForwardedArrayOnBothSides>
+    }
+  }
+}
+
+// CHECK-LABEL: @ForwardedArrayOnBothSides SSAIntervals {
+// CHECK:               %{{[0-9a-zA-Z_.-]+}} [array.read] in Degenerate(7)
+// CHECK:               %{{[0-9a-zA-Z_.-]+}} [array.read] in Degenerate(7)
+// CHECK:               %{{[0-9a-zA-Z_.-]+}} [array.read] in TypeA:[ 0, 9 ]
+
+// -----
+
+// The region result dominates the allocation, even though its source is local to the region.
+!M = !array.type<2, 2 x !felt.type>
+!A = !array.type<2 x !felt.type>
+module attributes {llzk.lang} {
+  struct.def @ForwardedArrayPredatesAllocation {
+    function.def @product(%matrix: !M, %i: index, %replacement: !felt.type) -> !struct.type<@ForwardedArrayPredatesAllocation> {
+      %self = struct.new : !struct.type<@ForwardedArrayPredatesAllocation>
+      %seven = felt.const 7
+      %nine = felt.const 9
+      %array = scf.execute_region -> !A {
+        %row = array.extract %matrix[%i] : !M
+        scf.yield %row : !A
+      }
+      %x = array.read %array[%i] : !A, !felt.type
+      %xBound = bool.cmp eq(%x, %seven)
+      bool.assert %xBound
+      %scratch = array.new : !A
+      array.write %scratch[%i] = %replacement : !A, !felt.type
+      %y = array.read %array[%i] : !A, !felt.type
+      %yBound = bool.cmp le(%y, %nine)
+      bool.assert %yBound
+      function.return %self : !struct.type<@ForwardedArrayPredatesAllocation>
+    }
+  }
+}
+
+// CHECK-LABEL: @ForwardedArrayPredatesAllocation SSAIntervals {
+// CHECK:               %{{[0-9a-zA-Z_.-]+}} [array.read] in Degenerate(7)
+// CHECK:               %{{[0-9a-zA-Z_.-]+}} [array.read] in Degenerate(7)
