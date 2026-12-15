@@ -290,6 +290,15 @@ foreach(backend_dir IN LISTS backend_dirs)
          "-I\"${backend_dir}/include\"\n"
          "-isystem\"${backend_build_dir}/include\"\n")
 endforeach()
+
+# The pre-commit clang-tidy wheel reads compile_commands.json without running
+# the compiler wrapper that supplies the C++ standard library search paths.
+foreach(dir IN LISTS CMAKE_CXX_IMPLICIT_INCLUDE_DIRECTORIES)
+  if(NOT dir IN_LIST CMAKE_C_IMPLICIT_INCLUDE_DIRECTORIES)
+    string(APPEND clang_tidy_includes "-cxx-isystem \"${dir}\"\n")
+  endif()
+endforeach()
+
 file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/clang-tidy-includes.cfg"
      CONTENT "${clang_tidy_includes}")
 
