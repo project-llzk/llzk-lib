@@ -107,6 +107,21 @@ module attributes {llzk.lang} {
     %result = pod.read %pod[@foo] : !pod.type<[@foo: !felt.type]>, !felt.type
     function.return %result : !felt.type
   }
+
+  // Otherwise deterministic arithmetic does not make a call to a nondeterministic
+  // function deterministic.
+  function.def @nondeterministic_call(%x: !felt.type) -> !felt.type {
+    %value = function.call @mutable_global_unmarked() : () -> !felt.type
+    %result = felt.add %x, %value : !felt.type
+    function.return %result : !felt.type
+  }
+
+  // A call to a function inferred to be deterministic preserves determinism.
+  function.def @deterministic_call(%x: !felt.type) -> !felt.type {
+    %value = function.call @felt_arithmetic_unmarked(%x) : (!felt.type) -> !felt.type
+    %result = felt.add %x, %value : !felt.type
+    function.return %result : !felt.type
+  }
 }
 
 // CHECK-LABEL: module attributes {llzk.lang} {
@@ -192,6 +207,16 @@ module attributes {llzk.lang} {
 // CHECK-NEXT:      %[[VAL_1:[0-9a-zA-Z_.-]+]] = pod.new { @foo = %[[VAL_0]] }  : <[@foo: !felt.type]>
 // CHECK-NEXT:      %[[VAL_2:[0-9a-zA-Z_.-]+]] = pod.read %[[VAL_1]][@foo] : <[@foo: !felt.type]>, !felt.type
 // CHECK-NEXT:      function.return %[[VAL_2]] : !felt.type
+// CHECK-NEXT:    }
+// CHECK-NEXT:    function.def @nondeterministic_call(%[[VAL_38:[0-9a-zA-Z_.-]+]]: !felt.type) -> !felt.type {
+// CHECK-NEXT:      %[[VAL_39:[0-9a-zA-Z_.-]+]] = function.call @mutable_global_unmarked() : () -> !felt.type
+// CHECK-NEXT:      %[[VAL_40:[0-9a-zA-Z_.-]+]] = felt.add %[[VAL_38]], %[[VAL_39]] : !felt.type, !felt.type
+// CHECK-NEXT:      function.return %[[VAL_40]] : !felt.type
+// CHECK-NEXT:    }
+// CHECK-NEXT:    function.def @deterministic_call(%[[VAL_41:[0-9a-zA-Z_.-]+]]: !felt.type) -> !felt.type attributes {function.deterministic} {
+// CHECK-NEXT:      %[[VAL_42:[0-9a-zA-Z_.-]+]] = function.call @felt_arithmetic_unmarked(%[[VAL_41]]) : (!felt.type) -> !felt.type
+// CHECK-NEXT:      %[[VAL_43:[0-9a-zA-Z_.-]+]] = felt.add %[[VAL_41]], %[[VAL_42]] : !felt.type, !felt.type
+// CHECK-NEXT:      function.return %[[VAL_43]] : !felt.type
 // CHECK-NEXT:    }
 // CHECK-NEXT:  }
 

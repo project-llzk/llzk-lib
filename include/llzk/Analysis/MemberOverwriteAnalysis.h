@@ -123,8 +123,8 @@ public:
   mlir::ChangeResult join(const mlir::dataflow::AbstractDenseLattice &other) override;
 
   bool operator==(const WriteLattice &other) const {
-    return std::tie(mayWrites, overwrites, memberMustWrites) ==
-           std::tie(other.mayWrites, other.overwrites, memberMustWrites);
+    return std::tie(mayWrites, overwrites, memberMustWrites, podMustWrites) ==
+           std::tie(other.mayWrites, other.overwrites, other.memberMustWrites, other.podMustWrites);
   }
 
   void print(llvm::raw_ostream &os) const override;

@@ -111,7 +111,7 @@ bool isNondeterministicOp(
     // Functions are processed post-order so absent recursion, any callees should already be
     // correctly marked deterministic/nondeterministic
     auto target = callOp.getCalleeTarget(tables);
-    return succeeded(target) && target->get().hasDeterministicAttr();
+    return succeeded(target) && !target->get().hasDeterministicAttr();
   }
 
   return false;
