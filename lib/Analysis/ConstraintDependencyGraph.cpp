@@ -476,7 +476,7 @@ LogicalResult SourceRefAnalysis::validateInput(ModuleOp module) {
 }
 
 void SourceRefAnalysis::visitExternalCall(
-    CallOpInterface call, ArrayRef<const Lattice *> operandLattices,
+    CallOpInterface call, ArrayRef<const Lattice *> argumentLattices,
     ArrayRef<Lattice *> resultLattices
 ) {
   auto callable = dyn_cast_if_present<CallableOpInterface>(call.resolveCallable());
@@ -513,7 +513,7 @@ void SourceRefAnalysis::visitExternalCall(
   const auto returnSites = predecessors->getKnownPredecessors();
 
   std::unordered_map<SourceRef, SourceRefLatticeValue, SourceRef::Hash> translation;
-  for (auto [arg, lattice] : llvm::zip_equal(funcOp.getArguments(), operandLattices)) {
+  for (auto [arg, lattice] : llvm::zip_equal(funcOp.getArguments(), argumentLattices)) {
     translation[SourceRef(arg)] = lattice->getValue();
   }
 
@@ -1018,11 +1018,6 @@ void ConstraintDependencyGraph::walkConstrainOp(mlir::DataFlowSolver &solver, Op
       constantSets[sig].insert(constUsages.begin(), constUsages.end());
     }
   }
-}
-
-ConstraintDependencyGraph
-ConstraintDependencyGraph::translate(SourceRefRemappings translation) const {
-  return translate(translation, {});
 }
 
 ConstraintDependencyGraph ConstraintDependencyGraph::translate(

@@ -140,14 +140,15 @@ cmake --build build
 
 Use `-DLLZK_WITH_PCL=OFF` to disable the backend.
 
-# Formatting hooks {#formatting-hooks}
+# Formatting and linting hooks {#formatting-hooks}
 
 The repository uses [pre-commit](https://pre-commit.com/) and
-[cpp-linter-hooks](https://github.com/cpp-linter/cpp-linter-hooks) to format C, C++,
-header, and TableGen files with the shared `.clang-format` style. Enable the Git
-hook once in each clone; it is not activated automatically.
+[cpp-linter-hooks](https://github.com/cpp-linter/cpp-linter-hooks) to run clang-format
+and clang-tidy. Enable the Git hook once per clone; it is not activated automatically.
+The first time you run the hook, it will download and cache any missing tools.
 
-The Nix development shell includes `pre-commit`. From the repository root, run:
+When using Nix, build and commit from the development shell which already includes
+`pre-commit`. From the repository root, run:
 
 ```bash
 nix develop --command bash -c "pre-commit install --install-hooks"
@@ -163,32 +164,31 @@ python -m pip install pre-commit
 pre-commit install --install-hooks
 ```
 
-Initial setup and the first hook run download and cache the hook and its pinned
-clang-format version. A separate clang-format installation is not needed for
-the hook. When using Nix, make commits from the development shell.
+Now, `pre-commit` will run on every commit. If any `clang-tidy` errors block the commit,
+fix the reported issues and stage the changes before retrying. If `clang-format` changes
+files, review the diff and stage the desired changes before retrying the commit.
 
-On each commit, the hook formats whole staged `.c`, `.cpp`, `.h`, and `.td` files,
-excluding `build`, `result`, and `third-party`. If it changes files, the commit
-stops: review the diff, stage the desired changes, and retry the commit. CI also
-checks formatting and reports diagnostics (where permitted).
+Configuring CMake in `build/` generates `build/clang-tidy-includes.cfg`
+and `build/compile_commands.json`. The hook and CI use the former to locate source and
+generated headers for every enabled backend. To generate or refresh the TableGen headers
+without a full build, run `cmake --build build --target llzk-headers` from the root.
 
-To run the hook manually on staged files, or on all tracked matching files:
-
+Optionally, you can run either hook manually on staged files, or add `--all-files` to
+check all tracked files that match the hook (by default, they check only staged files).
+Note that `clang-tidy` takes several minutes to run with `--all-files`.
 ```bash
 nix develop --command bash -c "pre-commit run clang-format"
-nix develop --command bash -c "pre-commit run clang-format --all-files"
+nix develop --command bash -c "pre-commit run clang-tidy"
 ```
-
 Without Nix, run the `pre-commit` commands directly in the virtual environment.
-The hook revision (`rev`) and formatter version (`--version`) are pinned
-separately in `.pre-commit-config.yaml`. When upgrading LLVM, keep the formatter
-pin aligned with the Nix formatter used by CI:
 
+The hook revision (`rev`) and tool versions (`--version`) are pinned
+separately in `.pre-commit-config.yaml`. When upgrading LLVM, keep both
+tool versions aligned with the Nix tools used by CI.
 ```bash
 nix develop .#debugClang --command bash -c "clang-format --version"
+nix develop .#debugClang --command bash -c "clang-tidy --version"
 ```
-
-You can also run `clang-format` manually without `pre-commit` using the command shown below.
 
 # Development Workflow {#dev-workflow}
 

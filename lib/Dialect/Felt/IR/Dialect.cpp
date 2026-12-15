@@ -255,9 +255,9 @@ void FeltConstAttr::print(AsmPrinter &odsPrinter) const {
 const Field &FeltType::getField() const { return Field::getField(getFieldName().getValue()); }
 
 llvm::LogicalResult
-FeltType::verify(llvm::function_ref<InFlightDiagnostic()> errFn, StringAttr fieldName) {
+FeltType::verify(llvm::function_ref<InFlightDiagnostic()> emitError, StringAttr fieldName) {
   return fieldName ? Field::verifyFieldDefined(
-                         fieldName.getValue(), wrapNonNullableInFlightDiagnostic(errFn)
+                         fieldName.getValue(), wrapNonNullableInFlightDiagnostic(emitError)
                      )
                    : success();
 }

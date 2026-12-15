@@ -2385,7 +2385,7 @@ module attributes {llzk.lang} {
       for (auto [i, copy] : llvm::enumerate(copies)) {
         SCOPED_TRACE(i);
         bool overlaps = i < 3 && (i != 1 || rangedWrite);
-        int64_t low = static_cast<int64_t>(i / 3 + 7);
+        int64_t low = static_cast<int64_t>(i) / 3 + 7;
         expectStored(
             analysis, SourceRef(copy->getResult(0), {child, value}),
             UnreducedInterval(low, overlaps ? 9 : low).reduce(field)
