@@ -151,6 +151,23 @@ TEST_F(IntervalTests, Partitions) {
   AssertUnreducedIntervalEq(d, d.computeGEPart(d));
 }
 
+TEST_F(IntervalTests, JoinWrappedIntervalWithSingleton) {
+  const auto wrapped = interval(-1, 1);
+  ASSERT_TRUE(wrapped.isTypeF());
+  AssertIntervalEq(interval(-1, 7), wrapped.join(degen(7)));
+  AssertIntervalEq(interval(-1, 7), degen(7).join(wrapped));
+  AssertIntervalEq(interval(-7, 1), wrapped.join(degen(-7)));
+  AssertIntervalEq(interval(-7, 1), degen(-7).join(wrapped));
+}
+
+TEST_F(IntervalTests, JoinWrappedIntervalWithContainedSingleton) {
+  const auto wrapped = interval(-1, 1);
+  for (int value : {-1, 0, 1}) {
+    AssertIntervalEq(wrapped, wrapped.join(degen(value)));
+    AssertIntervalEq(wrapped, degen(value).join(wrapped));
+  }
+}
+
 TEST_F(IntervalTests, Difference) {
   // Following the examples in the Interval::difference docs.
   auto a = Interval::TypeA(f, f.felt(1), f.felt(10));
