@@ -174,7 +174,8 @@ generated headers for every enabled backend. To generate or refresh the TableGen
 without a full build, run `cmake --build build --target llzk-headers` from the root.
 
 Optionally, you can run either hook manually on staged files, or add `--all-files` to
-check all tracked files that match the hook (by default, it only checks staged files).
+check all tracked files that match the hook (by default, they check only staged files).
+Note that `clang-tidy` takes several minutes to run with `--all-files`.
 ```bash
 nix develop --command bash -c "pre-commit run clang-format"
 nix develop --command bash -c "pre-commit run clang-tidy"
