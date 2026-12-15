@@ -168,10 +168,10 @@ Now, `pre-commit` will run on every commit. If any `clang-tidy` errors block the
 fix the reported issues and stage the changes before retrying. If `clang-format` changes
 files, review the diff and stage the desired changes before retrying the commit.
 
-Note: clang-tidy requires `build/compile_commands.json` and the generated headers.
-If you have not run a full build after changing TableGen definitions, you must at
-least configure CMake in `build/` and run `cmake --build build --target llzk-headers`
-from the repository root to regenerate the headers from TableGen.
+Configuring CMake in `build/` generates `build/clang-tidy-includes.cfg`
+and `build/compile_commands.json`. The hook and CI use the former to locate source and
+generated headers for every enabled backend. To generate or refresh the TableGen headers
+without a full build, run `cmake --build build --target llzk-headers` from the root.
 
 Optionally, you can run either hook manually on staged files, or add `--all-files` to
 check all tracked files that match the hook (by default, it only checks staged files).

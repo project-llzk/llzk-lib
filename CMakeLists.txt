@@ -280,6 +280,19 @@ if(TARGET PCLDialectHeaders)
   add_dependencies(llzk-headers PCLDialectHeaders)
 endif()
 
+# clang-tidy can infer a standalone header's compile command from another
+# backend. Share all enabled backends' include paths with pre-commit and CI.
+get_directory_property(backend_dirs DIRECTORY backends SUBDIRECTORIES)
+set(clang_tidy_includes "")
+foreach(backend_dir IN LISTS backend_dirs)
+  get_directory_property(backend_build_dir DIRECTORY "${backend_dir}" BINARY_DIR)
+  string(APPEND clang_tidy_includes
+         "-I\"${backend_dir}/include\"\n"
+         "-isystem\"${backend_build_dir}/include\"\n")
+endforeach()
+file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/clang-tidy-includes.cfg"
+     CONTENT "${clang_tidy_includes}")
+
 add_subdirectory(tools)
 if(LLZK_ENABLE_BINDINGS_PYTHON)
   add_subdirectory(python)
