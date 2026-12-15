@@ -662,6 +662,15 @@ static LogicalResult verifySymbolUsesImpl(
   // Ensure the type of the referenced member declaration matches the type used in this op.
   Type actualType = refOp.getVal().getType();
   Type memberType = member.get().getType();
+  ArrayAttr parameters = refOp.getStructType().getParams();
+  auto refined = refineTemplateFeltType(
+      memberType, member.get()->getParentOfType<TemplateOp>(),
+      parameters ? parameters.getValue() : ArrayRef<Attribute>(), refOp.getOperation()
+  );
+  if (failed(refined)) {
+    return failure();
+  }
+  memberType = *refined;
   if (!typesUnify(actualType, memberType, member.getNamespace())) {
     return refOp->emitOpError() << "has wrong type; expected " << memberType << ", got "
                                 << actualType;

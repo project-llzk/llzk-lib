@@ -52,3 +52,57 @@ module attributes {llzk.lang} {
     function.return %value : !felt.type<"goldilocks">
   }
 }
+
+// -----
+
+// External read of a fieldless member on a Goldilocks-specialized struct cannot keep a fieldless type.
+module attributes {llzk.lang, llzk.main = !struct.type<@Main>} {
+  poly.template @Child {
+    poly.param @N
+    struct.def @Child {
+      struct.member @value : !felt.type {llzk.pub, signal}
+      function.def @compute() -> !struct.type<@Child::@Child<[@N]>> {
+        %self = struct.new : !struct.type<@Child::@Child<[@N]>>
+        function.return %self : !struct.type<@Child::@Child<[@N]>>
+      }
+      function.def @constrain(%self: !struct.type<@Child::@Child<[@N]>>) { function.return }
+    }
+  }
+  struct.def @Main {
+    function.def @compute() -> !struct.type<@Main> {
+      %child = function.call @Child::@Child::@compute() : () -> !struct.type<@Child::@Child<[#felt<const 1 : !felt.type<"goldilocks">>]>>
+      // expected-error@+1 {{'struct.readm' op has wrong type; expected '!felt.type<"goldilocks">', got '!felt.type'}}
+      %v = struct.readm %child[@value] : !struct.type<@Child::@Child<[#felt<const 1 : !felt.type<"goldilocks">>]>>, !felt.type
+      %self = struct.new : !struct.type<@Main>
+      function.return %self : !struct.type<@Main>
+    }
+    function.def @constrain(%self: !struct.type<@Main>) { function.return }
+  }
+}
+
+// -----
+
+// External read of a fieldless member on a Goldilocks-specialized struct rejects a conflicting field.
+module attributes {llzk.lang, llzk.main = !struct.type<@Main>} {
+  poly.template @Child {
+    poly.param @N
+    struct.def @Child {
+      struct.member @value : !felt.type {llzk.pub, signal}
+      function.def @compute() -> !struct.type<@Child::@Child<[@N]>> {
+        %self = struct.new : !struct.type<@Child::@Child<[@N]>>
+        function.return %self : !struct.type<@Child::@Child<[@N]>>
+      }
+      function.def @constrain(%self: !struct.type<@Child::@Child<[@N]>>) { function.return }
+    }
+  }
+  struct.def @Main {
+    function.def @compute() -> !struct.type<@Main> {
+      %child = function.call @Child::@Child::@compute() : () -> !struct.type<@Child::@Child<[#felt<const 1 : !felt.type<"goldilocks">>]>>
+      // expected-error@+1 {{'struct.readm' op has wrong type; expected '!felt.type<"goldilocks">', got '!felt.type<"bn128">'}}
+      %v = struct.readm %child[@value] : !struct.type<@Child::@Child<[#felt<const 1 : !felt.type<"goldilocks">>]>>, !felt.type<"bn128">
+      %self = struct.new : !struct.type<@Main>
+      function.return %self : !struct.type<@Main>
+    }
+    function.def @constrain(%self: !struct.type<@Main>) { function.return }
+  }
+}

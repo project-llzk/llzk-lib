@@ -501,3 +501,218 @@ module attributes {llzk.lang, llzk.main = !struct.type<@Outer::@Parent<[#felt<co
 // FLAT-NEXT:      }
 // FLAT-NEXT:    }
 // FLAT-NEXT:  }
+
+// -----
+
+// External member reads on a field-specialized struct must use the refined
+// concrete field while preserving explicit fields on unrelated members.
+module attributes {llzk.lang, llzk.main = !struct.type<@Main>} {
+  poly.template @Child {
+    poly.param @N : !felt.type
+    struct.def @Child {
+      struct.member @value : !felt.type {llzk.pub, signal}
+      struct.member @items : !array.type<1 x !felt.type> {llzk.pub}
+      struct.member @fixed : !felt.type<"bn128"> {llzk.pub}
+      function.def @compute() -> !struct.type<@Child::@Child<[@N]>> {
+        %self = struct.new : !struct.type<@Child::@Child<[@N]>>
+        %n = poly.read_const @N : !felt.type
+        struct.writem %self[@value] = %n : !struct.type<@Child::@Child<[@N]>>, !felt.type
+        %items = array.new %n : !array.type<1 x !felt.type>
+        struct.writem %self[@items] = %items : !struct.type<@Child::@Child<[@N]>>, !array.type<1 x !felt.type>
+        %bn = felt.const 2 : <"bn128">
+        struct.writem %self[@fixed] = %bn : !struct.type<@Child::@Child<[@N]>>, !felt.type<"bn128">
+        function.return %self : !struct.type<@Child::@Child<[@N]>>
+      }
+      function.def @constrain(%self: !struct.type<@Child::@Child<[@N]>>) {
+        %actual = struct.readm %self[@value] : !struct.type<@Child::@Child<[@N]>>, !felt.type
+        %n = poly.read_const @N : !felt.type
+        constrain.eq %actual, %n : !felt.type, !felt.type
+        function.return
+      }
+    }
+  }
+  struct.def @Main {
+    struct.member @child : !struct.type<@Child::@Child<[#felt<const 1 : !felt.type<"goldilocks">>]>>
+    struct.member @out : !felt.type<"goldilocks"> {llzk.pub, signal}
+    struct.member @fixed_out : !felt.type<"bn128">
+    function.def @compute() -> !struct.type<@Main> {
+      %child = function.call @Child::@Child::@compute() : () -> !struct.type<@Child::@Child<[#felt<const 1 : !felt.type<"goldilocks">>]>>
+      %v = struct.readm %child[@value] : !struct.type<@Child::@Child<[#felt<const 1 : !felt.type<"goldilocks">>]>>, !felt.type<"goldilocks">
+      %items = struct.readm %child[@items] : !struct.type<@Child::@Child<[#felt<const 1 : !felt.type<"goldilocks">>]>>, !array.type<1 x !felt.type<"goldilocks">>
+      %zero = arith.constant 0 : index
+      %elem = array.read %items[%zero] : !array.type<1 x !felt.type<"goldilocks">>, !felt.type<"goldilocks">
+      %fixed = struct.readm %child[@fixed] : !struct.type<@Child::@Child<[#felt<const 1 : !felt.type<"goldilocks">>]>>, !felt.type<"bn128">
+      %sum = felt.add %v, %elem : !felt.type<"goldilocks">, !felt.type<"goldilocks">
+      %self = struct.new : !struct.type<@Main>
+      struct.writem %self[@child] = %child : !struct.type<@Main>, !struct.type<@Child::@Child<[#felt<const 1 : !felt.type<"goldilocks">>]>>
+      struct.writem %self[@out] = %sum : !struct.type<@Main>, !felt.type<"goldilocks">
+      struct.writem %self[@fixed_out] = %fixed : !struct.type<@Main>, !felt.type<"bn128">
+      function.return %self : !struct.type<@Main>
+    }
+    function.def @constrain(%self: !struct.type<@Main>) {
+      %child = struct.readm %self[@child] : !struct.type<@Main>, !struct.type<@Child::@Child<[#felt<const 1 : !felt.type<"goldilocks">>]>>
+      function.call @Child::@Child::@constrain(%child) : (!struct.type<@Child::@Child<[#felt<const 1 : !felt.type<"goldilocks">>]>>) -> ()
+      %v = struct.readm %child[@value] : !struct.type<@Child::@Child<[#felt<const 1 : !felt.type<"goldilocks">>]>>, !felt.type<"goldilocks">
+      %out = struct.readm %self[@out] : !struct.type<@Main>, !felt.type<"goldilocks">
+      %sum = felt.add %v, %v : !felt.type<"goldilocks">, !felt.type<"goldilocks">
+      constrain.eq %out, %sum : !felt.type<"goldilocks">, !felt.type<"goldilocks">
+      function.return
+    }
+  }
+}
+
+// MONO-LABEL: module attributes {llzk.lang, llzk.main = !struct.type<@Main__spec_0>} {
+// MONO-NEXT:    poly.template @Child {
+// MONO-NEXT:      poly.param @N : !felt.type
+// MONO-NEXT:      struct.def @Child {
+// MONO-NEXT:        struct.member @value : !felt.type {llzk.pub, signal}
+// MONO-NEXT:        struct.member @items : !array.type<1 x !felt.type> {llzk.pub}
+// MONO-NEXT:        struct.member @fixed : !felt.type<"bn128"> {llzk.pub}
+// MONO-NEXT:        function.def @compute() -> !struct.type<@Child::@Child<[@N]>> attributes {function.allow_witness} {
+// MONO-NEXT:          %[[VAL_0:[0-9a-zA-Z_.-]+]] = struct.new : <@Child::@Child<[@N]>>
+// MONO-NEXT:          %[[VAL_1:[0-9a-zA-Z_.-]+]] = poly.read_const @N : !felt.type
+// MONO-NEXT:          struct.writem %[[VAL_0]][@value] = %[[VAL_1]] : <@Child::@Child<[@N]>>, !felt.type
+// MONO-NEXT:          %[[VAL_2:[0-9a-zA-Z_.-]+]] = array.new %[[VAL_1]] : <1 x !felt.type>
+// MONO-NEXT:          struct.writem %[[VAL_0]][@items] = %[[VAL_2]] : <@Child::@Child<[@N]>>, !array.type<1 x !felt.type>
+// MONO-NEXT:          %[[VAL_3:[0-9a-zA-Z_.-]+]] = felt.const  2 : <"bn128">
+// MONO-NEXT:          struct.writem %[[VAL_0]][@fixed] = %[[VAL_3]] : <@Child::@Child<[@N]>>, !felt.type<"bn128">
+// MONO-NEXT:          function.return %[[VAL_0]] : !struct.type<@Child::@Child<[@N]>>
+// MONO-NEXT:        }
+// MONO-NEXT:        function.def @constrain(%[[VAL_4:[0-9a-zA-Z_.-]+]]: !struct.type<@Child::@Child<[@N]>>) attributes {function.allow_constraint} {
+// MONO-NEXT:          %[[VAL_5:[0-9a-zA-Z_.-]+]] = struct.readm %[[VAL_4]][@value] : <@Child::@Child<[@N]>>, !felt.type
+// MONO-NEXT:          %[[VAL_6:[0-9a-zA-Z_.-]+]] = poly.read_const @N : !felt.type
+// MONO-NEXT:          constrain.eq %[[VAL_5]], %[[VAL_6]] : !felt.type, !felt.type
+// MONO-NEXT:          function.return
+// MONO-NEXT:        }
+// MONO-NEXT:      }
+// MONO-NEXT:    }
+// MONO-NEXT:    struct.def @Main {
+// MONO-NEXT:      struct.member @child : !struct.type<@Child::@Child<[#felt<const 1 : <"goldilocks">>]>>
+// MONO-NEXT:      struct.member @out : !felt.type<"goldilocks"> {llzk.pub, signal}
+// MONO-NEXT:      struct.member @fixed_out : !felt.type<"bn128">
+// MONO-NEXT:      function.def @compute() -> !struct.type<@Main> attributes {function.allow_witness} {
+// MONO-NEXT:        %[[VAL_7:[0-9a-zA-Z_.-]+]] = function.call @Child::@Child::@compute() : () -> !struct.type<@Child::@Child<[#felt<const 1 : <"goldilocks">>]>>
+// MONO-NEXT:        %[[VAL_8:[0-9a-zA-Z_.-]+]] = struct.readm %[[VAL_7]][@value] : <@Child::@Child<[#felt<const 1 : <"goldilocks">>]>>, !felt.type<"goldilocks">
+// MONO-NEXT:        %[[VAL_9:[0-9a-zA-Z_.-]+]] = struct.readm %[[VAL_7]][@items] : <@Child::@Child<[#felt<const 1 : <"goldilocks">>]>>, !array.type<1 x !felt.type<"goldilocks">>
+// MONO-NEXT:        %[[VAL_10:[0-9a-zA-Z_.-]+]] = arith.constant 0 : index
+// MONO-NEXT:        %[[VAL_11:[0-9a-zA-Z_.-]+]] = array.read %[[VAL_9]]{{\[}}%[[VAL_10]]] : <1 x !felt.type<"goldilocks">>, !felt.type<"goldilocks">
+// MONO-NEXT:        %[[VAL_12:[0-9a-zA-Z_.-]+]] = struct.readm %[[VAL_7]][@fixed] : <@Child::@Child<[#felt<const 1 : <"goldilocks">>]>>, !felt.type<"bn128">
+// MONO-NEXT:        %[[VAL_13:[0-9a-zA-Z_.-]+]] = felt.add %[[VAL_8]], %[[VAL_11]] : !felt.type<"goldilocks">, !felt.type<"goldilocks">
+// MONO-NEXT:        %[[VAL_14:[0-9a-zA-Z_.-]+]] = struct.new : <@Main>
+// MONO-NEXT:        struct.writem %[[VAL_14]][@child] = %[[VAL_7]] : <@Main>, !struct.type<@Child::@Child<[#felt<const 1 : <"goldilocks">>]>>
+// MONO-NEXT:        struct.writem %[[VAL_14]][@out] = %[[VAL_13]] : <@Main>, !felt.type<"goldilocks">
+// MONO-NEXT:        struct.writem %[[VAL_14]][@fixed_out] = %[[VAL_12]] : <@Main>, !felt.type<"bn128">
+// MONO-NEXT:        function.return %[[VAL_14]] : !struct.type<@Main>
+// MONO-NEXT:      }
+// MONO-NEXT:      function.def @constrain(%[[VAL_15:[0-9a-zA-Z_.-]+]]: !struct.type<@Main>) attributes {function.allow_constraint} {
+// MONO-NEXT:        %[[VAL_16:[0-9a-zA-Z_.-]+]] = struct.readm %[[VAL_15]][@child] : <@Main>, !struct.type<@Child::@Child<[#felt<const 1 : <"goldilocks">>]>>
+// MONO-NEXT:        function.call @Child::@Child::@constrain(%[[VAL_16]]) : (!struct.type<@Child::@Child<[#felt<const 1 : <"goldilocks">>]>>) -> ()
+// MONO-NEXT:        %[[VAL_17:[0-9a-zA-Z_.-]+]] = struct.readm %[[VAL_16]][@value] : <@Child::@Child<[#felt<const 1 : <"goldilocks">>]>>, !felt.type<"goldilocks">
+// MONO-NEXT:        %[[VAL_18:[0-9a-zA-Z_.-]+]] = struct.readm %[[VAL_15]][@out] : <@Main>, !felt.type<"goldilocks">
+// MONO-NEXT:        %[[VAL_19:[0-9a-zA-Z_.-]+]] = felt.add %[[VAL_17]], %[[VAL_17]] : !felt.type<"goldilocks">, !felt.type<"goldilocks">
+// MONO-NEXT:        constrain.eq %[[VAL_18]], %[[VAL_19]] : !felt.type<"goldilocks">, !felt.type<"goldilocks">
+// MONO-NEXT:        function.return
+// MONO-NEXT:      }
+// MONO-NEXT:    }
+// MONO-NEXT:    struct.def @Main__spec_0 {
+// MONO-NEXT:      struct.member @child : !struct.type<@Child__spec_1>
+// MONO-NEXT:      struct.member @out : !felt.type<"goldilocks"> {llzk.pub, signal}
+// MONO-NEXT:      struct.member @fixed_out : !felt.type<"bn128">
+// MONO-NEXT:      function.def @compute() -> !struct.type<@Main__spec_0> attributes {function.allow_witness} {
+// MONO-NEXT:        %[[VAL_20:[0-9a-zA-Z_.-]+]] = function.call @Child__spec_1::@compute() : () -> !struct.type<@Child__spec_1>
+// MONO-NEXT:        %[[VAL_21:[0-9a-zA-Z_.-]+]] = struct.readm %[[VAL_20]][@value] : <@Child__spec_1>, !felt.type<"goldilocks">
+// MONO-NEXT:        %[[VAL_22:[0-9a-zA-Z_.-]+]] = struct.readm %[[VAL_20]][@items] : <@Child__spec_1>, !array.type<1 x !felt.type<"goldilocks">>
+// MONO-NEXT:        %[[VAL_23:[0-9a-zA-Z_.-]+]] = arith.constant 0 : index
+// MONO-NEXT:        %[[VAL_24:[0-9a-zA-Z_.-]+]] = array.read %[[VAL_22]]{{\[}}%[[VAL_23]]] : <1 x !felt.type<"goldilocks">>, !felt.type<"goldilocks">
+// MONO-NEXT:        %[[VAL_25:[0-9a-zA-Z_.-]+]] = struct.readm %[[VAL_20]][@fixed] : <@Child__spec_1>, !felt.type<"bn128">
+// MONO-NEXT:        %[[VAL_26:[0-9a-zA-Z_.-]+]] = felt.add %[[VAL_21]], %[[VAL_24]] : !felt.type<"goldilocks">, !felt.type<"goldilocks">
+// MONO-NEXT:        %[[VAL_27:[0-9a-zA-Z_.-]+]] = struct.new : <@Main__spec_0>
+// MONO-NEXT:        struct.writem %[[VAL_27]][@child] = %[[VAL_20]] : <@Main__spec_0>, !struct.type<@Child__spec_1>
+// MONO-NEXT:        struct.writem %[[VAL_27]][@out] = %[[VAL_26]] : <@Main__spec_0>, !felt.type<"goldilocks">
+// MONO-NEXT:        struct.writem %[[VAL_27]][@fixed_out] = %[[VAL_25]] : <@Main__spec_0>, !felt.type<"bn128">
+// MONO-NEXT:        function.return %[[VAL_27]] : !struct.type<@Main__spec_0>
+// MONO-NEXT:      }
+// MONO-NEXT:      function.def @constrain(%[[VAL_28:[0-9a-zA-Z_.-]+]]: !struct.type<@Main__spec_0>) attributes {function.allow_constraint} {
+// MONO-NEXT:        %[[VAL_29:[0-9a-zA-Z_.-]+]] = struct.readm %[[VAL_28]][@child] : <@Main__spec_0>, !struct.type<@Child__spec_1>
+// MONO-NEXT:        function.call @Child__spec_1::@constrain(%[[VAL_29]]) : (!struct.type<@Child__spec_1>) -> ()
+// MONO-NEXT:        %[[VAL_30:[0-9a-zA-Z_.-]+]] = struct.readm %[[VAL_29]][@value] : <@Child__spec_1>, !felt.type<"goldilocks">
+// MONO-NEXT:        %[[VAL_31:[0-9a-zA-Z_.-]+]] = struct.readm %[[VAL_28]][@out] : <@Main__spec_0>, !felt.type<"goldilocks">
+// MONO-NEXT:        %[[VAL_32:[0-9a-zA-Z_.-]+]] = felt.add %[[VAL_30]], %[[VAL_30]] : !felt.type<"goldilocks">, !felt.type<"goldilocks">
+// MONO-NEXT:        constrain.eq %[[VAL_31]], %[[VAL_32]] : !felt.type<"goldilocks">, !felt.type<"goldilocks">
+// MONO-NEXT:        function.return
+// MONO-NEXT:      }
+// MONO-NEXT:    } {poly.arguments = [], poly.origin = @Main, poly.specialization_id = 0 : i64}
+// MONO-NEXT:    struct.def @Child__spec_1 {
+// MONO-NEXT:      struct.member @value : !felt.type<"goldilocks"> {llzk.pub, signal}
+// MONO-NEXT:      struct.member @items : !array.type<1 x !felt.type<"goldilocks">> {llzk.pub}
+// MONO-NEXT:      struct.member @fixed : !felt.type<"bn128"> {llzk.pub}
+// MONO-NEXT:      function.def @compute() -> !struct.type<@Child__spec_1> attributes {function.allow_witness} {
+// MONO-NEXT:        %[[VAL_33:[0-9a-zA-Z_.-]+]] = struct.new : <@Child__spec_1>
+// MONO-NEXT:        %[[VAL_34:[0-9a-zA-Z_.-]+]] = felt.const  1 : <"goldilocks">
+// MONO-NEXT:        struct.writem %[[VAL_33]][@value] = %[[VAL_34]] : <@Child__spec_1>, !felt.type<"goldilocks">
+// MONO-NEXT:        %[[VAL_35:[0-9a-zA-Z_.-]+]] = array.new %[[VAL_34]] : <1 x !felt.type<"goldilocks">>
+// MONO-NEXT:        struct.writem %[[VAL_33]][@items] = %[[VAL_35]] : <@Child__spec_1>, !array.type<1 x !felt.type<"goldilocks">>
+// MONO-NEXT:        %[[VAL_36:[0-9a-zA-Z_.-]+]] = felt.const  2 : <"bn128">
+// MONO-NEXT:        struct.writem %[[VAL_33]][@fixed] = %[[VAL_36]] : <@Child__spec_1>, !felt.type<"bn128">
+// MONO-NEXT:        function.return %[[VAL_33]] : !struct.type<@Child__spec_1>
+// MONO-NEXT:      }
+// MONO-NEXT:      function.def @constrain(%[[VAL_37:[0-9a-zA-Z_.-]+]]: !struct.type<@Child__spec_1>) attributes {function.allow_constraint} {
+// MONO-NEXT:        %[[VAL_38:[0-9a-zA-Z_.-]+]] = struct.readm %[[VAL_37]][@value] : <@Child__spec_1>, !felt.type<"goldilocks">
+// MONO-NEXT:        %[[VAL_39:[0-9a-zA-Z_.-]+]] = felt.const  1 : <"goldilocks">
+// MONO-NEXT:        constrain.eq %[[VAL_38]], %[[VAL_39]] : !felt.type<"goldilocks">, !felt.type<"goldilocks">
+// MONO-NEXT:        function.return
+// MONO-NEXT:      }
+// MONO-NEXT:    } {poly.arguments = [#felt<const 1 : <"goldilocks">> : !felt.type<"goldilocks">], poly.origin = @Child::@Child, poly.specialization_id = 1 : i64}
+// MONO-NEXT:  }
+
+// FLAT-LABEL: module attributes {llzk.lang, llzk.main = !struct.type<@Main>} {
+// FLAT-NEXT:    struct.def @"Child_f<1:10:goldilocks>_Child" {
+// FLAT-NEXT:      struct.member @value : !felt.type<"goldilocks"> {llzk.pub, signal}
+// FLAT-NEXT:      struct.member @items : !array.type<1 x !felt.type<"goldilocks">> {llzk.pub}
+// FLAT-NEXT:      struct.member @fixed : !felt.type<"bn128"> {llzk.pub}
+// FLAT-NEXT:      function.def @compute() -> !struct.type<@"Child_f<1:10:goldilocks>_Child"> attributes {function.allow_witness} {
+// FLAT-NEXT:        %[[VAL_0:[0-9a-zA-Z_.-]+]] = felt.const  2 : <"bn128">
+// FLAT-NEXT:        %[[VAL_1:[0-9a-zA-Z_.-]+]] = felt.const  1 : <"goldilocks">
+// FLAT-NEXT:        %[[VAL_2:[0-9a-zA-Z_.-]+]] = struct.new : <@"Child_f<1:10:goldilocks>_Child">
+// FLAT-NEXT:        struct.writem %[[VAL_2]][@value] = %[[VAL_1]] : <@"Child_f<1:10:goldilocks>_Child">, !felt.type<"goldilocks">
+// FLAT-NEXT:        %[[VAL_3:[0-9a-zA-Z_.-]+]] = array.new %[[VAL_1]] : <1 x !felt.type<"goldilocks">>
+// FLAT-NEXT:        struct.writem %[[VAL_2]][@items] = %[[VAL_3]] : <@"Child_f<1:10:goldilocks>_Child">, !array.type<1 x !felt.type<"goldilocks">>
+// FLAT-NEXT:        struct.writem %[[VAL_2]][@fixed] = %[[VAL_0]] : <@"Child_f<1:10:goldilocks>_Child">, !felt.type<"bn128">
+// FLAT-NEXT:        function.return %[[VAL_2]] : !struct.type<@"Child_f<1:10:goldilocks>_Child">
+// FLAT-NEXT:      }
+// FLAT-NEXT:      function.def @constrain(%[[VAL_4:[0-9a-zA-Z_.-]+]]: !struct.type<@"Child_f<1:10:goldilocks>_Child">) attributes {function.allow_constraint} {
+// FLAT-NEXT:        %[[VAL_5:[0-9a-zA-Z_.-]+]] = felt.const  1 : <"goldilocks">
+// FLAT-NEXT:        %[[VAL_6:[0-9a-zA-Z_.-]+]] = struct.readm %[[VAL_4]][@value] : <@"Child_f<1:10:goldilocks>_Child">, !felt.type<"goldilocks">
+// FLAT-NEXT:        constrain.eq %[[VAL_6]], %[[VAL_5]] : !felt.type<"goldilocks">, !felt.type<"goldilocks">
+// FLAT-NEXT:        function.return
+// FLAT-NEXT:      }
+// FLAT-NEXT:    }
+// FLAT-NEXT:    struct.def @Main {
+// FLAT-NEXT:      struct.member @child : !struct.type<@"Child_f<1:10:goldilocks>_Child">
+// FLAT-NEXT:      struct.member @out : !felt.type<"goldilocks"> {llzk.pub, signal}
+// FLAT-NEXT:      struct.member @fixed_out : !felt.type<"bn128">
+// FLAT-NEXT:      function.def @compute() -> !struct.type<@Main> attributes {function.allow_witness} {
+// FLAT-NEXT:        %[[VAL_7:[0-9a-zA-Z_.-]+]] = arith.constant 0 : index
+// FLAT-NEXT:        %[[VAL_8:[0-9a-zA-Z_.-]+]] = function.call @"Child_f<1:10:goldilocks>_Child"::@compute() : () -> !struct.type<@"Child_f<1:10:goldilocks>_Child">
+// FLAT-NEXT:        %[[VAL_9:[0-9a-zA-Z_.-]+]] = struct.readm %[[VAL_8]][@value] : <@"Child_f<1:10:goldilocks>_Child">, !felt.type<"goldilocks">
+// FLAT-NEXT:        %[[VAL_10:[0-9a-zA-Z_.-]+]] = struct.readm %[[VAL_8]][@items] : <@"Child_f<1:10:goldilocks>_Child">, !array.type<1 x !felt.type<"goldilocks">>
+// FLAT-NEXT:        %[[VAL_11:[0-9a-zA-Z_.-]+]] = array.read %[[VAL_10]]{{\[}}%[[VAL_7]]] : <1 x !felt.type<"goldilocks">>, !felt.type<"goldilocks">
+// FLAT-NEXT:        %[[VAL_12:[0-9a-zA-Z_.-]+]] = struct.readm %[[VAL_8]][@fixed] : <@"Child_f<1:10:goldilocks>_Child">, !felt.type<"bn128">
+// FLAT-NEXT:        %[[VAL_13:[0-9a-zA-Z_.-]+]] = felt.add %[[VAL_9]], %[[VAL_11]] : !felt.type<"goldilocks">, !felt.type<"goldilocks">
+// FLAT-NEXT:        %[[VAL_14:[0-9a-zA-Z_.-]+]] = struct.new : <@Main>
+// FLAT-NEXT:        struct.writem %[[VAL_14]][@child] = %[[VAL_8]] : <@Main>, !struct.type<@"Child_f<1:10:goldilocks>_Child">
+// FLAT-NEXT:        struct.writem %[[VAL_14]][@out] = %[[VAL_13]] : <@Main>, !felt.type<"goldilocks">
+// FLAT-NEXT:        struct.writem %[[VAL_14]][@fixed_out] = %[[VAL_12]] : <@Main>, !felt.type<"bn128">
+// FLAT-NEXT:        function.return %[[VAL_14]] : !struct.type<@Main>
+// FLAT-NEXT:      }
+// FLAT-NEXT:      function.def @constrain(%[[VAL_15:[0-9a-zA-Z_.-]+]]: !struct.type<@Main>) attributes {function.allow_constraint} {
+// FLAT-NEXT:        %[[VAL_16:[0-9a-zA-Z_.-]+]] = struct.readm %[[VAL_15]][@child] : <@Main>, !struct.type<@"Child_f<1:10:goldilocks>_Child">
+// FLAT-NEXT:        function.call @"Child_f<1:10:goldilocks>_Child"::@constrain(%[[VAL_16]]) : (!struct.type<@"Child_f<1:10:goldilocks>_Child">) -> ()
+// FLAT-NEXT:        %[[VAL_17:[0-9a-zA-Z_.-]+]] = struct.readm %[[VAL_16]][@value] : <@"Child_f<1:10:goldilocks>_Child">, !felt.type<"goldilocks">
+// FLAT-NEXT:        %[[VAL_18:[0-9a-zA-Z_.-]+]] = struct.readm %[[VAL_15]][@out] : <@Main>, !felt.type<"goldilocks">
+// FLAT-NEXT:        %[[VAL_19:[0-9a-zA-Z_.-]+]] = felt.add %[[VAL_17]], %[[VAL_17]] : !felt.type<"goldilocks">, !felt.type<"goldilocks">
+// FLAT-NEXT:        constrain.eq %[[VAL_18]], %[[VAL_19]] : !felt.type<"goldilocks">, !felt.type<"goldilocks">
+// FLAT-NEXT:        function.return
+// FLAT-NEXT:      }
+// FLAT-NEXT:    }
+// FLAT-NEXT:  }

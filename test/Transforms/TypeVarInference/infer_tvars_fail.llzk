@@ -322,3 +322,24 @@ module attributes {llzk.lang} {
     function.return %0 : index
   }
 }
+
+// -----
+
+// Body-inferred wildcard validation rejects a mismatched felt field after signature refinement.
+module attributes {llzk.lang} {
+  poly.template @TBodyInferredWildcardFieldConflict {
+    poly.param @N : !felt.type
+    poly.param @T : !poly.tvar<@T>
+
+    function.def @f(%field: !felt.type, %arg: !poly.tvar<@T>) -> !poly.tvar<@T> {
+      %typed = poly.unifiable_cast %arg : (!poly.tvar<@T>) -> !felt.type
+      function.return %arg : !poly.tvar<@T>
+    }
+  }
+
+  function.def @call_f(%field: !felt.type<"goldilocks">, %arg: !felt.type<"bn128">) -> !felt.type<"bn128"> {
+    // expected-error@+1 {{call signature '(!felt.type<"goldilocks">, !felt.type<"bn128">) -> !felt.type<"bn128">' does not match inferred callee signature '(!felt.type<"goldilocks">, !felt.type<"goldilocks">) -> !felt.type<"goldilocks">'}}
+    %0 = function.call @TBodyInferredWildcardFieldConflict::@f<[#felt<const 1 : !felt.type<"goldilocks">>, ?]>(%field, %arg) : (!felt.type<"goldilocks">, !felt.type<"bn128">) -> !felt.type<"bn128">
+    function.return %0 : !felt.type<"bn128">
+  }
+}
