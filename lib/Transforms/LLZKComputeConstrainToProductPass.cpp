@@ -102,6 +102,7 @@ FuncDefOp ProductAligner::alignFuncs(StructDefOp root, FuncDefOp compute, FuncDe
     root->emitError().append("failed to inline ", FUNC_NAME_CONSTRAIN).report();
     return nullptr;
   }
+
   computeCall->erase();
   constrainCall->erase();
 
@@ -128,8 +129,8 @@ LogicalResult ProductAligner::alignCalls(FuncDefOp product) {
 
   llvm::SetVector<std::pair<CallOp, CallOp>> alignedCalls;
 
-  // A @compute matches a @constrain if they belong to the same struct and all their input signals
-  // are pairwise equivalent
+  // A @compute matches a @constrain if they belong to the same struct, same region and all their
+  // input signals are pairwise equivalent
   auto doCallsMatch = [&](CallOp compute, CallOp constrain) -> bool {
     LLVM_DEBUG({
       llvm::outs() << "Asking for equivalence between calls\n"
@@ -143,6 +144,14 @@ LogicalResult ProductAligner::alignCalls(FuncDefOp product) {
     if (computeStruct != constrainStruct) {
       return false;
     }
+
+    // This is a bit conservative because e.g. the calls might belong to separate `scf.if`'s guarded
+    // by the same condition and therefore still be alignable. But in that case, we expect the
+    // `scf.if`s to be aligned into a single region first.
+    if (compute->getParentRegion() != constrain->getParentRegion()) {
+      return false;
+    }
+
     // Count only `ArgOperands` to avoid counting affine-map instantiation operands.
     auto computeArgs = compute.getArgOperands();
     auto constrainArgs = constrain.getArgOperands();
@@ -200,6 +209,11 @@ LogicalResult ProductAligner::alignCalls(FuncDefOp product) {
         compute.getArgOperands()
     );
     compute->replaceAllUsesWith(newCall.getResults());
+
+    // Now that we've aligned `%a_w = @A::@compute(...)` with `@A::@constrain(%a_c, ...)`,
+    // just replace all uses of `%a_c` with the result of `@A::@product` to make LLEQ happy
+    constrain.getArgOperands().front().replaceAllUsesWith(newCall.getResult(0));
+
     compute->erase();
     constrain->erase();
   }
