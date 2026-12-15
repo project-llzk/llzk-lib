@@ -1,0 +1,175 @@
+name: Notify core-devs when a PR is ready for review
+
+# Install as .github/workflows/notify-core-devs.yml on main.
+# Runs in preview mode until the NOTIFY_CORE_DEVS_WEBHOOK_URL Actions secret is set.
+on:
+  pull_request_target:
+    types: [ready_for_review, reopened]
+  issue_comment:
+    types: [created, edited]
+  workflow_run:
+    # Top-level workflow names in llzk-lib, not job names.
+    workflows: [Tests, Docs, Nix check, Clang-tidy check, Formatting check, Changelog, FileCheck generator tests]
+    types: [completed]
+  schedule:
+    - cron: '17,47 * * * *'  # Also covers external checks and missed events.
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Preview without notifying core-devs or reacting on GitHub
+        type: boolean
+        required: true
+        default: true
+      pr_number:
+        description: Pull request number (leave empty to scan all open PRs)
+        type: string
+        required: false
+
+permissions:
+  actions: read
+  checks: read
+  statuses: read
+  pull-requests: read
+  issues: write  # Mark successful deliveries with an eyes reaction on the Codex comment.
+
+jobs:
+  notify:
+    # Run only in the upstream repository. PRs from forks still qualify.
+    # For issue_comment, require a PR comment from the Codex bot.
+    # For workflow_run, require a successful pull_request run.
+    # Other triggers bypass both event filters.
+    if: >-
+      github.repository == 'project-llzk/llzk-lib' &&
+      (github.event_name != 'issue_comment' ||
+        (github.event.issue.pull_request && github.event.comment.user.login == 'chatgpt-codex-connector[bot]')) &&
+      (github.event_name != 'workflow_run' ||
+        (github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: llzk-notify-core-devs
+      queue: max
+    steps:
+      # This job has write access and a secret. Never check out or execute PR code.
+      - name: Check the current PR head and notify core-devs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOTIFY_CORE_DEVS_WEBHOOK_URL: ${{ !inputs.dry_run && secrets.NOTIFY_CORE_DEVS_WEBHOOK_URL || '' }}
+          PR_NUMBER: ${{ github.event.issue.number || github.event.pull_request.number || inputs.pr_number }}
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+        shell: python
+        run: |
+          import json, os, re, subprocess, time
+          from functools import cache
+          from html import escape
+          from urllib.parse import quote
+          from urllib.request import Request, urlopen
+
+          repo = os.environ["GITHUB_REPOSITORY"]
+          webhook = os.environ.pop("NOTIFY_CORE_DEVS_WEBHOOK_URL", "")
+          number = os.environ.get("PR_NUMBER")
+          run_sha = os.environ.get("RUN_SHA")
+          clean = "Codex Review: Didn't find any major issues."
+          if not webhook:
+              print("Preview only. No messages or reactions will be sent.")
+
+          def api(path, *options):
+              return json.loads(subprocess.check_output(
+                  ["gh", "api", f"repos/{repo}/{path}", *options], timeout=60))
+
+          def items(path, key=None):
+              sep = "&" if "?" in path else "?"
+              pages = api(path + sep + "per_page=100", "--paginate", "--slurp")
+              return [item for page in pages for item in (page[key] if key else page)]
+
+          def receipt_for(comment, sha):
+              user = comment.get("user") or {}
+              if user.get("login") != "chatgpt-codex-connector[bot]" or user.get("type") != "Bot":
+                  return False
+              body = comment.get("body") or ""
+              reviewed = re.search(r"^\*\*Reviewed commit:\*\*\s+`([0-9a-f]{7,40})`", body, re.M)
+              return (reviewed and sha.startswith(reviewed[1])
+                      and any(line.startswith(clean) for line in body.splitlines()))
+
+          @cache
+          def required_checks(branch):
+              rules = items("rules/branches/" + quote(branch, safe=""))
+              return [check for rule in rules if rule["type"] == "required_status_checks"
+                      for check in rule["parameters"]["required_status_checks"]]
+
+          def check_blocker(sha, branch):
+              runs = items(f"commits/{sha}/check-runs?filter=latest", "check_runs")
+              if not runs or any(r["status"] != "completed" or r["conclusion"] != "success"
+                                 for r in runs):
+                  return "checks are missing, running or not all successful"
+              # A downstream job such as publish-tests may not have appeared yet.
+              workflows = items(f"actions/runs?event=pull_request&head_sha={sha}", "workflow_runs")
+              if any(w["status"] != "completed" for w in workflows):
+                  return "a PR workflow is still running"
+              # GitHub reports pending for the combined status even when there are no legacy statuses.
+              pages = api(f"commits/{sha}/status?per_page=100", "--paginate", "--slurp")
+              if any(p["total_count"] and p["state"] != "success" for p in pages):
+                  return "commit statuses are not all successful"
+              statuses = {s["context"] for p in pages for s in p["statuses"]}
+              for check in required_checks(branch):
+                  name, app = check["context"], check.get("integration_id")
+                  if not app and name in statuses:
+                      continue
+                  if not any(r["name"] == name and (not app or r["app"]["id"] == app) for r in runs):
+                      return "a required check has not reported yet"
+              return None
+
+          def notify(pr):
+              n, sha, branch = pr["number"], pr["head"]["sha"], pr["base"]["ref"]
+              if pr["state"] != "open" or pr["draft"] is not False:
+                  return "draft or closed"
+              # Comments are oldest first. Repeated receipts for one head share the first marker.
+              receipt = next((c for c in items(f"issues/{n}/comments") if receipt_for(c, sha)), None)
+              if not receipt:
+                  return "no matching Codex comment for this head"
+              reactions = f"issues/comments/{receipt['id']}/reactions"
+              if any((r.get("user") or {}).get("login") == "github-actions[bot]"
+                     for r in items(reactions + "?content=eyes")):
+                  return "already notified"
+              blocker = check_blocker(sha, branch)
+              if blocker:
+                  return blocker
+              # Re-read the PR just before delivery in case it changed while we checked CI.
+              current = api(f"pulls/{n}")
+              if (current["state"] != "open" or current["draft"] is not False
+                      or current["head"]["sha"] != sha or current["base"]["ref"] != branch):
+                  return "PR changed during this run"
+              if not webhook:
+                  return f"would notify core-devs for {sha[:10]}"
+
+              link = f"https://github.com/{repo}/pull/{n}"
+              # Keep contributor-supplied titles on one line and escape markup.
+              title = escape(" ".join(current["title"].split()), quote=False)
+              message = (
+                  f"✅ llzk-lib #{n} is ready for review\n"
+                  f"{title}\n{link}\n\n"
+                  f"Codex found no major issues on {sha[:10]}.\n{link}#issuecomment-{receipt['id']}\n"
+                  f"All checks passed.\n{link}/checks"
+              )
+              payload = {"text": message}
+              request = Request(webhook, json.dumps(payload).encode(), {"Content-Type": "application/json"})
+              with urlopen(request, timeout=15) as response:
+                  if response.status != 200 or response.read().strip() != b"ok":
+                      raise RuntimeError("The webhook did not acknowledge delivery")
+              api(reactions, "--method", "POST", "-f", "content=eyes")
+              time.sleep(1)  # Space out messages during the initial scan.
+              return "notified core-devs"
+
+          prs = [api(f"pulls/{int(number)}")] if number else items("pulls?state=open")
+          errors = 0
+          for pr in prs:
+              if run_sha and pr["head"]["sha"] != run_sha:
+                  continue
+              try:
+                  print(f"#{pr['number']} — {notify(pr)}")
+              except Exception as exc:
+                  # Avoid printing the webhook URL or stopping the rest of a scheduled scan.
+                  print(f"::error::PR #{pr['number']} failed ({type(exc).__name__}). Check delivery before retrying.")
+                  errors += 1
+          if errors:
+              raise SystemExit(1)
