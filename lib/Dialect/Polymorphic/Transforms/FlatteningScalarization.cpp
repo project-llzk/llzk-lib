@@ -1590,13 +1590,12 @@ static bool isIndexInShape(ArrayAttr index, ArrayRef<int64_t> shape) {
   if (index.size() != shape.size()) {
     return false;
   }
-  for (auto [coordinate, dimension] : llvm::zip_equal(index, shape)) {
+
+  return llvm::all_of(llvm::zip_equal(index, shape), [](auto entry) {
+    auto [coordinate, dimension] = entry;
     int64_t value = llvm::cast<IntegerAttr>(coordinate).getInt();
-    if (value < 0 || value >= dimension) {
-      return false;
-    }
-  }
-  return true;
+    return value >= 0 && value < dimension;
+  });
 }
 
 /// Find an extra source index while examining at most one more index than the known target set.
@@ -1651,7 +1650,7 @@ static LogicalResult verifyExpandableLocalArraySplitIndices(
       continue;
     }
     ArrayRef<ArrayAttr> splitIndices = splitIt->second;
-    auto missing = llvm::find_if(splitIndices, [arrTy](ArrayAttr index) {
+    const auto *missing = llvm::find_if(splitIndices, [arrTy](ArrayAttr index) {
       return !isIndexInShape(index, arrTy.getShape());
     });
     // The split indices are unique. Equal cardinality and containment prove equal index sets.

@@ -89,8 +89,8 @@ SymbolDefTree::getOrAddNode(SymbolOpInterface symbolDef, SymbolDefTreeNode *pare
   return node.get();
 }
 
-const SymbolDefTreeNode *SymbolDefTree::lookupNode(SymbolOpInterface symbolDef) const {
-  const auto *it = nodes.find(symbolDef);
+const SymbolDefTreeNode *SymbolDefTree::lookupNode(SymbolOpInterface symbolOp) const {
+  const auto *it = nodes.find(symbolOp);
   return it == nodes.end() ? nullptr : it->second.get();
 }
 
