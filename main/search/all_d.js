@@ -50,6 +50,6 @@ var searchData=
   ['hasunreducedinterval_47',['hasUnreducedInterval',['../classllzk_1_1ExpressionValue.html#a92765712c15e7b01df0025e6838ecc72',1,'llzk::ExpressionValue']]],
   ['headergenerator_48',['HeaderGenerator',['../structHeaderGenerator.html',1,'']]],
   ['homogeneous_20arrays_49',['Pseudo-homogeneous arrays',['../syntax.html#pseudo-homogeneous',1,'']]],
-  ['hooks_50',['Formatting hooks',['../setup.html#formatting-hooks',1,'']]],
+  ['hooks_50',['Formatting and linting hooks',['../setup.html#formatting-hooks',1,'']]],
   ['http_51',['http',['../LICENSE_8txt.html#a94615be87ac36e4d954e52531ff7c50b',1,'LICENSE.txt']]]
 ];

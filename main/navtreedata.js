@@ -38,7 +38,7 @@ var NAVTREE =
       [ "Nix Setup", "setup.html#nix-setup", null ],
       [ "Manual Build Setup", "setup.html#manual-build-setup", null ],
       [ "Building with PCL", "setup.html#building-with-pcl", null ],
-      [ "Formatting hooks", "setup.html#formatting-hooks", null ],
+      [ "Formatting and linting hooks", "setup.html#formatting-hooks", null ],
       [ "Development Workflow", "setup.html#dev-workflow", null ],
       [ "Python Bindings", "setup.html#python-bindings", null ]
     ] ],
@@ -642,7 +642,7 @@ var NAVTREEINDEX =
 "dialects.html#attributes-3",
 "dir_385d3d01046dd41bacd9c98935e70af8.html",
 "globals_func_d.html",
-"namespacellzk.html#a3073035b30825ce363ac236f14fe289a",
+"namespacellzk.html#a3090cacdb4d9a097aeaa4daa98739243",
 "namespacellzk.html#aac04ef36bb784819019624d62b493ce6",
 "namespacellzk_1_1cast.html#a07c4982408165b353a7fe2d85586e2c6",
 "namespacellzk_1_1polymorphic_1_1detail.html#a9b23024ca9118c9b8962644e682cbd51",

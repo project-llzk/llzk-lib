@@ -153,10 +153,10 @@ Public Member Functions</h2></td></tr>
 <tr class="memdesc:ae6864079b41b84f6e4491d80c61cb6c6"><td class="mdescLeft">&#160;</td><td class="mdescRight">Dumps the CDG to stderr.  <br /></td></tr>
 <tr class="memitem:a6fa8b0a1d1d1258548174e1f61ed723e" id="r_a6fa8b0a1d1d1258548174e1f61ed723e"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#a6fa8b0a1d1d1258548174e1f61ed723e">print</a> (mlir::raw_ostream &amp;os) const</td></tr>
 <tr class="memdesc:a6fa8b0a1d1d1258548174e1f61ed723e"><td class="mdescLeft">&#160;</td><td class="mdescRight">Print the CDG to the specified output stream.  <br /></td></tr>
-<tr class="memitem:afcf144ca19e3449fbfdfb93bf9070f33" id="r_afcf144ca19e3449fbfdfb93bf9070f33"><td class="memItemLeft"><a class="el" href="#ac5e105df910ef654f41d9537cccb5dad">ConstraintDependencyGraph</a>&#160;</td><td class="memItemRight"><a class="el" href="#afcf144ca19e3449fbfdfb93bf9070f33">translate</a> (<a class="el" href="namespacellzk.html#a1780e9185d5b6b142a646abf09ec26c7">SourceRefRemappings</a> translation) const</td></tr>
-<tr class="memdesc:afcf144ca19e3449fbfdfb93bf9070f33"><td class="mdescLeft">&#160;</td><td class="mdescRight">Translate the SourceRefs in this CDG to that of a different context.  <br /></td></tr>
 <tr class="memitem:a6bba542da922f279cfae31893ef07373" id="r_a6bba542da922f279cfae31893ef07373"><td class="memItemLeft"><a class="el" href="#ac5e105df910ef654f41d9537cccb5dad">ConstraintDependencyGraph</a>&#160;</td><td class="memItemRight"><a class="el" href="#a6bba542da922f279cfae31893ef07373">translate</a> (const <a class="el" href="namespacellzk.html#a1780e9185d5b6b142a646abf09ec26c7">SourceRefRemappings</a> &amp;translation, const <a class="el" href="namespacellzk.html#a1780e9185d5b6b142a646abf09ec26c7">SourceRefRemappings</a> &amp;identityTranslations) const</td></tr>
 <tr class="memdesc:a6bba542da922f279cfae31893ef07373"><td class="mdescLeft">&#160;</td><td class="mdescRight">Translate dependencies and retain direct aliases through the subset of mappings proven to preserve source identity.  <br /></td></tr>
+<tr class="memitem:a11500a3a363bed214f948a1e0fe48b77" id="r_a11500a3a363bed214f948a1e0fe48b77"><td class="memItemLeft"><a class="el" href="#ac5e105df910ef654f41d9537cccb5dad">ConstraintDependencyGraph</a>&#160;</td><td class="memItemRight"><a class="el" href="#a11500a3a363bed214f948a1e0fe48b77">translate</a> (const <a class="el" href="namespacellzk.html#a1780e9185d5b6b142a646abf09ec26c7">SourceRefRemappings</a> &amp;translation) const</td></tr>
+<tr class="memdesc:a11500a3a363bed214f948a1e0fe48b77"><td class="mdescLeft">&#160;</td><td class="mdescRight">Translate the SourceRefs in this CDG to that of a different context.  <br /></td></tr>
 <tr class="memitem:ae6007688590c007607a6aa4e82872766" id="r_ae6007688590c007607a6aa4e82872766"><td class="memItemLeft"><a class="el" href="classllzk_1_1SourceRefSet.html">SourceRefSet</a>&#160;</td><td class="memItemRight"><a class="el" href="#ae6007688590c007607a6aa4e82872766">getConstrainingValues</a> (const <a class="el" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;ref) const</td></tr>
 <tr class="memdesc:ae6007688590c007607a6aa4e82872766"><td class="mdescLeft">&#160;</td><td class="mdescRight">Get the values that are connected to the given ref via emitted constraints.  <br /></td></tr>
 <tr class="memitem:af9bac5097fcf5b4808dee1a413b2ae09" id="r_af9bac5097fcf5b4808dee1a413b2ae09"><td class="memItemLeft">const <a class="el" href="classllzk_1_1SourceRefLattice.html#a32da7fb294484bcb7f086c868c29e782">SourceRefLattice::Ref2Val</a> &amp;&#160;</td><td class="memItemRight"><a class="el" href="#af9bac5097fcf5b4808dee1a413b2ae09">getRef2Val</a> () const</td></tr>
@@ -364,7 +364,7 @@ Friends</h2></td></tr>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>The set of references that are connected to ref via constraints. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="ConstraintDependencyGraph_8cpp_source.html#l01278">1278</a> of file <a class="el" href="ConstraintDependencyGraph_8cpp_source.html">ConstraintDependencyGraph.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="ConstraintDependencyGraph_8cpp_source.html#l01273">1273</a> of file <a class="el" href="ConstraintDependencyGraph_8cpp_source.html">ConstraintDependencyGraph.cpp</a>.</p>
 
 </div>
 </div>
@@ -391,7 +391,7 @@ Friends</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="ConstraintDependencyGraph_8h_source.html#l00195">195</a> of file <a class="el" href="ConstraintDependencyGraph_8h_source.html">ConstraintDependencyGraph.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="ConstraintDependencyGraph_8h_source.html#l00197">197</a> of file <a class="el" href="ConstraintDependencyGraph_8h_source.html">ConstraintDependencyGraph.h</a>.</p>
 
 </div>
 </div>
@@ -473,8 +473,44 @@ Friends</h2></td></tr>
 
 </div>
 </div>
+<a id="a11500a3a363bed214f948a1e0fe48b77" name="a11500a3a363bed214f948a1e0fe48b77"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a11500a3a363bed214f948a1e0fe48b77">&#9670;&#160;</a></span>translate() <span class="overload">[1/2]</span></h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="#ac5e105df910ef654f41d9537cccb5dad">ConstraintDependencyGraph</a> llzk::ConstraintDependencyGraph::translate </td>
+          <td>(</td>
+          <td class="paramtype">const <a class="el" href="namespacellzk.html#a1780e9185d5b6b142a646abf09ec26c7">SourceRefRemappings</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>translation</em></span></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>Translate the SourceRefs in this CDG to that of a different context. </p>
+<p>Used to translate a CDG of a struct to a CDG for a called subcomponent. </p><dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">translation</td><td>A vector of mappings of current reference prefix -&gt; translated reference prefix. </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>Returns</dt><dd>A CDG that contains only translated references. Non-constant references with no translation are omitted. This omissions allows calling components to ignore internal references within subcomponents that are inaccessible to the caller. Paths through omitted references still connect their translated endpoints. These mappings describe dependencies and carry no proof of direct aliases. </dd></dl>
+
+<p class="definition">Definition at line <a class="el" href="ConstraintDependencyGraph_8h_source.html#l00183">183</a> of file <a class="el" href="ConstraintDependencyGraph_8h_source.html">ConstraintDependencyGraph.h</a>.</p>
+
+</div>
+</div>
 <a id="a6bba542da922f279cfae31893ef07373" name="a6bba542da922f279cfae31893ef07373"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a6bba542da922f279cfae31893ef07373">&#9670;&#160;</a></span>translate() <span class="overload">[1/2]</span></h2>
+<h2 class="memtitle"><span class="permalink"><a href="#a6bba542da922f279cfae31893ef07373">&#9670;&#160;</a></span>translate() <span class="overload">[2/2]</span></h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -495,35 +531,7 @@ Friends</h2></td></tr>
 <p>Translate dependencies and retain direct aliases through the subset of mappings proven to preserve source identity. </p>
 <p>Each translated alias must identify a single storage location. </p>
 
-<p class="definition">Definition at line <a class="el" href="ConstraintDependencyGraph_8cpp_source.html#l01028">1028</a> of file <a class="el" href="ConstraintDependencyGraph_8cpp_source.html">ConstraintDependencyGraph.cpp</a>.</p>
-
-</div>
-</div>
-<a id="afcf144ca19e3449fbfdfb93bf9070f33" name="afcf144ca19e3449fbfdfb93bf9070f33"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#afcf144ca19e3449fbfdfb93bf9070f33">&#9670;&#160;</a></span>translate() <span class="overload">[2/2]</span></h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname"><a class="el" href="#ac5e105df910ef654f41d9537cccb5dad">ConstraintDependencyGraph</a> llzk::ConstraintDependencyGraph::translate </td>
-          <td>(</td>
-          <td class="paramtype"><a class="el" href="namespacellzk.html#a1780e9185d5b6b142a646abf09ec26c7">SourceRefRemappings</a></td>          <td class="paramname"><span class="paramname"><em>translation</em></span></td><td>)</td>
-          <td> const</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p>Translate the SourceRefs in this CDG to that of a different context. </p>
-<p>Used to translate a CDG of a struct to a CDG for a called subcomponent. </p><dl class="params"><dt>Parameters</dt><dd>
-  <table class="params">
-    <tr><td class="paramname">translation</td><td>A vector of mappings of current reference prefix -&gt; translated reference prefix. </td></tr>
-  </table>
-  </dd>
-</dl>
-<dl class="section return"><dt>Returns</dt><dd>A CDG that contains only translated references. Non-constant references with no translation are omitted. This omissions allows calling components to ignore internal references within subcomponents that are inaccessible to the caller. Paths through omitted references still connect their translated endpoints. These mappings describe dependencies and carry no proof of direct aliases. </dd></dl>
-
-<p class="definition">Definition at line <a class="el" href="ConstraintDependencyGraph_8cpp_source.html#l01024">1024</a> of file <a class="el" href="ConstraintDependencyGraph_8cpp_source.html">ConstraintDependencyGraph.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="ConstraintDependencyGraph_8cpp_source.html#l01023">1023</a> of file <a class="el" href="ConstraintDependencyGraph_8cpp_source.html">ConstraintDependencyGraph.cpp</a>.</p>
 
 </div>
 </div>
@@ -548,7 +556,7 @@ Friends</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="ConstraintDependencyGraph_8h_source.html#l00207">207</a> of file <a class="el" href="ConstraintDependencyGraph_8h_source.html">ConstraintDependencyGraph.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="ConstraintDependencyGraph_8h_source.html#l00209">209</a> of file <a class="el" href="ConstraintDependencyGraph_8h_source.html">ConstraintDependencyGraph.h</a>.</p>
 
 </div>
 </div>

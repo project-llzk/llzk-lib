@@ -142,7 +142,7 @@ var searchData=
   ['forid_139',['forId',['../classllzk_1_1SplitAggregateInMemberRefOp.html#ada7a89364bb65fb788caadda3b9e91c8',1,'llzk::SplitAggregateInMemberRefOp']]],
   ['form_140',['form',['../LICENSE_8txt.html#a6e0514323d9a0facf91cd3f62e135858',1,'LICENSE.txt']]],
   ['format_141',['Format',['../tools.html#input-format',1,'Input Format'],['../tools.html#output-format',1,'Output Format']]],
-  ['formatting_20hooks_142',['Formatting hooks',['../setup.html#formatting-hooks',1,'']]],
+  ['formatting_20and_20linting_20hooks_142',['Formatting and linting hooks',['../setup.html#formatting-hooks',1,'']]],
   ['free_143',['Free',['../namespacellzk_1_1function.html#af06d600ccce5f2a82dcf17c5437f1ac9ab24ce0cd392a5b0b8dedc66c25213594',1,'llzk::function']]],
   ['free_144',['free',['../LICENSE_8txt.html#a7296b4cc5177445b437670e7a1559321',1,'LICENSE.txt']]],
   ['free_20functions_145',['&lt;span class=&quot;tt&quot;&gt;-llzk-inline-free-functions&lt;/span&gt;',['../tools.html#autotoc_md-llzk-inline-free-functions',1,'']]],

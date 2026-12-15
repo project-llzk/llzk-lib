@@ -37,7 +37,7 @@ var searchData=
   ['for_34',['&lt;span class=&quot;tt&quot;&gt;-llzk-while-to-for&lt;/span&gt;',['../tools.html#autotoc_md-llzk-while-to-for',1,'']]],
   ['forall_20_3a_3allzk_3a_3aboolean_3a_3aforallop_35',['&lt;span class=&quot;tt&quot;&gt;bool.forall&lt;/span&gt; (llzk::boolean::ForAllOp)',['../dialects.html#boolforall-llzkbooleanforallop',1,'']]],
   ['format_36',['Format',['../tools.html#input-format',1,'Input Format'],['../tools.html#output-format',1,'Output Format']]],
-  ['formatting_20hooks_37',['Formatting hooks',['../setup.html#formatting-hooks',1,'']]],
+  ['formatting_20and_20linting_20hooks_37',['Formatting and linting hooks',['../setup.html#formatting-hooks',1,'']]],
   ['free_20functions_38',['&lt;span class=&quot;tt&quot;&gt;-llzk-inline-free-functions&lt;/span&gt;',['../tools.html#autotoc_md-llzk-inline-free-functions',1,'']]],
   ['from_20_3a_3allzk_3a_3ainclude_3a_3aincludeop_39',['&lt;span class=&quot;tt&quot;&gt;include.from&lt;/span&gt; (llzk::include::IncludeOp)',['../dialects.html#includefrom-llzkincludeincludeop',1,'']]],
   ['frontends_40',['Frontends',['../overview.html#frontends',1,'']]],

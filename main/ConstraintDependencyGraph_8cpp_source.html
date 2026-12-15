@@ -601,7 +601,7 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('ConstraintDepe
 <div class="line"><a id="l00477" name="l00477"></a><span class="lineno">  477</span> </div>
 <div class="foldopen" id="foldopen00478" data-start="{" data-end="}">
 <div class="line"><a id="l00478" name="l00478"></a><span class="lineno"><a class="line" href="classllzk_1_1SourceRefAnalysis.html#a5be15b688615a403114a3e8cc641ae22">  478</a></span><span class="keywordtype">void</span> <a class="code hl_function" href="classllzk_1_1SourceRefAnalysis.html#a5be15b688615a403114a3e8cc641ae22">SourceRefAnalysis::visitExternalCall</a>(</div>
-<div class="line"><a id="l00479" name="l00479"></a><span class="lineno">  479</span>    CallOpInterface call, ArrayRef&lt;const Lattice *&gt; operandLattices,</div>
+<div class="line"><a id="l00479" name="l00479"></a><span class="lineno">  479</span>    CallOpInterface call, ArrayRef&lt;const Lattice *&gt; argumentLattices,</div>
 <div class="line"><a id="l00480" name="l00480"></a><span class="lineno">  480</span>    ArrayRef&lt;Lattice *&gt; resultLattices</div>
 <div class="line"><a id="l00481" name="l00481"></a><span class="lineno">  481</span>) {</div>
 <div class="line"><a id="l00482" name="l00482"></a><span class="lineno">  482</span>  <span class="keyword">auto</span> callable = dyn_cast_if_present&lt;CallableOpInterface&gt;(call.resolveCallable());</div>
@@ -638,7 +638,7 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('ConstraintDepe
 <div class="line"><a id="l00513" name="l00513"></a><span class="lineno">  513</span>  <span class="keyword">const</span> <span class="keyword">auto</span> returnSites = predecessors-&gt;getKnownPredecessors();</div>
 <div class="line"><a id="l00514" name="l00514"></a><span class="lineno">  514</span> </div>
 <div class="line"><a id="l00515" name="l00515"></a><span class="lineno">  515</span>  std::unordered_map&lt;SourceRef, SourceRefLatticeValue, SourceRef::Hash&gt; translation;</div>
-<div class="line"><a id="l00516" name="l00516"></a><span class="lineno">  516</span>  <span class="keywordflow">for</span> (<span class="keyword">auto</span> [arg, lattice] : llvm::zip_equal(funcOp.getArguments(), operandLattices)) {</div>
+<div class="line"><a id="l00516" name="l00516"></a><span class="lineno">  516</span>  <span class="keywordflow">for</span> (<span class="keyword">auto</span> [arg, lattice] : llvm::zip_equal(funcOp.getArguments(), argumentLattices)) {</div>
 <div class="line"><a id="l00517" name="l00517"></a><span class="lineno">  517</span>    translation[<a class="code hl_class" href="classllzk_1_1SourceRef.html">SourceRef</a>(arg)] = lattice-&gt;getValue();</div>
 <div class="line"><a id="l00518" name="l00518"></a><span class="lineno">  518</span>  }</div>
 <div class="line"><a id="l00519" name="l00519"></a><span class="lineno">  519</span> </div>
@@ -1153,485 +1153,478 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('ConstraintDepe
 <div class="line"><a id="l01020" name="l01020"></a><span class="lineno"> 1020</span>  }</div>
 <div class="line"><a id="l01021" name="l01021"></a><span class="lineno"> 1021</span>}</div>
 <div class="line"><a id="l01022" name="l01022"></a><span class="lineno"> 1022</span> </div>
-<div class="line"><a id="l01023" name="l01023"></a><span class="lineno"> 1023</span>ConstraintDependencyGraph</div>
-<div class="foldopen" id="foldopen01024" data-start="{" data-end="}">
-<div class="line"><a id="l01024" name="l01024"></a><span class="lineno"><a class="line" href="classllzk_1_1ConstraintDependencyGraph.html#afcf144ca19e3449fbfdfb93bf9070f33"> 1024</a></span><a class="code hl_function" href="classllzk_1_1ConstraintDependencyGraph.html#afcf144ca19e3449fbfdfb93bf9070f33">ConstraintDependencyGraph::translate</a>(<a class="code hl_typedef" href="namespacellzk.html#a1780e9185d5b6b142a646abf09ec26c7">SourceRefRemappings</a> translation)<span class="keyword"> const </span>{</div>
-<div class="line"><a id="l01025" name="l01025"></a><span class="lineno"> 1025</span>  <span class="keywordflow">return</span> <a class="code hl_function" href="classllzk_1_1ConstraintDependencyGraph.html#afcf144ca19e3449fbfdfb93bf9070f33">translate</a>(translation, {});</div>
-<div class="line"><a id="l01026" name="l01026"></a><span class="lineno"> 1026</span>}</div>
-</div>
-<div class="line"><a id="l01027" name="l01027"></a><span class="lineno"> 1027</span> </div>
-<div class="foldopen" id="foldopen01028" data-start="{" data-end="}">
-<div class="line"><a id="l01028" name="l01028"></a><span class="lineno"><a class="line" href="classllzk_1_1ConstraintDependencyGraph.html#a6bba542da922f279cfae31893ef07373"> 1028</a></span><a class="code hl_function" href="classllzk_1_1ConstraintDependencyGraph.html#ac5e105df910ef654f41d9537cccb5dad">ConstraintDependencyGraph</a> <a class="code hl_function" href="classllzk_1_1ConstraintDependencyGraph.html#afcf144ca19e3449fbfdfb93bf9070f33">ConstraintDependencyGraph::translate</a>(</div>
-<div class="line"><a id="l01029" name="l01029"></a><span class="lineno"> 1029</span>    <span class="keyword">const</span> <a class="code hl_typedef" href="namespacellzk.html#a1780e9185d5b6b142a646abf09ec26c7">SourceRefRemappings</a> &amp;translation, <span class="keyword">const</span> <a class="code hl_typedef" href="namespacellzk.html#a1780e9185d5b6b142a646abf09ec26c7">SourceRefRemappings</a> &amp;identityTranslations</div>
-<div class="line"><a id="l01030" name="l01030"></a><span class="lineno"> 1030</span>)<span class="keyword"> const </span>{</div>
-<div class="line"><a id="l01031" name="l01031"></a><span class="lineno"> 1031</span>  <a class="code hl_function" href="classllzk_1_1ConstraintDependencyGraph.html#ac5e105df910ef654f41d9537cccb5dad">ConstraintDependencyGraph</a> res(mod, structDef, ctx);</div>
-<div class="line"><a id="l01032" name="l01032"></a><span class="lineno"> 1032</span>  <span class="comment">// Within one call site, every occurrence of a child reference has the same translation.</span></div>
-<div class="line"><a id="l01033" name="l01033"></a><span class="lineno"> 1033</span>  std::unordered_map&lt;SourceRef, SourceRefSet, SourceRef::Hash&gt; translatedRefs;</div>
-<div class="line"><a id="l01034" name="l01034"></a><span class="lineno"> 1034</span>  <span class="keyword">auto</span> getTranslatedRefs = [&amp;](<span class="keyword">const</span> <a class="code hl_class" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;ref) -&gt; <span class="keyword">const</span> <a class="code hl_class" href="classllzk_1_1SourceRefSet.html">SourceRefSet</a> &amp; {</div>
-<div class="line"><a id="l01035" name="l01035"></a><span class="lineno"> 1035</span>    <span class="keyword">auto</span> [it, inserted] = translatedRefs.try_emplace(ref);</div>
-<div class="line"><a id="l01036" name="l01036"></a><span class="lineno"> 1036</span>    <span class="keywordflow">if</span> (inserted) {</div>
-<div class="line"><a id="l01037" name="l01037"></a><span class="lineno"> 1037</span>      it-&gt;second = <a class="code hl_function" href="namespacellzk.html#a74d6f194169ab95bacb544cab669efd9">translateRef</a>(ref, translation);</div>
-<div class="line"><a id="l01038" name="l01038"></a><span class="lineno"> 1038</span>    }</div>
-<div class="line"><a id="l01039" name="l01039"></a><span class="lineno"> 1039</span>    <span class="keywordflow">return</span> it-&gt;second;</div>
-<div class="line"><a id="l01040" name="l01040"></a><span class="lineno"> 1040</span>  };</div>
-<div class="line"><a id="l01041" name="l01041"></a><span class="lineno"> 1041</span>  <span class="keywordflow">for</span> (<span class="keyword">const</span> <span class="keyword">auto</span> *entry : signalSets) {</div>
-<div class="line"><a id="l01042" name="l01042"></a><span class="lineno"> 1042</span>    <span class="keywordflow">if</span> (!entry-&gt;isLeader()) {</div>
-<div class="line"><a id="l01043" name="l01043"></a><span class="lineno"> 1043</span>      <span class="keywordflow">continue</span>;</div>
-<div class="line"><a id="l01044" name="l01044"></a><span class="lineno"> 1044</span>    }</div>
-<div class="line"><a id="l01045" name="l01045"></a><span class="lineno"> 1045</span>    <span class="comment">// translate everything in this set first</span></div>
-<div class="line"><a id="l01046" name="l01046"></a><span class="lineno"> 1046</span>    std::vector&lt;SourceRef&gt; translatedSignals, translatedConsts;</div>
-<div class="line"><a id="l01047" name="l01047"></a><span class="lineno"> 1047</span>    <span class="keywordflow">for</span> (<span class="keyword">const</span> <a class="code hl_class" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;member : signalSets.members(*entry)) {</div>
-<div class="line"><a id="l01048" name="l01048"></a><span class="lineno"> 1048</span>      <span class="keyword">const</span> <span class="keyword">auto</span> &amp;translated = getTranslatedRefs(member);</div>
-<div class="line"><a id="l01049" name="l01049"></a><span class="lineno"> 1049</span>      <span class="keywordflow">if</span> (translated.empty()) {</div>
-<div class="line"><a id="l01050" name="l01050"></a><span class="lineno"> 1050</span>        <span class="keywordflow">continue</span>;</div>
-<div class="line"><a id="l01051" name="l01051"></a><span class="lineno"> 1051</span>      }</div>
-<div class="line"><a id="l01052" name="l01052"></a><span class="lineno"> 1052</span>      <span class="keywordflow">for</span> (<span class="keyword">const</span> <span class="keyword">auto</span> &amp;ref : translated) {</div>
-<div class="line"><a id="l01053" name="l01053"></a><span class="lineno"> 1053</span>        <span class="keywordflow">if</span> (ref.isConstant()) {</div>
-<div class="line"><a id="l01054" name="l01054"></a><span class="lineno"> 1054</span>          translatedConsts.push_back(ref);</div>
-<div class="line"><a id="l01055" name="l01055"></a><span class="lineno"> 1055</span>        } <span class="keywordflow">else</span> {</div>
-<div class="line"><a id="l01056" name="l01056"></a><span class="lineno"> 1056</span>          translatedSignals.push_back(ref);</div>
-<div class="line"><a id="l01057" name="l01057"></a><span class="lineno"> 1057</span>        }</div>
+<div class="foldopen" id="foldopen01023" data-start="{" data-end="}">
+<div class="line"><a id="l01023" name="l01023"></a><span class="lineno"><a class="line" href="classllzk_1_1ConstraintDependencyGraph.html#a6bba542da922f279cfae31893ef07373"> 1023</a></span><a class="code hl_function" href="classllzk_1_1ConstraintDependencyGraph.html#ac5e105df910ef654f41d9537cccb5dad">ConstraintDependencyGraph</a> <a class="code hl_function" href="classllzk_1_1ConstraintDependencyGraph.html#a6bba542da922f279cfae31893ef07373">ConstraintDependencyGraph::translate</a>(</div>
+<div class="line"><a id="l01024" name="l01024"></a><span class="lineno"> 1024</span>    <span class="keyword">const</span> <a class="code hl_typedef" href="namespacellzk.html#a1780e9185d5b6b142a646abf09ec26c7">SourceRefRemappings</a> &amp;translation, <span class="keyword">const</span> <a class="code hl_typedef" href="namespacellzk.html#a1780e9185d5b6b142a646abf09ec26c7">SourceRefRemappings</a> &amp;identityTranslations</div>
+<div class="line"><a id="l01025" name="l01025"></a><span class="lineno"> 1025</span>)<span class="keyword"> const </span>{</div>
+<div class="line"><a id="l01026" name="l01026"></a><span class="lineno"> 1026</span>  <a class="code hl_function" href="classllzk_1_1ConstraintDependencyGraph.html#ac5e105df910ef654f41d9537cccb5dad">ConstraintDependencyGraph</a> res(mod, structDef, ctx);</div>
+<div class="line"><a id="l01027" name="l01027"></a><span class="lineno"> 1027</span>  <span class="comment">// Within one call site, every occurrence of a child reference has the same translation.</span></div>
+<div class="line"><a id="l01028" name="l01028"></a><span class="lineno"> 1028</span>  std::unordered_map&lt;SourceRef, SourceRefSet, SourceRef::Hash&gt; translatedRefs;</div>
+<div class="line"><a id="l01029" name="l01029"></a><span class="lineno"> 1029</span>  <span class="keyword">auto</span> getTranslatedRefs = [&amp;](<span class="keyword">const</span> <a class="code hl_class" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;ref) -&gt; <span class="keyword">const</span> <a class="code hl_class" href="classllzk_1_1SourceRefSet.html">SourceRefSet</a> &amp; {</div>
+<div class="line"><a id="l01030" name="l01030"></a><span class="lineno"> 1030</span>    <span class="keyword">auto</span> [it, inserted] = translatedRefs.try_emplace(ref);</div>
+<div class="line"><a id="l01031" name="l01031"></a><span class="lineno"> 1031</span>    <span class="keywordflow">if</span> (inserted) {</div>
+<div class="line"><a id="l01032" name="l01032"></a><span class="lineno"> 1032</span>      it-&gt;second = <a class="code hl_function" href="namespacellzk.html#a74d6f194169ab95bacb544cab669efd9">translateRef</a>(ref, translation);</div>
+<div class="line"><a id="l01033" name="l01033"></a><span class="lineno"> 1033</span>    }</div>
+<div class="line"><a id="l01034" name="l01034"></a><span class="lineno"> 1034</span>    <span class="keywordflow">return</span> it-&gt;second;</div>
+<div class="line"><a id="l01035" name="l01035"></a><span class="lineno"> 1035</span>  };</div>
+<div class="line"><a id="l01036" name="l01036"></a><span class="lineno"> 1036</span>  <span class="keywordflow">for</span> (<span class="keyword">const</span> <span class="keyword">auto</span> *entry : signalSets) {</div>
+<div class="line"><a id="l01037" name="l01037"></a><span class="lineno"> 1037</span>    <span class="keywordflow">if</span> (!entry-&gt;isLeader()) {</div>
+<div class="line"><a id="l01038" name="l01038"></a><span class="lineno"> 1038</span>      <span class="keywordflow">continue</span>;</div>
+<div class="line"><a id="l01039" name="l01039"></a><span class="lineno"> 1039</span>    }</div>
+<div class="line"><a id="l01040" name="l01040"></a><span class="lineno"> 1040</span>    <span class="comment">// translate everything in this set first</span></div>
+<div class="line"><a id="l01041" name="l01041"></a><span class="lineno"> 1041</span>    std::vector&lt;SourceRef&gt; translatedSignals, translatedConsts;</div>
+<div class="line"><a id="l01042" name="l01042"></a><span class="lineno"> 1042</span>    <span class="keywordflow">for</span> (<span class="keyword">const</span> <a class="code hl_class" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;member : signalSets.members(*entry)) {</div>
+<div class="line"><a id="l01043" name="l01043"></a><span class="lineno"> 1043</span>      <span class="keyword">const</span> <span class="keyword">auto</span> &amp;translated = getTranslatedRefs(member);</div>
+<div class="line"><a id="l01044" name="l01044"></a><span class="lineno"> 1044</span>      <span class="keywordflow">if</span> (translated.empty()) {</div>
+<div class="line"><a id="l01045" name="l01045"></a><span class="lineno"> 1045</span>        <span class="keywordflow">continue</span>;</div>
+<div class="line"><a id="l01046" name="l01046"></a><span class="lineno"> 1046</span>      }</div>
+<div class="line"><a id="l01047" name="l01047"></a><span class="lineno"> 1047</span>      <span class="keywordflow">for</span> (<span class="keyword">const</span> <span class="keyword">auto</span> &amp;ref : translated) {</div>
+<div class="line"><a id="l01048" name="l01048"></a><span class="lineno"> 1048</span>        <span class="keywordflow">if</span> (ref.isConstant()) {</div>
+<div class="line"><a id="l01049" name="l01049"></a><span class="lineno"> 1049</span>          translatedConsts.push_back(ref);</div>
+<div class="line"><a id="l01050" name="l01050"></a><span class="lineno"> 1050</span>        } <span class="keywordflow">else</span> {</div>
+<div class="line"><a id="l01051" name="l01051"></a><span class="lineno"> 1051</span>          translatedSignals.push_back(ref);</div>
+<div class="line"><a id="l01052" name="l01052"></a><span class="lineno"> 1052</span>        }</div>
+<div class="line"><a id="l01053" name="l01053"></a><span class="lineno"> 1053</span>      }</div>
+<div class="line"><a id="l01054" name="l01054"></a><span class="lineno"> 1054</span>      <span class="comment">// Also add the constants from the original CDG</span></div>
+<div class="line"><a id="l01055" name="l01055"></a><span class="lineno"> 1055</span>      <span class="keywordflow">if</span> (<span class="keyword">auto</span> it = constantSets.find(member); it != constantSets.end()) {</div>
+<div class="line"><a id="l01056" name="l01056"></a><span class="lineno"> 1056</span>        <span class="keyword">const</span> <span class="keyword">auto</span> &amp;origConstSet = it-&gt;second;</div>
+<div class="line"><a id="l01057" name="l01057"></a><span class="lineno"> 1057</span>        translatedConsts.insert(translatedConsts.end(), origConstSet.begin(), origConstSet.end());</div>
 <div class="line"><a id="l01058" name="l01058"></a><span class="lineno"> 1058</span>      }</div>
-<div class="line"><a id="l01059" name="l01059"></a><span class="lineno"> 1059</span>      <span class="comment">// Also add the constants from the original CDG</span></div>
-<div class="line"><a id="l01060" name="l01060"></a><span class="lineno"> 1060</span>      <span class="keywordflow">if</span> (<span class="keyword">auto</span> it = constantSets.find(member); it != constantSets.end()) {</div>
-<div class="line"><a id="l01061" name="l01061"></a><span class="lineno"> 1061</span>        <span class="keyword">const</span> <span class="keyword">auto</span> &amp;origConstSet = it-&gt;second;</div>
-<div class="line"><a id="l01062" name="l01062"></a><span class="lineno"> 1062</span>        translatedConsts.insert(translatedConsts.end(), origConstSet.begin(), origConstSet.end());</div>
-<div class="line"><a id="l01063" name="l01063"></a><span class="lineno"> 1063</span>      }</div>
-<div class="line"><a id="l01064" name="l01064"></a><span class="lineno"> 1064</span>    }</div>
-<div class="line"><a id="l01065" name="l01065"></a><span class="lineno"> 1065</span> </div>
-<div class="line"><a id="l01066" name="l01066"></a><span class="lineno"> 1066</span>    <span class="keywordflow">if</span> (translatedSignals.empty()) {</div>
-<div class="line"><a id="l01067" name="l01067"></a><span class="lineno"> 1067</span>      <span class="keywordflow">continue</span>;</div>
-<div class="line"><a id="l01068" name="l01068"></a><span class="lineno"> 1068</span>    }</div>
-<div class="line"><a id="l01069" name="l01069"></a><span class="lineno"> 1069</span> </div>
-<div class="line"><a id="l01070" name="l01070"></a><span class="lineno"> 1070</span>    <span class="comment">// Now we can insert the translated signals</span></div>
-<div class="line"><a id="l01071" name="l01071"></a><span class="lineno"> 1071</span>    <span class="keyword">auto</span> leader = translatedSignals.front();</div>
-<div class="line"><a id="l01072" name="l01072"></a><span class="lineno"> 1072</span>    res.signalSets.insert(leader);</div>
-<div class="line"><a id="l01073" name="l01073"></a><span class="lineno"> 1073</span>    <span class="keywordflow">for</span> (<span class="keyword">const</span> <a class="code hl_class" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;signal : llvm::drop_begin(translatedSignals)) {</div>
-<div class="line"><a id="l01074" name="l01074"></a><span class="lineno"> 1074</span>      res.signalSets.insert(signal);</div>
-<div class="line"><a id="l01075" name="l01075"></a><span class="lineno"> 1075</span>      res.signalSets.unionSets(leader, signal);</div>
-<div class="line"><a id="l01076" name="l01076"></a><span class="lineno"> 1076</span>    }</div>
-<div class="line"><a id="l01077" name="l01077"></a><span class="lineno"> 1077</span> </div>
-<div class="line"><a id="l01078" name="l01078"></a><span class="lineno"> 1078</span>    <span class="comment">// And update the constant references</span></div>
-<div class="line"><a id="l01079" name="l01079"></a><span class="lineno"> 1079</span>    <span class="keywordflow">if</span> (!translatedConsts.empty()) {</div>
-<div class="line"><a id="l01080" name="l01080"></a><span class="lineno"> 1080</span>      <span class="keywordflow">for</span> (<span class="keyword">auto</span> &amp;ref : translatedSignals) {</div>
-<div class="line"><a id="l01081" name="l01081"></a><span class="lineno"> 1081</span>        res.constantSets[ref].insert(translatedConsts.begin(), translatedConsts.end());</div>
-<div class="line"><a id="l01082" name="l01082"></a><span class="lineno"> 1082</span>      }</div>
-<div class="line"><a id="l01083" name="l01083"></a><span class="lineno"> 1083</span>    }</div>
-<div class="line"><a id="l01084" name="l01084"></a><span class="lineno"> 1084</span>  }</div>
-<div class="line"><a id="l01085" name="l01085"></a><span class="lineno"> 1085</span> </div>
-<div class="line"><a id="l01086" name="l01086"></a><span class="lineno"> 1086</span>  <span class="comment">// Keep the caller-visible members of a wide constraint in one group. Follow unmapped and</span></div>
-<div class="line"><a id="l01087" name="l01087"></a><span class="lineno"> 1087</span>  <span class="comment">// constant-valued members separately for paths to other constraints. One-to-many mappings</span></div>
-<div class="line"><a id="l01088" name="l01088"></a><span class="lineno"> 1088</span>  <span class="comment">// require individual edges to keep alternatives of the same operand distinct.</span></div>
-<div class="line"><a id="l01089" name="l01089"></a><span class="lineno"> 1089</span>  llvm::SmallBitVector projectedGroups(dependencyGroups.size());</div>
-<div class="line"><a id="l01090" name="l01090"></a><span class="lineno"> 1090</span>  SmallVector&lt;SmallVector&lt;SourceRef, 0&gt;&gt; groupBridges(dependencyGroups.size());</div>
-<div class="line"><a id="l01091" name="l01091"></a><span class="lineno"> 1091</span>  <span class="keywordflow">for</span> (<span class="keyword">const</span> <span class="keyword">auto</span> &amp;[<span class="keywordtype">id</span>, members] : llvm::enumerate(dependencyGroups)) {</div>
-<div class="line"><a id="l01092" name="l01092"></a><span class="lineno"> 1092</span>    llvm::SmallSetVector&lt;SourceRef, 4&gt; mappedSignals;</div>
-<div class="line"><a id="l01093" name="l01093"></a><span class="lineno"> 1093</span>    <span class="keywordtype">bool</span> canProject = <span class="keyword">true</span>;</div>
-<div class="line"><a id="l01094" name="l01094"></a><span class="lineno"> 1094</span>    <span class="keywordflow">for</span> (<span class="keyword">const</span> <a class="code hl_class" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;member : members) {</div>
-<div class="line"><a id="l01095" name="l01095"></a><span class="lineno"> 1095</span>      <span class="keyword">const</span> <span class="keyword">auto</span> &amp;mapped = getTranslatedRefs(member);</div>
-<div class="line"><a id="l01096" name="l01096"></a><span class="lineno"> 1096</span>      <span class="keywordflow">if</span> (mapped.size() &gt; 1) {</div>
-<div class="line"><a id="l01097" name="l01097"></a><span class="lineno"> 1097</span>        canProject = <span class="keyword">false</span>;</div>
-<div class="line"><a id="l01098" name="l01098"></a><span class="lineno"> 1098</span>        <span class="keywordflow">break</span>;</div>
+<div class="line"><a id="l01059" name="l01059"></a><span class="lineno"> 1059</span>    }</div>
+<div class="line"><a id="l01060" name="l01060"></a><span class="lineno"> 1060</span> </div>
+<div class="line"><a id="l01061" name="l01061"></a><span class="lineno"> 1061</span>    <span class="keywordflow">if</span> (translatedSignals.empty()) {</div>
+<div class="line"><a id="l01062" name="l01062"></a><span class="lineno"> 1062</span>      <span class="keywordflow">continue</span>;</div>
+<div class="line"><a id="l01063" name="l01063"></a><span class="lineno"> 1063</span>    }</div>
+<div class="line"><a id="l01064" name="l01064"></a><span class="lineno"> 1064</span> </div>
+<div class="line"><a id="l01065" name="l01065"></a><span class="lineno"> 1065</span>    <span class="comment">// Now we can insert the translated signals</span></div>
+<div class="line"><a id="l01066" name="l01066"></a><span class="lineno"> 1066</span>    <span class="keyword">auto</span> leader = translatedSignals.front();</div>
+<div class="line"><a id="l01067" name="l01067"></a><span class="lineno"> 1067</span>    res.signalSets.insert(leader);</div>
+<div class="line"><a id="l01068" name="l01068"></a><span class="lineno"> 1068</span>    <span class="keywordflow">for</span> (<span class="keyword">const</span> <a class="code hl_class" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;signal : llvm::drop_begin(translatedSignals)) {</div>
+<div class="line"><a id="l01069" name="l01069"></a><span class="lineno"> 1069</span>      res.signalSets.insert(signal);</div>
+<div class="line"><a id="l01070" name="l01070"></a><span class="lineno"> 1070</span>      res.signalSets.unionSets(leader, signal);</div>
+<div class="line"><a id="l01071" name="l01071"></a><span class="lineno"> 1071</span>    }</div>
+<div class="line"><a id="l01072" name="l01072"></a><span class="lineno"> 1072</span> </div>
+<div class="line"><a id="l01073" name="l01073"></a><span class="lineno"> 1073</span>    <span class="comment">// And update the constant references</span></div>
+<div class="line"><a id="l01074" name="l01074"></a><span class="lineno"> 1074</span>    <span class="keywordflow">if</span> (!translatedConsts.empty()) {</div>
+<div class="line"><a id="l01075" name="l01075"></a><span class="lineno"> 1075</span>      <span class="keywordflow">for</span> (<span class="keyword">auto</span> &amp;ref : translatedSignals) {</div>
+<div class="line"><a id="l01076" name="l01076"></a><span class="lineno"> 1076</span>        res.constantSets[ref].insert(translatedConsts.begin(), translatedConsts.end());</div>
+<div class="line"><a id="l01077" name="l01077"></a><span class="lineno"> 1077</span>      }</div>
+<div class="line"><a id="l01078" name="l01078"></a><span class="lineno"> 1078</span>    }</div>
+<div class="line"><a id="l01079" name="l01079"></a><span class="lineno"> 1079</span>  }</div>
+<div class="line"><a id="l01080" name="l01080"></a><span class="lineno"> 1080</span> </div>
+<div class="line"><a id="l01081" name="l01081"></a><span class="lineno"> 1081</span>  <span class="comment">// Keep the caller-visible members of a wide constraint in one group. Follow unmapped and</span></div>
+<div class="line"><a id="l01082" name="l01082"></a><span class="lineno"> 1082</span>  <span class="comment">// constant-valued members separately for paths to other constraints. One-to-many mappings</span></div>
+<div class="line"><a id="l01083" name="l01083"></a><span class="lineno"> 1083</span>  <span class="comment">// require individual edges to keep alternatives of the same operand distinct.</span></div>
+<div class="line"><a id="l01084" name="l01084"></a><span class="lineno"> 1084</span>  llvm::SmallBitVector projectedGroups(dependencyGroups.size());</div>
+<div class="line"><a id="l01085" name="l01085"></a><span class="lineno"> 1085</span>  SmallVector&lt;SmallVector&lt;SourceRef, 0&gt;&gt; groupBridges(dependencyGroups.size());</div>
+<div class="line"><a id="l01086" name="l01086"></a><span class="lineno"> 1086</span>  <span class="keywordflow">for</span> (<span class="keyword">const</span> <span class="keyword">auto</span> &amp;[<span class="keywordtype">id</span>, members] : llvm::enumerate(dependencyGroups)) {</div>
+<div class="line"><a id="l01087" name="l01087"></a><span class="lineno"> 1087</span>    llvm::SmallSetVector&lt;SourceRef, 4&gt; mappedSignals;</div>
+<div class="line"><a id="l01088" name="l01088"></a><span class="lineno"> 1088</span>    <span class="keywordtype">bool</span> canProject = <span class="keyword">true</span>;</div>
+<div class="line"><a id="l01089" name="l01089"></a><span class="lineno"> 1089</span>    <span class="keywordflow">for</span> (<span class="keyword">const</span> <a class="code hl_class" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;member : members) {</div>
+<div class="line"><a id="l01090" name="l01090"></a><span class="lineno"> 1090</span>      <span class="keyword">const</span> <span class="keyword">auto</span> &amp;mapped = getTranslatedRefs(member);</div>
+<div class="line"><a id="l01091" name="l01091"></a><span class="lineno"> 1091</span>      <span class="keywordflow">if</span> (mapped.size() &gt; 1) {</div>
+<div class="line"><a id="l01092" name="l01092"></a><span class="lineno"> 1092</span>        canProject = <span class="keyword">false</span>;</div>
+<div class="line"><a id="l01093" name="l01093"></a><span class="lineno"> 1093</span>        <span class="keywordflow">break</span>;</div>
+<div class="line"><a id="l01094" name="l01094"></a><span class="lineno"> 1094</span>      }</div>
+<div class="line"><a id="l01095" name="l01095"></a><span class="lineno"> 1095</span>      <span class="keywordflow">if</span> (mapped.empty() || mapped.begin()-&gt;isConstant()) {</div>
+<div class="line"><a id="l01096" name="l01096"></a><span class="lineno"> 1096</span>        groupBridges[id].push_back(member);</div>
+<div class="line"><a id="l01097" name="l01097"></a><span class="lineno"> 1097</span>      } <span class="keywordflow">else</span> {</div>
+<div class="line"><a id="l01098" name="l01098"></a><span class="lineno"> 1098</span>        mappedSignals.insert(*mapped.begin());</div>
 <div class="line"><a id="l01099" name="l01099"></a><span class="lineno"> 1099</span>      }</div>
-<div class="line"><a id="l01100" name="l01100"></a><span class="lineno"> 1100</span>      <span class="keywordflow">if</span> (mapped.empty() || mapped.begin()-&gt;isConstant()) {</div>
-<div class="line"><a id="l01101" name="l01101"></a><span class="lineno"> 1101</span>        groupBridges[id].push_back(member);</div>
-<div class="line"><a id="l01102" name="l01102"></a><span class="lineno"> 1102</span>      } <span class="keywordflow">else</span> {</div>
-<div class="line"><a id="l01103" name="l01103"></a><span class="lineno"> 1103</span>        mappedSignals.insert(*mapped.begin());</div>
-<div class="line"><a id="l01104" name="l01104"></a><span class="lineno"> 1104</span>      }</div>
-<div class="line"><a id="l01105" name="l01105"></a><span class="lineno"> 1105</span>    }</div>
-<div class="line"><a id="l01106" name="l01106"></a><span class="lineno"> 1106</span>    <span class="keywordflow">if</span> (canProject) {</div>
-<div class="line"><a id="l01107" name="l01107"></a><span class="lineno"> 1107</span>      res.addDependencyGroup(mappedSignals.getArrayRef());</div>
-<div class="line"><a id="l01108" name="l01108"></a><span class="lineno"> 1108</span>      projectedGroups.set(<span class="keywordtype">id</span>);</div>
-<div class="line"><a id="l01109" name="l01109"></a><span class="lineno"> 1109</span>    }</div>
-<div class="line"><a id="l01110" name="l01110"></a><span class="lineno"> 1110</span>  }</div>
-<div class="line"><a id="l01111" name="l01111"></a><span class="lineno"> 1111</span> </div>
-<div class="line"><a id="l01112" name="l01112"></a><span class="lineno"> 1112</span>  <span class="keyword">auto</span> visitTargets = [&amp;](<span class="keyword">const</span> <a class="code hl_class" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;<a class="code hl_variable" href="LICENSE_8txt.html#a40e859b9aaa2d8657227ee008c8a6c7b">source</a>, <span class="keyword">const</span> DependencyTargets &amp;targets,</div>
-<div class="line"><a id="l01113" name="l01113"></a><span class="lineno"> 1113</span>                          <span class="keyword">auto</span> &amp;&amp;groupTargets, <span class="keyword">auto</span> &amp;&amp;visit) {</div>
-<div class="line"><a id="l01114" name="l01114"></a><span class="lineno"> 1114</span>    <span class="keywordflow">for</span> (<span class="keyword">const</span> <span class="keyword">auto</span> &amp;[target, elementwise] : targets.pairs) {</div>
-<div class="line"><a id="l01115" name="l01115"></a><span class="lineno"> 1115</span>      visit(target, elementwise);</div>
-<div class="line"><a id="l01116" name="l01116"></a><span class="lineno"> 1116</span>    }</div>
-<div class="line"><a id="l01117" name="l01117"></a><span class="lineno"> 1117</span>    <span class="keywordflow">for</span> (<span class="keywordtype">unsigned</span> <span class="keywordtype">id</span> : targets.groups) {</div>
-<div class="line"><a id="l01118" name="l01118"></a><span class="lineno"> 1118</span>      <span class="keywordflow">for</span> (<span class="keyword">const</span> <a class="code hl_class" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;target : groupTargets(<span class="keywordtype">id</span>)) {</div>
-<div class="line"><a id="l01119" name="l01119"></a><span class="lineno"> 1119</span>        <span class="keywordflow">if</span> (<a class="code hl_variable" href="LICENSE_8txt.html#a40e859b9aaa2d8657227ee008c8a6c7b">source</a> != target) {</div>
-<div class="line"><a id="l01120" name="l01120"></a><span class="lineno"> 1120</span>          visit(target, <span class="keyword">false</span>);</div>
-<div class="line"><a id="l01121" name="l01121"></a><span class="lineno"> 1121</span>        }</div>
-<div class="line"><a id="l01122" name="l01122"></a><span class="lineno"> 1122</span>      }</div>
-<div class="line"><a id="l01123" name="l01123"></a><span class="lineno"> 1123</span>    }</div>
+<div class="line"><a id="l01100" name="l01100"></a><span class="lineno"> 1100</span>    }</div>
+<div class="line"><a id="l01101" name="l01101"></a><span class="lineno"> 1101</span>    <span class="keywordflow">if</span> (canProject) {</div>
+<div class="line"><a id="l01102" name="l01102"></a><span class="lineno"> 1102</span>      res.addDependencyGroup(mappedSignals.getArrayRef());</div>
+<div class="line"><a id="l01103" name="l01103"></a><span class="lineno"> 1103</span>      projectedGroups.set(<span class="keywordtype">id</span>);</div>
+<div class="line"><a id="l01104" name="l01104"></a><span class="lineno"> 1104</span>    }</div>
+<div class="line"><a id="l01105" name="l01105"></a><span class="lineno"> 1105</span>  }</div>
+<div class="line"><a id="l01106" name="l01106"></a><span class="lineno"> 1106</span> </div>
+<div class="line"><a id="l01107" name="l01107"></a><span class="lineno"> 1107</span>  <span class="keyword">auto</span> visitTargets = [&amp;](<span class="keyword">const</span> <a class="code hl_class" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;<a class="code hl_variable" href="LICENSE_8txt.html#a40e859b9aaa2d8657227ee008c8a6c7b">source</a>, <span class="keyword">const</span> DependencyTargets &amp;targets,</div>
+<div class="line"><a id="l01108" name="l01108"></a><span class="lineno"> 1108</span>                          <span class="keyword">auto</span> &amp;&amp;groupTargets, <span class="keyword">auto</span> &amp;&amp;visit) {</div>
+<div class="line"><a id="l01109" name="l01109"></a><span class="lineno"> 1109</span>    <span class="keywordflow">for</span> (<span class="keyword">const</span> <span class="keyword">auto</span> &amp;[target, elementwise] : targets.pairs) {</div>
+<div class="line"><a id="l01110" name="l01110"></a><span class="lineno"> 1110</span>      visit(target, elementwise);</div>
+<div class="line"><a id="l01111" name="l01111"></a><span class="lineno"> 1111</span>    }</div>
+<div class="line"><a id="l01112" name="l01112"></a><span class="lineno"> 1112</span>    <span class="keywordflow">for</span> (<span class="keywordtype">unsigned</span> <span class="keywordtype">id</span> : targets.groups) {</div>
+<div class="line"><a id="l01113" name="l01113"></a><span class="lineno"> 1113</span>      <span class="keywordflow">for</span> (<span class="keyword">const</span> <a class="code hl_class" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;target : groupTargets(<span class="keywordtype">id</span>)) {</div>
+<div class="line"><a id="l01114" name="l01114"></a><span class="lineno"> 1114</span>        <span class="keywordflow">if</span> (<a class="code hl_variable" href="LICENSE_8txt.html#a40e859b9aaa2d8657227ee008c8a6c7b">source</a> != target) {</div>
+<div class="line"><a id="l01115" name="l01115"></a><span class="lineno"> 1115</span>          visit(target, <span class="keyword">false</span>);</div>
+<div class="line"><a id="l01116" name="l01116"></a><span class="lineno"> 1116</span>        }</div>
+<div class="line"><a id="l01117" name="l01117"></a><span class="lineno"> 1117</span>      }</div>
+<div class="line"><a id="l01118" name="l01118"></a><span class="lineno"> 1118</span>    }</div>
+<div class="line"><a id="l01119" name="l01119"></a><span class="lineno"> 1119</span>  };</div>
+<div class="line"><a id="l01120" name="l01120"></a><span class="lineno"> 1120</span> </div>
+<div class="line"><a id="l01121" name="l01121"></a><span class="lineno"> 1121</span>  <span class="keyword">auto</span> initialGroupTargets = [&amp;](<span class="keywordtype">unsigned</span> id) -&gt; ArrayRef&lt;SourceRef&gt; {</div>
+<div class="line"><a id="l01122" name="l01122"></a><span class="lineno"> 1122</span>    <span class="comment">// The projected group already connects its visible members. Only bridges need traversal.</span></div>
+<div class="line"><a id="l01123" name="l01123"></a><span class="lineno"> 1123</span>    <span class="keywordflow">return</span> projectedGroups.test(<span class="keywordtype">id</span>) ? ArrayRef&lt;SourceRef&gt;(groupBridges[<span class="keywordtype">id</span>]) : dependencyGroups[id];</div>
 <div class="line"><a id="l01124" name="l01124"></a><span class="lineno"> 1124</span>  };</div>
-<div class="line"><a id="l01125" name="l01125"></a><span class="lineno"> 1125</span> </div>
-<div class="line"><a id="l01126" name="l01126"></a><span class="lineno"> 1126</span>  <span class="keyword">auto</span> initialGroupTargets = [&amp;](<span class="keywordtype">unsigned</span> id) -&gt; ArrayRef&lt;SourceRef&gt; {</div>
-<div class="line"><a id="l01127" name="l01127"></a><span class="lineno"> 1127</span>    <span class="comment">// The projected group already connects its visible members. Only bridges need traversal.</span></div>
-<div class="line"><a id="l01128" name="l01128"></a><span class="lineno"> 1128</span>    <span class="keywordflow">return</span> projectedGroups.test(<span class="keywordtype">id</span>) ? ArrayRef&lt;SourceRef&gt;(groupBridges[<span class="keywordtype">id</span>]) : dependencyGroups[id];</div>
-<div class="line"><a id="l01129" name="l01129"></a><span class="lineno"> 1129</span>  };</div>
-<div class="line"><a id="l01130" name="l01130"></a><span class="lineno"> 1130</span>  <span class="keyword">auto</span> hasSignal = [](<span class="keyword">const</span> <a class="code hl_class" href="classllzk_1_1SourceRefSet.html">SourceRefSet</a> &amp;refs) {</div>
-<div class="line"><a id="l01131" name="l01131"></a><span class="lineno"> 1131</span>    <span class="keywordflow">return</span> llvm::any_of(refs, [](<span class="keyword">const</span> <a class="code hl_class" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;ref) { <span class="keywordflow">return</span> !ref.<a class="code hl_function" href="classllzk_1_1SourceRef.html#ad48ac3b93115766d9e6987e7805705f2">isConstant</a>(); });</div>
-<div class="line"><a id="l01132" name="l01132"></a><span class="lineno"> 1132</span>  };</div>
-<div class="line"><a id="l01133" name="l01133"></a><span class="lineno"> 1133</span>  <span class="comment">// Several child paths can reach the same internal selection. Their next edge sources</span></div>
-<div class="line"><a id="l01134" name="l01134"></a><span class="lineno"> 1134</span>  <span class="comment">// depend only on that selection. Edge narrowing and group traversal depend on the path.</span></div>
-<div class="line"><a id="l01135" name="l01135"></a><span class="lineno"> 1135</span>  <span class="keyword">using </span>EdgeEntry = <span class="keyword">decltype</span>(dependencyEdges)::value_type;</div>
-<div class="line"><a id="l01136" name="l01136"></a><span class="lineno"> 1136</span>  <span class="keyword">using </span>EdgeMatches = SmallVector&lt;const EdgeEntry *, 1&gt;;</div>
-<div class="line"><a id="l01137" name="l01137"></a><span class="lineno"> 1137</span>  std::unordered_map&lt;SourceRef, EdgeMatches, SourceRef::Hash&gt; internalEdges;</div>
-<div class="line"><a id="l01138" name="l01138"></a><span class="lineno"> 1138</span>  <span class="comment">// Overlapping ranges can produce quadratically many matches. Keep at most one</span></div>
-<div class="line"><a id="l01139" name="l01139"></a><span class="lineno"> 1139</span>  <span class="comment">// cached match per graph source on average, and reuse scratch space for the rest.</span></div>
-<div class="line"><a id="l01140" name="l01140"></a><span class="lineno"> 1140</span>  <span class="keywordtype">size_t</span> remainingMatches = dependencyEdges.size();</div>
-<div class="line"><a id="l01141" name="l01141"></a><span class="lineno"> 1141</span>  EdgeMatches scratch;</div>
-<div class="line"><a id="l01142" name="l01142"></a><span class="lineno"> 1142</span>  <span class="keyword">auto</span> getInternalEdges = [&amp;](<span class="keyword">const</span> <a class="code hl_class" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;selection) -&gt; ArrayRef&lt;const EdgeEntry *&gt; {</div>
-<div class="line"><a id="l01143" name="l01143"></a><span class="lineno"> 1143</span>    <span class="keywordflow">if</span> (<span class="keyword">auto</span> it = internalEdges.find(selection); it != internalEdges.end()) {</div>
-<div class="line"><a id="l01144" name="l01144"></a><span class="lineno"> 1144</span>      <span class="keywordflow">return</span> it-&gt;second;</div>
-<div class="line"><a id="l01145" name="l01145"></a><span class="lineno"> 1145</span>    }</div>
-<div class="line"><a id="l01146" name="l01146"></a><span class="lineno"> 1146</span>    scratch.clear();</div>
-<div class="line"><a id="l01147" name="l01147"></a><span class="lineno"> 1147</span>    forEachQuerySource(selection, <span class="comment">/*includeDescendants=*/</span><span class="keyword">false</span>, [&amp;](<span class="keyword">const</span> <a class="code hl_class" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;candidate) {</div>
-<div class="line"><a id="l01148" name="l01148"></a><span class="lineno"> 1148</span>      <span class="keywordflow">if</span> (<span class="keyword">auto</span> edge = dependencyEdges.find(candidate); edge != dependencyEdges.end()) {</div>
-<div class="line"><a id="l01149" name="l01149"></a><span class="lineno"> 1149</span>        scratch.push_back(&amp;*edge);</div>
-<div class="line"><a id="l01150" name="l01150"></a><span class="lineno"> 1150</span>      }</div>
-<div class="line"><a id="l01151" name="l01151"></a><span class="lineno"> 1151</span>    });</div>
-<div class="line"><a id="l01152" name="l01152"></a><span class="lineno"> 1152</span>    <span class="keywordflow">if</span> (scratch.size() &gt; remainingMatches) {</div>
-<div class="line"><a id="l01153" name="l01153"></a><span class="lineno"> 1153</span>      <span class="keywordflow">return</span> scratch;</div>
-<div class="line"><a id="l01154" name="l01154"></a><span class="lineno"> 1154</span>    }</div>
-<div class="line"><a id="l01155" name="l01155"></a><span class="lineno"> 1155</span>    remainingMatches -= scratch.size();</div>
-<div class="line"><a id="l01156" name="l01156"></a><span class="lineno"> 1156</span>    <span class="keywordflow">return</span> internalEdges.try_emplace(selection, std::move(scratch)).first-&gt;second;</div>
-<div class="line"><a id="l01157" name="l01157"></a><span class="lineno"> 1157</span>  };</div>
-<div class="line"><a id="l01158" name="l01158"></a><span class="lineno"> 1158</span>  <span class="comment">// Contract vertices without a caller signal using their original identities in the child.</span></div>
-<div class="line"><a id="l01159" name="l01159"></a><span class="lineno"> 1159</span>  <span class="keywordflow">for</span> (<span class="keyword">const</span> <span class="keyword">auto</span> &amp;[<a class="code hl_variable" href="LICENSE_8txt.html#a40e859b9aaa2d8657227ee008c8a6c7b">source</a>, targets] : dependencyEdges) {</div>
-<div class="line"><a id="l01160" name="l01160"></a><span class="lineno"> 1160</span>    <span class="keywordflow">if</span> (targets.pairs.empty() &amp;&amp; llvm::all_of(targets.groups, [&amp;](<span class="keywordtype">unsigned</span> <span class="keywordtype">id</span>) {</div>
-<div class="line"><a id="l01161" name="l01161"></a><span class="lineno"> 1161</span>      return initialGroupTargets(id).empty();</div>
-<div class="line"><a id="l01162" name="l01162"></a><span class="lineno"> 1162</span>    })) {</div>
-<div class="line"><a id="l01163" name="l01163"></a><span class="lineno"> 1163</span>      <span class="keywordflow">continue</span>;</div>
-<div class="line"><a id="l01164" name="l01164"></a><span class="lineno"> 1164</span>    }</div>
-<div class="line"><a id="l01165" name="l01165"></a><span class="lineno"> 1165</span>    <span class="keyword">const</span> <span class="keyword">auto</span> &amp;translatedSources = getTranslatedRefs(<a class="code hl_variable" href="LICENSE_8txt.html#a40e859b9aaa2d8657227ee008c8a6c7b">source</a>);</div>
-<div class="line"><a id="l01166" name="l01166"></a><span class="lineno"> 1166</span>    <span class="keywordflow">if</span> (!hasSignal(translatedSources)) {</div>
-<div class="line"><a id="l01167" name="l01167"></a><span class="lineno"> 1167</span>      <span class="keywordflow">continue</span>;</div>
-<div class="line"><a id="l01168" name="l01168"></a><span class="lineno"> 1168</span>    }</div>
-<div class="line"><a id="l01169" name="l01169"></a><span class="lineno"> 1169</span>    std::set&lt;DependencyPath&gt; visitedInternal;</div>
-<div class="line"><a id="l01170" name="l01170"></a><span class="lineno"> 1170</span>    SmallVector&lt;DependencyPath&gt; pending;</div>
-<div class="line"><a id="l01171" name="l01171"></a><span class="lineno"> 1171</span>    visitTargets(</div>
-<div class="line"><a id="l01172" name="l01172"></a><span class="lineno"> 1172</span>        <a class="code hl_variable" href="LICENSE_8txt.html#a40e859b9aaa2d8657227ee008c8a6c7b">source</a>, targets, initialGroupTargets, [&amp;](<span class="keyword">const</span> <a class="code hl_class" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;target, <span class="keywordtype">bool</span> elementwise) {</div>
-<div class="line"><a id="l01173" name="l01173"></a><span class="lineno"> 1173</span>      pending.push_back({<a class="code hl_variable" href="LICENSE_8txt.html#a40e859b9aaa2d8657227ee008c8a6c7b">source</a>, target, elementwise});</div>
-<div class="line"><a id="l01174" name="l01174"></a><span class="lineno"> 1174</span>    }</div>
-<div class="line"><a id="l01175" name="l01175"></a><span class="lineno"> 1175</span>    );</div>
-<div class="line"><a id="l01176" name="l01176"></a><span class="lineno"> 1176</span>    <span class="keywordflow">while</span> (!pending.empty()) {</div>
-<div class="line"><a id="l01177" name="l01177"></a><span class="lineno"> 1177</span>      <span class="keyword">auto</span> path = pending.pop_back_val();</div>
-<div class="line"><a id="l01178" name="l01178"></a><span class="lineno"> 1178</span>      <span class="keywordflow">if</span> (path.source == path.target) {</div>
-<div class="line"><a id="l01179" name="l01179"></a><span class="lineno"> 1179</span>        <span class="comment">// Returning to one child operand does not connect alternatives in its caller mapping.</span></div>
-<div class="line"><a id="l01180" name="l01180"></a><span class="lineno"> 1180</span>        <span class="keywordflow">continue</span>;</div>
-<div class="line"><a id="l01181" name="l01181"></a><span class="lineno"> 1181</span>      }</div>
-<div class="line"><a id="l01182" name="l01182"></a><span class="lineno"> 1182</span>      <span class="keyword">const</span> <span class="keyword">auto</span> &amp;translatedTargets = getTranslatedRefs(path.target);</div>
-<div class="line"><a id="l01183" name="l01183"></a><span class="lineno"> 1183</span>      <span class="keywordflow">if</span> (!hasSignal(translatedTargets)) {</div>
-<div class="line"><a id="l01184" name="l01184"></a><span class="lineno"> 1184</span>        <span class="keywordflow">if</span> (!visitedInternal.insert(path).second) {</div>
-<div class="line"><a id="l01185" name="l01185"></a><span class="lineno"> 1185</span>          <span class="keywordflow">continue</span>;</div>
-<div class="line"><a id="l01186" name="l01186"></a><span class="lineno"> 1186</span>        }</div>
-<div class="line"><a id="l01187" name="l01187"></a><span class="lineno"> 1187</span>        <span class="keyword">auto</span> remainingGroupTargets = [&amp;](<span class="keywordtype">unsigned</span> id) -&gt; ArrayRef&lt;SourceRef&gt; {</div>
-<div class="line"><a id="l01188" name="l01188"></a><span class="lineno"> 1188</span>          <span class="keywordflow">if</span> (projectedGroups.test(<span class="keywordtype">id</span>) &amp;&amp; !path.elementwise &amp;&amp; path.source == <a class="code hl_variable" href="LICENSE_8txt.html#a40e859b9aaa2d8657227ee008c8a6c7b">source</a> &amp;&amp;</div>
-<div class="line"><a id="l01189" name="l01189"></a><span class="lineno"> 1189</span>              llvm::binary_search(targets.groups, <span class="keywordtype">id</span>)) {</div>
-<div class="line"><a id="l01190" name="l01190"></a><span class="lineno"> 1190</span>            <span class="comment">// The initial visit reached all bridges of this projected group.</span></div>
-<div class="line"><a id="l01191" name="l01191"></a><span class="lineno"> 1191</span>            <span class="keywordflow">return</span> {};</div>
-<div class="line"><a id="l01192" name="l01192"></a><span class="lineno"> 1192</span>          }</div>
-<div class="line"><a id="l01193" name="l01193"></a><span class="lineno"> 1193</span>          <span class="keywordflow">return</span> dependencyGroups[id];</div>
-<div class="line"><a id="l01194" name="l01194"></a><span class="lineno"> 1194</span>        };</div>
-<div class="line"><a id="l01195" name="l01195"></a><span class="lineno"> 1195</span>        <span class="keywordflow">for</span> (<span class="keyword">const</span> <span class="keyword">auto</span> *edge : getInternalEdges(path.target)) {</div>
-<div class="line"><a id="l01196" name="l01196"></a><span class="lineno"> 1196</span>          <span class="keyword">const</span> <span class="keyword">auto</span> &amp;[nextSource, nextTargets] = *edge;</div>
-<div class="line"><a id="l01197" name="l01197"></a><span class="lineno"> 1197</span>          visitTargets(</div>
-<div class="line"><a id="l01198" name="l01198"></a><span class="lineno"> 1198</span>              nextSource, nextTargets, remainingGroupTargets,</div>
-<div class="line"><a id="l01199" name="l01199"></a><span class="lineno"> 1199</span>              [&amp;](<span class="keyword">const</span> <a class="code hl_class" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;nextTarget, <span class="keywordtype">bool</span> nextElementwise) {</div>
-<div class="line"><a id="l01200" name="l01200"></a><span class="lineno"> 1200</span>            <span class="keywordflow">if</span> (<span class="keyword">auto</span> next = path.extend(nextSource, nextTarget, nextElementwise)) {</div>
-<div class="line"><a id="l01201" name="l01201"></a><span class="lineno"> 1201</span>              pending.push_back(std::move(*next));</div>
-<div class="line"><a id="l01202" name="l01202"></a><span class="lineno"> 1202</span>            }</div>
-<div class="line"><a id="l01203" name="l01203"></a><span class="lineno"> 1203</span>          }</div>
-<div class="line"><a id="l01204" name="l01204"></a><span class="lineno"> 1204</span>          );</div>
-<div class="line"><a id="l01205" name="l01205"></a><span class="lineno"> 1205</span>        }</div>
-<div class="line"><a id="l01206" name="l01206"></a><span class="lineno"> 1206</span>        <span class="keywordflow">if</span> (translatedTargets.empty()) {</div>
-<div class="line"><a id="l01207" name="l01207"></a><span class="lineno"> 1207</span>          <span class="keywordflow">continue</span>;</div>
-<div class="line"><a id="l01208" name="l01208"></a><span class="lineno"> 1208</span>        }</div>
-<div class="line"><a id="l01209" name="l01209"></a><span class="lineno"> 1209</span>      }</div>
-<div class="line"><a id="l01210" name="l01210"></a><span class="lineno"> 1210</span>      <span class="keyword">const</span> <span class="keyword">auto</span> &amp;sources =</div>
-<div class="line"><a id="l01211" name="l01211"></a><span class="lineno"> 1211</span>          path.source == <a class="code hl_variable" href="LICENSE_8txt.html#a40e859b9aaa2d8657227ee008c8a6c7b">source</a> ? translatedSources : getTranslatedRefs(path.source);</div>
-<div class="line"><a id="l01212" name="l01212"></a><span class="lineno"> 1212</span>      <span class="keywordflow">for</span> (<span class="keyword">const</span> <a class="code hl_class" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;translatedSource : sources) {</div>
-<div class="line"><a id="l01213" name="l01213"></a><span class="lineno"> 1213</span>        <span class="keywordflow">if</span> (translatedSource.isConstant()) {</div>
-<div class="line"><a id="l01214" name="l01214"></a><span class="lineno"> 1214</span>          <span class="keywordflow">continue</span>;</div>
-<div class="line"><a id="l01215" name="l01215"></a><span class="lineno"> 1215</span>        }</div>
-<div class="line"><a id="l01216" name="l01216"></a><span class="lineno"> 1216</span>        <span class="keywordflow">for</span> (<span class="keyword">const</span> <a class="code hl_class" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;translatedTarget : translatedTargets) {</div>
-<div class="line"><a id="l01217" name="l01217"></a><span class="lineno"> 1217</span>          <span class="keywordflow">if</span> (translatedTarget.isConstant()) {</div>
-<div class="line"><a id="l01218" name="l01218"></a><span class="lineno"> 1218</span>            <span class="keyword">auto</span> [it, inserted] = res.constantSets.try_emplace(translatedSource);</div>
-<div class="line"><a id="l01219" name="l01219"></a><span class="lineno"> 1219</span>            <span class="keywordflow">if</span> (inserted) {</div>
-<div class="line"><a id="l01220" name="l01220"></a><span class="lineno"> 1220</span>              <span class="comment">// A narrowed source may be new. Keep its constants visible to later translations.</span></div>
-<div class="line"><a id="l01221" name="l01221"></a><span class="lineno"> 1221</span>              res.signalSets.insert(translatedSource);</div>
-<div class="line"><a id="l01222" name="l01222"></a><span class="lineno"> 1222</span>            }</div>
-<div class="line"><a id="l01223" name="l01223"></a><span class="lineno"> 1223</span>            it-&gt;second.insert(translatedTarget);</div>
-<div class="line"><a id="l01224" name="l01224"></a><span class="lineno"> 1224</span>          } <span class="keywordflow">else</span> <span class="keywordflow">if</span> (translatedSource != translatedTarget) {</div>
-<div class="line"><a id="l01225" name="l01225"></a><span class="lineno"> 1225</span>            <span class="comment">// Prefix translation may add or remove array dimensions. Preserve the proof</span></div>
-<div class="line"><a id="l01226" name="l01226"></a><span class="lineno"> 1226</span>            <span class="comment">// only when both endpoints retain their original array selections.</span></div>
-<div class="line"><a id="l01227" name="l01227"></a><span class="lineno"> 1227</span>            res.addDependencyEdge(</div>
-<div class="line"><a id="l01228" name="l01228"></a><span class="lineno"> 1228</span>                translatedSource, translatedTarget,</div>
-<div class="line"><a id="l01229" name="l01229"></a><span class="lineno"> 1229</span>                path.elementwise &amp;&amp;</div>
-<div class="line"><a id="l01230" name="l01230"></a><span class="lineno"> 1230</span>                    getReferenceArrayIndices(path.source) ==</div>
-<div class="line"><a id="l01231" name="l01231"></a><span class="lineno"> 1231</span>                        getReferenceArrayIndices(translatedSource) &amp;&amp;</div>
-<div class="line"><a id="l01232" name="l01232"></a><span class="lineno"> 1232</span>                    getReferenceArrayIndices(path.target) ==</div>
-<div class="line"><a id="l01233" name="l01233"></a><span class="lineno"> 1233</span>                        getReferenceArrayIndices(translatedTarget)</div>
-<div class="line"><a id="l01234" name="l01234"></a><span class="lineno"> 1234</span>            );</div>
-<div class="line"><a id="l01235" name="l01235"></a><span class="lineno"> 1235</span>          }</div>
-<div class="line"><a id="l01236" name="l01236"></a><span class="lineno"> 1236</span>        }</div>
-<div class="line"><a id="l01237" name="l01237"></a><span class="lineno"> 1237</span>      }</div>
-<div class="line"><a id="l01238" name="l01238"></a><span class="lineno"> 1238</span>    }</div>
-<div class="line"><a id="l01239" name="l01239"></a><span class="lineno"> 1239</span>  }</div>
-<div class="line"><a id="l01240" name="l01240"></a><span class="lineno"> 1240</span> </div>
-<div class="line"><a id="l01241" name="l01241"></a><span class="lineno"> 1241</span>  <span class="keywordflow">for</span> (<span class="keyword">const</span> <span class="keyword">auto</span> *leaderIt : directAliases) {</div>
-<div class="line"><a id="l01242" name="l01242"></a><span class="lineno"> 1242</span>    <span class="keywordflow">if</span> (!leaderIt-&gt;isLeader()) {</div>
-<div class="line"><a id="l01243" name="l01243"></a><span class="lineno"> 1243</span>      <span class="keywordflow">continue</span>;</div>
-<div class="line"><a id="l01244" name="l01244"></a><span class="lineno"> 1244</span>    }</div>
-<div class="line"><a id="l01245" name="l01245"></a><span class="lineno"> 1245</span>    std::vector&lt;SourceRef&gt; translatedAliases;</div>
-<div class="line"><a id="l01246" name="l01246"></a><span class="lineno"> 1246</span>    <span class="keywordflow">for</span> (<span class="keyword">auto</span> memberIt = directAliases.member_begin(*leaderIt);</div>
-<div class="line"><a id="l01247" name="l01247"></a><span class="lineno"> 1247</span>         memberIt != directAliases.member_end(); ++memberIt) {</div>
-<div class="line"><a id="l01248" name="l01248"></a><span class="lineno"> 1248</span>      <span class="keyword">auto</span> translated = <a class="code hl_function" href="namespacellzk.html#a74d6f194169ab95bacb544cab669efd9">translateRef</a>(*memberIt, identityTranslations);</div>
-<div class="line"><a id="l01249" name="l01249"></a><span class="lineno"> 1249</span>      <span class="keywordflow">if</span> (translated.size() != 1) {</div>
-<div class="line"><a id="l01250" name="l01250"></a><span class="lineno"> 1250</span>        <span class="keywordflow">continue</span>;</div>
-<div class="line"><a id="l01251" name="l01251"></a><span class="lineno"> 1251</span>      }</div>
-<div class="line"><a id="l01252" name="l01252"></a><span class="lineno"> 1252</span>      <span class="keyword">const</span> <a class="code hl_class" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;alias = *translated.begin();</div>
-<div class="line"><a id="l01253" name="l01253"></a><span class="lineno"> 1253</span>      <span class="keywordflow">if</span> (isExactStorageReference(alias)) {</div>
-<div class="line"><a id="l01254" name="l01254"></a><span class="lineno"> 1254</span>        translatedAliases.push_back(alias);</div>
-<div class="line"><a id="l01255" name="l01255"></a><span class="lineno"> 1255</span>      }</div>
-<div class="line"><a id="l01256" name="l01256"></a><span class="lineno"> 1256</span>    }</div>
-<div class="line"><a id="l01257" name="l01257"></a><span class="lineno"> 1257</span>    <span class="keywordflow">if</span> (translatedAliases.empty()) {</div>
-<div class="line"><a id="l01258" name="l01258"></a><span class="lineno"> 1258</span>      <span class="keywordflow">continue</span>;</div>
+<div class="line"><a id="l01125" name="l01125"></a><span class="lineno"> 1125</span>  <span class="keyword">auto</span> hasSignal = [](<span class="keyword">const</span> <a class="code hl_class" href="classllzk_1_1SourceRefSet.html">SourceRefSet</a> &amp;refs) {</div>
+<div class="line"><a id="l01126" name="l01126"></a><span class="lineno"> 1126</span>    <span class="keywordflow">return</span> llvm::any_of(refs, [](<span class="keyword">const</span> <a class="code hl_class" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;ref) { <span class="keywordflow">return</span> !ref.<a class="code hl_function" href="classllzk_1_1SourceRef.html#ad48ac3b93115766d9e6987e7805705f2">isConstant</a>(); });</div>
+<div class="line"><a id="l01127" name="l01127"></a><span class="lineno"> 1127</span>  };</div>
+<div class="line"><a id="l01128" name="l01128"></a><span class="lineno"> 1128</span>  <span class="comment">// Several child paths can reach the same internal selection. Their next edge sources</span></div>
+<div class="line"><a id="l01129" name="l01129"></a><span class="lineno"> 1129</span>  <span class="comment">// depend only on that selection. Edge narrowing and group traversal depend on the path.</span></div>
+<div class="line"><a id="l01130" name="l01130"></a><span class="lineno"> 1130</span>  <span class="keyword">using </span>EdgeEntry = <span class="keyword">decltype</span>(dependencyEdges)::value_type;</div>
+<div class="line"><a id="l01131" name="l01131"></a><span class="lineno"> 1131</span>  <span class="keyword">using </span>EdgeMatches = SmallVector&lt;const EdgeEntry *, 1&gt;;</div>
+<div class="line"><a id="l01132" name="l01132"></a><span class="lineno"> 1132</span>  std::unordered_map&lt;SourceRef, EdgeMatches, SourceRef::Hash&gt; internalEdges;</div>
+<div class="line"><a id="l01133" name="l01133"></a><span class="lineno"> 1133</span>  <span class="comment">// Overlapping ranges can produce quadratically many matches. Keep at most one</span></div>
+<div class="line"><a id="l01134" name="l01134"></a><span class="lineno"> 1134</span>  <span class="comment">// cached match per graph source on average, and reuse scratch space for the rest.</span></div>
+<div class="line"><a id="l01135" name="l01135"></a><span class="lineno"> 1135</span>  <span class="keywordtype">size_t</span> remainingMatches = dependencyEdges.size();</div>
+<div class="line"><a id="l01136" name="l01136"></a><span class="lineno"> 1136</span>  EdgeMatches scratch;</div>
+<div class="line"><a id="l01137" name="l01137"></a><span class="lineno"> 1137</span>  <span class="keyword">auto</span> getInternalEdges = [&amp;](<span class="keyword">const</span> <a class="code hl_class" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;selection) -&gt; ArrayRef&lt;const EdgeEntry *&gt; {</div>
+<div class="line"><a id="l01138" name="l01138"></a><span class="lineno"> 1138</span>    <span class="keywordflow">if</span> (<span class="keyword">auto</span> it = internalEdges.find(selection); it != internalEdges.end()) {</div>
+<div class="line"><a id="l01139" name="l01139"></a><span class="lineno"> 1139</span>      <span class="keywordflow">return</span> it-&gt;second;</div>
+<div class="line"><a id="l01140" name="l01140"></a><span class="lineno"> 1140</span>    }</div>
+<div class="line"><a id="l01141" name="l01141"></a><span class="lineno"> 1141</span>    scratch.clear();</div>
+<div class="line"><a id="l01142" name="l01142"></a><span class="lineno"> 1142</span>    forEachQuerySource(selection, <span class="comment">/*includeDescendants=*/</span><span class="keyword">false</span>, [&amp;](<span class="keyword">const</span> <a class="code hl_class" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;candidate) {</div>
+<div class="line"><a id="l01143" name="l01143"></a><span class="lineno"> 1143</span>      <span class="keywordflow">if</span> (<span class="keyword">auto</span> edge = dependencyEdges.find(candidate); edge != dependencyEdges.end()) {</div>
+<div class="line"><a id="l01144" name="l01144"></a><span class="lineno"> 1144</span>        scratch.push_back(&amp;*edge);</div>
+<div class="line"><a id="l01145" name="l01145"></a><span class="lineno"> 1145</span>      }</div>
+<div class="line"><a id="l01146" name="l01146"></a><span class="lineno"> 1146</span>    });</div>
+<div class="line"><a id="l01147" name="l01147"></a><span class="lineno"> 1147</span>    <span class="keywordflow">if</span> (scratch.size() &gt; remainingMatches) {</div>
+<div class="line"><a id="l01148" name="l01148"></a><span class="lineno"> 1148</span>      <span class="keywordflow">return</span> scratch;</div>
+<div class="line"><a id="l01149" name="l01149"></a><span class="lineno"> 1149</span>    }</div>
+<div class="line"><a id="l01150" name="l01150"></a><span class="lineno"> 1150</span>    remainingMatches -= scratch.size();</div>
+<div class="line"><a id="l01151" name="l01151"></a><span class="lineno"> 1151</span>    <span class="keywordflow">return</span> internalEdges.try_emplace(selection, std::move(scratch)).first-&gt;second;</div>
+<div class="line"><a id="l01152" name="l01152"></a><span class="lineno"> 1152</span>  };</div>
+<div class="line"><a id="l01153" name="l01153"></a><span class="lineno"> 1153</span>  <span class="comment">// Contract vertices without a caller signal using their original identities in the child.</span></div>
+<div class="line"><a id="l01154" name="l01154"></a><span class="lineno"> 1154</span>  <span class="keywordflow">for</span> (<span class="keyword">const</span> <span class="keyword">auto</span> &amp;[<a class="code hl_variable" href="LICENSE_8txt.html#a40e859b9aaa2d8657227ee008c8a6c7b">source</a>, targets] : dependencyEdges) {</div>
+<div class="line"><a id="l01155" name="l01155"></a><span class="lineno"> 1155</span>    <span class="keywordflow">if</span> (targets.pairs.empty() &amp;&amp; llvm::all_of(targets.groups, [&amp;](<span class="keywordtype">unsigned</span> <span class="keywordtype">id</span>) {</div>
+<div class="line"><a id="l01156" name="l01156"></a><span class="lineno"> 1156</span>      return initialGroupTargets(id).empty();</div>
+<div class="line"><a id="l01157" name="l01157"></a><span class="lineno"> 1157</span>    })) {</div>
+<div class="line"><a id="l01158" name="l01158"></a><span class="lineno"> 1158</span>      <span class="keywordflow">continue</span>;</div>
+<div class="line"><a id="l01159" name="l01159"></a><span class="lineno"> 1159</span>    }</div>
+<div class="line"><a id="l01160" name="l01160"></a><span class="lineno"> 1160</span>    <span class="keyword">const</span> <span class="keyword">auto</span> &amp;translatedSources = getTranslatedRefs(<a class="code hl_variable" href="LICENSE_8txt.html#a40e859b9aaa2d8657227ee008c8a6c7b">source</a>);</div>
+<div class="line"><a id="l01161" name="l01161"></a><span class="lineno"> 1161</span>    <span class="keywordflow">if</span> (!hasSignal(translatedSources)) {</div>
+<div class="line"><a id="l01162" name="l01162"></a><span class="lineno"> 1162</span>      <span class="keywordflow">continue</span>;</div>
+<div class="line"><a id="l01163" name="l01163"></a><span class="lineno"> 1163</span>    }</div>
+<div class="line"><a id="l01164" name="l01164"></a><span class="lineno"> 1164</span>    std::set&lt;DependencyPath&gt; visitedInternal;</div>
+<div class="line"><a id="l01165" name="l01165"></a><span class="lineno"> 1165</span>    SmallVector&lt;DependencyPath&gt; pending;</div>
+<div class="line"><a id="l01166" name="l01166"></a><span class="lineno"> 1166</span>    visitTargets(</div>
+<div class="line"><a id="l01167" name="l01167"></a><span class="lineno"> 1167</span>        <a class="code hl_variable" href="LICENSE_8txt.html#a40e859b9aaa2d8657227ee008c8a6c7b">source</a>, targets, initialGroupTargets, [&amp;](<span class="keyword">const</span> <a class="code hl_class" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;target, <span class="keywordtype">bool</span> elementwise) {</div>
+<div class="line"><a id="l01168" name="l01168"></a><span class="lineno"> 1168</span>      pending.push_back({<a class="code hl_variable" href="LICENSE_8txt.html#a40e859b9aaa2d8657227ee008c8a6c7b">source</a>, target, elementwise});</div>
+<div class="line"><a id="l01169" name="l01169"></a><span class="lineno"> 1169</span>    }</div>
+<div class="line"><a id="l01170" name="l01170"></a><span class="lineno"> 1170</span>    );</div>
+<div class="line"><a id="l01171" name="l01171"></a><span class="lineno"> 1171</span>    <span class="keywordflow">while</span> (!pending.empty()) {</div>
+<div class="line"><a id="l01172" name="l01172"></a><span class="lineno"> 1172</span>      <span class="keyword">auto</span> path = pending.pop_back_val();</div>
+<div class="line"><a id="l01173" name="l01173"></a><span class="lineno"> 1173</span>      <span class="keywordflow">if</span> (path.source == path.target) {</div>
+<div class="line"><a id="l01174" name="l01174"></a><span class="lineno"> 1174</span>        <span class="comment">// Returning to one child operand does not connect alternatives in its caller mapping.</span></div>
+<div class="line"><a id="l01175" name="l01175"></a><span class="lineno"> 1175</span>        <span class="keywordflow">continue</span>;</div>
+<div class="line"><a id="l01176" name="l01176"></a><span class="lineno"> 1176</span>      }</div>
+<div class="line"><a id="l01177" name="l01177"></a><span class="lineno"> 1177</span>      <span class="keyword">const</span> <span class="keyword">auto</span> &amp;translatedTargets = getTranslatedRefs(path.target);</div>
+<div class="line"><a id="l01178" name="l01178"></a><span class="lineno"> 1178</span>      <span class="keywordflow">if</span> (!hasSignal(translatedTargets)) {</div>
+<div class="line"><a id="l01179" name="l01179"></a><span class="lineno"> 1179</span>        <span class="keywordflow">if</span> (!visitedInternal.insert(path).second) {</div>
+<div class="line"><a id="l01180" name="l01180"></a><span class="lineno"> 1180</span>          <span class="keywordflow">continue</span>;</div>
+<div class="line"><a id="l01181" name="l01181"></a><span class="lineno"> 1181</span>        }</div>
+<div class="line"><a id="l01182" name="l01182"></a><span class="lineno"> 1182</span>        <span class="keyword">auto</span> remainingGroupTargets = [&amp;](<span class="keywordtype">unsigned</span> id) -&gt; ArrayRef&lt;SourceRef&gt; {</div>
+<div class="line"><a id="l01183" name="l01183"></a><span class="lineno"> 1183</span>          <span class="keywordflow">if</span> (projectedGroups.test(<span class="keywordtype">id</span>) &amp;&amp; !path.elementwise &amp;&amp; path.source == <a class="code hl_variable" href="LICENSE_8txt.html#a40e859b9aaa2d8657227ee008c8a6c7b">source</a> &amp;&amp;</div>
+<div class="line"><a id="l01184" name="l01184"></a><span class="lineno"> 1184</span>              llvm::binary_search(targets.groups, <span class="keywordtype">id</span>)) {</div>
+<div class="line"><a id="l01185" name="l01185"></a><span class="lineno"> 1185</span>            <span class="comment">// The initial visit reached all bridges of this projected group.</span></div>
+<div class="line"><a id="l01186" name="l01186"></a><span class="lineno"> 1186</span>            <span class="keywordflow">return</span> {};</div>
+<div class="line"><a id="l01187" name="l01187"></a><span class="lineno"> 1187</span>          }</div>
+<div class="line"><a id="l01188" name="l01188"></a><span class="lineno"> 1188</span>          <span class="keywordflow">return</span> dependencyGroups[id];</div>
+<div class="line"><a id="l01189" name="l01189"></a><span class="lineno"> 1189</span>        };</div>
+<div class="line"><a id="l01190" name="l01190"></a><span class="lineno"> 1190</span>        <span class="keywordflow">for</span> (<span class="keyword">const</span> <span class="keyword">auto</span> *edge : getInternalEdges(path.target)) {</div>
+<div class="line"><a id="l01191" name="l01191"></a><span class="lineno"> 1191</span>          <span class="keyword">const</span> <span class="keyword">auto</span> &amp;[nextSource, nextTargets] = *edge;</div>
+<div class="line"><a id="l01192" name="l01192"></a><span class="lineno"> 1192</span>          visitTargets(</div>
+<div class="line"><a id="l01193" name="l01193"></a><span class="lineno"> 1193</span>              nextSource, nextTargets, remainingGroupTargets,</div>
+<div class="line"><a id="l01194" name="l01194"></a><span class="lineno"> 1194</span>              [&amp;](<span class="keyword">const</span> <a class="code hl_class" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;nextTarget, <span class="keywordtype">bool</span> nextElementwise) {</div>
+<div class="line"><a id="l01195" name="l01195"></a><span class="lineno"> 1195</span>            <span class="keywordflow">if</span> (<span class="keyword">auto</span> next = path.extend(nextSource, nextTarget, nextElementwise)) {</div>
+<div class="line"><a id="l01196" name="l01196"></a><span class="lineno"> 1196</span>              pending.push_back(std::move(*next));</div>
+<div class="line"><a id="l01197" name="l01197"></a><span class="lineno"> 1197</span>            }</div>
+<div class="line"><a id="l01198" name="l01198"></a><span class="lineno"> 1198</span>          }</div>
+<div class="line"><a id="l01199" name="l01199"></a><span class="lineno"> 1199</span>          );</div>
+<div class="line"><a id="l01200" name="l01200"></a><span class="lineno"> 1200</span>        }</div>
+<div class="line"><a id="l01201" name="l01201"></a><span class="lineno"> 1201</span>        <span class="keywordflow">if</span> (translatedTargets.empty()) {</div>
+<div class="line"><a id="l01202" name="l01202"></a><span class="lineno"> 1202</span>          <span class="keywordflow">continue</span>;</div>
+<div class="line"><a id="l01203" name="l01203"></a><span class="lineno"> 1203</span>        }</div>
+<div class="line"><a id="l01204" name="l01204"></a><span class="lineno"> 1204</span>      }</div>
+<div class="line"><a id="l01205" name="l01205"></a><span class="lineno"> 1205</span>      <span class="keyword">const</span> <span class="keyword">auto</span> &amp;sources =</div>
+<div class="line"><a id="l01206" name="l01206"></a><span class="lineno"> 1206</span>          path.source == <a class="code hl_variable" href="LICENSE_8txt.html#a40e859b9aaa2d8657227ee008c8a6c7b">source</a> ? translatedSources : getTranslatedRefs(path.source);</div>
+<div class="line"><a id="l01207" name="l01207"></a><span class="lineno"> 1207</span>      <span class="keywordflow">for</span> (<span class="keyword">const</span> <a class="code hl_class" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;translatedSource : sources) {</div>
+<div class="line"><a id="l01208" name="l01208"></a><span class="lineno"> 1208</span>        <span class="keywordflow">if</span> (translatedSource.isConstant()) {</div>
+<div class="line"><a id="l01209" name="l01209"></a><span class="lineno"> 1209</span>          <span class="keywordflow">continue</span>;</div>
+<div class="line"><a id="l01210" name="l01210"></a><span class="lineno"> 1210</span>        }</div>
+<div class="line"><a id="l01211" name="l01211"></a><span class="lineno"> 1211</span>        <span class="keywordflow">for</span> (<span class="keyword">const</span> <a class="code hl_class" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;translatedTarget : translatedTargets) {</div>
+<div class="line"><a id="l01212" name="l01212"></a><span class="lineno"> 1212</span>          <span class="keywordflow">if</span> (translatedTarget.isConstant()) {</div>
+<div class="line"><a id="l01213" name="l01213"></a><span class="lineno"> 1213</span>            <span class="keyword">auto</span> [it, inserted] = res.constantSets.try_emplace(translatedSource);</div>
+<div class="line"><a id="l01214" name="l01214"></a><span class="lineno"> 1214</span>            <span class="keywordflow">if</span> (inserted) {</div>
+<div class="line"><a id="l01215" name="l01215"></a><span class="lineno"> 1215</span>              <span class="comment">// A narrowed source may be new. Keep its constants visible to later translations.</span></div>
+<div class="line"><a id="l01216" name="l01216"></a><span class="lineno"> 1216</span>              res.signalSets.insert(translatedSource);</div>
+<div class="line"><a id="l01217" name="l01217"></a><span class="lineno"> 1217</span>            }</div>
+<div class="line"><a id="l01218" name="l01218"></a><span class="lineno"> 1218</span>            it-&gt;second.insert(translatedTarget);</div>
+<div class="line"><a id="l01219" name="l01219"></a><span class="lineno"> 1219</span>          } <span class="keywordflow">else</span> <span class="keywordflow">if</span> (translatedSource != translatedTarget) {</div>
+<div class="line"><a id="l01220" name="l01220"></a><span class="lineno"> 1220</span>            <span class="comment">// Prefix translation may add or remove array dimensions. Preserve the proof</span></div>
+<div class="line"><a id="l01221" name="l01221"></a><span class="lineno"> 1221</span>            <span class="comment">// only when both endpoints retain their original array selections.</span></div>
+<div class="line"><a id="l01222" name="l01222"></a><span class="lineno"> 1222</span>            res.addDependencyEdge(</div>
+<div class="line"><a id="l01223" name="l01223"></a><span class="lineno"> 1223</span>                translatedSource, translatedTarget,</div>
+<div class="line"><a id="l01224" name="l01224"></a><span class="lineno"> 1224</span>                path.elementwise &amp;&amp;</div>
+<div class="line"><a id="l01225" name="l01225"></a><span class="lineno"> 1225</span>                    getReferenceArrayIndices(path.source) ==</div>
+<div class="line"><a id="l01226" name="l01226"></a><span class="lineno"> 1226</span>                        getReferenceArrayIndices(translatedSource) &amp;&amp;</div>
+<div class="line"><a id="l01227" name="l01227"></a><span class="lineno"> 1227</span>                    getReferenceArrayIndices(path.target) ==</div>
+<div class="line"><a id="l01228" name="l01228"></a><span class="lineno"> 1228</span>                        getReferenceArrayIndices(translatedTarget)</div>
+<div class="line"><a id="l01229" name="l01229"></a><span class="lineno"> 1229</span>            );</div>
+<div class="line"><a id="l01230" name="l01230"></a><span class="lineno"> 1230</span>          }</div>
+<div class="line"><a id="l01231" name="l01231"></a><span class="lineno"> 1231</span>        }</div>
+<div class="line"><a id="l01232" name="l01232"></a><span class="lineno"> 1232</span>      }</div>
+<div class="line"><a id="l01233" name="l01233"></a><span class="lineno"> 1233</span>    }</div>
+<div class="line"><a id="l01234" name="l01234"></a><span class="lineno"> 1234</span>  }</div>
+<div class="line"><a id="l01235" name="l01235"></a><span class="lineno"> 1235</span> </div>
+<div class="line"><a id="l01236" name="l01236"></a><span class="lineno"> 1236</span>  <span class="keywordflow">for</span> (<span class="keyword">const</span> <span class="keyword">auto</span> *leaderIt : directAliases) {</div>
+<div class="line"><a id="l01237" name="l01237"></a><span class="lineno"> 1237</span>    <span class="keywordflow">if</span> (!leaderIt-&gt;isLeader()) {</div>
+<div class="line"><a id="l01238" name="l01238"></a><span class="lineno"> 1238</span>      <span class="keywordflow">continue</span>;</div>
+<div class="line"><a id="l01239" name="l01239"></a><span class="lineno"> 1239</span>    }</div>
+<div class="line"><a id="l01240" name="l01240"></a><span class="lineno"> 1240</span>    std::vector&lt;SourceRef&gt; translatedAliases;</div>
+<div class="line"><a id="l01241" name="l01241"></a><span class="lineno"> 1241</span>    <span class="keywordflow">for</span> (<span class="keyword">auto</span> memberIt = directAliases.member_begin(*leaderIt);</div>
+<div class="line"><a id="l01242" name="l01242"></a><span class="lineno"> 1242</span>         memberIt != directAliases.member_end(); ++memberIt) {</div>
+<div class="line"><a id="l01243" name="l01243"></a><span class="lineno"> 1243</span>      <span class="keyword">auto</span> translated = <a class="code hl_function" href="namespacellzk.html#a74d6f194169ab95bacb544cab669efd9">translateRef</a>(*memberIt, identityTranslations);</div>
+<div class="line"><a id="l01244" name="l01244"></a><span class="lineno"> 1244</span>      <span class="keywordflow">if</span> (translated.size() != 1) {</div>
+<div class="line"><a id="l01245" name="l01245"></a><span class="lineno"> 1245</span>        <span class="keywordflow">continue</span>;</div>
+<div class="line"><a id="l01246" name="l01246"></a><span class="lineno"> 1246</span>      }</div>
+<div class="line"><a id="l01247" name="l01247"></a><span class="lineno"> 1247</span>      <span class="keyword">const</span> <a class="code hl_class" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;alias = *translated.begin();</div>
+<div class="line"><a id="l01248" name="l01248"></a><span class="lineno"> 1248</span>      <span class="keywordflow">if</span> (isExactStorageReference(alias)) {</div>
+<div class="line"><a id="l01249" name="l01249"></a><span class="lineno"> 1249</span>        translatedAliases.push_back(alias);</div>
+<div class="line"><a id="l01250" name="l01250"></a><span class="lineno"> 1250</span>      }</div>
+<div class="line"><a id="l01251" name="l01251"></a><span class="lineno"> 1251</span>    }</div>
+<div class="line"><a id="l01252" name="l01252"></a><span class="lineno"> 1252</span>    <span class="keywordflow">if</span> (translatedAliases.empty()) {</div>
+<div class="line"><a id="l01253" name="l01253"></a><span class="lineno"> 1253</span>      <span class="keywordflow">continue</span>;</div>
+<div class="line"><a id="l01254" name="l01254"></a><span class="lineno"> 1254</span>    }</div>
+<div class="line"><a id="l01255" name="l01255"></a><span class="lineno"> 1255</span>    <span class="keyword">const</span> <a class="code hl_class" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;leader = translatedAliases.front();</div>
+<div class="line"><a id="l01256" name="l01256"></a><span class="lineno"> 1256</span>    res.directAliases.insert(leader);</div>
+<div class="line"><a id="l01257" name="l01257"></a><span class="lineno"> 1257</span>    <span class="keywordflow">for</span> (<span class="keyword">const</span> <a class="code hl_class" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;alias : llvm::drop_begin(translatedAliases)) {</div>
+<div class="line"><a id="l01258" name="l01258"></a><span class="lineno"> 1258</span>      res.directAliases.unionSets(leader, alias);</div>
 <div class="line"><a id="l01259" name="l01259"></a><span class="lineno"> 1259</span>    }</div>
-<div class="line"><a id="l01260" name="l01260"></a><span class="lineno"> 1260</span>    <span class="keyword">const</span> <a class="code hl_class" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;leader = translatedAliases.front();</div>
-<div class="line"><a id="l01261" name="l01261"></a><span class="lineno"> 1261</span>    res.directAliases.insert(leader);</div>
-<div class="line"><a id="l01262" name="l01262"></a><span class="lineno"> 1262</span>    <span class="keywordflow">for</span> (<span class="keyword">const</span> <a class="code hl_class" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;alias : llvm::drop_begin(translatedAliases)) {</div>
-<div class="line"><a id="l01263" name="l01263"></a><span class="lineno"> 1263</span>      res.directAliases.unionSets(leader, alias);</div>
-<div class="line"><a id="l01264" name="l01264"></a><span class="lineno"> 1264</span>    }</div>
-<div class="line"><a id="l01265" name="l01265"></a><span class="lineno"> 1265</span>  }</div>
-<div class="line"><a id="l01266" name="l01266"></a><span class="lineno"> 1266</span> </div>
-<div class="line"><a id="l01267" name="l01267"></a><span class="lineno"> 1267</span>  <span class="comment">// Translate ref2Val as well</span></div>
-<div class="line"><a id="l01268" name="l01268"></a><span class="lineno"> 1268</span>  <span class="keywordflow">for</span> (<span class="keyword">const</span> <span class="keyword">auto</span> &amp;[ref, vals] : ref2Val) {</div>
-<div class="line"><a id="l01269" name="l01269"></a><span class="lineno"> 1269</span>    <span class="keywordflow">for</span> (<span class="keyword">const</span> <span class="keyword">auto</span> &amp;translatedRef : getTranslatedRefs(ref)) {</div>
-<div class="line"><a id="l01270" name="l01270"></a><span class="lineno"> 1270</span>      res.ref2Val[translatedRef].insert(vals.begin(), vals.end());</div>
-<div class="line"><a id="l01271" name="l01271"></a><span class="lineno"> 1271</span>    }</div>
-<div class="line"><a id="l01272" name="l01272"></a><span class="lineno"> 1272</span>  }</div>
-<div class="line"><a id="l01273" name="l01273"></a><span class="lineno"> 1273</span> </div>
-<div class="line"><a id="l01274" name="l01274"></a><span class="lineno"> 1274</span>  res.buildQueryIndex();</div>
-<div class="line"><a id="l01275" name="l01275"></a><span class="lineno"> 1275</span>  <span class="keywordflow">return</span> res;</div>
-<div class="line"><a id="l01276" name="l01276"></a><span class="lineno"> 1276</span>}</div>
+<div class="line"><a id="l01260" name="l01260"></a><span class="lineno"> 1260</span>  }</div>
+<div class="line"><a id="l01261" name="l01261"></a><span class="lineno"> 1261</span> </div>
+<div class="line"><a id="l01262" name="l01262"></a><span class="lineno"> 1262</span>  <span class="comment">// Translate ref2Val as well</span></div>
+<div class="line"><a id="l01263" name="l01263"></a><span class="lineno"> 1263</span>  <span class="keywordflow">for</span> (<span class="keyword">const</span> <span class="keyword">auto</span> &amp;[ref, vals] : ref2Val) {</div>
+<div class="line"><a id="l01264" name="l01264"></a><span class="lineno"> 1264</span>    <span class="keywordflow">for</span> (<span class="keyword">const</span> <span class="keyword">auto</span> &amp;translatedRef : getTranslatedRefs(ref)) {</div>
+<div class="line"><a id="l01265" name="l01265"></a><span class="lineno"> 1265</span>      res.ref2Val[translatedRef].insert(vals.begin(), vals.end());</div>
+<div class="line"><a id="l01266" name="l01266"></a><span class="lineno"> 1266</span>    }</div>
+<div class="line"><a id="l01267" name="l01267"></a><span class="lineno"> 1267</span>  }</div>
+<div class="line"><a id="l01268" name="l01268"></a><span class="lineno"> 1268</span> </div>
+<div class="line"><a id="l01269" name="l01269"></a><span class="lineno"> 1269</span>  res.buildQueryIndex();</div>
+<div class="line"><a id="l01270" name="l01270"></a><span class="lineno"> 1270</span>  <span class="keywordflow">return</span> res;</div>
+<div class="line"><a id="l01271" name="l01271"></a><span class="lineno"> 1271</span>}</div>
 </div>
-<div class="line"><a id="l01277" name="l01277"></a><span class="lineno"> 1277</span> </div>
-<div class="foldopen" id="foldopen01278" data-start="{" data-end="}">
-<div class="line"><a id="l01278" name="l01278"></a><span class="lineno"><a class="line" href="classllzk_1_1ConstraintDependencyGraph.html#ae6007688590c007607a6aa4e82872766"> 1278</a></span><a class="code hl_class" href="classllzk_1_1SourceRefSet.html">SourceRefSet</a> <a class="code hl_function" href="classllzk_1_1ConstraintDependencyGraph.html#ae6007688590c007607a6aa4e82872766">ConstraintDependencyGraph::getConstrainingValues</a>(<span class="keyword">const</span> <a class="code hl_class" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;ref)<span class="keyword"> const </span>{</div>
-<div class="line"><a id="l01279" name="l01279"></a><span class="lineno"> 1279</span>  <a class="code hl_class" href="classllzk_1_1SourceRefSet.html">SourceRefSet</a> res;</div>
-<div class="line"><a id="l01280" name="l01280"></a><span class="lineno"> 1280</span>  <a class="code hl_class" href="classllzk_1_1SourceRefSet.html">SourceRefSet</a> visited = {ref};</div>
-<div class="line"><a id="l01281" name="l01281"></a><span class="lineno"> 1281</span>  <span class="comment">// Remember the first group member until a different source reaches its reverse edge.</span></div>
-<div class="line"><a id="l01282" name="l01282"></a><span class="lineno"> 1282</span>  DenseMap&lt;unsigned, const SourceRef *&gt; expandedGroups;</div>
-<div class="line"><a id="l01283" name="l01283"></a><span class="lineno"> 1283</span>  SmallVector&lt;SourceRef&gt; worklist = {ref};</div>
-<div class="line"><a id="l01284" name="l01284"></a><span class="lineno"> 1284</span> </div>
-<div class="line"><a id="l01285" name="l01285"></a><span class="lineno"> 1285</span>  <span class="keyword">auto</span> visitTarget = [&amp;](<span class="keyword">const</span> <a class="code hl_class" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;target, <span class="keyword">const</span> <a class="code hl_class" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;selectedTarget) {</div>
-<div class="line"><a id="l01286" name="l01286"></a><span class="lineno"> 1286</span>    <span class="keywordflow">if</span> (visited.insert(selectedTarget).second) {</div>
-<div class="line"><a id="l01287" name="l01287"></a><span class="lineno"> 1287</span>      worklist.push_back(selectedTarget);</div>
-<div class="line"><a id="l01288" name="l01288"></a><span class="lineno"> 1288</span>    }</div>
-<div class="line"><a id="l01289" name="l01289"></a><span class="lineno"> 1289</span>    <span class="keywordflow">if</span> (!containsSelection(ref, selectedTarget) &amp;&amp; !containsSelection(selectedTarget, ref)) {</div>
-<div class="line"><a id="l01290" name="l01290"></a><span class="lineno"> 1290</span>      res.insert(selectedTarget);</div>
-<div class="line"><a id="l01291" name="l01291"></a><span class="lineno"> 1291</span>    }</div>
-<div class="line"><a id="l01292" name="l01292"></a><span class="lineno"> 1292</span>    <span class="keywordflow">if</span> (<span class="keyword">auto</span> it = constantSets.find(target); it != constantSets.end()) {</div>
-<div class="line"><a id="l01293" name="l01293"></a><span class="lineno"> 1293</span>      res.insert(it-&gt;second.begin(), it-&gt;second.end());</div>
-<div class="line"><a id="l01294" name="l01294"></a><span class="lineno"> 1294</span>    }</div>
-<div class="line"><a id="l01295" name="l01295"></a><span class="lineno"> 1295</span>  };</div>
-<div class="line"><a id="l01296" name="l01296"></a><span class="lineno"> 1296</span> </div>
-<div class="line"><a id="l01297" name="l01297"></a><span class="lineno"> 1297</span>  <span class="comment">// Overlapping aggregate ranges can bridge otherwise distinct equivalence sets. Follow those</span></div>
-<div class="line"><a id="l01298" name="l01298"></a><span class="lineno"> 1298</span>  <span class="comment">// bridges transitively so that, for example, `out[2] == child.out[2]` and a child constraint on</span></div>
-<div class="line"><a id="l01299" name="l01299"></a><span class="lineno"> 1299</span>  <span class="comment">// `child.out[0:N]` connect `out[2]` to the child&#39;s inputs.</span></div>
-<div class="line"><a id="l01300" name="l01300"></a><span class="lineno"> 1300</span>  <span class="keywordflow">while</span> (!worklist.empty()) {</div>
-<div class="line"><a id="l01301" name="l01301"></a><span class="lineno"> 1301</span>    <span class="keyword">const</span> <a class="code hl_class" href="classllzk_1_1SourceRef.html">SourceRef</a> selection = worklist.pop_back_val();</div>
-<div class="line"><a id="l01302" name="l01302"></a><span class="lineno"> 1302</span>    <span class="keyword">const</span> <span class="keywordtype">bool</span> includeDescendants = llvm::isa&lt;ArrayType, StructType, PodType&gt;(selection.<a class="code hl_function" href="classllzk_1_1SourceRef.html#af9c7c7c33bb4c85ade8ccca472476314">getType</a>());</div>
-<div class="line"><a id="l01303" name="l01303"></a><span class="lineno"> 1303</span>    <span class="keyword">auto</span> currRef = FailureOr&lt;SourceRef&gt;(selection);</div>
-<div class="line"><a id="l01304" name="l01304"></a><span class="lineno"> 1304</span>    <span class="keywordflow">while</span> (succeeded(currRef)) {</div>
-<div class="line"><a id="l01305" name="l01305"></a><span class="lineno"> 1305</span>      <span class="comment">// Visiting a parent for its constraints does not select its other descendants.</span></div>
-<div class="line"><a id="l01306" name="l01306"></a><span class="lineno"> 1306</span>      <span class="comment">// Keep parents out of visited so a later edge can still select the whole aggregate.</span></div>
-<div class="line"><a id="l01307" name="l01307"></a><span class="lineno"> 1307</span>      <span class="keyword">const</span> <span class="keywordtype">bool</span> expandDescendants = includeDescendants &amp;&amp; *currRef == selection;</div>
-<div class="line"><a id="l01308" name="l01308"></a><span class="lineno"> 1308</span> </div>
-<div class="line"><a id="l01309" name="l01309"></a><span class="lineno"> 1309</span>      forEachQuerySource(*currRef, expandDescendants, [&amp;](<span class="keyword">const</span> <a class="code hl_class" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;<a class="code hl_variable" href="LICENSE_8txt.html#a40e859b9aaa2d8657227ee008c8a6c7b">source</a>) {</div>
-<div class="line"><a id="l01310" name="l01310"></a><span class="lineno"> 1310</span>        <span class="keywordflow">if</span> (<span class="keyword">auto</span> constIt = constantSets.find(<a class="code hl_variable" href="LICENSE_8txt.html#a40e859b9aaa2d8657227ee008c8a6c7b">source</a>); constIt != constantSets.end()) {</div>
-<div class="line"><a id="l01311" name="l01311"></a><span class="lineno"> 1311</span>          res.insert(constIt-&gt;second.begin(), constIt-&gt;second.end());</div>
-<div class="line"><a id="l01312" name="l01312"></a><span class="lineno"> 1312</span>        }</div>
-<div class="line"><a id="l01313" name="l01313"></a><span class="lineno"> 1313</span>        <span class="keyword">auto</span> it = dependencyEdges.find(<a class="code hl_variable" href="LICENSE_8txt.html#a40e859b9aaa2d8657227ee008c8a6c7b">source</a>);</div>
-<div class="line"><a id="l01314" name="l01314"></a><span class="lineno"> 1314</span>        <span class="keywordflow">if</span> (it == dependencyEdges.end()) {</div>
-<div class="line"><a id="l01315" name="l01315"></a><span class="lineno"> 1315</span>          <span class="keywordflow">return</span>;</div>
-<div class="line"><a id="l01316" name="l01316"></a><span class="lineno"> 1316</span>        }</div>
-<div class="line"><a id="l01317" name="l01317"></a><span class="lineno"> 1317</span>        <span class="keywordflow">for</span> (<span class="keyword">const</span> <span class="keyword">auto</span> &amp;[target, elementwise] : it-&gt;second.pairs) {</div>
-<div class="line"><a id="l01318" name="l01318"></a><span class="lineno"> 1318</span>          <span class="keywordflow">if</span> (!elementwise) {</div>
-<div class="line"><a id="l01319" name="l01319"></a><span class="lineno"> 1319</span>            visitTarget(target, target);</div>
-<div class="line"><a id="l01320" name="l01320"></a><span class="lineno"> 1320</span>          } <span class="keywordflow">else</span> <span class="keywordflow">if</span> (<span class="keyword">auto</span> narrowed = target.<a class="code hl_function" href="classllzk_1_1SourceRef.html#a21019141033a4239c74cb90f25769309">intersectElementwiseIndices</a>(<a class="code hl_variable" href="LICENSE_8txt.html#a40e859b9aaa2d8657227ee008c8a6c7b">source</a>, *currRef)) {</div>
-<div class="line"><a id="l01321" name="l01321"></a><span class="lineno"> 1321</span>            visitTarget(target, *narrowed);</div>
-<div class="line"><a id="l01322" name="l01322"></a><span class="lineno"> 1322</span>          }</div>
-<div class="line"><a id="l01323" name="l01323"></a><span class="lineno"> 1323</span>        }</div>
-<div class="line"><a id="l01324" name="l01324"></a><span class="lineno"> 1324</span>        <span class="keywordflow">for</span> (<span class="keywordtype">unsigned</span> group : it-&gt;second.groups) {</div>
-<div class="line"><a id="l01325" name="l01325"></a><span class="lineno"> 1325</span>          <span class="keyword">auto</span> [first, inserted] = expandedGroups.try_emplace(group, &amp;<a class="code hl_variable" href="LICENSE_8txt.html#a40e859b9aaa2d8657227ee008c8a6c7b">source</a>);</div>
-<div class="line"><a id="l01326" name="l01326"></a><span class="lineno"> 1326</span>          <span class="keywordflow">if</span> (inserted) {</div>
-<div class="line"><a id="l01327" name="l01327"></a><span class="lineno"> 1327</span>            <span class="keywordflow">for</span> (<span class="keyword">const</span> <a class="code hl_class" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;target : dependencyGroups[group]) {</div>
-<div class="line"><a id="l01328" name="l01328"></a><span class="lineno"> 1328</span>              <span class="keywordflow">if</span> (target != <a class="code hl_variable" href="LICENSE_8txt.html#a40e859b9aaa2d8657227ee008c8a6c7b">source</a>) {</div>
-<div class="line"><a id="l01329" name="l01329"></a><span class="lineno"> 1329</span>                visitTarget(target, target);</div>
-<div class="line"><a id="l01330" name="l01330"></a><span class="lineno"> 1330</span>              }</div>
-<div class="line"><a id="l01331" name="l01331"></a><span class="lineno"> 1331</span>            }</div>
-<div class="line"><a id="l01332" name="l01332"></a><span class="lineno"> 1332</span>          } <span class="keywordflow">else</span> <span class="keywordflow">if</span> (first-&gt;second &amp;&amp; first-&gt;second != &amp;<a class="code hl_variable" href="LICENSE_8txt.html#a40e859b9aaa2d8657227ee008c8a6c7b">source</a>) {</div>
-<div class="line"><a id="l01333" name="l01333"></a><span class="lineno"> 1333</span>            visitTarget(*first-&gt;second, *first-&gt;second);</div>
-<div class="line"><a id="l01334" name="l01334"></a><span class="lineno"> 1334</span>            first-&gt;second = <span class="keyword">nullptr</span>;</div>
-<div class="line"><a id="l01335" name="l01335"></a><span class="lineno"> 1335</span>          }</div>
-<div class="line"><a id="l01336" name="l01336"></a><span class="lineno"> 1336</span>        }</div>
-<div class="line"><a id="l01337" name="l01337"></a><span class="lineno"> 1337</span>      });</div>
-<div class="line"><a id="l01338" name="l01338"></a><span class="lineno"> 1338</span>      <span class="comment">// Constraints on a parent also constrain aggregate-valued and scalar descendants.</span></div>
-<div class="line"><a id="l01339" name="l01339"></a><span class="lineno"> 1339</span>      currRef = currRef-&gt;<a class="code hl_function" href="classllzk_1_1SourceRef.html#a27874a79324b85ff7aa1ebed0d90e313">getParentPrefix</a>();</div>
-<div class="line"><a id="l01340" name="l01340"></a><span class="lineno"> 1340</span>    }</div>
-<div class="line"><a id="l01341" name="l01341"></a><span class="lineno"> 1341</span>  }</div>
-<div class="line"><a id="l01342" name="l01342"></a><span class="lineno"> 1342</span> </div>
-<div class="line"><a id="l01343" name="l01343"></a><span class="lineno"> 1343</span>  <span class="keyword">auto</span> root = ref.<a class="code hl_function" href="classllzk_1_1SourceRef.html#ae77745b0ef066aded6e384055f75c8f1">getRoot</a>();</div>
-<div class="line"><a id="l01344" name="l01344"></a><span class="lineno"> 1344</span>  <a class="code hl_class" href="classllzk_1_1component_1_1StructDefOp.html">StructDefOp</a> queriedStruct =</div>
-<div class="line"><a id="l01345" name="l01345"></a><span class="lineno"> 1345</span>      succeeded(root) ? root-&gt;getParentRegion()-&gt;getParentOfType&lt;<a class="code hl_class" href="classllzk_1_1component_1_1StructDefOp.html">StructDefOp</a>&gt;() : <span class="keyword">nullptr</span>;</div>
-<div class="line"><a id="l01346" name="l01346"></a><span class="lineno"> 1346</span>  <span class="keyword">auto</span> rankAlias = [queriedStruct](<span class="keyword">const</span> <a class="code hl_class" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;candidate) {</div>
-<div class="line"><a id="l01347" name="l01347"></a><span class="lineno"> 1347</span>    <span class="keywordflow">if</span> (candidate.isBlockArgument() &amp;&amp; *candidate.getInputNum() &gt; 0) {</div>
-<div class="line"><a id="l01348" name="l01348"></a><span class="lineno"> 1348</span>      <span class="keyword">auto</span> candidateRoot = candidate.getRoot();</div>
-<div class="line"><a id="l01349" name="l01349"></a><span class="lineno"> 1349</span>      <span class="keyword">auto</span> candidateStruct = succeeded(candidateRoot)</div>
-<div class="line"><a id="l01350" name="l01350"></a><span class="lineno"> 1350</span>                                 ? candidateRoot-&gt;getParentRegion()-&gt;getParentOfType&lt;<a class="code hl_class" href="classllzk_1_1component_1_1StructDefOp.html">StructDefOp</a>&gt;()</div>
-<div class="line"><a id="l01351" name="l01351"></a><span class="lineno"> 1351</span>                                 : <span class="keyword">nullptr</span>;</div>
-<div class="line"><a id="l01352" name="l01352"></a><span class="lineno"> 1352</span>      <span class="keywordflow">return</span> candidateStruct == queriedStruct ? 0 : 1;</div>
-<div class="line"><a id="l01353" name="l01353"></a><span class="lineno"> 1353</span>    }</div>
-<div class="line"><a id="l01354" name="l01354"></a><span class="lineno"> 1354</span>    <span class="keywordflow">if</span> (candidate.isCreateStructOp()) {</div>
-<div class="line"><a id="l01355" name="l01355"></a><span class="lineno"> 1355</span>      <span class="keywordflow">return</span> 2;</div>
-<div class="line"><a id="l01356" name="l01356"></a><span class="lineno"> 1356</span>    }</div>
-<div class="line"><a id="l01357" name="l01357"></a><span class="lineno"> 1357</span>    <span class="keywordflow">if</span> (candidate.isBlockArgument()) {</div>
-<div class="line"><a id="l01358" name="l01358"></a><span class="lineno"> 1358</span>      <span class="keywordflow">return</span> 3;</div>
-<div class="line"><a id="l01359" name="l01359"></a><span class="lineno"> 1359</span>    }</div>
-<div class="line"><a id="l01360" name="l01360"></a><span class="lineno"> 1360</span>    <span class="keywordflow">return</span> 4;</div>
-<div class="line"><a id="l01361" name="l01361"></a><span class="lineno"> 1361</span>  };</div>
-<div class="line"><a id="l01362" name="l01362"></a><span class="lineno"> 1362</span>  <span class="comment">// Rank each reached alias class once, using the query&#39;s struct to prefer its inputs.</span></div>
-<div class="line"><a id="l01363" name="l01363"></a><span class="lineno"> 1363</span>  DenseMap&lt;const SourceRef *, const SourceRef *&gt; preferredAliases;</div>
-<div class="line"><a id="l01364" name="l01364"></a><span class="lineno"> 1364</span>  <span class="keyword">auto</span> getPreferredAlias = [&amp;](<span class="keyword">const</span> <a class="code hl_class" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;candidate) -&gt; <span class="keyword">const</span> <a class="code hl_class" href="classllzk_1_1SourceRef.html">SourceRef</a> * {</div>
-<div class="line"><a id="l01365" name="l01365"></a><span class="lineno"> 1365</span>    <span class="keyword">auto</span> leader = directAliases.findLeader(candidate);</div>
-<div class="line"><a id="l01366" name="l01366"></a><span class="lineno"> 1366</span>    <span class="keywordflow">if</span> (leader == directAliases.member_end()) {</div>
-<div class="line"><a id="l01367" name="l01367"></a><span class="lineno"> 1367</span>      <span class="keywordflow">return</span> <span class="keyword">nullptr</span>;</div>
-<div class="line"><a id="l01368" name="l01368"></a><span class="lineno"> 1368</span>    }</div>
-<div class="line"><a id="l01369" name="l01369"></a><span class="lineno"> 1369</span>    <span class="keyword">auto</span> [it, inserted] = preferredAliases.try_emplace(&amp;*leader, &amp;*leader);</div>
-<div class="line"><a id="l01370" name="l01370"></a><span class="lineno"> 1370</span>    <span class="keywordflow">if</span> (inserted) {</div>
-<div class="line"><a id="l01371" name="l01371"></a><span class="lineno"> 1371</span>      <span class="keyword">const</span> <a class="code hl_class" href="classllzk_1_1SourceRef.html">SourceRef</a> *preferred = &amp;*leader;</div>
-<div class="line"><a id="l01372" name="l01372"></a><span class="lineno"> 1372</span>      <span class="keywordtype">int</span> bestRank = rankAlias(*preferred);</div>
-<div class="line"><a id="l01373" name="l01373"></a><span class="lineno"> 1373</span>      <span class="keywordflow">for</span> (<span class="keyword">auto</span> member = leader; member != directAliases.member_end(); ++member) {</div>
-<div class="line"><a id="l01374" name="l01374"></a><span class="lineno"> 1374</span>        <span class="keywordtype">int</span> rank = rankAlias(*member);</div>
-<div class="line"><a id="l01375" name="l01375"></a><span class="lineno"> 1375</span>        <span class="keywordflow">if</span> (rank &lt; bestRank || (rank == bestRank &amp;&amp; *member &lt; *preferred)) {</div>
-<div class="line"><a id="l01376" name="l01376"></a><span class="lineno"> 1376</span>          preferred = &amp;*member;</div>
-<div class="line"><a id="l01377" name="l01377"></a><span class="lineno"> 1377</span>          bestRank = rank;</div>
-<div class="line"><a id="l01378" name="l01378"></a><span class="lineno"> 1378</span>        }</div>
-<div class="line"><a id="l01379" name="l01379"></a><span class="lineno"> 1379</span>      }</div>
-<div class="line"><a id="l01380" name="l01380"></a><span class="lineno"> 1380</span>      it-&gt;second = preferred;</div>
-<div class="line"><a id="l01381" name="l01381"></a><span class="lineno"> 1381</span>    }</div>
-<div class="line"><a id="l01382" name="l01382"></a><span class="lineno"> 1382</span>    <span class="keywordflow">return</span> it-&gt;second;</div>
+<div class="line"><a id="l01272" name="l01272"></a><span class="lineno"> 1272</span> </div>
+<div class="foldopen" id="foldopen01273" data-start="{" data-end="}">
+<div class="line"><a id="l01273" name="l01273"></a><span class="lineno"><a class="line" href="classllzk_1_1ConstraintDependencyGraph.html#ae6007688590c007607a6aa4e82872766"> 1273</a></span><a class="code hl_class" href="classllzk_1_1SourceRefSet.html">SourceRefSet</a> <a class="code hl_function" href="classllzk_1_1ConstraintDependencyGraph.html#ae6007688590c007607a6aa4e82872766">ConstraintDependencyGraph::getConstrainingValues</a>(<span class="keyword">const</span> <a class="code hl_class" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;ref)<span class="keyword"> const </span>{</div>
+<div class="line"><a id="l01274" name="l01274"></a><span class="lineno"> 1274</span>  <a class="code hl_class" href="classllzk_1_1SourceRefSet.html">SourceRefSet</a> res;</div>
+<div class="line"><a id="l01275" name="l01275"></a><span class="lineno"> 1275</span>  <a class="code hl_class" href="classllzk_1_1SourceRefSet.html">SourceRefSet</a> visited = {ref};</div>
+<div class="line"><a id="l01276" name="l01276"></a><span class="lineno"> 1276</span>  <span class="comment">// Remember the first group member until a different source reaches its reverse edge.</span></div>
+<div class="line"><a id="l01277" name="l01277"></a><span class="lineno"> 1277</span>  DenseMap&lt;unsigned, const SourceRef *&gt; expandedGroups;</div>
+<div class="line"><a id="l01278" name="l01278"></a><span class="lineno"> 1278</span>  SmallVector&lt;SourceRef&gt; worklist = {ref};</div>
+<div class="line"><a id="l01279" name="l01279"></a><span class="lineno"> 1279</span> </div>
+<div class="line"><a id="l01280" name="l01280"></a><span class="lineno"> 1280</span>  <span class="keyword">auto</span> visitTarget = [&amp;](<span class="keyword">const</span> <a class="code hl_class" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;target, <span class="keyword">const</span> <a class="code hl_class" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;selectedTarget) {</div>
+<div class="line"><a id="l01281" name="l01281"></a><span class="lineno"> 1281</span>    <span class="keywordflow">if</span> (visited.insert(selectedTarget).second) {</div>
+<div class="line"><a id="l01282" name="l01282"></a><span class="lineno"> 1282</span>      worklist.push_back(selectedTarget);</div>
+<div class="line"><a id="l01283" name="l01283"></a><span class="lineno"> 1283</span>    }</div>
+<div class="line"><a id="l01284" name="l01284"></a><span class="lineno"> 1284</span>    <span class="keywordflow">if</span> (!containsSelection(ref, selectedTarget) &amp;&amp; !containsSelection(selectedTarget, ref)) {</div>
+<div class="line"><a id="l01285" name="l01285"></a><span class="lineno"> 1285</span>      res.insert(selectedTarget);</div>
+<div class="line"><a id="l01286" name="l01286"></a><span class="lineno"> 1286</span>    }</div>
+<div class="line"><a id="l01287" name="l01287"></a><span class="lineno"> 1287</span>    <span class="keywordflow">if</span> (<span class="keyword">auto</span> it = constantSets.find(target); it != constantSets.end()) {</div>
+<div class="line"><a id="l01288" name="l01288"></a><span class="lineno"> 1288</span>      res.insert(it-&gt;second.begin(), it-&gt;second.end());</div>
+<div class="line"><a id="l01289" name="l01289"></a><span class="lineno"> 1289</span>    }</div>
+<div class="line"><a id="l01290" name="l01290"></a><span class="lineno"> 1290</span>  };</div>
+<div class="line"><a id="l01291" name="l01291"></a><span class="lineno"> 1291</span> </div>
+<div class="line"><a id="l01292" name="l01292"></a><span class="lineno"> 1292</span>  <span class="comment">// Overlapping aggregate ranges can bridge otherwise distinct equivalence sets. Follow those</span></div>
+<div class="line"><a id="l01293" name="l01293"></a><span class="lineno"> 1293</span>  <span class="comment">// bridges transitively so that, for example, `out[2] == child.out[2]` and a child constraint on</span></div>
+<div class="line"><a id="l01294" name="l01294"></a><span class="lineno"> 1294</span>  <span class="comment">// `child.out[0:N]` connect `out[2]` to the child&#39;s inputs.</span></div>
+<div class="line"><a id="l01295" name="l01295"></a><span class="lineno"> 1295</span>  <span class="keywordflow">while</span> (!worklist.empty()) {</div>
+<div class="line"><a id="l01296" name="l01296"></a><span class="lineno"> 1296</span>    <span class="keyword">const</span> <a class="code hl_class" href="classllzk_1_1SourceRef.html">SourceRef</a> selection = worklist.pop_back_val();</div>
+<div class="line"><a id="l01297" name="l01297"></a><span class="lineno"> 1297</span>    <span class="keyword">const</span> <span class="keywordtype">bool</span> includeDescendants = llvm::isa&lt;ArrayType, StructType, PodType&gt;(selection.<a class="code hl_function" href="classllzk_1_1SourceRef.html#af9c7c7c33bb4c85ade8ccca472476314">getType</a>());</div>
+<div class="line"><a id="l01298" name="l01298"></a><span class="lineno"> 1298</span>    <span class="keyword">auto</span> currRef = FailureOr&lt;SourceRef&gt;(selection);</div>
+<div class="line"><a id="l01299" name="l01299"></a><span class="lineno"> 1299</span>    <span class="keywordflow">while</span> (succeeded(currRef)) {</div>
+<div class="line"><a id="l01300" name="l01300"></a><span class="lineno"> 1300</span>      <span class="comment">// Visiting a parent for its constraints does not select its other descendants.</span></div>
+<div class="line"><a id="l01301" name="l01301"></a><span class="lineno"> 1301</span>      <span class="comment">// Keep parents out of visited so a later edge can still select the whole aggregate.</span></div>
+<div class="line"><a id="l01302" name="l01302"></a><span class="lineno"> 1302</span>      <span class="keyword">const</span> <span class="keywordtype">bool</span> expandDescendants = includeDescendants &amp;&amp; *currRef == selection;</div>
+<div class="line"><a id="l01303" name="l01303"></a><span class="lineno"> 1303</span> </div>
+<div class="line"><a id="l01304" name="l01304"></a><span class="lineno"> 1304</span>      forEachQuerySource(*currRef, expandDescendants, [&amp;](<span class="keyword">const</span> <a class="code hl_class" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;<a class="code hl_variable" href="LICENSE_8txt.html#a40e859b9aaa2d8657227ee008c8a6c7b">source</a>) {</div>
+<div class="line"><a id="l01305" name="l01305"></a><span class="lineno"> 1305</span>        <span class="keywordflow">if</span> (<span class="keyword">auto</span> constIt = constantSets.find(<a class="code hl_variable" href="LICENSE_8txt.html#a40e859b9aaa2d8657227ee008c8a6c7b">source</a>); constIt != constantSets.end()) {</div>
+<div class="line"><a id="l01306" name="l01306"></a><span class="lineno"> 1306</span>          res.insert(constIt-&gt;second.begin(), constIt-&gt;second.end());</div>
+<div class="line"><a id="l01307" name="l01307"></a><span class="lineno"> 1307</span>        }</div>
+<div class="line"><a id="l01308" name="l01308"></a><span class="lineno"> 1308</span>        <span class="keyword">auto</span> it = dependencyEdges.find(<a class="code hl_variable" href="LICENSE_8txt.html#a40e859b9aaa2d8657227ee008c8a6c7b">source</a>);</div>
+<div class="line"><a id="l01309" name="l01309"></a><span class="lineno"> 1309</span>        <span class="keywordflow">if</span> (it == dependencyEdges.end()) {</div>
+<div class="line"><a id="l01310" name="l01310"></a><span class="lineno"> 1310</span>          <span class="keywordflow">return</span>;</div>
+<div class="line"><a id="l01311" name="l01311"></a><span class="lineno"> 1311</span>        }</div>
+<div class="line"><a id="l01312" name="l01312"></a><span class="lineno"> 1312</span>        <span class="keywordflow">for</span> (<span class="keyword">const</span> <span class="keyword">auto</span> &amp;[target, elementwise] : it-&gt;second.pairs) {</div>
+<div class="line"><a id="l01313" name="l01313"></a><span class="lineno"> 1313</span>          <span class="keywordflow">if</span> (!elementwise) {</div>
+<div class="line"><a id="l01314" name="l01314"></a><span class="lineno"> 1314</span>            visitTarget(target, target);</div>
+<div class="line"><a id="l01315" name="l01315"></a><span class="lineno"> 1315</span>          } <span class="keywordflow">else</span> <span class="keywordflow">if</span> (<span class="keyword">auto</span> narrowed = target.<a class="code hl_function" href="classllzk_1_1SourceRef.html#a21019141033a4239c74cb90f25769309">intersectElementwiseIndices</a>(<a class="code hl_variable" href="LICENSE_8txt.html#a40e859b9aaa2d8657227ee008c8a6c7b">source</a>, *currRef)) {</div>
+<div class="line"><a id="l01316" name="l01316"></a><span class="lineno"> 1316</span>            visitTarget(target, *narrowed);</div>
+<div class="line"><a id="l01317" name="l01317"></a><span class="lineno"> 1317</span>          }</div>
+<div class="line"><a id="l01318" name="l01318"></a><span class="lineno"> 1318</span>        }</div>
+<div class="line"><a id="l01319" name="l01319"></a><span class="lineno"> 1319</span>        <span class="keywordflow">for</span> (<span class="keywordtype">unsigned</span> group : it-&gt;second.groups) {</div>
+<div class="line"><a id="l01320" name="l01320"></a><span class="lineno"> 1320</span>          <span class="keyword">auto</span> [first, inserted] = expandedGroups.try_emplace(group, &amp;<a class="code hl_variable" href="LICENSE_8txt.html#a40e859b9aaa2d8657227ee008c8a6c7b">source</a>);</div>
+<div class="line"><a id="l01321" name="l01321"></a><span class="lineno"> 1321</span>          <span class="keywordflow">if</span> (inserted) {</div>
+<div class="line"><a id="l01322" name="l01322"></a><span class="lineno"> 1322</span>            <span class="keywordflow">for</span> (<span class="keyword">const</span> <a class="code hl_class" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;target : dependencyGroups[group]) {</div>
+<div class="line"><a id="l01323" name="l01323"></a><span class="lineno"> 1323</span>              <span class="keywordflow">if</span> (target != <a class="code hl_variable" href="LICENSE_8txt.html#a40e859b9aaa2d8657227ee008c8a6c7b">source</a>) {</div>
+<div class="line"><a id="l01324" name="l01324"></a><span class="lineno"> 1324</span>                visitTarget(target, target);</div>
+<div class="line"><a id="l01325" name="l01325"></a><span class="lineno"> 1325</span>              }</div>
+<div class="line"><a id="l01326" name="l01326"></a><span class="lineno"> 1326</span>            }</div>
+<div class="line"><a id="l01327" name="l01327"></a><span class="lineno"> 1327</span>          } <span class="keywordflow">else</span> <span class="keywordflow">if</span> (first-&gt;second &amp;&amp; first-&gt;second != &amp;<a class="code hl_variable" href="LICENSE_8txt.html#a40e859b9aaa2d8657227ee008c8a6c7b">source</a>) {</div>
+<div class="line"><a id="l01328" name="l01328"></a><span class="lineno"> 1328</span>            visitTarget(*first-&gt;second, *first-&gt;second);</div>
+<div class="line"><a id="l01329" name="l01329"></a><span class="lineno"> 1329</span>            first-&gt;second = <span class="keyword">nullptr</span>;</div>
+<div class="line"><a id="l01330" name="l01330"></a><span class="lineno"> 1330</span>          }</div>
+<div class="line"><a id="l01331" name="l01331"></a><span class="lineno"> 1331</span>        }</div>
+<div class="line"><a id="l01332" name="l01332"></a><span class="lineno"> 1332</span>      });</div>
+<div class="line"><a id="l01333" name="l01333"></a><span class="lineno"> 1333</span>      <span class="comment">// Constraints on a parent also constrain aggregate-valued and scalar descendants.</span></div>
+<div class="line"><a id="l01334" name="l01334"></a><span class="lineno"> 1334</span>      currRef = currRef-&gt;<a class="code hl_function" href="classllzk_1_1SourceRef.html#a27874a79324b85ff7aa1ebed0d90e313">getParentPrefix</a>();</div>
+<div class="line"><a id="l01335" name="l01335"></a><span class="lineno"> 1335</span>    }</div>
+<div class="line"><a id="l01336" name="l01336"></a><span class="lineno"> 1336</span>  }</div>
+<div class="line"><a id="l01337" name="l01337"></a><span class="lineno"> 1337</span> </div>
+<div class="line"><a id="l01338" name="l01338"></a><span class="lineno"> 1338</span>  <span class="keyword">auto</span> root = ref.<a class="code hl_function" href="classllzk_1_1SourceRef.html#ae77745b0ef066aded6e384055f75c8f1">getRoot</a>();</div>
+<div class="line"><a id="l01339" name="l01339"></a><span class="lineno"> 1339</span>  <a class="code hl_class" href="classllzk_1_1component_1_1StructDefOp.html">StructDefOp</a> queriedStruct =</div>
+<div class="line"><a id="l01340" name="l01340"></a><span class="lineno"> 1340</span>      succeeded(root) ? root-&gt;getParentRegion()-&gt;getParentOfType&lt;<a class="code hl_class" href="classllzk_1_1component_1_1StructDefOp.html">StructDefOp</a>&gt;() : <span class="keyword">nullptr</span>;</div>
+<div class="line"><a id="l01341" name="l01341"></a><span class="lineno"> 1341</span>  <span class="keyword">auto</span> rankAlias = [queriedStruct](<span class="keyword">const</span> <a class="code hl_class" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;candidate) {</div>
+<div class="line"><a id="l01342" name="l01342"></a><span class="lineno"> 1342</span>    <span class="keywordflow">if</span> (candidate.isBlockArgument() &amp;&amp; *candidate.getInputNum() &gt; 0) {</div>
+<div class="line"><a id="l01343" name="l01343"></a><span class="lineno"> 1343</span>      <span class="keyword">auto</span> candidateRoot = candidate.getRoot();</div>
+<div class="line"><a id="l01344" name="l01344"></a><span class="lineno"> 1344</span>      <span class="keyword">auto</span> candidateStruct = succeeded(candidateRoot)</div>
+<div class="line"><a id="l01345" name="l01345"></a><span class="lineno"> 1345</span>                                 ? candidateRoot-&gt;getParentRegion()-&gt;getParentOfType&lt;<a class="code hl_class" href="classllzk_1_1component_1_1StructDefOp.html">StructDefOp</a>&gt;()</div>
+<div class="line"><a id="l01346" name="l01346"></a><span class="lineno"> 1346</span>                                 : <span class="keyword">nullptr</span>;</div>
+<div class="line"><a id="l01347" name="l01347"></a><span class="lineno"> 1347</span>      <span class="keywordflow">return</span> candidateStruct == queriedStruct ? 0 : 1;</div>
+<div class="line"><a id="l01348" name="l01348"></a><span class="lineno"> 1348</span>    }</div>
+<div class="line"><a id="l01349" name="l01349"></a><span class="lineno"> 1349</span>    <span class="keywordflow">if</span> (candidate.isCreateStructOp()) {</div>
+<div class="line"><a id="l01350" name="l01350"></a><span class="lineno"> 1350</span>      <span class="keywordflow">return</span> 2;</div>
+<div class="line"><a id="l01351" name="l01351"></a><span class="lineno"> 1351</span>    }</div>
+<div class="line"><a id="l01352" name="l01352"></a><span class="lineno"> 1352</span>    <span class="keywordflow">if</span> (candidate.isBlockArgument()) {</div>
+<div class="line"><a id="l01353" name="l01353"></a><span class="lineno"> 1353</span>      <span class="keywordflow">return</span> 3;</div>
+<div class="line"><a id="l01354" name="l01354"></a><span class="lineno"> 1354</span>    }</div>
+<div class="line"><a id="l01355" name="l01355"></a><span class="lineno"> 1355</span>    <span class="keywordflow">return</span> 4;</div>
+<div class="line"><a id="l01356" name="l01356"></a><span class="lineno"> 1356</span>  };</div>
+<div class="line"><a id="l01357" name="l01357"></a><span class="lineno"> 1357</span>  <span class="comment">// Rank each reached alias class once, using the query&#39;s struct to prefer its inputs.</span></div>
+<div class="line"><a id="l01358" name="l01358"></a><span class="lineno"> 1358</span>  DenseMap&lt;const SourceRef *, const SourceRef *&gt; preferredAliases;</div>
+<div class="line"><a id="l01359" name="l01359"></a><span class="lineno"> 1359</span>  <span class="keyword">auto</span> getPreferredAlias = [&amp;](<span class="keyword">const</span> <a class="code hl_class" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;candidate) -&gt; <span class="keyword">const</span> <a class="code hl_class" href="classllzk_1_1SourceRef.html">SourceRef</a> * {</div>
+<div class="line"><a id="l01360" name="l01360"></a><span class="lineno"> 1360</span>    <span class="keyword">auto</span> leader = directAliases.findLeader(candidate);</div>
+<div class="line"><a id="l01361" name="l01361"></a><span class="lineno"> 1361</span>    <span class="keywordflow">if</span> (leader == directAliases.member_end()) {</div>
+<div class="line"><a id="l01362" name="l01362"></a><span class="lineno"> 1362</span>      <span class="keywordflow">return</span> <span class="keyword">nullptr</span>;</div>
+<div class="line"><a id="l01363" name="l01363"></a><span class="lineno"> 1363</span>    }</div>
+<div class="line"><a id="l01364" name="l01364"></a><span class="lineno"> 1364</span>    <span class="keyword">auto</span> [it, inserted] = preferredAliases.try_emplace(&amp;*leader, &amp;*leader);</div>
+<div class="line"><a id="l01365" name="l01365"></a><span class="lineno"> 1365</span>    <span class="keywordflow">if</span> (inserted) {</div>
+<div class="line"><a id="l01366" name="l01366"></a><span class="lineno"> 1366</span>      <span class="keyword">const</span> <a class="code hl_class" href="classllzk_1_1SourceRef.html">SourceRef</a> *preferred = &amp;*leader;</div>
+<div class="line"><a id="l01367" name="l01367"></a><span class="lineno"> 1367</span>      <span class="keywordtype">int</span> bestRank = rankAlias(*preferred);</div>
+<div class="line"><a id="l01368" name="l01368"></a><span class="lineno"> 1368</span>      <span class="keywordflow">for</span> (<span class="keyword">auto</span> member = leader; member != directAliases.member_end(); ++member) {</div>
+<div class="line"><a id="l01369" name="l01369"></a><span class="lineno"> 1369</span>        <span class="keywordtype">int</span> rank = rankAlias(*member);</div>
+<div class="line"><a id="l01370" name="l01370"></a><span class="lineno"> 1370</span>        <span class="keywordflow">if</span> (rank &lt; bestRank || (rank == bestRank &amp;&amp; *member &lt; *preferred)) {</div>
+<div class="line"><a id="l01371" name="l01371"></a><span class="lineno"> 1371</span>          preferred = &amp;*member;</div>
+<div class="line"><a id="l01372" name="l01372"></a><span class="lineno"> 1372</span>          bestRank = rank;</div>
+<div class="line"><a id="l01373" name="l01373"></a><span class="lineno"> 1373</span>        }</div>
+<div class="line"><a id="l01374" name="l01374"></a><span class="lineno"> 1374</span>      }</div>
+<div class="line"><a id="l01375" name="l01375"></a><span class="lineno"> 1375</span>      it-&gt;second = preferred;</div>
+<div class="line"><a id="l01376" name="l01376"></a><span class="lineno"> 1376</span>    }</div>
+<div class="line"><a id="l01377" name="l01377"></a><span class="lineno"> 1377</span>    <span class="keywordflow">return</span> it-&gt;second;</div>
+<div class="line"><a id="l01378" name="l01378"></a><span class="lineno"> 1378</span>  };</div>
+<div class="line"><a id="l01379" name="l01379"></a><span class="lineno"> 1379</span> </div>
+<div class="line"><a id="l01380" name="l01380"></a><span class="lineno"> 1380</span>  <span class="comment">// Keep the external dependency when its preferred alias belongs to the query or contains it.</span></div>
+<div class="line"><a id="l01381" name="l01381"></a><span class="lineno"> 1381</span>  <span class="keyword">auto</span> isExternalAlias = [&amp;ref](<span class="keyword">const</span> <a class="code hl_class" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;alias) {</div>
+<div class="line"><a id="l01382" name="l01382"></a><span class="lineno"> 1382</span>    <span class="keywordflow">return</span> !alias.overlaps(ref) &amp;&amp; !containsSelection(ref, alias) &amp;&amp; !containsSelection(alias, ref);</div>
 <div class="line"><a id="l01383" name="l01383"></a><span class="lineno"> 1383</span>  };</div>
-<div class="line"><a id="l01384" name="l01384"></a><span class="lineno"> 1384</span> </div>
-<div class="line"><a id="l01385" name="l01385"></a><span class="lineno"> 1385</span>  <span class="comment">// Keep the external dependency when its preferred alias belongs to the query or contains it.</span></div>
-<div class="line"><a id="l01386" name="l01386"></a><span class="lineno"> 1386</span>  <span class="keyword">auto</span> isExternalAlias = [&amp;ref](<span class="keyword">const</span> <a class="code hl_class" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;alias) {</div>
-<div class="line"><a id="l01387" name="l01387"></a><span class="lineno"> 1387</span>    <span class="keywordflow">return</span> !alias.overlaps(ref) &amp;&amp; !containsSelection(ref, alias) &amp;&amp; !containsSelection(alias, ref);</div>
-<div class="line"><a id="l01388" name="l01388"></a><span class="lineno"> 1388</span>  };</div>
-<div class="line"><a id="l01389" name="l01389"></a><span class="lineno"> 1389</span>  <a class="code hl_class" href="classllzk_1_1SourceRefSet.html">SourceRefSet</a> normalized;</div>
-<div class="line"><a id="l01390" name="l01390"></a><span class="lineno"> 1390</span>  <span class="keywordflow">for</span> (<span class="keyword">const</span> <a class="code hl_class" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;resultRef : res) {</div>
-<div class="line"><a id="l01391" name="l01391"></a><span class="lineno"> 1391</span>    <span class="comment">// Logical inputs remain distinct dependencies even when constrained equal to each other.</span></div>
-<div class="line"><a id="l01392" name="l01392"></a><span class="lineno"> 1392</span>    <span class="keywordflow">if</span> (resultRef.isBlockArgument() &amp;&amp; *resultRef.getInputNum() &gt; 0) {</div>
+<div class="line"><a id="l01384" name="l01384"></a><span class="lineno"> 1384</span>  <a class="code hl_class" href="classllzk_1_1SourceRefSet.html">SourceRefSet</a> normalized;</div>
+<div class="line"><a id="l01385" name="l01385"></a><span class="lineno"> 1385</span>  <span class="keywordflow">for</span> (<span class="keyword">const</span> <a class="code hl_class" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;resultRef : res) {</div>
+<div class="line"><a id="l01386" name="l01386"></a><span class="lineno"> 1386</span>    <span class="comment">// Logical inputs remain distinct dependencies even when constrained equal to each other.</span></div>
+<div class="line"><a id="l01387" name="l01387"></a><span class="lineno"> 1387</span>    <span class="keywordflow">if</span> (resultRef.isBlockArgument() &amp;&amp; *resultRef.getInputNum() &gt; 0) {</div>
+<div class="line"><a id="l01388" name="l01388"></a><span class="lineno"> 1388</span>      normalized.insert(resultRef);</div>
+<div class="line"><a id="l01389" name="l01389"></a><span class="lineno"> 1389</span>      <span class="keywordflow">continue</span>;</div>
+<div class="line"><a id="l01390" name="l01390"></a><span class="lineno"> 1390</span>    }</div>
+<div class="line"><a id="l01391" name="l01391"></a><span class="lineno"> 1391</span>    <span class="keyword">const</span> <a class="code hl_class" href="classllzk_1_1SourceRef.html">SourceRef</a> *preferred = getPreferredAlias(resultRef);</div>
+<div class="line"><a id="l01392" name="l01392"></a><span class="lineno"> 1392</span>    <span class="keywordflow">if</span> (!preferred) {</div>
 <div class="line"><a id="l01393" name="l01393"></a><span class="lineno"> 1393</span>      normalized.insert(resultRef);</div>
-<div class="line"><a id="l01394" name="l01394"></a><span class="lineno"> 1394</span>      <span class="keywordflow">continue</span>;</div>
-<div class="line"><a id="l01395" name="l01395"></a><span class="lineno"> 1395</span>    }</div>
-<div class="line"><a id="l01396" name="l01396"></a><span class="lineno"> 1396</span>    <span class="keyword">const</span> <a class="code hl_class" href="classllzk_1_1SourceRef.html">SourceRef</a> *preferred = getPreferredAlias(resultRef);</div>
-<div class="line"><a id="l01397" name="l01397"></a><span class="lineno"> 1397</span>    <span class="keywordflow">if</span> (!preferred) {</div>
-<div class="line"><a id="l01398" name="l01398"></a><span class="lineno"> 1398</span>      normalized.insert(resultRef);</div>
-<div class="line"><a id="l01399" name="l01399"></a><span class="lineno"> 1399</span>    } <span class="keywordflow">else</span> <span class="keywordflow">if</span> (isExternalAlias(*preferred)) {</div>
-<div class="line"><a id="l01400" name="l01400"></a><span class="lineno"> 1400</span>      normalized.insert(*preferred);</div>
-<div class="line"><a id="l01401" name="l01401"></a><span class="lineno"> 1401</span>    } <span class="keywordflow">else</span> <span class="keywordflow">if</span> (isExternalAlias(resultRef)) {</div>
-<div class="line"><a id="l01402" name="l01402"></a><span class="lineno"> 1402</span>      normalized.insert(resultRef);</div>
-<div class="line"><a id="l01403" name="l01403"></a><span class="lineno"> 1403</span>    }</div>
-<div class="line"><a id="l01404" name="l01404"></a><span class="lineno"> 1404</span>  }</div>
+<div class="line"><a id="l01394" name="l01394"></a><span class="lineno"> 1394</span>    } <span class="keywordflow">else</span> <span class="keywordflow">if</span> (isExternalAlias(*preferred)) {</div>
+<div class="line"><a id="l01395" name="l01395"></a><span class="lineno"> 1395</span>      normalized.insert(*preferred);</div>
+<div class="line"><a id="l01396" name="l01396"></a><span class="lineno"> 1396</span>    } <span class="keywordflow">else</span> <span class="keywordflow">if</span> (isExternalAlias(resultRef)) {</div>
+<div class="line"><a id="l01397" name="l01397"></a><span class="lineno"> 1397</span>      normalized.insert(resultRef);</div>
+<div class="line"><a id="l01398" name="l01398"></a><span class="lineno"> 1398</span>    }</div>
+<div class="line"><a id="l01399" name="l01399"></a><span class="lineno"> 1399</span>  }</div>
+<div class="line"><a id="l01400" name="l01400"></a><span class="lineno"> 1400</span> </div>
+<div class="line"><a id="l01401" name="l01401"></a><span class="lineno"> 1401</span>  <span class="keyword">auto</span> isStrictRangeSubset = [](<span class="keyword">const</span> <a class="code hl_class" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;candidate, <span class="keyword">const</span> <a class="code hl_class" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;other) {</div>
+<div class="line"><a id="l01402" name="l01402"></a><span class="lineno"> 1402</span>    <span class="keywordflow">if</span> (candidate.<a class="code hl_function" href="classllzk_1_1SourceRef.html#a5665cdf968892bead809468049f06697">getPath</a>().size() != other.getPath().size()) {</div>
+<div class="line"><a id="l01403" name="l01403"></a><span class="lineno"> 1403</span>      <span class="keywordflow">return</span> <span class="keyword">false</span>;</div>
+<div class="line"><a id="l01404" name="l01404"></a><span class="lineno"> 1404</span>    }</div>
 <div class="line"><a id="l01405" name="l01405"></a><span class="lineno"> 1405</span> </div>
-<div class="line"><a id="l01406" name="l01406"></a><span class="lineno"> 1406</span>  <span class="keyword">auto</span> isStrictRangeSubset = [](<span class="keyword">const</span> <a class="code hl_class" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;candidate, <span class="keyword">const</span> <a class="code hl_class" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;other) {</div>
-<div class="line"><a id="l01407" name="l01407"></a><span class="lineno"> 1407</span>    <span class="keywordflow">if</span> (candidate.<a class="code hl_function" href="classllzk_1_1SourceRef.html#a5665cdf968892bead809468049f06697">getPath</a>().size() != other.getPath().size()) {</div>
-<div class="line"><a id="l01408" name="l01408"></a><span class="lineno"> 1408</span>      <span class="keywordflow">return</span> <span class="keyword">false</span>;</div>
-<div class="line"><a id="l01409" name="l01409"></a><span class="lineno"> 1409</span>    }</div>
-<div class="line"><a id="l01410" name="l01410"></a><span class="lineno"> 1410</span> </div>
-<div class="line"><a id="l01411" name="l01411"></a><span class="lineno"> 1411</span>    <span class="keywordtype">bool</span> isStrict = <span class="keyword">false</span>;</div>
-<div class="line"><a id="l01412" name="l01412"></a><span class="lineno"> 1412</span>    <span class="keywordflow">for</span> (<span class="keyword">auto</span> [candidateIndex, otherIndex] : llvm::zip(candidate.<a class="code hl_function" href="classllzk_1_1SourceRef.html#a5665cdf968892bead809468049f06697">getPath</a>(), other.getPath())) {</div>
-<div class="line"><a id="l01413" name="l01413"></a><span class="lineno"> 1413</span>      <span class="keywordflow">if</span> (candidateIndex == otherIndex) {</div>
-<div class="line"><a id="l01414" name="l01414"></a><span class="lineno"> 1414</span>        <span class="keywordflow">continue</span>;</div>
-<div class="line"><a id="l01415" name="l01415"></a><span class="lineno"> 1415</span>      }</div>
-<div class="line"><a id="l01416" name="l01416"></a><span class="lineno"> 1416</span>      <span class="keywordflow">if</span> (!candidateIndex.isIndexRange() || !otherIndex.isIndexRange()) {</div>
-<div class="line"><a id="l01417" name="l01417"></a><span class="lineno"> 1417</span>        <span class="keywordflow">return</span> <span class="keyword">false</span>;</div>
-<div class="line"><a id="l01418" name="l01418"></a><span class="lineno"> 1418</span>      }</div>
-<div class="line"><a id="l01419" name="l01419"></a><span class="lineno"> 1419</span>      <span class="keyword">auto</span> [candidateLower, candidateUpper] = candidateIndex.getIndexRange();</div>
-<div class="line"><a id="l01420" name="l01420"></a><span class="lineno"> 1420</span>      <span class="keyword">auto</span> [otherLower, otherUpper] = otherIndex.getIndexRange();</div>
-<div class="line"><a id="l01421" name="l01421"></a><span class="lineno"> 1421</span>      <span class="keyword">const</span> <span class="keywordtype">bool</span> exceedsUpperBound =</div>
-<div class="line"><a id="l01422" name="l01422"></a><span class="lineno"> 1422</span>          !otherIndex.hasUnboundedUpperBound() &amp;&amp;</div>
-<div class="line"><a id="l01423" name="l01423"></a><span class="lineno"> 1423</span>          (candidateIndex.hasUnboundedUpperBound() || candidateUpper &gt; otherUpper);</div>
-<div class="line"><a id="l01424" name="l01424"></a><span class="lineno"> 1424</span>      <span class="keywordflow">if</span> (candidateLower &lt; otherLower || exceedsUpperBound) {</div>
-<div class="line"><a id="l01425" name="l01425"></a><span class="lineno"> 1425</span>        <span class="keywordflow">return</span> <span class="keyword">false</span>;</div>
-<div class="line"><a id="l01426" name="l01426"></a><span class="lineno"> 1426</span>      }</div>
-<div class="line"><a id="l01427" name="l01427"></a><span class="lineno"> 1427</span>      isStrict = <span class="keyword">true</span>;</div>
-<div class="line"><a id="l01428" name="l01428"></a><span class="lineno"> 1428</span>    }</div>
-<div class="line"><a id="l01429" name="l01429"></a><span class="lineno"> 1429</span>    <span class="keywordflow">return</span> isStrict;</div>
-<div class="line"><a id="l01430" name="l01430"></a><span class="lineno"> 1430</span>  };</div>
-<div class="line"><a id="l01431" name="l01431"></a><span class="lineno"> 1431</span>  <span class="comment">// A strict subset requires two ranges on the same root. Concrete results need no comparison.</span></div>
-<div class="line"><a id="l01432" name="l01432"></a><span class="lineno"> 1432</span>  DenseMap&lt;Value, SmallVector&lt;const SourceRef *, 1&gt;&gt; rangesByRoot;</div>
-<div class="line"><a id="l01433" name="l01433"></a><span class="lineno"> 1433</span>  <span class="keywordflow">for</span> (<span class="keyword">const</span> <a class="code hl_class" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;candidate : normalized) {</div>
-<div class="line"><a id="l01434" name="l01434"></a><span class="lineno"> 1434</span>    <span class="keywordflow">if</span> (candidate.<a class="code hl_function" href="classllzk_1_1SourceRef.html#a4389e79840f242ae4609ee4b0f76927c">isRooted</a>() &amp;&amp; hasIndexRange(candidate)) {</div>
-<div class="line"><a id="l01435" name="l01435"></a><span class="lineno"> 1435</span>      rangesByRoot[*candidate.<a class="code hl_function" href="classllzk_1_1SourceRef.html#ae77745b0ef066aded6e384055f75c8f1">getRoot</a>()].push_back(&amp;candidate);</div>
-<div class="line"><a id="l01436" name="l01436"></a><span class="lineno"> 1436</span>    }</div>
-<div class="line"><a id="l01437" name="l01437"></a><span class="lineno"> 1437</span>  }</div>
-<div class="line"><a id="l01438" name="l01438"></a><span class="lineno"> 1438</span>  SmallVector&lt;SourceRef&gt; redundant;</div>
-<div class="line"><a id="l01439" name="l01439"></a><span class="lineno"> 1439</span>  <span class="keywordflow">for</span> (<span class="keyword">const</span> <span class="keyword">auto</span> &amp;[_, ranges] : rangesByRoot) {</div>
-<div class="line"><a id="l01440" name="l01440"></a><span class="lineno"> 1440</span>    <span class="keywordflow">for</span> (<span class="keyword">const</span> <a class="code hl_class" href="classllzk_1_1SourceRef.html">SourceRef</a> *candidate : ranges) {</div>
-<div class="line"><a id="l01441" name="l01441"></a><span class="lineno"> 1441</span>      <span class="keywordflow">if</span> (llvm::any_of(ranges, [&amp;](<span class="keyword">const</span> <a class="code hl_class" href="classllzk_1_1SourceRef.html">SourceRef</a> *other) {</div>
-<div class="line"><a id="l01442" name="l01442"></a><span class="lineno"> 1442</span>        <span class="keywordflow">return</span> isStrictRangeSubset(*candidate, *other);</div>
-<div class="line"><a id="l01443" name="l01443"></a><span class="lineno"> 1443</span>      })) {</div>
-<div class="line"><a id="l01444" name="l01444"></a><span class="lineno"> 1444</span>        redundant.push_back(*candidate);</div>
-<div class="line"><a id="l01445" name="l01445"></a><span class="lineno"> 1445</span>      }</div>
-<div class="line"><a id="l01446" name="l01446"></a><span class="lineno"> 1446</span>    }</div>
-<div class="line"><a id="l01447" name="l01447"></a><span class="lineno"> 1447</span>  }</div>
-<div class="line"><a id="l01448" name="l01448"></a><span class="lineno"> 1448</span>  <span class="keywordflow">for</span> (<span class="keyword">const</span> <a class="code hl_class" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;candidate : redundant) {</div>
-<div class="line"><a id="l01449" name="l01449"></a><span class="lineno"> 1449</span>    normalized.erase(candidate);</div>
-<div class="line"><a id="l01450" name="l01450"></a><span class="lineno"> 1450</span>  }</div>
-<div class="line"><a id="l01451" name="l01451"></a><span class="lineno"> 1451</span>  <span class="keywordflow">return</span> normalized;</div>
-<div class="line"><a id="l01452" name="l01452"></a><span class="lineno"> 1452</span>}</div>
+<div class="line"><a id="l01406" name="l01406"></a><span class="lineno"> 1406</span>    <span class="keywordtype">bool</span> isStrict = <span class="keyword">false</span>;</div>
+<div class="line"><a id="l01407" name="l01407"></a><span class="lineno"> 1407</span>    <span class="keywordflow">for</span> (<span class="keyword">auto</span> [candidateIndex, otherIndex] : llvm::zip(candidate.<a class="code hl_function" href="classllzk_1_1SourceRef.html#a5665cdf968892bead809468049f06697">getPath</a>(), other.getPath())) {</div>
+<div class="line"><a id="l01408" name="l01408"></a><span class="lineno"> 1408</span>      <span class="keywordflow">if</span> (candidateIndex == otherIndex) {</div>
+<div class="line"><a id="l01409" name="l01409"></a><span class="lineno"> 1409</span>        <span class="keywordflow">continue</span>;</div>
+<div class="line"><a id="l01410" name="l01410"></a><span class="lineno"> 1410</span>      }</div>
+<div class="line"><a id="l01411" name="l01411"></a><span class="lineno"> 1411</span>      <span class="keywordflow">if</span> (!candidateIndex.isIndexRange() || !otherIndex.isIndexRange()) {</div>
+<div class="line"><a id="l01412" name="l01412"></a><span class="lineno"> 1412</span>        <span class="keywordflow">return</span> <span class="keyword">false</span>;</div>
+<div class="line"><a id="l01413" name="l01413"></a><span class="lineno"> 1413</span>      }</div>
+<div class="line"><a id="l01414" name="l01414"></a><span class="lineno"> 1414</span>      <span class="keyword">auto</span> [candidateLower, candidateUpper] = candidateIndex.getIndexRange();</div>
+<div class="line"><a id="l01415" name="l01415"></a><span class="lineno"> 1415</span>      <span class="keyword">auto</span> [otherLower, otherUpper] = otherIndex.getIndexRange();</div>
+<div class="line"><a id="l01416" name="l01416"></a><span class="lineno"> 1416</span>      <span class="keyword">const</span> <span class="keywordtype">bool</span> exceedsUpperBound =</div>
+<div class="line"><a id="l01417" name="l01417"></a><span class="lineno"> 1417</span>          !otherIndex.hasUnboundedUpperBound() &amp;&amp;</div>
+<div class="line"><a id="l01418" name="l01418"></a><span class="lineno"> 1418</span>          (candidateIndex.hasUnboundedUpperBound() || candidateUpper &gt; otherUpper);</div>
+<div class="line"><a id="l01419" name="l01419"></a><span class="lineno"> 1419</span>      <span class="keywordflow">if</span> (candidateLower &lt; otherLower || exceedsUpperBound) {</div>
+<div class="line"><a id="l01420" name="l01420"></a><span class="lineno"> 1420</span>        <span class="keywordflow">return</span> <span class="keyword">false</span>;</div>
+<div class="line"><a id="l01421" name="l01421"></a><span class="lineno"> 1421</span>      }</div>
+<div class="line"><a id="l01422" name="l01422"></a><span class="lineno"> 1422</span>      isStrict = <span class="keyword">true</span>;</div>
+<div class="line"><a id="l01423" name="l01423"></a><span class="lineno"> 1423</span>    }</div>
+<div class="line"><a id="l01424" name="l01424"></a><span class="lineno"> 1424</span>    <span class="keywordflow">return</span> isStrict;</div>
+<div class="line"><a id="l01425" name="l01425"></a><span class="lineno"> 1425</span>  };</div>
+<div class="line"><a id="l01426" name="l01426"></a><span class="lineno"> 1426</span>  <span class="comment">// A strict subset requires two ranges on the same root. Concrete results need no comparison.</span></div>
+<div class="line"><a id="l01427" name="l01427"></a><span class="lineno"> 1427</span>  DenseMap&lt;Value, SmallVector&lt;const SourceRef *, 1&gt;&gt; rangesByRoot;</div>
+<div class="line"><a id="l01428" name="l01428"></a><span class="lineno"> 1428</span>  <span class="keywordflow">for</span> (<span class="keyword">const</span> <a class="code hl_class" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;candidate : normalized) {</div>
+<div class="line"><a id="l01429" name="l01429"></a><span class="lineno"> 1429</span>    <span class="keywordflow">if</span> (candidate.<a class="code hl_function" href="classllzk_1_1SourceRef.html#a4389e79840f242ae4609ee4b0f76927c">isRooted</a>() &amp;&amp; hasIndexRange(candidate)) {</div>
+<div class="line"><a id="l01430" name="l01430"></a><span class="lineno"> 1430</span>      rangesByRoot[*candidate.<a class="code hl_function" href="classllzk_1_1SourceRef.html#ae77745b0ef066aded6e384055f75c8f1">getRoot</a>()].push_back(&amp;candidate);</div>
+<div class="line"><a id="l01431" name="l01431"></a><span class="lineno"> 1431</span>    }</div>
+<div class="line"><a id="l01432" name="l01432"></a><span class="lineno"> 1432</span>  }</div>
+<div class="line"><a id="l01433" name="l01433"></a><span class="lineno"> 1433</span>  SmallVector&lt;SourceRef&gt; redundant;</div>
+<div class="line"><a id="l01434" name="l01434"></a><span class="lineno"> 1434</span>  <span class="keywordflow">for</span> (<span class="keyword">const</span> <span class="keyword">auto</span> &amp;[_, ranges] : rangesByRoot) {</div>
+<div class="line"><a id="l01435" name="l01435"></a><span class="lineno"> 1435</span>    <span class="keywordflow">for</span> (<span class="keyword">const</span> <a class="code hl_class" href="classllzk_1_1SourceRef.html">SourceRef</a> *candidate : ranges) {</div>
+<div class="line"><a id="l01436" name="l01436"></a><span class="lineno"> 1436</span>      <span class="keywordflow">if</span> (llvm::any_of(ranges, [&amp;](<span class="keyword">const</span> <a class="code hl_class" href="classllzk_1_1SourceRef.html">SourceRef</a> *other) {</div>
+<div class="line"><a id="l01437" name="l01437"></a><span class="lineno"> 1437</span>        <span class="keywordflow">return</span> isStrictRangeSubset(*candidate, *other);</div>
+<div class="line"><a id="l01438" name="l01438"></a><span class="lineno"> 1438</span>      })) {</div>
+<div class="line"><a id="l01439" name="l01439"></a><span class="lineno"> 1439</span>        redundant.push_back(*candidate);</div>
+<div class="line"><a id="l01440" name="l01440"></a><span class="lineno"> 1440</span>      }</div>
+<div class="line"><a id="l01441" name="l01441"></a><span class="lineno"> 1441</span>    }</div>
+<div class="line"><a id="l01442" name="l01442"></a><span class="lineno"> 1442</span>  }</div>
+<div class="line"><a id="l01443" name="l01443"></a><span class="lineno"> 1443</span>  <span class="keywordflow">for</span> (<span class="keyword">const</span> <a class="code hl_class" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;candidate : redundant) {</div>
+<div class="line"><a id="l01444" name="l01444"></a><span class="lineno"> 1444</span>    normalized.erase(candidate);</div>
+<div class="line"><a id="l01445" name="l01445"></a><span class="lineno"> 1445</span>  }</div>
+<div class="line"><a id="l01446" name="l01446"></a><span class="lineno"> 1446</span>  <span class="keywordflow">return</span> normalized;</div>
+<div class="line"><a id="l01447" name="l01447"></a><span class="lineno"> 1447</span>}</div>
 </div>
-<div class="line"><a id="l01453" name="l01453"></a><span class="lineno"> 1453</span> </div>
-<div class="line"><a id="l01454" name="l01454"></a><span class="lineno"> 1454</span><span class="comment">//===----------------------------------------------------------------------===//</span></div>
-<div class="line"><a id="l01455" name="l01455"></a><span class="lineno"> 1455</span><span class="comment">// ConstraintDependencyGraphModuleAnalysis</span></div>
-<div class="line"><a id="l01456" name="l01456"></a><span class="lineno"> 1456</span><span class="comment">//===----------------------------------------------------------------------===//</span></div>
-<div class="line"><a id="l01457" name="l01457"></a><span class="lineno"> 1457</span> </div>
-<div class="foldopen" id="foldopen01458" data-start="{" data-end="}">
-<div class="line"><a id="l01458" name="l01458"></a><span class="lineno"><a class="line" href="classllzk_1_1ConstraintDependencyGraphModuleAnalysis.html#a136a7562c0be443956c6b274104394ca"> 1458</a></span>LogicalResult <a class="code hl_function" href="classllzk_1_1ConstraintDependencyGraphModuleAnalysis.html#a136a7562c0be443956c6b274104394ca">ConstraintDependencyGraphModuleAnalysis::validateInput</a>(ModuleOp module)<span class="keyword"> const </span>{</div>
-<div class="line"><a id="l01459" name="l01459"></a><span class="lineno"> 1459</span>  <span class="keywordflow">if</span> (failed(<a class="code hl_function" href="classllzk_1_1SourceRefAnalysis.html#a1d35519fe0a06fa854aa109198d09887">SourceRefAnalysis::validateInput</a>(module))) {</div>
-<div class="line"><a id="l01460" name="l01460"></a><span class="lineno"> 1460</span>    <span class="keywordflow">return</span> failure();</div>
-<div class="line"><a id="l01461" name="l01461"></a><span class="lineno"> 1461</span>  }</div>
-<div class="line"><a id="l01462" name="l01462"></a><span class="lineno"> 1462</span>  <span class="keyword">auto</span> result = <span class="keyword">module</span>.walk([](Operation *op) -&gt; WalkResult {</div>
-<div class="line"><a id="l01463" name="l01463"></a><span class="lineno"> 1463</span>    if (op-&gt;getName().getDialectNamespace() == &quot;cf&quot;) {</div>
-<div class="line"><a id="l01464" name="l01464"></a><span class="lineno"> 1464</span>      return op-&gt;emitOpError(</div>
-<div class="line"><a id="l01465" name="l01465"></a><span class="lineno"> 1465</span>          &quot;constraint dependency graph analysis requires SCF control flow; <span class="stringliteral">&quot;</span></div>
-<div class="line"><a id="l01466" name="l01466"></a><span class="lineno"> 1466</span><span class="stringliteral">          &quot;</span>operations <a class="code hl_variable" href="LICENSE_8txt.html#aaf8226a059307a1b18aac1295b5cf3a2">from</a> the <span class="stringliteral">&#39;cf&#39;</span> dialect are unsupported<span class="stringliteral">&quot;</span></div>
-<div class="line"><a id="l01467" name="l01467"></a><span class="lineno"> 1467</span><span class="stringliteral">      );</span></div>
-<div class="line"><a id="l01468" name="l01468"></a><span class="lineno"> 1468</span><span class="stringliteral">    }</span></div>
-<div class="line"><a id="l01469" name="l01469"></a><span class="lineno"> 1469</span><span class="stringliteral">    return WalkResult::advance();</span></div>
-<div class="line"><a id="l01470" name="l01470"></a><span class="lineno"> 1470</span><span class="stringliteral">  });</span></div>
-<div class="line"><a id="l01471" name="l01471"></a><span class="lineno"> 1471</span><span class="stringliteral">  return failure(result.wasInterrupted());</span></div>
-<div class="line"><a id="l01472" name="l01472"></a><span class="lineno"> 1472</span><span class="stringliteral">}</span></div>
+<div class="line"><a id="l01448" name="l01448"></a><span class="lineno"> 1448</span> </div>
+<div class="line"><a id="l01449" name="l01449"></a><span class="lineno"> 1449</span><span class="comment">//===----------------------------------------------------------------------===//</span></div>
+<div class="line"><a id="l01450" name="l01450"></a><span class="lineno"> 1450</span><span class="comment">// ConstraintDependencyGraphModuleAnalysis</span></div>
+<div class="line"><a id="l01451" name="l01451"></a><span class="lineno"> 1451</span><span class="comment">//===----------------------------------------------------------------------===//</span></div>
+<div class="line"><a id="l01452" name="l01452"></a><span class="lineno"> 1452</span> </div>
+<div class="foldopen" id="foldopen01453" data-start="{" data-end="}">
+<div class="line"><a id="l01453" name="l01453"></a><span class="lineno"><a class="line" href="classllzk_1_1ConstraintDependencyGraphModuleAnalysis.html#a136a7562c0be443956c6b274104394ca"> 1453</a></span>LogicalResult <a class="code hl_function" href="classllzk_1_1ConstraintDependencyGraphModuleAnalysis.html#a136a7562c0be443956c6b274104394ca">ConstraintDependencyGraphModuleAnalysis::validateInput</a>(ModuleOp module)<span class="keyword"> const </span>{</div>
+<div class="line"><a id="l01454" name="l01454"></a><span class="lineno"> 1454</span>  <span class="keywordflow">if</span> (failed(<a class="code hl_function" href="classllzk_1_1SourceRefAnalysis.html#a1d35519fe0a06fa854aa109198d09887">SourceRefAnalysis::validateInput</a>(module))) {</div>
+<div class="line"><a id="l01455" name="l01455"></a><span class="lineno"> 1455</span>    <span class="keywordflow">return</span> failure();</div>
+<div class="line"><a id="l01456" name="l01456"></a><span class="lineno"> 1456</span>  }</div>
+<div class="line"><a id="l01457" name="l01457"></a><span class="lineno"> 1457</span>  <span class="keyword">auto</span> result = <span class="keyword">module</span>.walk([](Operation *op) -&gt; WalkResult {</div>
+<div class="line"><a id="l01458" name="l01458"></a><span class="lineno"> 1458</span>    if (op-&gt;getName().getDialectNamespace() == &quot;cf&quot;) {</div>
+<div class="line"><a id="l01459" name="l01459"></a><span class="lineno"> 1459</span>      return op-&gt;emitOpError(</div>
+<div class="line"><a id="l01460" name="l01460"></a><span class="lineno"> 1460</span>          &quot;constraint dependency graph analysis requires SCF control flow; <span class="stringliteral">&quot;</span></div>
+<div class="line"><a id="l01461" name="l01461"></a><span class="lineno"> 1461</span><span class="stringliteral">          &quot;</span>operations <a class="code hl_variable" href="LICENSE_8txt.html#aaf8226a059307a1b18aac1295b5cf3a2">from</a> the <span class="stringliteral">&#39;cf&#39;</span> dialect are unsupported<span class="stringliteral">&quot;</span></div>
+<div class="line"><a id="l01462" name="l01462"></a><span class="lineno"> 1462</span><span class="stringliteral">      );</span></div>
+<div class="line"><a id="l01463" name="l01463"></a><span class="lineno"> 1463</span><span class="stringliteral">    }</span></div>
+<div class="line"><a id="l01464" name="l01464"></a><span class="lineno"> 1464</span><span class="stringliteral">    return WalkResult::advance();</span></div>
+<div class="line"><a id="l01465" name="l01465"></a><span class="lineno"> 1465</span><span class="stringliteral">  });</span></div>
+<div class="line"><a id="l01466" name="l01466"></a><span class="lineno"> 1466</span><span class="stringliteral">  return failure(result.wasInterrupted());</span></div>
+<div class="line"><a id="l01467" name="l01467"></a><span class="lineno"> 1467</span><span class="stringliteral">}</span></div>
 </div>
-<div class="line"><a id="l01473" name="l01473"></a><span class="lineno"> 1473</span><span class="stringliteral"></span> </div>
-<div class="line"><a id="l01474" name="l01474"></a><span class="lineno"> 1474</span><span class="stringliteral">//===----------------------------------------------------------------------===//</span></div>
-<div class="line"><a id="l01475" name="l01475"></a><span class="lineno"> 1475</span><span class="stringliteral">// ConstraintDependencyGraphStructAnalysis</span></div>
-<div class="line"><a id="l01476" name="l01476"></a><span class="lineno"> 1476</span><span class="stringliteral">//===----------------------------------------------------------------------===//</span></div>
-<div class="line"><a id="l01477" name="l01477"></a><span class="lineno"> 1477</span><span class="stringliteral"></span> </div>
-<div class="foldopen" id="foldopen01478" data-start="{" data-end="}">
-<div class="line"><a id="l01478" name="l01478"></a><span class="lineno"><a class="line" href="classllzk_1_1ConstraintDependencyGraphStructAnalysis.html#a06f0ca664be8ac77fe85334275db916a"> 1478</a></span><span class="stringliteral">LogicalResult ConstraintDependencyGraphStructAnalysis::runAnalysis(</span></div>
-<div class="line"><a id="l01479" name="l01479"></a><span class="lineno"> 1479</span><span class="stringliteral">    DataFlowSolver &amp;solver, AnalysisManager &amp;moduleAnalysisManager, const CDGAnalysisContext &amp;ctx</span></div>
-<div class="line"><a id="l01480" name="l01480"></a><span class="lineno"> 1480</span><span class="stringliteral">) {</span></div>
-<div class="line"><a id="l01481" name="l01481"></a><span class="lineno"> 1481</span><span class="stringliteral">  auto result = ConstraintDependencyGraph::compute(</span></div>
-<div class="line"><a id="l01482" name="l01482"></a><span class="lineno"> 1482</span><span class="stringliteral">      getModule(), getStruct(), solver, moduleAnalysisManager, ctx</span></div>
-<div class="line"><a id="l01483" name="l01483"></a><span class="lineno"> 1483</span><span class="stringliteral">  );</span></div>
-<div class="line"><a id="l01484" name="l01484"></a><span class="lineno"> 1484</span><span class="stringliteral">  if (failed(result)) {</span></div>
-<div class="line"><a id="l01485" name="l01485"></a><span class="lineno"> 1485</span><span class="stringliteral">    return failure();</span></div>
-<div class="line"><a id="l01486" name="l01486"></a><span class="lineno"> 1486</span><span class="stringliteral">  }</span></div>
-<div class="line"><a id="l01487" name="l01487"></a><span class="lineno"> 1487</span><span class="stringliteral">  setResult(ctx, std::move(*result));</span></div>
-<div class="line"><a id="l01488" name="l01488"></a><span class="lineno"> 1488</span><span class="stringliteral">  return success();</span></div>
-<div class="line"><a id="l01489" name="l01489"></a><span class="lineno"> 1489</span><span class="stringliteral">}</span></div>
+<div class="line"><a id="l01468" name="l01468"></a><span class="lineno"> 1468</span><span class="stringliteral"></span> </div>
+<div class="line"><a id="l01469" name="l01469"></a><span class="lineno"> 1469</span><span class="stringliteral">//===----------------------------------------------------------------------===//</span></div>
+<div class="line"><a id="l01470" name="l01470"></a><span class="lineno"> 1470</span><span class="stringliteral">// ConstraintDependencyGraphStructAnalysis</span></div>
+<div class="line"><a id="l01471" name="l01471"></a><span class="lineno"> 1471</span><span class="stringliteral">//===----------------------------------------------------------------------===//</span></div>
+<div class="line"><a id="l01472" name="l01472"></a><span class="lineno"> 1472</span><span class="stringliteral"></span> </div>
+<div class="foldopen" id="foldopen01473" data-start="{" data-end="}">
+<div class="line"><a id="l01473" name="l01473"></a><span class="lineno"><a class="line" href="classllzk_1_1ConstraintDependencyGraphStructAnalysis.html#a06f0ca664be8ac77fe85334275db916a"> 1473</a></span><span class="stringliteral">LogicalResult ConstraintDependencyGraphStructAnalysis::runAnalysis(</span></div>
+<div class="line"><a id="l01474" name="l01474"></a><span class="lineno"> 1474</span><span class="stringliteral">    DataFlowSolver &amp;solver, AnalysisManager &amp;moduleAnalysisManager, const CDGAnalysisContext &amp;ctx</span></div>
+<div class="line"><a id="l01475" name="l01475"></a><span class="lineno"> 1475</span><span class="stringliteral">) {</span></div>
+<div class="line"><a id="l01476" name="l01476"></a><span class="lineno"> 1476</span><span class="stringliteral">  auto result = ConstraintDependencyGraph::compute(</span></div>
+<div class="line"><a id="l01477" name="l01477"></a><span class="lineno"> 1477</span><span class="stringliteral">      getModule(), getStruct(), solver, moduleAnalysisManager, ctx</span></div>
+<div class="line"><a id="l01478" name="l01478"></a><span class="lineno"> 1478</span><span class="stringliteral">  );</span></div>
+<div class="line"><a id="l01479" name="l01479"></a><span class="lineno"> 1479</span><span class="stringliteral">  if (failed(result)) {</span></div>
+<div class="line"><a id="l01480" name="l01480"></a><span class="lineno"> 1480</span><span class="stringliteral">    return failure();</span></div>
+<div class="line"><a id="l01481" name="l01481"></a><span class="lineno"> 1481</span><span class="stringliteral">  }</span></div>
+<div class="line"><a id="l01482" name="l01482"></a><span class="lineno"> 1482</span><span class="stringliteral">  setResult(ctx, std::move(*result));</span></div>
+<div class="line"><a id="l01483" name="l01483"></a><span class="lineno"> 1483</span><span class="stringliteral">  return success();</span></div>
+<div class="line"><a id="l01484" name="l01484"></a><span class="lineno"> 1484</span><span class="stringliteral">}</span></div>
 </div>
-<div class="line"><a id="l01490" name="l01490"></a><span class="lineno"> 1490</span><span class="stringliteral"></span> </div>
-<div class="line"><a id="l01491" name="l01491"></a><span class="lineno"> 1491</span><span class="stringliteral">} // namespace llzk</span></div>
+<div class="line"><a id="l01485" name="l01485"></a><span class="lineno"> 1485</span><span class="stringliteral"></span> </div>
+<div class="line"><a id="l01486" name="l01486"></a><span class="lineno"> 1486</span><span class="stringliteral">} // namespace llzk</span></div>
 <div class="ttc" id="aArrayTypeHelper_8h_html"><div class="ttname"><a href="ArrayTypeHelper_8h.html">ArrayTypeHelper.h</a></div></div>
 <div class="ttc" id="aArray_2IR_2Ops_8h_html"><div class="ttname"><a href="Array_2IR_2Ops_8h.html">Ops.h</a></div></div>
 <div class="ttc" id="aConstrain_2IR_2Ops_8h_html"><div class="ttname"><a href="Constrain_2IR_2Ops_8h.html">Ops.h</a></div></div>
@@ -1645,13 +1638,13 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('ConstraintDepe
 <div class="ttc" id="aSourceRefLattice_8h_html"><div class="ttname"><a href="SourceRefLattice_8h.html">SourceRefLattice.h</a></div></div>
 <div class="ttc" id="aSymbolHelper_8h_html"><div class="ttname"><a href="SymbolHelper_8h.html">SymbolHelper.h</a></div></div>
 <div class="ttc" id="aTypeHelper_8h_html"><div class="ttname"><a href="TypeHelper_8h.html">TypeHelper.h</a></div></div>
-<div class="ttc" id="aclassllzk_1_1ConstraintDependencyGraphModuleAnalysis_html_a136a7562c0be443956c6b274104394ca"><div class="ttname"><a href="classllzk_1_1ConstraintDependencyGraphModuleAnalysis.html#a136a7562c0be443956c6b274104394ca">llzk::ConstraintDependencyGraphModuleAnalysis::validateInput</a></div><div class="ttdeci">mlir::LogicalResult validateInput(mlir::ModuleOp module) const override</div><div class="ttdoc">Reject unsupported control flow and opaque component effects before running dataflow.</div><div class="ttdef"><b>Definition</b> <a href="#l01458">ConstraintDependencyGraph.cpp:1458</a></div></div>
+<div class="ttc" id="aclassllzk_1_1ConstraintDependencyGraphModuleAnalysis_html_a136a7562c0be443956c6b274104394ca"><div class="ttname"><a href="classllzk_1_1ConstraintDependencyGraphModuleAnalysis.html#a136a7562c0be443956c6b274104394ca">llzk::ConstraintDependencyGraphModuleAnalysis::validateInput</a></div><div class="ttdeci">mlir::LogicalResult validateInput(mlir::ModuleOp module) const override</div><div class="ttdoc">Reject unsupported control flow and opaque component effects before running dataflow.</div><div class="ttdef"><b>Definition</b> <a href="#l01453">ConstraintDependencyGraph.cpp:1453</a></div></div>
+<div class="ttc" id="aclassllzk_1_1ConstraintDependencyGraph_html_a6bba542da922f279cfae31893ef07373"><div class="ttname"><a href="classllzk_1_1ConstraintDependencyGraph.html#a6bba542da922f279cfae31893ef07373">llzk::ConstraintDependencyGraph::translate</a></div><div class="ttdeci">ConstraintDependencyGraph translate(const SourceRefRemappings &amp;translation, const SourceRefRemappings &amp;identityTranslations) const</div><div class="ttdoc">Translate dependencies and retain direct aliases through the subset of mappings proven to preserve so...</div><div class="ttdef"><b>Definition</b> <a href="#l01023">ConstraintDependencyGraph.cpp:1023</a></div></div>
 <div class="ttc" id="aclassllzk_1_1ConstraintDependencyGraph_html_a6fa8b0a1d1d1258548174e1f61ed723e"><div class="ttname"><a href="classllzk_1_1ConstraintDependencyGraph.html#a6fa8b0a1d1d1258548174e1f61ed723e">llzk::ConstraintDependencyGraph::print</a></div><div class="ttdeci">void print(mlir::raw_ostream &amp;os) const</div><div class="ttdoc">Print the CDG to the specified output stream.</div><div class="ttdef"><b>Definition</b> <a href="#l00760">ConstraintDependencyGraph.cpp:760</a></div></div>
 <div class="ttc" id="aclassllzk_1_1ConstraintDependencyGraph_html_ac5e105df910ef654f41d9537cccb5dad"><div class="ttname"><a href="classllzk_1_1ConstraintDependencyGraph.html#ac5e105df910ef654f41d9537cccb5dad">llzk::ConstraintDependencyGraph::ConstraintDependencyGraph</a></div><div class="ttdeci">ConstraintDependencyGraph(const ConstraintDependencyGraph &amp;)=default</div></div>
 <div class="ttc" id="aclassllzk_1_1ConstraintDependencyGraph_html_adfdc046c8fb8f228db667f79df60c5dd"><div class="ttname"><a href="classllzk_1_1ConstraintDependencyGraph.html#adfdc046c8fb8f228db667f79df60c5dd">llzk::ConstraintDependencyGraph::compute</a></div><div class="ttdeci">static mlir::FailureOr&lt; ConstraintDependencyGraph &gt; compute(mlir::ModuleOp mod, component::StructDefOp s, mlir::DataFlowSolver &amp;solver, mlir::AnalysisManager &amp;am, const CDGAnalysisContext &amp;ctx)</div><div class="ttdoc">Compute a ConstraintDependencyGraph (CDG).</div><div class="ttdef"><b>Definition</b> <a href="#l00745">ConstraintDependencyGraph.cpp:745</a></div></div>
-<div class="ttc" id="aclassllzk_1_1ConstraintDependencyGraph_html_ae6007688590c007607a6aa4e82872766"><div class="ttname"><a href="classllzk_1_1ConstraintDependencyGraph.html#ae6007688590c007607a6aa4e82872766">llzk::ConstraintDependencyGraph::getConstrainingValues</a></div><div class="ttdeci">SourceRefSet getConstrainingValues(const SourceRef &amp;ref) const</div><div class="ttdoc">Get the values that are connected to the given ref via emitted constraints.</div><div class="ttdef"><b>Definition</b> <a href="#l01278">ConstraintDependencyGraph.cpp:1278</a></div></div>
+<div class="ttc" id="aclassllzk_1_1ConstraintDependencyGraph_html_ae6007688590c007607a6aa4e82872766"><div class="ttname"><a href="classllzk_1_1ConstraintDependencyGraph.html#ae6007688590c007607a6aa4e82872766">llzk::ConstraintDependencyGraph::getConstrainingValues</a></div><div class="ttdeci">SourceRefSet getConstrainingValues(const SourceRef &amp;ref) const</div><div class="ttdoc">Get the values that are connected to the given ref via emitted constraints.</div><div class="ttdef"><b>Definition</b> <a href="#l01273">ConstraintDependencyGraph.cpp:1273</a></div></div>
 <div class="ttc" id="aclassllzk_1_1ConstraintDependencyGraph_html_ae6864079b41b84f6e4491d80c61cb6c6"><div class="ttname"><a href="classllzk_1_1ConstraintDependencyGraph.html#ae6864079b41b84f6e4491d80c61cb6c6">llzk::ConstraintDependencyGraph::dump</a></div><div class="ttdeci">void dump() const</div><div class="ttdoc">Dumps the CDG to stderr.</div><div class="ttdef"><b>Definition</b> <a href="#l00757">ConstraintDependencyGraph.cpp:757</a></div></div>
-<div class="ttc" id="aclassllzk_1_1ConstraintDependencyGraph_html_afcf144ca19e3449fbfdfb93bf9070f33"><div class="ttname"><a href="classllzk_1_1ConstraintDependencyGraph.html#afcf144ca19e3449fbfdfb93bf9070f33">llzk::ConstraintDependencyGraph::translate</a></div><div class="ttdeci">ConstraintDependencyGraph translate(SourceRefRemappings translation) const</div><div class="ttdoc">Translate the SourceRefs in this CDG to that of a different context.</div><div class="ttdef"><b>Definition</b> <a href="#l01024">ConstraintDependencyGraph.cpp:1024</a></div></div>
 <div class="ttc" id="aclassllzk_1_1SourceRefAnalysis_html_a1d35519fe0a06fa854aa109198d09887"><div class="ttname"><a href="classllzk_1_1SourceRefAnalysis.html#a1d35519fe0a06fa854aa109198d09887">llzk::SourceRefAnalysis::validateInput</a></div><div class="ttdeci">static mlir::LogicalResult validateInput(mlir::ModuleOp module)</div><div class="ttdoc">Diagnose opaque calls whose arguments contain shared component handles.</div><div class="ttdef"><b>Definition</b> <a href="#l00460">ConstraintDependencyGraph.cpp:460</a></div></div>
 <div class="ttc" id="aclassllzk_1_1SourceRefAnalysis_html_a237628dd3559e464c0da7c8ad7b289d5"><div class="ttname"><a href="classllzk_1_1SourceRefAnalysis.html#a237628dd3559e464c0da7c8ad7b289d5">llzk::SourceRefAnalysis::getWriteTargetState</a></div><div class="ttdeci">static mlir::FailureOr&lt; SourceRefLatticeValue &gt; getWriteTargetState(mlir::DataFlowSolver &amp;solver, mlir::Operation *op)</div><div class="ttdef"><b>Definition</b> <a href="#l00290">ConstraintDependencyGraph.cpp:290</a></div></div>
 <div class="ttc" id="aclassllzk_1_1SourceRefAnalysis_html_a4d89db04aede4b42407358ee7c09a855"><div class="ttname"><a href="classllzk_1_1SourceRefAnalysis.html#a4d89db04aede4b42407358ee7c09a855">llzk::SourceRefAnalysis::fallbackOpUpdate</a></div><div class="ttdeci">static mlir::ChangeResult fallbackOpUpdate(mlir::Operation *op, const OperandValues &amp;operandVals, mlir::ArrayRef&lt; Lattice * &gt; results)</div><div class="ttdef"><b>Definition</b> <a href="#l00536">ConstraintDependencyGraph.cpp:536</a></div></div>

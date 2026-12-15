@@ -387,9 +387,9 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('Felt_2IR_2Dial
 <div class="line"><a id="l00256" name="l00256"></a><span class="lineno">  256</span> </div>
 <div class="line"><a id="l00257" name="l00257"></a><span class="lineno">  257</span>llvm::LogicalResult</div>
 <div class="foldopen" id="foldopen00258" data-start="{" data-end="}">
-<div class="line"><a id="l00258" name="l00258"></a><span class="lineno"><a class="line" href="classllzk_1_1felt_1_1FeltType.html#a36e93365a365940c002f78bd1dd55eb4">  258</a></span><a class="code hl_function" href="classllzk_1_1felt_1_1FeltType.html#a36e93365a365940c002f78bd1dd55eb4">FeltType::verify</a>(llvm::function_ref&lt;InFlightDiagnostic()&gt; errFn, StringAttr fieldName) {</div>
+<div class="line"><a id="l00258" name="l00258"></a><span class="lineno"><a class="line" href="classllzk_1_1felt_1_1FeltType.html#a36e93365a365940c002f78bd1dd55eb4">  258</a></span><a class="code hl_function" href="classllzk_1_1felt_1_1FeltType.html#a36e93365a365940c002f78bd1dd55eb4">FeltType::verify</a>(llvm::function_ref&lt;InFlightDiagnostic()&gt; emitError, StringAttr fieldName) {</div>
 <div class="line"><a id="l00259" name="l00259"></a><span class="lineno">  259</span>  <span class="keywordflow">return</span> fieldName ? <a class="code hl_function" href="classllzk_1_1Field.html#ad3c4c2d4c639559756f71ed461792791">Field::verifyFieldDefined</a>(</div>
-<div class="line"><a id="l00260" name="l00260"></a><span class="lineno">  260</span>                         fieldName.getValue(), <a class="code hl_function" href="namespacellzk.html#aa6d8949a060ab0cbc09f4670adda40b0">wrapNonNullableInFlightDiagnostic</a>(errFn)</div>
+<div class="line"><a id="l00260" name="l00260"></a><span class="lineno">  260</span>                         fieldName.getValue(), <a class="code hl_function" href="namespacellzk.html#aa6d8949a060ab0cbc09f4670adda40b0">wrapNonNullableInFlightDiagnostic</a>(emitError)</div>
 <div class="line"><a id="l00261" name="l00261"></a><span class="lineno">  261</span>                     )</div>
 <div class="line"><a id="l00262" name="l00262"></a><span class="lineno">  262</span>                   : success();</div>
 <div class="line"><a id="l00263" name="l00263"></a><span class="lineno">  263</span>}</div>

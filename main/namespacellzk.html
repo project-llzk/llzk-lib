@@ -937,10 +937,10 @@ Functions</h2></td></tr>
 <tr class="memdesc:a9b4e2397d743e0c36f3823d7a61c3ebc"><td class="mdescLeft">&#160;</td><td class="mdescRight">Verify each explicit template argument against the corresponding declared parameter restriction.  <br /></td></tr>
 <tr class="memitem:aaecce77d960d2227849d70ce901b99a9" id="r_aaecce77d960d2227849d70ce901b99a9"><td class="memItemLeft">mlir::LogicalResult&#160;</td><td class="memItemRight"><a class="el" href="#aaecce77d960d2227849d70ce901b99a9">verifyTemplateParamsMatchInferred</a> (mlir::Operation *origin, mlir::ArrayAttr explicitParams, llvm::iterator_range&lt; mlir::Region::op_iterator&lt; <a class="el" href="classllzk_1_1polymorphic_1_1TemplateParamOp.html">polymorphic::TemplateParamOp</a> &gt; &gt; targetParamDefs, const <a class="el" href="#a513acdd19d4296f6623ca75ed5eeb904">UnificationMap</a> &amp;unifications)</td></tr>
 <tr class="memdesc:aaecce77d960d2227849d70ce901b99a9"><td class="mdescLeft">&#160;</td><td class="mdescRight">Verify that each template parameter value provided in the <span class="tt">origin</span> op is consistent with the value inferred for the target <span class="tt"><a class="el" href="classllzk_1_1polymorphic_1_1TemplateParamOp.html">TemplateParamOp</a></span> in the given <span class="tt"><a class="el" href="#a513acdd19d4296f6623ca75ed5eeb904" title="Optional result from type unifications.">UnificationMap</a></span>.  <br /></td></tr>
-<tr class="memitem:a08a0790384d9bc6f7ffc505c873a11d3" id="r_a08a0790384d9bc6f7ffc505c873a11d3"><td class="memItemLeft">mlir::LogicalResult&#160;</td><td class="memItemRight"><a class="el" href="#a08a0790384d9bc6f7ffc505c873a11d3">verifyParamOfType</a> (mlir::SymbolTableCollection &amp;tables, mlir::SymbolRefAttr param, mlir::Type structOrArrayType, mlir::Operation *origin, std::optional&lt; mlir::Type &gt; requiredParamType=std::nullopt)</td></tr>
-<tr class="memdesc:a08a0790384d9bc6f7ffc505c873a11d3"><td class="mdescLeft">&#160;</td><td class="mdescRight">Ensure that the given symbol (that is used as a parameter of the given type) can be resolved.  <br /></td></tr>
-<tr class="memitem:aa328bd3b88aebaac3b6f9049a5961596" id="r_aa328bd3b88aebaac3b6f9049a5961596"><td class="memItemLeft">mlir::LogicalResult&#160;</td><td class="memItemRight"><a class="el" href="#aa328bd3b88aebaac3b6f9049a5961596">verifyParamsOfType</a> (mlir::SymbolTableCollection &amp;tables, mlir::ArrayRef&lt; mlir::Attribute &gt; tyParams, mlir::Type structOrArrayType, mlir::Operation *origin, std::optional&lt; mlir::Type &gt; requiredParamType=std::nullopt)</td></tr>
-<tr class="memdesc:aa328bd3b88aebaac3b6f9049a5961596"><td class="mdescLeft">&#160;</td><td class="mdescRight">Ensure that any symbols that appear within the given attributes (that are parameters of the given type) can be resolved.  <br /></td></tr>
+<tr class="memitem:a4013535371da54ccab12cffa4654b032" id="r_a4013535371da54ccab12cffa4654b032"><td class="memItemLeft">mlir::LogicalResult&#160;</td><td class="memItemRight"><a class="el" href="#a4013535371da54ccab12cffa4654b032">verifyParamOfType</a> (mlir::SymbolTableCollection &amp;tables, mlir::SymbolRefAttr param, mlir::Type parameterizedType, mlir::Operation *origin, std::optional&lt; mlir::Type &gt; requiredParamType=std::nullopt)</td></tr>
+<tr class="memdesc:a4013535371da54ccab12cffa4654b032"><td class="mdescLeft">&#160;</td><td class="mdescRight">Ensure that the given symbol (that is used as a parameter of the given type) can be resolved.  <br /></td></tr>
+<tr class="memitem:a9e30ff64515543fda2781714bc5d5380" id="r_a9e30ff64515543fda2781714bc5d5380"><td class="memItemLeft">mlir::LogicalResult&#160;</td><td class="memItemRight"><a class="el" href="#a9e30ff64515543fda2781714bc5d5380">verifyParamsOfType</a> (mlir::SymbolTableCollection &amp;tables, mlir::ArrayRef&lt; mlir::Attribute &gt; tyParams, mlir::Type parameterizedType, mlir::Operation *origin, std::optional&lt; mlir::Type &gt; requiredParamType=std::nullopt)</td></tr>
+<tr class="memdesc:a9e30ff64515543fda2781714bc5d5380"><td class="mdescLeft">&#160;</td><td class="mdescRight">Ensure that any symbols that appear within the given attributes (that are parameters of the given type) can be resolved.  <br /></td></tr>
 <tr class="memitem:a6a440b2851118a528c4cf09f990ae4a5" id="r_a6a440b2851118a528c4cf09f990ae4a5"><td class="memItemLeft">mlir::FailureOr&lt; <a class="el" href="classllzk_1_1component_1_1StructDefOp.html">component::StructDefOp</a> &gt;&#160;</td><td class="memItemRight"><a class="el" href="#a6a440b2851118a528c4cf09f990ae4a5">verifyStructTypeResolution</a> (mlir::SymbolTableCollection &amp;tables, <a class="el" href="classllzk_1_1component_1_1StructType.html">component::StructType</a> ty, mlir::Operation *origin)</td></tr>
 <tr class="memdesc:a6a440b2851118a528c4cf09f990ae4a5"><td class="mdescLeft">&#160;</td><td class="mdescRight">Ensure that all symbols used within the type can be resolved.  <br /></td></tr>
 <tr class="memitem:abcc40d684f6ca8079665a69cf2866838" id="r_abcc40d684f6ca8079665a69cf2866838"><td class="memItemLeft">mlir::LogicalResult&#160;</td><td class="memItemRight"><a class="el" href="#abcc40d684f6ca8079665a69cf2866838">verifyTypeResolution</a> (mlir::SymbolTableCollection &amp;tables, mlir::Operation *origin, mlir::Type type)</td></tr>
@@ -12939,8 +12939,8 @@ template&lt;typename Iter1, typename Iter2&gt; </div>
 
 </div>
 </div>
-<a id="a08a0790384d9bc6f7ffc505c873a11d3" name="a08a0790384d9bc6f7ffc505c873a11d3"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a08a0790384d9bc6f7ffc505c873a11d3">&#9670;&#160;</a></span>verifyParamOfType() <span class="overload">[1/2]</span></h2>
+<a id="a4013535371da54ccab12cffa4654b032" name="a4013535371da54ccab12cffa4654b032"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a4013535371da54ccab12cffa4654b032">&#9670;&#160;</a></span>verifyParamOfType() <span class="overload">[1/2]</span></h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -12958,7 +12958,7 @@ template&lt;typename Iter1, typename Iter2&gt; </div>
         <tr>
           <td class="paramkey"></td>
           <td></td>
-          <td class="paramtype">mlir::Type</td>          <td class="paramname"><span class="paramname"><em>structOrArrayType</em></span>, </td>
+          <td class="paramtype">mlir::Type</td>          <td class="paramname"><span class="paramname"><em>parameterizedType</em></span>, </td>
         </tr>
         <tr>
           <td class="paramkey"></td>
@@ -13016,8 +13016,8 @@ template&lt;typename Iter1, typename Iter2&gt; </div>
 
 </div>
 </div>
-<a id="aa328bd3b88aebaac3b6f9049a5961596" name="aa328bd3b88aebaac3b6f9049a5961596"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#aa328bd3b88aebaac3b6f9049a5961596">&#9670;&#160;</a></span>verifyParamsOfType() <span class="overload">[1/2]</span></h2>
+<a id="a9e30ff64515543fda2781714bc5d5380" name="a9e30ff64515543fda2781714bc5d5380"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a9e30ff64515543fda2781714bc5d5380">&#9670;&#160;</a></span>verifyParamsOfType() <span class="overload">[1/2]</span></h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -13035,7 +13035,7 @@ template&lt;typename Iter1, typename Iter2&gt; </div>
         <tr>
           <td class="paramkey"></td>
           <td></td>
-          <td class="paramtype">mlir::Type</td>          <td class="paramname"><span class="paramname"><em>structOrArrayType</em></span>, </td>
+          <td class="paramtype">mlir::Type</td>          <td class="paramname"><span class="paramname"><em>parameterizedType</em></span>, </td>
         </tr>
         <tr>
           <td class="paramkey"></td>
