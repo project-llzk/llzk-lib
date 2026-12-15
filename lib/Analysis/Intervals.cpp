@@ -335,15 +335,15 @@ Interval Interval::intersect(const Interval &rhs) const {
   if (rhs.isEntire()) {
     return lhs;
   }
-  if (lhs.isDegenerate() && rhs.isDegenerate()) {
-    // These must not be equal
-    return Interval::Empty(f);
-  }
   if (lhs.isDegenerate()) {
-    return Interval::TypeA(f, lhs.a, lhs.a).intersect(rhs);
+    // A wrapped interval contains both tails of the unsigned field range.
+    const bool aboveLower = rhs.a <= lhs.a;
+    const bool belowUpper = lhs.a <= rhs.b;
+    const bool contains = rhs.isTypeF() ? aboveLower || belowUpper : aboveLower && belowUpper;
+    return contains ? lhs : Interval::Empty(f);
   }
   if (rhs.isDegenerate()) {
-    return Interval::TypeA(f, rhs.a, rhs.a).intersect(lhs);
+    return rhs.intersect(lhs);
   }
 
   // More complex cases
@@ -436,17 +436,14 @@ Interval Interval::difference(const Interval &other) const {
     // else b == intersection.b
     return UnreducedInterval(a, intersection.a - f.one()).reduce(f);
   }
-  // - Mixed internal/external cases. We flip the comparison
-  if (isTypeF()) {
-    if (a != intersection.b && b != intersection.a) {
-      return *this;
+  // Trim a singleton endpoint where the wrapped interval is contiguous.
+  if (isTypeF() && intersection.isDegenerate()) {
+    if (a == intersection.a) {
+      return UnreducedInterval(a - f.prime() + f.one(), b).reduce(f);
     }
-    // Otherwise, remove the intersection and reduce
-    if (a == intersection.b) {
-      return UnreducedInterval(intersection.a + f.one(), b).reduce(f);
+    if (b == intersection.b) {
+      return UnreducedInterval(a - f.prime(), b - f.one()).reduce(f);
     }
-    // else b == intersection.a
-    return UnreducedInterval(a, intersection.b - f.one()).reduce(f);
   }
 
   // In cases we don't know how to handle, we over-approximate and return
