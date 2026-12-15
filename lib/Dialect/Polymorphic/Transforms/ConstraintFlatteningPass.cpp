@@ -34,6 +34,8 @@
 #include <llvm/ADT/DenseSet.h>
 #include <llvm/ADT/TypeSwitch.h>
 
+#include <utility>
+
 namespace llzk::polymorphic {
 #define GEN_PASS_DEF_CONSTRAINTFLATTENINGPASS
 #include "llzk/Dialect/Polymorphic/Transforms/TransformationPasses.h.inc"
@@ -680,7 +682,8 @@ class ConstraintElaborator {
     auto path = std::get<AccessPath>(frame.lookup(op.getArrRef()));
     auto type = dyn_cast<array::ArrayType>(path.type);
     auto dimension = facts.integer(scalar(op.getDim(), frame));
-    if (!type || !dimension || *dimension < 0 || uint64_t(*dimension) >= type.getShape().size()) {
+    if (!type || !dimension || *dimension < 0 ||
+        std::cmp_greater_equal(*dimension, type.getShape().size())) {
       return constraintError(op, "array dimension must be statically known and in bounds");
     }
     int64_t size = type.getShape()[*dimension];
