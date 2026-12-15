@@ -193,13 +193,13 @@ jobs:
                   return f"would notify core-devs for {sha[:10]}"
 
               link = f"https://github.com/{repo}/pull/{n}"
+              review_link = f"{link}#issuecomment-{receipt['id']}"
               # Keep contributor-supplied titles on one line and escape markup.
               title = escape(" ".join(current["title"].split()), quote=False)
               message = (
-                  f"✅ llzk-lib #{n} is ready for review\n"
-                  f"{title}\n{link}\n\n"
-                  f"Codex found no major issues on {sha[:10]}.\n{link}#issuecomment-{receipt['id']}\n"
-                  f"All checks passed.\n{link}/checks"
+                  f"🔍 <{link}|llzk-lib #{n}> is ready for review\n"
+                  f"{title}\n"
+                  f"Codex found <{review_link}|no major issues on {sha[:10]}>."
               )
               payload = {"text": message}
               request = Request(webhook, json.dumps(payload).encode(), {"Content-Type": "application/json"})
