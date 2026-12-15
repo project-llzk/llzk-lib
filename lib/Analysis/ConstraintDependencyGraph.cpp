@@ -1020,11 +1020,6 @@ void ConstraintDependencyGraph::walkConstrainOp(mlir::DataFlowSolver &solver, Op
   }
 }
 
-ConstraintDependencyGraph
-ConstraintDependencyGraph::translate(SourceRefRemappings translation) const {
-  return translate(translation, {});
-}
-
 ConstraintDependencyGraph ConstraintDependencyGraph::translate(
     const SourceRefRemappings &translation, const SourceRefRemappings &identityTranslations
 ) const {
