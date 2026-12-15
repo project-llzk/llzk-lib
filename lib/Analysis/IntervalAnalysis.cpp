@@ -1229,6 +1229,16 @@ ExpressionValue shiftRight(
   return res;
 }
 
+/// A wrapped interval contains both zero and p - 1. Ordered field comparisons
+/// only need the unsigned extrema, even when the interval has a gap.
+static UnreducedInterval unsignedBounds(const Interval &interval) {
+  if (interval.isTypeF()) {
+    const Field &f = interval.getField();
+    return UnreducedInterval(f.zero(), f.maxVal());
+  }
+  return interval.toUnreduced();
+}
+
 ExpressionValue
 cmp(const llvm::SMTSolverRef &solver, CmpOp op, const ExpressionValue &lhs,
     const ExpressionValue &rhs) {
@@ -1255,37 +1265,37 @@ cmp(const llvm::SMTSolverRef &solver, CmpOp op, const ExpressionValue &lhs,
     break;
   case FeltCmpPredicate::LT:
     res.expr = solver->mkBVUlt(lhs.expr, rhs.expr);
-    if (lhs.i.toUnreduced().computeGEPart(rhs.i.toUnreduced()).reduce(f).isEmpty()) {
+    if (unsignedBounds(lhs.i).computeGEPart(unsignedBounds(rhs.i)).reduce(f).isEmpty()) {
       res.i = Interval::True(f);
     }
-    if (lhs.i.toUnreduced().computeLTPart(rhs.i.toUnreduced()).reduce(f).isEmpty()) {
+    if (unsignedBounds(lhs.i).computeLTPart(unsignedBounds(rhs.i)).reduce(f).isEmpty()) {
       res.i = Interval::False(f);
     }
     break;
   case FeltCmpPredicate::LE:
     res.expr = solver->mkBVUle(lhs.expr, rhs.expr);
-    if (lhs.i.toUnreduced().computeGTPart(rhs.i.toUnreduced()).reduce(f).isEmpty()) {
+    if (unsignedBounds(lhs.i).computeGTPart(unsignedBounds(rhs.i)).reduce(f).isEmpty()) {
       res.i = Interval::True(f);
     }
-    if (lhs.i.toUnreduced().computeLEPart(rhs.i.toUnreduced()).reduce(f).isEmpty()) {
+    if (unsignedBounds(lhs.i).computeLEPart(unsignedBounds(rhs.i)).reduce(f).isEmpty()) {
       res.i = Interval::False(f);
     }
     break;
   case FeltCmpPredicate::GT:
     res.expr = solver->mkBVUgt(lhs.expr, rhs.expr);
-    if (lhs.i.toUnreduced().computeLEPart(rhs.i.toUnreduced()).reduce(f).isEmpty()) {
+    if (unsignedBounds(lhs.i).computeLEPart(unsignedBounds(rhs.i)).reduce(f).isEmpty()) {
       res.i = Interval::True(f);
     }
-    if (lhs.i.toUnreduced().computeGTPart(rhs.i.toUnreduced()).reduce(f).isEmpty()) {
+    if (unsignedBounds(lhs.i).computeGTPart(unsignedBounds(rhs.i)).reduce(f).isEmpty()) {
       res.i = Interval::False(f);
     }
     break;
   case FeltCmpPredicate::GE:
     res.expr = solver->mkBVUge(lhs.expr, rhs.expr);
-    if (lhs.i.toUnreduced().computeLTPart(rhs.i.toUnreduced()).reduce(f).isEmpty()) {
+    if (unsignedBounds(lhs.i).computeLTPart(unsignedBounds(rhs.i)).reduce(f).isEmpty()) {
       res.i = Interval::True(f);
     }
-    if (lhs.i.toUnreduced().computeGEPart(rhs.i.toUnreduced()).reduce(f).isEmpty()) {
+    if (unsignedBounds(lhs.i).computeGEPart(unsignedBounds(rhs.i)).reduce(f).isEmpty()) {
       res.i = Interval::False(f);
     }
     break;
@@ -3581,17 +3591,25 @@ void IntervalDataFlowAnalysis::applyInterval(Operation *valUser, Value val, Inte
         newRhsInterval = rhsInterval;
       }
     } else if (ltCase()) {
-      newLhsInterval = lhsInterval.toUnreduced().computeLTPart(rhsInterval.toUnreduced()).reduce(f);
-      newRhsInterval = rhsInterval.toUnreduced().computeGTPart(lhsInterval.toUnreduced()).reduce(f);
+      newLhsInterval =
+          unsignedBounds(lhsInterval).computeLTPart(unsignedBounds(rhsInterval)).reduce(f);
+      newRhsInterval =
+          unsignedBounds(rhsInterval).computeGTPart(unsignedBounds(lhsInterval)).reduce(f);
     } else if (leCase()) {
-      newLhsInterval = lhsInterval.toUnreduced().computeLEPart(rhsInterval.toUnreduced()).reduce(f);
-      newRhsInterval = rhsInterval.toUnreduced().computeGEPart(lhsInterval.toUnreduced()).reduce(f);
+      newLhsInterval =
+          unsignedBounds(lhsInterval).computeLEPart(unsignedBounds(rhsInterval)).reduce(f);
+      newRhsInterval =
+          unsignedBounds(rhsInterval).computeGEPart(unsignedBounds(lhsInterval)).reduce(f);
     } else if (gtCase()) {
-      newLhsInterval = lhsInterval.toUnreduced().computeGTPart(rhsInterval.toUnreduced()).reduce(f);
-      newRhsInterval = rhsInterval.toUnreduced().computeLTPart(lhsInterval.toUnreduced()).reduce(f);
+      newLhsInterval =
+          unsignedBounds(lhsInterval).computeGTPart(unsignedBounds(rhsInterval)).reduce(f);
+      newRhsInterval =
+          unsignedBounds(rhsInterval).computeLTPart(unsignedBounds(lhsInterval)).reduce(f);
     } else if (geCase()) {
-      newLhsInterval = lhsInterval.toUnreduced().computeGEPart(rhsInterval.toUnreduced()).reduce(f);
-      newRhsInterval = rhsInterval.toUnreduced().computeLEPart(lhsInterval.toUnreduced()).reduce(f);
+      newLhsInterval =
+          unsignedBounds(lhsInterval).computeGEPart(unsignedBounds(rhsInterval)).reduce(f);
+      newRhsInterval =
+          unsignedBounds(rhsInterval).computeLEPart(unsignedBounds(lhsInterval)).reduce(f);
     } else {
       cmpOp->emitWarning("unhandled cmp predicate").report();
       return;

@@ -1,0 +1,70 @@
+// RUN: llzk-opt -llzk-print-interval-analysis="field=babybear print-ssa-intervals" %s -o /dev/null 2>&1 | FileCheck %s --match-full-lines --implicit-check-not=error:
+
+module attributes {llzk.lang} {
+  struct.def @WrappedComparisons {
+    // A choice of 3 or 5 minus 4 gives p - 1 or 1. Both sides of 4 are possible.
+    function.def @product(%c: i1) -> !struct.type<@WrappedComparisons> {
+      %self = struct.new : !struct.type<@WrappedComparisons>
+      %zero = felt.const 0
+      %three = felt.const 3
+      %four = felt.const 4
+      %five = felt.const 5
+      %pick = arith.select %c, %three, %five : !felt.type
+      %x = felt.sub %pick, %four
+      %lt = bool.cmp lt(%x, %four)
+      %le = bool.cmp le(%four, %x)
+      %gt = bool.cmp gt(%x, %four)
+      %ge = bool.cmp ge(%four, %x)
+      %nonnegative = bool.cmp ge(%x, %zero)
+      %belowZero = bool.cmp lt(%x, %zero)
+      function.return %self : !struct.type<@WrappedComparisons>
+    }
+  }
+
+  struct.def @WrappedRefinement {
+    // The assertion rules out p - 1. The smaller value must remain feasible.
+    function.def @product(%c: i1) -> !struct.type<@WrappedRefinement> {
+      %self = struct.new : !struct.type<@WrappedRefinement>
+      %three = felt.const 3
+      %four = felt.const 4
+      %five = felt.const 5
+      %pick = arith.select %c, %three, %five : !felt.type
+      %x = felt.sub %pick, %four
+      %ok = bool.cmp gt(%four, %x)
+      bool.assert %ok
+      function.return %self : !struct.type<@WrappedRefinement>
+    }
+  }
+
+  struct.def @WrappedHighTail {
+    // Keeping the upper tail must retain p - 1.
+    function.def @product(%c: i1) -> !struct.type<@WrappedHighTail> {
+      %self = struct.new : !struct.type<@WrappedHighTail>
+      %three = felt.const 3
+      %four = felt.const 4
+      %five = felt.const 5
+      %pick = arith.select %c, %three, %five : !felt.type
+      %x = felt.sub %pick, %four
+      %ok = bool.cmp ge(%x, %four)
+      bool.assert %ok
+      function.return %self : !struct.type<@WrappedHighTail>
+    }
+  }
+}
+
+// CHECK-LABEL: @WrappedComparisons SSAIntervals {
+// CHECK:               %[[X:[0-9a-zA-Z_.-]+]] [felt.sub] in TypeF:[ 2013265920, 1 ]
+// CHECK-NEXT:          %[[LT:[0-9a-zA-Z_.-]+]] [bool.cmp] in TypeA:[ 0, 1 ]
+// CHECK-NEXT:          %[[LE:[0-9a-zA-Z_.-]+]] [bool.cmp] in TypeA:[ 0, 1 ]
+// CHECK-NEXT:          %[[GT:[0-9a-zA-Z_.-]+]] [bool.cmp] in TypeA:[ 0, 1 ]
+// CHECK-NEXT:          %[[GE:[0-9a-zA-Z_.-]+]] [bool.cmp] in TypeA:[ 0, 1 ]
+// CHECK-NEXT:          %[[NONNEGATIVE:[0-9a-zA-Z_.-]+]] [bool.cmp] in Degenerate(1)
+// CHECK-NEXT:          %[[BELOW_ZERO:[0-9a-zA-Z_.-]+]] [bool.cmp] in Degenerate(0)
+
+// CHECK-LABEL: @WrappedRefinement SSAIntervals {
+// CHECK:               %[[REFINED:[0-9a-zA-Z_.-]+]] [felt.sub] in Degenerate(1)
+// CHECK-NEXT:          %[[OK:[0-9a-zA-Z_.-]+]] [bool.cmp] in Degenerate(1)
+
+// CHECK-LABEL: @WrappedHighTail SSAIntervals {
+// CHECK:               %[[TAIL:[0-9a-zA-Z_.-]+]] [felt.sub] in Degenerate(2013265920)
+// CHECK-NEXT:          %[[TRUE:[0-9a-zA-Z_.-]+]] [bool.cmp] in Degenerate(1)
