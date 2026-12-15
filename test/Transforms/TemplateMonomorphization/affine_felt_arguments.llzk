@@ -197,7 +197,6 @@ module attributes {llzk.lang, llzk.main = !struct.type<@Main>} {
 
 // -----
 
-
 // Rolled calls preserve distinct fieldless values through actual member writes.
 module attributes {llzk.lang, llzk.main = !struct.type<@Main>} {
   poly.template @Child {
