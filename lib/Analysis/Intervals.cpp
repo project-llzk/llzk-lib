@@ -269,6 +269,13 @@ Interval Interval::join(const Interval &rhs) const {
     return lhs;
   }
   if (lhs.isDegenerate() || rhs.isDegenerate()) {
+    // A wrapped interval has reversed unsigned endpoints. Join both operands
+    // in the signed range where the interval is contiguous.
+    if (lhs.isTypeF() || rhs.isTypeF()) {
+      const auto &wrapped = lhs.isTypeF() ? lhs : rhs;
+      const auto value = f.toSigned(lhs.isDegenerate() ? lhs.a : rhs.a);
+      return wrapped.firstUnreduced().doUnion(UnreducedInterval(value, value)).reduce(f);
+    }
     return lhs.toUnreduced().doUnion(rhs.toUnreduced()).reduce(f);
   }
 
