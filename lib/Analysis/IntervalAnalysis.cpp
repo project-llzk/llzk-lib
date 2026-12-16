@@ -11,6 +11,8 @@
 
 #include "llzk/Analysis/AnalysisUtil.h"
 #include "llzk/Analysis/Matchers.h"
+#include "llzk/Analysis/SourceRefAnalysis.h"
+#include "llzk/Analysis/SourceRefLattice.h"
 #include "llzk/Dialect/Array/IR/Ops.h"
 #include "llzk/Dialect/Array/Util/ArrayTypeHelper.h"
 #include "llzk/Dialect/POD/IR/Ops.h"
