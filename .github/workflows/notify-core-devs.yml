@@ -29,8 +29,9 @@ permissions:
   actions: read
   checks: read
   statuses: read
-  pull-requests: read
-  issues: write  # Mark successful deliveries with an eyes reaction on the Codex comment.
+  # Reserve each notification with an eyes reaction on a PR conversation comment.
+  pull-requests: write
+  issues: write
 
 jobs:
   notify:
@@ -62,6 +63,9 @@ jobs:
           import json, os, re, subprocess, time
           from functools import cache
           from html import escape
+          from http.client import HTTPException
+          from socket import gaierror
+          from urllib.error import HTTPError
           from urllib.parse import quote
           from urllib.request import Request, urlopen
 
@@ -73,9 +77,13 @@ jobs:
           if not webhook:
               print("Preview only. No messages or reactions will be sent.")
 
+          def gh(path, *options):
+              """Return raw output for requests with headers or an empty response."""
+              return subprocess.check_output(
+                  ["gh", "api", f"repos/{repo}/{path}", *options], text=True, timeout=60)
+
           def api(path, *options):
-              return json.loads(subprocess.check_output(
-                  ["gh", "api", f"repos/{repo}/{path}", *options], timeout=60))
+              return json.loads(gh(path, *options))
 
           def items(path, key=None):
               sep = "&" if "?" in path else "?"
@@ -119,6 +127,48 @@ jobs:
                       return "a required check has not reported yet"
               return None
 
+          class DeliveryError(Exception):
+              """A delivery failure safe to report without exposing the webhook URL."""
+
+          def deliver_once(reactions, request):
+              """Send only if this run created the marker. Release it on confirmed failure."""
+              try:
+                  result = gh(reactions, "--include", "--method", "POST", "-f", "content=eyes")
+              except subprocess.SubprocessError as exc:
+                  raise DeliveryError("Could not reserve the eyes reaction. No message sent.") from exc
+
+              # Even if the earlier list was stale, GitHub returns 200 for an existing reaction.
+              headers, _, body = result.partition("\n\n")
+              status = headers.split()[1]
+              if status == "200":
+                  return "already marked"
+              if status != "201":
+                  raise DeliveryError("Unexpected reaction status. No message sent.")
+              reaction_id = int(json.loads(body)["id"])
+
+              try:
+                  with urlopen(request, timeout=15) as response:
+                      if response.status == 200 and response.read().strip() == b"ok":
+                          return "notified core-devs"
+                      failure = "Webhook did not acknowledge delivery."
+              except HTTPError as exc:
+                  exc.close()
+                  failure = f"Webhook rejected delivery (HTTP {exc.code})."
+              except (OSError, HTTPException) as exc:
+                  # A lost response can mean the message was delivered. Avoid an automatic replay.
+                  if not isinstance(getattr(exc, "reason", exc), (ConnectionRefusedError, gaierror)):
+                      raise DeliveryError(
+                          f"Delivery uncertain. Check the destination before removing reaction {reaction_id}."
+                      ) from exc
+                  failure = "Could not connect to the webhook."
+
+              # DELETE returns 204 with no JSON body. Only remove the reaction we just created.
+              try:
+                  gh(f"{reactions}/{reaction_id}", "--method", "DELETE")
+              except subprocess.SubprocessError as exc:
+                  raise DeliveryError(f"{failure} Could not remove reaction {reaction_id}.") from exc
+              raise DeliveryError(f"{failure} Reaction removed so the next scan can retry.")
+
           def notify(pr):
               n, sha, branch = pr["number"], pr["head"]["sha"], pr["base"]["ref"]
               if pr["state"] != "open" or pr["draft"] is not False:
@@ -130,7 +180,7 @@ jobs:
               reactions = f"issues/comments/{receipt['id']}/reactions"
               if any((r.get("user") or {}).get("login") == "github-actions[bot]"
                      for r in items(reactions + "?content=eyes")):
-                  return "already notified"
+                  return "already marked"
               blocker = check_blocker(sha, branch)
               if blocker:
                   return blocker
@@ -143,22 +193,19 @@ jobs:
                   return f"would notify core-devs for {sha[:10]}"
 
               link = f"https://github.com/{repo}/pull/{n}"
+              review_link = f"{link}#issuecomment-{receipt['id']}"
               # Keep contributor-supplied titles on one line and escape markup.
               title = escape(" ".join(current["title"].split()), quote=False)
               message = (
-                  f"✅ llzk-lib #{n} is ready for review\n"
-                  f"{title}\n{link}\n\n"
-                  f"Codex found no major issues on {sha[:10]}.\n{link}#issuecomment-{receipt['id']}\n"
-                  f"All checks passed.\n{link}/checks"
+                  f"🔍 <{link}|llzk-lib #{n}> is ready for review\n"
+                  f"{title}\n"
+                  f"Codex found <{review_link}|no major issues on {sha[:10]}>."
               )
               payload = {"text": message}
               request = Request(webhook, json.dumps(payload).encode(), {"Content-Type": "application/json"})
-              with urlopen(request, timeout=15) as response:
-                  if response.status != 200 or response.read().strip() != b"ok":
-                      raise RuntimeError("The webhook did not acknowledge delivery")
-              api(reactions, "--method", "POST", "-f", "content=eyes")
+              result = deliver_once(reactions, request)
               time.sleep(1)  # Space out messages during the initial scan.
-              return "notified core-devs"
+              return result
 
           prs = [api(f"pulls/{int(number)}")] if number else items("pulls?state=open")
           errors = 0
@@ -167,6 +214,9 @@ jobs:
                   continue
               try:
                   print(f"#{pr['number']} — {notify(pr)}")
+              except DeliveryError as exc:
+                  print(f"::error::PR #{pr['number']} — {exc}")
+                  errors += 1
               except Exception as exc:
                   # Avoid printing the webhook URL or stopping the rest of a scheduled scan.
                   print(f"::error::PR #{pr['number']} failed ({type(exc).__name__}). Check delivery before retrying.")
