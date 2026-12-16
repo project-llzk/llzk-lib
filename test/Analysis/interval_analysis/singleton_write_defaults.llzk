@@ -51,11 +51,13 @@ module attributes {llzk.lang} {
       %self = struct.new : !struct.type<@SingletonAggregateWrites>
       %nine = felt.const 9
       %replacement = pod.new { @value = %nine } : !P
-      %pod = array.read %pods[%i] : !array.type<1 x !W>, !W
+      %pod = pod.new : !W
       pod.write %pod[@value] = %nine : !W, !felt.type
       pod.write %pod[@child] = %replacement : !W, !P
-      %podValue = pod.read %pod[@value] : !W, !felt.type
-      %podChild = pod.read %pod[@child] : !W, !P
+      array.write %pods[%i] = %pod : !array.type<1 x !W>, !W
+      %copied = array.read %pods[%i] : !array.type<1 x !W>, !W
+      %podValue = pod.read %copied[@value] : !W, !felt.type
+      %podChild = pod.read %copied[@child] : !W, !P
       %podLeaf = pod.read %podChild[@value] : !P, !felt.type
       function.return %self : !struct.type<@SingletonAggregateWrites>
     }

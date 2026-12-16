@@ -18,12 +18,16 @@ module attributes {llzk.lang} {
 
       %first = array.read %array[%zero] : !array.type<2 x !P>, !P
       %second = array.read %array[%one] : !array.type<2 x !P>, !P
-      %dynamic = array.read %array[%i] : !array.type<2 x !P>, !P
       pod.write %first[@value] = %seven : !P, !felt.type
       pod.write %second[@value] = %seven : !P, !felt.type
       pod.write %first[@other] = %seven : !P, !felt.type
       pod.write %second[@other] = %seven : !P, !felt.type
+      // POD reads own copies. Publish each updated POD back into the array.
+      array.write %array[%zero] = %first : !array.type<2 x !P>, !P
+      array.write %array[%one] = %second : !array.type<2 x !P>, !P
+      %dynamic = array.read %array[%i] : !array.type<2 x !P>, !P
       pod.write %dynamic[@value] = %nine : !P, !felt.type
+      array.write %array[%i] = %dynamic : !array.type<2 x !P>, !P
 
       %source = array.read %array[%one] : !array.type<2 x !P>, !P
       %podCopy = pod.new { @child = %source } : !W
@@ -96,12 +100,16 @@ module attributes {llzk.lang} {
 
       %first = array.read %array[%zero] : !array.type<2 x !P>, !P
       %second = array.read %array[%one] : !array.type<2 x !P>, !P
-      %dynamic = array.read %array[%i] : !array.type<2 x !P>, !P
       pod.write %first[@value] = %seven : !P, !felt.type
       pod.write %second[@value] = %seven : !P, !felt.type
       pod.write %first[@other] = %seven : !P, !felt.type
       pod.write %second[@other] = %seven : !P, !felt.type
+      // POD reads own copies. Publish each updated POD back into the array.
+      array.write %array[%zero] = %first : !array.type<2 x !P>, !P
+      array.write %array[%one] = %second : !array.type<2 x !P>, !P
+      %dynamic = array.read %array[%i] : !array.type<2 x !P>, !P
       pod.write %dynamic[@value] = %nine : !P, !felt.type
+      array.write %array[%i] = %dynamic : !array.type<2 x !P>, !P
 
       %source = array.read %array[%j] : !array.type<2 x !P>, !P
       %podCopy = pod.new { @child = %source } : !W

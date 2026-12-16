@@ -18,8 +18,48 @@ module attributes {llzk.lang} {
       function.return %self : !struct.type<@SelectedPodCopy>
     }
   }
+
+  struct.def @SelectedOuterPod {
+    function.def @product(%condition: i1) -> !struct.type<@SelectedOuterPod> {
+      %self = struct.new : !struct.type<@SelectedOuterPod>
+      %two = felt.const 2
+      %three = felt.const 3
+      %seven = felt.const 7
+      %first = pod.new { @value = %two } : !P
+      %second = pod.new { @value = %three } : !P
+      %replacement = pod.new { @value = %seven } : !P
+      %left = pod.new { @child = %first } : !Outer
+      %right = pod.new { @child = %second } : !Outer
+      %empty = pod.new : !Outer
+      %selected = arith.select %condition, %left, %right : !Outer
+      %maybeEmpty = arith.select %condition, %left, %empty : !Outer
+      %copy = pod.read %selected[@child] : !Outer, !P
+      %maybeCopy = pod.read %maybeEmpty[@child] : !Outer, !P
+      // Replacing a source child after both copies preserves the values observed by each read.
+      pod.write %left[@child] = %replacement : !Outer, !P
+      %value = pod.read %copy[@value] : !P, !felt.type
+      %maybeValue = pod.read %maybeCopy[@value] : !P, !felt.type
+      function.return %self : !struct.type<@SelectedOuterPod>
+    }
+  }
 }
 
 // CHECK-LABEL: @SelectedPodCopy SSAIntervals {
-// CHECK:           %{{[0-9a-zA-Z_.-]+}} [pod.read] in Degenerate(7)
-// CHECK-NEXT:      %{{[0-9a-zA-Z_.-]+}} [pod.read] in Entire
+// CHECK-NEXT:      product {
+// CHECK-NEXT:          %[[CONDITION:[0-9a-zA-Z_.-]+]] in TypeA:[ 0, 1 ]
+// CHECK-NEXT:          %[[SEVEN:[0-9a-zA-Z_.-]+]] [felt.const] in Degenerate(7)
+// CHECK-NEXT:          %[[FORWARDED:[0-9a-zA-Z_.-]+]] [pod.read] in Degenerate(7)
+// CHECK-NEXT:          %[[MAYBE:[0-9a-zA-Z_.-]+]] [pod.read] in Entire
+// CHECK-NEXT:      }
+// CHECK-NEXT:  }
+
+// CHECK-LABEL: @SelectedOuterPod SSAIntervals {
+// CHECK-NEXT:      product {
+// CHECK-NEXT:          %[[CONDITION:[0-9a-zA-Z_.-]+]] in TypeA:[ 0, 1 ]
+// CHECK-NEXT:          %[[TWO:[0-9a-zA-Z_.-]+]] [felt.const] in Degenerate(2)
+// CHECK-NEXT:          %[[THREE:[0-9a-zA-Z_.-]+]] [felt.const] in Degenerate(3)
+// CHECK-NEXT:          %[[SEVEN:[0-9a-zA-Z_.-]+]] [felt.const] in Degenerate(7)
+// CHECK-NEXT:          %[[VALUE:[0-9a-zA-Z_.-]+]] [pod.read] in TypeA:[ 2, 3 ]
+// CHECK-NEXT:          %[[MAYBE_VALUE:[0-9a-zA-Z_.-]+]] [pod.read] in Entire
+// CHECK-NEXT:      }
+// CHECK-NEXT:  }
