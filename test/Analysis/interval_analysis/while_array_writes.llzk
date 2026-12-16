@@ -112,18 +112,57 @@ module attributes {llzk.lang} {
 }
 
 // CHECK-LABEL: @WhileWriteOriginal SSAIntervals {
-// CHECK:               %[[RETURNED:[0-9a-zA-Z_.-]+]] [array.read] in TypeA:[ 3, 7 ]
+// CHECK-NEXT:      product {
+// CHECK-NEXT:          %[[START:[0-9a-zA-Z_.-]+]] in Entire
+// CHECK-NEXT:          %[[I:[0-9a-zA-Z_.-]+]] in Entire
+// CHECK-NEXT:          %[[THREE:[0-9a-zA-Z_.-]+]] [felt.const] in Degenerate(3)
+// CHECK-NEXT:          %[[SEVEN:[0-9a-zA-Z_.-]+]] [felt.const] in Degenerate(7)
+// CHECK-NEXT:          %[[STOP:[0-9a-zA-Z_.-]+]] [arith.constant] in Degenerate(0)
+// CHECK-NEXT:          %[[RETURNED:[0-9a-zA-Z_.-]+]] [array.read] in TypeA:[ 3, 7 ]
 // CHECK-NEXT:          %[[ORIGINAL:[0-9a-zA-Z_.-]+]] [array.read] in TypeA:[ 3, 7 ]
+// CHECK-NEXT:      }
+// CHECK-NEXT:  }
 
 // CHECK-LABEL: @WhileWriteBodyArg SSAIntervals {
-// CHECK:               %[[RETURNED:[0-9a-zA-Z_.-]+]] [array.read] in TypeA:[ 3, 7 ]
+// CHECK-NEXT:      product {
+// CHECK-NEXT:          %[[START:[0-9a-zA-Z_.-]+]] in Entire
+// CHECK-NEXT:          %[[I:[0-9a-zA-Z_.-]+]] in Entire
+// CHECK-NEXT:          %[[THREE:[0-9a-zA-Z_.-]+]] [felt.const] in Degenerate(3)
+// CHECK-NEXT:          %[[SEVEN:[0-9a-zA-Z_.-]+]] [felt.const] in Degenerate(7)
+// CHECK-NEXT:          %[[STOP:[0-9a-zA-Z_.-]+]] [arith.constant] in Degenerate(0)
+// CHECK-NEXT:          %[[RETURNED:[0-9a-zA-Z_.-]+]] [array.read] in TypeA:[ 3, 7 ]
 // CHECK-NEXT:          %[[ORIGINAL:[0-9a-zA-Z_.-]+]] [array.read] in TypeA:[ 3, 7 ]
+// CHECK-NEXT:      }
+// CHECK-NEXT:  }
 
 // CHECK-LABEL: @WhileWriteCarried SSAIntervals {
-// CHECK:               %[[RETURNED:[0-9a-zA-Z_.-]+]] [array.read] in TypeA:[ 3, 7 ]
+// CHECK-NEXT:      product {
+// CHECK-NEXT:          %[[START:[0-9a-zA-Z_.-]+]] in TypeA:[ 0, 1 ]
+// CHECK-NEXT:          %[[I:[0-9a-zA-Z_.-]+]] in Entire
+// CHECK-NEXT:          %[[THREE:[0-9a-zA-Z_.-]+]] [felt.const] in Degenerate(3)
+// CHECK-NEXT:          %[[FIVE:[0-9a-zA-Z_.-]+]] [felt.const] in Degenerate(5)
+// CHECK-NEXT:          %[[SEVEN:[0-9a-zA-Z_.-]+]] [felt.const] in Degenerate(7)
+// CHECK-NEXT:          %[[ZERO:[0-9a-zA-Z_.-]+]] [felt.const] in Degenerate(0)
+// CHECK-NEXT:          %[[ONE:[0-9a-zA-Z_.-]+]] [felt.const] in Degenerate(1)
+// CHECK-NEXT:          %[[TWO:[0-9a-zA-Z_.-]+]] [felt.const] in Degenerate(2)
+// CHECK-NEXT:          %[[LIMIT:[0-9a-zA-Z_.-]+]] [arith.select] in TypeA:[ 0, 2 ]
+// CHECK-NEXT:          %[[AGAIN:[0-9a-zA-Z_.-]+]] [bool.cmp] in TypeA:[ 0, 1 ]
+// CHECK-NEXT:          %[[NEXT:[0-9a-zA-Z_.-]+]] [felt.add] in Entire
+// CHECK-NEXT:          %[[RESULT:[0-9a-zA-Z_.-]+]]#1 [scf.while] in Entire
+// CHECK-NEXT:          %[[RETURNED:[0-9a-zA-Z_.-]+]] [array.read] in TypeA:[ 3, 7 ]
 // CHECK-NEXT:          %[[ORIGINAL:[0-9a-zA-Z_.-]+]] [array.read] in TypeA:[ 3, 7 ]
 // CHECK-NEXT:          %[[BACKEDGE:[0-9a-zA-Z_.-]+]] [array.read] in TypeA:[ 5, 7 ]
+// CHECK-NEXT:      }
+// CHECK-NEXT:  }
 
 // CHECK-LABEL: @WhileForwardedExtract SSAIntervals {
-// CHECK:               %[[PARENT_CELL:[0-9a-zA-Z_.-]+]] [array.read] in Entire
+// CHECK-NEXT:      product {
+// CHECK-NEXT:          %[[START:[0-9a-zA-Z_.-]+]] in Entire
+// CHECK-NEXT:          %[[ZERO:[0-9a-zA-Z_.-]+]] [arith.constant] in Degenerate(0)
+// CHECK-NEXT:          %[[ONE:[0-9a-zA-Z_.-]+]] [arith.constant] in Degenerate(1)
+// CHECK-NEXT:          %[[SEVEN:[0-9a-zA-Z_.-]+]] [felt.const] in Degenerate(7)
+// CHECK-NEXT:          %[[STOP:[0-9a-zA-Z_.-]+]] [arith.constant] in Degenerate(0)
+// CHECK-NEXT:          %[[PARENT_CELL:[0-9a-zA-Z_.-]+]] [array.read] in Entire
 // CHECK-NEXT:          %[[PARENT_ROW:[0-9a-zA-Z_.-]+]] [array.read] in Entire
+// CHECK-NEXT:      }
+// CHECK-NEXT:  }

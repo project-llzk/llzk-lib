@@ -100,24 +100,62 @@ module attributes {llzk.lang} {
 
 // CHECK-LABEL: @WhileResultMember StructIntervals {
 // CHECK-NEXT:      compute {
-// CHECK-NEXT:          %[[VAL_0:[0-9a-zA-Z_.-]+]] in Entire ( Unreduced:[ 0, 2013265920 ] )
-// CHECK-NEXT:          %[[VAL_1:[0-9a-zA-Z_.-]+]][0] in Entire ( Unreduced:[ 0, 2013265920 ] )
-// CHECK-NEXT:          %[[VAL_1]][1] in Degenerate(5) ( Unreduced:[ 5, 5 ] )
-// CHECK-NEXT:          %[[VAL_1]][2] in Entire ( Unreduced:[ 0, 2013265920 ] )
-// CHECK-NEXT:          %[[VAL_1]][3] in Degenerate(5) ( Unreduced:[ 5, 5 ] )
+// CHECK-NEXT:          %arg0 in Entire ( Unreduced:[ 0, 2013265920 ] )
+// CHECK-NEXT:          %arg1[0] in Entire ( Unreduced:[ 0, 2013265920 ] )
+// CHECK-NEXT:          %arg1[1] in Degenerate(5) ( Unreduced:[ 5, 5 ] )
+// CHECK-NEXT:          %arg1[2] in Entire ( Unreduced:[ 0, 2013265920 ] )
+// CHECK-NEXT:          %arg1[3] in Degenerate(5) ( Unreduced:[ 5, 5 ] )
 // CHECK-NEXT:          %self.copy[0] in Entire ( Unreduced:[ 0, 2013265920 ] )
 // CHECK-NEXT:          %self.copy[1] in TypeA:[ 3, 5 ] ( Unreduced:[ 3, 5 ] )
 // CHECK-NEXT:          %self.copy[2] in Entire ( Unreduced:[ 0, 2013265920 ] )
 // CHECK-NEXT:          %self.copy[3] in Entire ( Unreduced:[ 0, 2013265920 ] )
 // CHECK-NEXT:          %self.direct in Entire ( Unreduced:[ 0, 2013265920 ] )
+// CHECK-NEXT:      }
+
+// CHECK-LABEL: @WhileResultMember SSAIntervals {
+// CHECK-NEXT:      compute {
+// CHECK-NEXT:          %[[START:[0-9a-zA-Z_.-]+]] in Entire
+// CHECK-NEXT:          %[[ZERO:[0-9a-zA-Z_.-]+]] [arith.constant] in Degenerate(0) ( unreduced: Unreduced:[ 0, 0 ] )
+// CHECK-NEXT:          %[[ONE:[0-9a-zA-Z_.-]+]] [arith.constant] in Degenerate(1) ( unreduced: Unreduced:[ 1, 1 ] )
+// CHECK-NEXT:          %[[TWO:[0-9a-zA-Z_.-]+]] [arith.constant] in Degenerate(2) ( unreduced: Unreduced:[ 2, 2 ] )
+// CHECK-NEXT:          %[[LAST:[0-9a-zA-Z_.-]+]] [arith.constant] in Degenerate(3) ( unreduced: Unreduced:[ 3, 3 ] )
+// CHECK-NEXT:          %[[THREE:[0-9a-zA-Z_.-]+]] [felt.const] in Degenerate(3) ( unreduced: Unreduced:[ 3, 3 ] )
+// CHECK-NEXT:          %[[FIVE:[0-9a-zA-Z_.-]+]] [felt.const] in Degenerate(5) ( unreduced: Unreduced:[ 5, 5 ] )
+// CHECK-NEXT:          %[[SEVEN:[0-9a-zA-Z_.-]+]] [felt.const] in Degenerate(7) ( unreduced: Unreduced:[ 7, 7 ] )
+// CHECK-NEXT:          %[[STOP:[0-9a-zA-Z_.-]+]] [arith.constant] in Degenerate(0) ( unreduced: Unreduced:[ 0, 0 ] )
+// CHECK-NEXT:          %[[READ:[0-9a-zA-Z_.-]+]] [array.read] in Entire ( unreduced: Unreduced:[ 0, 2013265920 ] )
+// CHECK-NEXT:      }
+// CHECK-NEXT:      constrain {
+// CHECK-NEXT:          %[[CONSTRAIN_START:[0-9a-zA-Z_.-]+]] in Entire
+// CHECK-NEXT:      }
+// CHECK-NEXT:  }
 
 // CHECK-LABEL: @WhileSingleIncrement SSAIntervals {
-// CHECK:          %[[OLD:[0-9a-zA-Z_.-]+]] [array.read] in Degenerate(3) ( unreduced: Unreduced:[ 3, 3 ] )
+// CHECK-NEXT:      product {
+// CHECK-NEXT:          %[[START:[0-9a-zA-Z_.-]+]] in Entire
+// CHECK-NEXT:          %[[ZERO:[0-9a-zA-Z_.-]+]] [arith.constant] in Degenerate(0) ( unreduced: Unreduced:[ 0, 0 ] )
+// CHECK-NEXT:          %[[ONE:[0-9a-zA-Z_.-]+]] [felt.const] in Degenerate(1) ( unreduced: Unreduced:[ 1, 1 ] )
+// CHECK-NEXT:          %[[THREE:[0-9a-zA-Z_.-]+]] [felt.const] in Degenerate(3) ( unreduced: Unreduced:[ 3, 3 ] )
+// CHECK-NEXT:          %[[OLD:[0-9a-zA-Z_.-]+]] [array.read] in Degenerate(3) ( unreduced: Unreduced:[ 3, 3 ] )
 // CHECK-NEXT:          %[[NEXT:[0-9a-zA-Z_.-]+]] [felt.add] in Degenerate(4) ( unreduced: Unreduced:[ 4, 4 ] )
-// CHECK:          %[[RETURNED:[0-9a-zA-Z_.-]+]] [array.read] in TypeA:[ 3, 4 ] ( unreduced: Unreduced:[ 3, 4 ] )
+// CHECK-NEXT:          %[[STOP:[0-9a-zA-Z_.-]+]] [arith.constant] in Degenerate(0) ( unreduced: Unreduced:[ 0, 0 ] )
+// CHECK-NEXT:          %[[RETURNED:[0-9a-zA-Z_.-]+]] [array.read] in TypeA:[ 3, 4 ] ( unreduced: Unreduced:[ 3, 4 ] )
 // CHECK-NEXT:          %[[ORIGINAL:[0-9a-zA-Z_.-]+]] [array.read] in TypeA:[ 3, 4 ] ( unreduced: Unreduced:[ 3, 4 ] )
+// CHECK-NEXT:      }
+// CHECK-NEXT:  }
 
 // CHECK-LABEL: @WhileRepeatedIncrement SSAIntervals {
-// CHECK:          %[[REPEATED_READ:[0-9a-zA-Z_.-]+]] [array.read] in Entire
-// CHECK:          %[[REPEATED_RESULT:[0-9a-zA-Z_.-]+]] [array.read] in Entire
+// CHECK-NEXT:      product {
+// CHECK-NEXT:          %[[START:[0-9a-zA-Z_.-]+]] in Entire
+// CHECK-NEXT:          %[[LIMIT:[0-9a-zA-Z_.-]+]] in Entire ( unreduced: Unreduced:[ 0, 2013265920 ] )
+// CHECK-NEXT:          %[[ZERO:[0-9a-zA-Z_.-]+]] [arith.constant] in Degenerate(0) ( unreduced: Unreduced:[ 0, 0 ] )
+// CHECK-NEXT:          %[[INDEX:[0-9a-zA-Z_.-]+]] [arith.constant] in Degenerate(1) ( unreduced: Unreduced:[ 1, 1 ] )
+// CHECK-NEXT:          %[[ONE:[0-9a-zA-Z_.-]+]] [felt.const] in Degenerate(1) ( unreduced: Unreduced:[ 1, 1 ] )
+// CHECK-NEXT:          %[[THREE:[0-9a-zA-Z_.-]+]] [felt.const] in Degenerate(3) ( unreduced: Unreduced:[ 3, 3 ] )
+// CHECK-NEXT:          %[[REPEATED_READ:[0-9a-zA-Z_.-]+]] [array.read] in Entire
+// CHECK-NEXT:          %[[NEXT:[0-9a-zA-Z_.-]+]] [felt.add] in Entire
+// CHECK-NEXT:          %[[CONTINUE:[0-9a-zA-Z_.-]+]] [bool.cmp] in TypeA:[ 0, 1 ] ( unreduced: Unreduced:[ 0, 1 ] )
+// CHECK-NEXT:          %[[REPEATED_RESULT:[0-9a-zA-Z_.-]+]] [array.read] in Entire
 // CHECK-NEXT:          %[[UNCHANGED:[0-9a-zA-Z_.-]+]] [array.read] in Degenerate(3) ( unreduced: Unreduced:[ 3, 3 ] )
+// CHECK-NEXT:      }
+// CHECK-NEXT:  }

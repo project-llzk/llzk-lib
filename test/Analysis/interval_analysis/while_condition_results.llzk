@@ -1,4 +1,4 @@
-// RUN: llzk-opt -llzk-print-interval-analysis="field=babybear print-compute-intervals" %s -o /dev/null 2>&1 | FileCheck %s --match-full-lines --implicit-check-not=error:
+// RUN: llzk-opt -llzk-print-interval-analysis="field=babybear print-compute-intervals print-ssa-intervals" %s -o /dev/null 2>&1 | FileCheck %s --match-full-lines --implicit-check-not=error:
 
 // scf.condition forwards two arrays in reverse initialization order. scf.yield carries
 // only the next flag. Store both results as members to check their intervals after the loop.
@@ -37,7 +37,19 @@ module attributes {llzk.lang} {
 
 // CHECK-LABEL: @WhileConditionResults StructIntervals {
 // CHECK-NEXT:      compute {
-// CHECK-NEXT:          %[[VAL_0:[0-9a-zA-Z_.-]+]] in Entire
+// CHECK-NEXT:          %arg0 in Entire
 // CHECK-NEXT:          %self.first[0] in Degenerate(7)
 // CHECK-NEXT:          %self.second[0] in Degenerate(3)
 // CHECK-NEXT:      }
+
+// CHECK-LABEL: @WhileConditionResults SSAIntervals {
+// CHECK-NEXT:      compute {
+// CHECK-NEXT:          %[[START:[0-9a-zA-Z_.-]+]] in Entire
+// CHECK-NEXT:          %[[THREE:[0-9a-zA-Z_.-]+]] [felt.const] in Degenerate(3)
+// CHECK-NEXT:          %[[SEVEN:[0-9a-zA-Z_.-]+]] [felt.const] in Degenerate(7)
+// CHECK-NEXT:          %[[STOP:[0-9a-zA-Z_.-]+]] [arith.constant] in Degenerate(0)
+// CHECK-NEXT:      }
+// CHECK-NEXT:      constrain {
+// CHECK-NEXT:          %[[CONSTRAIN_START:[0-9a-zA-Z_.-]+]] in Entire
+// CHECK-NEXT:      }
+// CHECK-NEXT:  }
