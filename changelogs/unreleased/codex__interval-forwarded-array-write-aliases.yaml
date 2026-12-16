@@ -1,0 +1,2 @@
+fixed:
+  - Preserve interval bounds on repeated array reads when every possible write target is disjoint, including arrays selected by control flow.

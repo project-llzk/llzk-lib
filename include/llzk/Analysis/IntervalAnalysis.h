@@ -40,6 +40,7 @@
 #include <llvm/Support/SMTAPI.h>
 
 #include <array>
+#include <cstdint>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -568,6 +569,12 @@ private:
   /// Consumers waiting for an initial publication, including an empty one.
   llvm::DenseMap<mlir::Value, llvm::DenseSet<mlir::Operation *>> aggregateInitializationWaiters;
 
+  /// Prove that two aggregate values cannot name the same storage on any path.
+  bool haveDisjointStorage(mlir::Value lhs, mlir::Value rhs);
+
+  /// Check whether an operation and its nested writes preserve the read's storage.
+  bool preservesReadStorage(mlir::Operation *op, mlir::Operation *read);
+
   /// Check whether the loop preserves the read's storage across iterations.
   bool loopPreservesReadStorage(mlir::Operation *loop, mlir::Operation *read);
 
@@ -795,11 +802,15 @@ private:
   /// Distinguish parallel CFG edges by their successor index and folded selector.
   bool canTakeSuccessor(mlir::Operation *terminator, unsigned index);
 
-  /// Follow live SCF exits, loop-carried values and CFG arguments to their aggregate allocations.
+  /// Dataflow observes a merged result or its live backings. Cached alias proofs need
+  /// every possible backing, independent of the solver's current reachability.
+  enum class RootQuery : std::uint8_t { Result, LiveBackings, AllBackings };
+
+  /// Follow aggregate selections and SCF exits to their storage roots.
   /// Extracted arrays have independent storage. When collecting writes, include any conditional
   /// array results that observe them in `mergedResults`.
   SourceRefSet getForwardedAggregateRoots(
-      mlir::Value aggregate, bool observeResult, SourceRefSet *mergedResults = nullptr
+      mlir::Value aggregate, RootQuery query, SourceRefSet *mergedResults = nullptr
   );
 
   /// Return possible storage roots and whether an unresolved alternative required a fallback.
