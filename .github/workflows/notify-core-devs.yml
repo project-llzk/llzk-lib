@@ -1,15 +1,20 @@
 name: Notify core-devs when a PR is ready for review
 
-# Install as .github/workflows/notify-core-devs.yml on main.
 # Runs in preview mode until the NOTIFY_CORE_DEVS_WEBHOOK_URL Actions secret is set.
 on:
-  pull_request_target:
-    types: [ready_for_review, reopened]
   issue_comment:
     types: [created, edited]
   workflow_run:
-    # Top-level workflow names in llzk-lib, not job names.
-    workflows: [Tests, Docs, Nix check, Clang-tidy check, Formatting check, Changelog, FileCheck generator tests]
+    # Running the notifier directly on pull_request would make it count itself as pending.
+    workflows:
+      - PR ready for review
+      - Tests
+      - Docs
+      - Nix check
+      - Clang-tidy check
+      - Formatting check
+      - Changelog
+      - FileCheck generator tests
     types: [completed]
   schedule:
     - cron: '17,47 * * * *'  # Also covers external checks and missed events.
@@ -56,7 +61,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           NOTIFY_CORE_DEVS_WEBHOOK_URL: ${{ !inputs.dry_run && secrets.NOTIFY_CORE_DEVS_WEBHOOK_URL || '' }}
-          PR_NUMBER: ${{ github.event.issue.number || github.event.pull_request.number || inputs.pr_number }}
+          PR_NUMBER: ${{ github.event.issue.number || inputs.pr_number }}
+          # Match by commit because fork runs can have an empty pull_requests list.
           RUN_SHA: ${{ github.event.workflow_run.head_sha }}
         shell: python
         run: |
@@ -199,7 +205,7 @@ jobs:
               message = (
                   f"🔍 <{link}|llzk-lib #{n}> is ready for review\n"
                   f"{title}\n"
-                  f"Codex found <{review_link}|no major issues on {sha[:10]}>."
+                  f"<{review_link}|Codex reviewed {sha[:10]}> and found no major issues"
               )
               payload = {"text": message}
               request = Request(webhook, json.dumps(payload).encode(), {"Content-Type": "application/json"})
