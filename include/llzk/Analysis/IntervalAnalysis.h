@@ -759,7 +759,7 @@ private:
   /// Distinguish parallel CFG edges by their successor index and folded selector.
   bool canTakeSuccessor(mlir::Operation *terminator, unsigned index);
 
-  /// Follow live SCF yields and execute-region CFG arguments to their candidate aggregate
+  /// Follow live SCF transfers and execute-region CFG arguments to their candidate aggregate
   /// allocations. Set `throughExtract` if a write through a yielded extract can leave its parent
   /// unchanged.
   SourceRefSet getForwardedAggregateRoots(

@@ -873,14 +873,19 @@ bool IntervalDataFlowAnalysis::canTakeSuccessor(Operation *terminator, unsigned 
 
 namespace {
 
-/// Whether an execute region forwards this aggregate argument or single-block array result.
-bool isForwardedExecuteAggregate(Value value) {
-  if (auto arg = llvm::dyn_cast<BlockArgument>(value)) {
-    return llvm::isa<ArrayType, StructType, pod::PodType>(arg.getType()) &&
-           llvm::isa<scf::ExecuteRegionOp>(arg.getOwner()->getParentOp());
+/// Return the region branch forwarding this aggregate argument or array result.
+RegionBranchOpInterface getAggregateForwarder(Value value) {
+  auto arg = llvm::dyn_cast<BlockArgument>(value);
+  Operation *op = arg ? arg.getOwner()->getParentOp() : value.getDefiningOp();
+  if (llvm::isa_and_present<scf::ExecuteRegionOp>(op) &&
+      (llvm::isa<ArrayType>(value.getType()) ||
+       (arg && llvm::isa<StructType, pod::PodType>(value.getType())))) {
+    return llvm::cast<RegionBranchOpInterface>(op);
   }
-  return llvm::isa<ArrayType>(value.getType()) &&
-         llvm::isa_and_present<scf::ExecuteRegionOp>(value.getDefiningOp());
+  if (llvm::isa<ArrayType>(value.getType()) && llvm::isa_and_present<scf::WhileOp>(op)) {
+    return llvm::cast<RegionBranchOpInterface>(op);
+  }
+  return {};
 }
 
 /// A fresh allocation yielded from the body needs a result-level summary across iterations.
@@ -1518,6 +1523,29 @@ SourceRefSet IntervalDataFlowAnalysis::getForwardedAggregateRoots(
       }
       return WalkContinuation::advanceTo(incoming);
     }
+    if (auto forwarder = getAggregateForwarder(value)) {
+      auto arg = llvm::dyn_cast<BlockArgument>(value);
+      // The condition forwards arrays to the body and results. The before region
+      // instead receives the initial operands and the live yield backedge.
+      RegionSuccessor successor =
+          arg ? RegionSuccessor(arg.getParentRegion()) : RegionSuccessor(forwarder.getOperation());
+      ValueRange inputs = forwarder.getSuccessorInputs(successor);
+      auto index = llvm::find(inputs, value) - inputs.begin();
+      SmallVector<RegionBranchPoint> predecessors;
+      forwarder.getPredecessors(successor, predecessors);
+      SmallVector<Value> incoming;
+      for (RegionBranchPoint predecessor : predecessors) {
+        if (predecessor.isParent()) {
+          incoming.push_back(forwarder.getEntrySuccessorOperands(successor)[index]);
+        } else if (
+            auto term = predecessor.getTerminatorPredecessorOrNull();
+            dataflow::isOperationLive(_dataflowSolver, term)
+        ) {
+          incoming.push_back(term.getSuccessorOperands(successor)[index]);
+        }
+      }
+      return WalkContinuation::advanceTo(incoming);
+    }
     if (throughExtract && value.getDefiningOp<ExtractArrayOp>()) {
       *throughExtract = true;
     }
@@ -1544,7 +1572,7 @@ SourceRefLatticeValue IntervalDataFlowAnalysis::getSourceRefState(Value val, boo
     // analysis has only propagated one branch's storage identity so far.
     return SourceRefLatticeValue(SourceRef(llvm::cast<OpResult>(val)));
   }
-  if (isForwardedExecuteAggregate(val)) {
+  if (getAggregateForwarder(val)) {
     return SourceRefLatticeValue(getForwardedAggregateRoots(val, observeResult));
   }
   // Components copy handles, so constraints must retain their original storage identity.
@@ -2128,12 +2156,13 @@ void IntervalDataFlowAnalysis::visitArrayInsert(InsertArrayOp insert) {
   if (!unknownTarget && getFreshAggregateLoop(array)) {
     mergedTarget.emplace(llvm::cast<OpResult>(array));
   }
-  if (hasConditionalAggregateYields(array.getDefiningOp())) {
-    // Reads and aggregate copies observe the merged result. An insert also mutates the
-    // selected allocation, so retain the prior value of each alternative it can miss.
+  if (hasConditionalAggregateYields(array.getDefiningOp()) || array.getDefiningOp<scf::WhileOp>()) {
+    // An insert can miss an alternative allocation or the parent of a copied row,
+    // even if every path forwards the same extract.
     mergedTarget.emplace(llvm::cast<OpResult>(array));
-    auto aliases = getForwardedAggregateRoots(array, /*observeResult=*/false);
-    ambiguousTarget = aliases.size() != 1;
+    bool throughExtract = false;
+    auto aliases = getForwardedAggregateRoots(array, /*observeResult=*/false, &throughExtract);
+    ambiguousTarget = throughExtract || aliases.size() != 1;
     arrays.insert(aliases.begin(), aliases.end());
   }
   const auto indices = getArrayAccessIndices(insert);
@@ -3052,12 +3081,12 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
       recordRefWrite(*arrayRef, writeVal, op, maySkipWrite);
     }
 
-    // The merged result received the write above. Live yields determine which backing
+    // The SSA result received the write above. Live transfers determine which backing
     // allocations also receive it, and whether a particular allocation can be missed.
     Value array = writeArr.getArrRef();
     bool throughExtract = static_cast<bool>(array.getDefiningOp<ExtractArrayOp>());
     SourceRefLatticeValue arrayVals =
-        hasConditionalAggregateYields(array.getDefiningOp())
+        hasConditionalAggregateYields(array.getDefiningOp()) || array.getDefiningOp<scf::WhileOp>()
             ? SourceRefLatticeValue(
                   getForwardedAggregateRoots(array, /*observeResult=*/false, &throughExtract)
               )
@@ -3179,18 +3208,26 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
       expr = boolToFelt(smtSolver, expr, field.get().bitWidth());
     }
     propagateIfChanged(results[0], results[0]->setValue(expr));
-  } else if (auto yieldOp = dyn_cast<scf::YieldOp>(op)) {
+  } else if (isa<scf::YieldOp, scf::ConditionOp>(op)) {
     Operation *parent = op->getParentOp();
-    ensure(parent, "yield operation must have parent operation");
+    OperandRange forwarded = op->getOperands();
+    if (auto condition = dyn_cast<scf::ConditionOp>(op)) {
+      forwarded = condition.getArgs();
+    } else if (isa<scf::WhileOp>(parent)) {
+      // A while yield feeds the next iteration. Only scf.condition forwards loop results,
+      // which can have a different arity and order from the backedge operands.
+      return success();
+    }
+    auto forwardedVals = ArrayRef(operandVals).take_back(forwarded.size());
 
     // Bind scalar yielded values to the corresponding parent results.
-    for (unsigned idx = 0; idx < yieldOp.getResults().size(); ++idx) {
+    for (unsigned idx = 0; idx < forwarded.size(); ++idx) {
       Value parentRes = parent->getResult(idx);
       Lattice *resLattice = getLatticeElement(parentRes);
       // Merge with the existing value, if present (e.g., another branch)
       // has possible value that must be merged.
       ExpressionValue exprVal = resLattice->getValue().getScalarValue();
-      ExpressionValue newResVal = operandVals[idx].getScalarValue();
+      ExpressionValue newResVal = forwardedVals[idx].getScalarValue();
       if (auto loopOp = llvm::dyn_cast<LoopLikeOpInterface>(parent)) {
         // We overapproximate for loops because we aren't going to try to track trip count.
         newResVal = ExpressionValue(getOrCreateSymbol(parentRes), Interval::Entire(field.get()));
@@ -3211,19 +3248,19 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
     }
 
     if (hasConditionalAggregateYields(parent)) {
-      recordConditionalAggregateYields(yieldOp);
+      recordConditionalAggregateYields(op);
       return success();
     }
 
     // Aggregate intervals are tracked in `writeResults`, so remap writes
     // rooted at each yielded aggregate onto the corresponding result.
-    for (unsigned idx = 0; idx < yieldOp.getNumOperands(); ++idx) {
+    for (unsigned idx = 0; idx < forwarded.size(); ++idx) {
       Value parentRes = parent->getResult(idx);
       if (!llvm::isa<ArrayType, StructType, pod::PodType>(parentRes.getType())) {
         continue;
       }
 
-      SmallVector<Value, 2> sources {yieldOp.getOperand(idx)};
+      SmallVector<Value, 2> sources {forwarded[idx]};
       auto loop = getFreshAggregateLoop(parentRes);
       if (loop) {
         auto trips = loop.getStaticTripCount();

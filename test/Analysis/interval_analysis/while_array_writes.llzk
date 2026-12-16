@@ -1,0 +1,129 @@
+// RUN: llzk-opt -verify-diagnostics -llzk-print-interval-analysis="field=babybear print-ssa-intervals" %s -o /dev/null 2>&1 | FileCheck %s --match-full-lines
+
+!A = !array.type<2 x !felt.type>
+!M = !array.type<2,2 x !felt.type>
+!T = !array.type<1,2,2 x !felt.type>
+module attributes {llzk.lang} {
+  // Skipping the body leaves 3. Entering it writes 7 to the cell read through both names.
+  struct.def @WhileWriteOriginal {
+    function.def @product(%start: i1, %i: index) -> !struct.type<@WhileWriteOriginal> {
+      %self = struct.new : !struct.type<@WhileWriteOriginal>
+      %three = felt.const 3
+      %seven = felt.const 7
+      %a = array.new %three, %three : !A
+
+      %r = scf.while (%again = %start) : (i1) -> !A {
+        scf.condition(%again) %a : !A
+      } do {
+      ^bb0(%w: !A):
+        %stop = arith.constant false
+        array.write %a[%i] = %seven : !A, !felt.type
+        scf.yield %stop : i1
+      }
+
+      %returned = array.read %r[%i] : !A, !felt.type
+      %original = array.read %a[%i] : !A, !felt.type
+      function.return %self : !struct.type<@WhileWriteOriginal>
+    }
+  }
+
+  // Writing through the body argument must also update the original array.
+  struct.def @WhileWriteBodyArg {
+    function.def @product(%start: i1, %i: index) -> !struct.type<@WhileWriteBodyArg> {
+      %self = struct.new : !struct.type<@WhileWriteBodyArg>
+      %three = felt.const 3
+      %seven = felt.const 7
+      %a = array.new %three, %three : !A
+
+      %r = scf.while (%again = %start) : (i1) -> !A {
+        scf.condition(%again) %a : !A
+      } do {
+      ^bb0(%w: !A):
+        %stop = arith.constant false
+        array.write %w[%i] = %seven : !A, !felt.type
+        scf.yield %stop : i1
+      }
+
+      %returned = array.read %r[%i] : !A, !felt.type
+      %original = array.read %a[%i] : !A, !felt.type
+      function.return %self : !struct.type<@WhileWriteBodyArg>
+    }
+  }
+
+  // The loop runs zero or two times. The first iteration writes to %a and the
+  // second writes to %b. Only the backedge makes %b a possible write target.
+  struct.def @WhileWriteCarried {
+    function.def @product(%start: i1, %i: index) -> !struct.type<@WhileWriteCarried> {
+      %self = struct.new : !struct.type<@WhileWriteCarried>
+      %three = felt.const 3
+      %five = felt.const 5
+      %seven = felt.const 7
+      %a = array.new %three, %three : !A
+      %b = array.new %five, %five : !A
+
+      %zero = felt.const 0
+      %one = felt.const 1
+      %two = felt.const 2
+      %limit = arith.select %start, %two, %zero : !felt.type
+      %r:2 = scf.while (%n = %zero, %current = %a) : (!felt.type, !A) -> (!A, !felt.type) {
+        %again = bool.cmp lt(%n, %limit)
+        scf.condition(%again) %current, %n : !A, !felt.type
+      } do {
+      ^bb0(%w: !A, %count: !felt.type):
+        array.write %w[%i] = %seven : !A, !felt.type
+        %next = felt.add %count, %one
+        scf.yield %next, %b : !felt.type, !A
+      }
+
+      %returned = array.read %r#0[%i] : !A, !felt.type
+      %original = array.read %a[%i] : !A, !felt.type
+      %backedge = array.read %b[%i] : !A, !felt.type
+      function.return %self : !struct.type<@WhileWriteCarried>
+    }
+  }
+
+  // A loop can forward a copy of a subarray. Neither a scalar write nor a row
+  // insert into the copy initializes the corresponding cells in its parent.
+  struct.def @WhileForwardedExtract {
+    function.def @product(%start: i1) -> !struct.type<@WhileForwardedExtract> {
+      %self = struct.new : !struct.type<@WhileForwardedExtract>
+      %zero = arith.constant 0 : index
+      %one = arith.constant 1 : index
+      %seven = felt.const 7
+      %newRow = array.new %seven, %seven : !A
+      %parent = array.new : !T
+      %copy = array.extract %parent[%zero] : !T
+
+      %r = scf.while (%again = %start) : (i1) -> !M {
+        scf.condition(%again) %copy : !M
+      } do {
+      ^bb0(%w: !M):
+        %stop = arith.constant false
+        scf.yield %stop : i1
+      }
+
+      array.write %r[%zero, %zero] = %seven : !M, !felt.type
+      array.insert %r[%one] = %newRow : !M, !A
+      %p0 = array.read %parent[%zero, %zero, %zero] : !T, !felt.type
+      %p1 = array.read %parent[%zero, %one, %zero] : !T, !felt.type
+      function.return %self : !struct.type<@WhileForwardedExtract>
+    }
+  }
+}
+
+// CHECK-LABEL: @WhileWriteOriginal SSAIntervals {
+// CHECK:               %[[RETURNED:[0-9a-zA-Z_.-]+]] [array.read] in TypeA:[ 3, 7 ]
+// CHECK-NEXT:          %[[ORIGINAL:[0-9a-zA-Z_.-]+]] [array.read] in TypeA:[ 3, 7 ]
+
+// CHECK-LABEL: @WhileWriteBodyArg SSAIntervals {
+// CHECK:               %[[RETURNED:[0-9a-zA-Z_.-]+]] [array.read] in TypeA:[ 3, 7 ]
+// CHECK-NEXT:          %[[ORIGINAL:[0-9a-zA-Z_.-]+]] [array.read] in TypeA:[ 3, 7 ]
+
+// CHECK-LABEL: @WhileWriteCarried SSAIntervals {
+// CHECK:               %[[RETURNED:[0-9a-zA-Z_.-]+]] [array.read] in TypeA:[ 3, 7 ]
+// CHECK-NEXT:          %[[ORIGINAL:[0-9a-zA-Z_.-]+]] [array.read] in TypeA:[ 3, 7 ]
+// CHECK-NEXT:          %[[BACKEDGE:[0-9a-zA-Z_.-]+]] [array.read] in TypeA:[ 5, 7 ]
+
+// CHECK-LABEL: @WhileForwardedExtract SSAIntervals {
+// CHECK:               %[[PARENT_CELL:[0-9a-zA-Z_.-]+]] [array.read] in Entire
+// CHECK-NEXT:          %[[PARENT_ROW:[0-9a-zA-Z_.-]+]] [array.read] in Entire

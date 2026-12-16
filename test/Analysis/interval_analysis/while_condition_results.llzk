@@ -1,0 +1,43 @@
+// RUN: llzk-opt -llzk-print-interval-analysis="field=babybear print-compute-intervals" %s -o /dev/null 2>&1 | FileCheck %s --match-full-lines --implicit-check-not=error:
+
+// scf.condition forwards two arrays in reverse initialization order. scf.yield carries
+// only the next flag. Store both results as members to check their intervals after the loop.
+!A = !array.type<1 x !felt.type>
+!S = !struct.type<@WhileConditionResults>
+module attributes {llzk.lang} {
+  struct.def @WhileConditionResults {
+    struct.member @first : !A
+    struct.member @second : !A
+
+    function.def @compute(%start: i1) -> !S {
+      %self = struct.new : !S
+      %three = felt.const 3
+      %seven = felt.const 7
+      %a = array.new %three : !A
+      %b = array.new %seven : !A
+
+      %results:2 = scf.while (%again = %start) : (i1) -> (!A, !A) {
+        scf.condition(%again) %b, %a : !A, !A
+      } do {
+      ^bb0(%left: !A, %right: !A):
+        %stop = arith.constant false
+        scf.yield %stop : i1
+      }
+
+      struct.writem %self[@first] = %results#0 : !S, !A
+      struct.writem %self[@second] = %results#1 : !S, !A
+      function.return %self : !S
+    }
+
+    function.def @constrain(%self: !S, %start: i1) {
+      function.return
+    }
+  }
+}
+
+// CHECK-LABEL: @WhileConditionResults StructIntervals {
+// CHECK-NEXT:      compute {
+// CHECK-NEXT:          %[[VAL_0:[0-9a-zA-Z_.-]+]] in Entire
+// CHECK-NEXT:          %self.first[0] in Degenerate(7)
+// CHECK-NEXT:          %self.second[0] in Degenerate(3)
+// CHECK-NEXT:      }
