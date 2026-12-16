@@ -1,2 +1,3 @@
 fixed:
   - Keep feasible outcomes and operand values when comparing field intervals that wrap around zero.
+  - Count both tails when computing the width of a field interval that wraps around zero.

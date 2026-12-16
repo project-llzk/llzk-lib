@@ -249,11 +249,13 @@ public:
   /// be default initializable. The default interval is the full range of values.
   Interval() : Interval(Type::Entire, Field::getField("bn128")) {}
 
-  /// @brief Convert to an UnreducedInterval.
+  /// @brief Return the smallest integer interval enclosing the unsigned field representatives.
+  /// A wrapped interval contains both 0 and p - 1, so its bounds are [0, p - 1].
+  /// Reducing these bounds gives Entire. Use firstUnreduced() to preserve the wrapped interval.
   UnreducedInterval toUnreduced() const;
 
-  /// @brief Get the first side of the interval for TypeF intervals, otherwise
-  /// just get the full interval as an UnreducedInterval (with toUnreduced).
+  /// @brief Return an integer interval representing exactly the same field elements.
+  /// For a wrapped interval [a, b], use [a - p, b]. Otherwise this matches toUnreduced().
   UnreducedInterval firstUnreduced() const;
 
   /// @brief Get the second side of the interval for TypeA, TypeB, and TypeC intervals.
@@ -337,6 +339,7 @@ public:
 
   const Field &getField() const { return field.get(); }
 
+  /// @brief Return the number of field elements in the interval.
   llvm::DynamicAPInt width() const;
 
   llvm::DynamicAPInt lhs() const { return a; }
