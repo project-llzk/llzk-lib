@@ -199,7 +199,7 @@ jobs:
               message = (
                   f"🔍 <{link}|llzk-lib #{n}> is ready for review\n"
                   f"{title}\n"
-                  f"Codex found <{review_link}|no major issues on {sha[:10]}>."
+                  f"<{review_link}|Codex reviewed {sha[:10]}> and found no major issues"
               )
               payload = {"text": message}
               request = Request(webhook, json.dumps(payload).encode(), {"Content-Type": "application/json"})
