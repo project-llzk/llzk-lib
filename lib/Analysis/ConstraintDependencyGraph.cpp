@@ -917,9 +917,10 @@ ConstraintDependencyGraph::computeConstraints(DataFlowSolver &solver, AnalysisMa
       );
     }
     auto translatedCDG = childAnalysis.getResult(ctx).translate(translations, identities);
-    // Update the refMap with the translation
-    const auto &translatedRef2Val = translatedCDG.getRef2Val();
-    ref2Val.insert(translatedRef2Val.begin(), translatedRef2Val.end());
+    // The caller or another call may already have recorded values for this reference.
+    for (const auto &[ref, values] : translatedCDG.ref2Val) {
+      ref2Val[ref].insert(values.begin(), values.end());
+    }
 
     // Now, union sets based on the translation
     // We should be able to just merge what is in the translatedCDG to the current CDG
