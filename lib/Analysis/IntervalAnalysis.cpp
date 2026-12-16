@@ -907,7 +907,8 @@ scf::ForOp getFreshAggregateLoop(Value value) {
 Operation *
 getAggregateCopyObservation(Value sourceValue, const SourceRef &source, Operation *copySite) {
   auto root = source.getRoot();
-  bool observesCopySite = llvm::isa<InsertArrayOp>(copySite) ||
+  bool observesCopySite = llvm::isa<InsertArrayOp, scf::ConditionOp>(copySite) ||
+                          sourceValue.getDefiningOp<scf::WhileOp>() ||
                           (succeeded(root) && getFreshAggregateLoop(*root)) ||
                           hasConditionalResultRoot(source);
   return getArrayObservation(sourceValue, source, observesCopySite ? copySite : nullptr);
@@ -1763,6 +1764,35 @@ ExpressionValue IntervalDataFlowAnalysis::getRefValue(
   return hasRangedSelection(ref) ? unwritten.withExpression(selectionSymbol) : unwritten;
 }
 
+/// A while body whose continuation flag is yielded false cannot repeat. An
+/// enclosing loop or CFG backedge could still execute the same read again.
+static bool isSinglePassWhileRead(Operation *read) {
+  if (!llvm::isa_and_present<ReadArrayOp>(read)) {
+    return false;
+  }
+  auto loop = dyn_cast<scf::WhileOp>(read->getParentOp());
+  if (!loop || read->getBlock() != loop.getAfterBody()) {
+    return false;
+  }
+  auto flag = dyn_cast<BlockArgument>(loop.getConditionOp().getCondition());
+  if (!flag || flag.getOwner() != loop.getBeforeBody() ||
+      !matchPattern(loop.getYieldOp().getOperand(flag.getArgNumber()), m_Zero())) {
+    return false;
+  }
+  for (Operation *op = loop; op->getParentOp(); op = op->getParentOp()) {
+    if (!op->getParentRegion()->hasOneBlock()) {
+      return false;
+    }
+    if (isa<FuncDefOp>(op->getParentOp())) {
+      return true;
+    }
+    if (!isa<scf::IfOp, scf::IndexSwitchOp, scf::ExecuteRegionOp>(op->getParentOp())) {
+      return false;
+    }
+  }
+  return false;
+}
+
 std::optional<ExpressionValue> IntervalDataFlowAnalysis::getStoredRefValue(
     const SourceRef &ref, llvm::SMTExprRef selectionSymbol, Operation *readSite,
     bool *mayBeUnwritten
@@ -1774,6 +1804,7 @@ std::optional<ExpressionValue> IntervalDataFlowAnalysis::getStoredRefValue(
     auto pods = getSelectedAggregateValues(read.getPodRef());
     readPod = pods.size() == 1 ? pods.front() : read.getPodRef();
   }
+  Operation *singleRead = isSinglePassWhileRead(readSite) ? readSite : nullptr;
   auto getStoredValue = [&](const SourceRef &writtenRef,
                             const ExpressionValue &writtenVal) -> std::optional<ExpressionValue> {
     const auto &contributions = writeContributions.at(writtenRef);
@@ -1830,7 +1861,7 @@ std::optional<ExpressionValue> IntervalDataFlowAnalysis::getStoredRefValue(
           )
       );
     }
-    return writtenVal;
+    return singleRead ? combineWrites(writtenRef, singleRead) : writtenVal;
   };
   const bool rangedSelection = hasRangedSelection(ref);
   llvm::ArrayRef<SourceRef> candidates;
@@ -1903,7 +1934,9 @@ std::optional<ExpressionValue> IntervalDataFlowAnalysis::getStoredRefValue(
       }
     } else {
       for (const auto &[writer, contribution] : writeContributions.at(writtenRef)) {
-        joinWrite(contribution.value);
+        if (!singleRead || !dominance.properlyDominates(singleRead, writer)) {
+          joinWrite(contribution.value);
+        }
       }
     }
   }
@@ -2227,11 +2260,39 @@ ExpressionValue IntervalDataFlowAnalysis::joinStoredValues(
   );
 }
 
+ExpressionValue
+IntervalDataFlowAnalysis::combineWrites(const SourceRef &ref, Operation *singleRead) {
+  auto visible = llvm::make_filter_range(writeContributions.at(ref), [&](const auto &entry) {
+    return !singleRead || !dominance.properlyDominates(singleRead, entry.first);
+  });
+  // Keep the no-write alternative unless some visible write is guaranteed.
+  std::optional<ExpressionValue> combined;
+  if (llvm::all_of(visible, [](const auto &entry) { return entry.second.mayBeSkipped; })) {
+    combined = getUnwrittenValue(ref);
+  }
+  for (const auto &[writer, contribution] : visible) {
+    combined = combined ? joinStoredValues(ref, *combined, contribution.value) : contribution.value;
+  }
+  return *combined;
+}
+
 void IntervalDataFlowAnalysis::recordRefWrite(
     const SourceRef &writtenRef, const ExpressionValue &writeVal, Operation *writeSite,
     bool mayBeSkipped
 ) {
   updateRefWrite(writtenRef, &writeVal, writeSite, mayBeSkipped);
+}
+
+/// Detect growth even when the reduced interval has already covered the field.
+static bool expandsWriteBounds(const ExpressionValue &before, const ExpressionValue &after) {
+  const auto &oldBounds = before.getInterval();
+  const auto &newBounds = after.getInterval();
+  if (newBounds != oldBounds && newBounds.intersect(oldBounds) != newBounds) {
+    return true;
+  }
+  return before.hasUnreducedInterval() && after.hasUnreducedInterval() &&
+         before.getUnreducedInterval().doUnion(after.getUnreducedInterval()) !=
+             before.getUnreducedInterval();
 }
 
 void IntervalDataFlowAnalysis::updateRefWrite(
@@ -2248,25 +2309,29 @@ void IntervalDataFlowAnalysis::updateRefWrite(
     auto [it, inserted] =
         contributions.try_emplace(writeSite, WriteContribution {*writeVal, mayBeSkipped});
     if (!inserted) {
-      if (it->second.value == *writeVal && it->second.mayBeSkipped == mayBeSkipped) {
+      auto &prior = it->second;
+      using Growth = WriteContribution::Growth;
+      if (prior.mayBeSkipped == mayBeSkipped &&
+          (prior.growth == Growth::Widened || prior.value == *writeVal)) {
         return;
       }
-      it->second = {*writeVal, mayBeSkipped};
+      // Allow an initial expansion as incoming values arrive. Repeated growth
+      // at a loop store can otherwise take one solver visit per field element.
+      if (prior.growth != Growth::Widened && isa<WriteArrayOp>(writeSite) &&
+          writeSite->getParentOfType<LoopLikeOpInterface>() &&
+          expandsWriteBounds(prior.value, *writeVal)) {
+        prior.growth = prior.growth == Growth::Initial ? Growth::Expanded : Growth::Widened;
+      }
+      prior.mayBeSkipped = mayBeSkipped;
+      // An unbounded recurrence need not fit in the field before reduction.
+      prior.value = prior.growth == Growth::Widened
+                        ? getUnwrittenValue(writtenRef).dropUnreducedInterval()
+                        : *writeVal;
     }
   } else if (!contributions.erase(writeSite) && !newRef) {
     return;
   }
 
-  // A prior publication is not another possible write. Recompute from current contributions,
-  // retaining the no-write alternative only while every contribution may be skipped.
-  std::optional<ExpressionValue> combined;
-  if (llvm::all_of(contributions, [](const auto &entry) { return entry.second.mayBeSkipped; })) {
-    combined = getUnwrittenValue(writtenRef);
-  }
-  for (const auto &[writer, contribution] : contributions) {
-    combined =
-        combined ? joinStoredValues(writtenRef, *combined, contribution.value) : contribution.value;
-  }
   if (newRef) {
     if (auto root = writtenRef.getRoot(); succeeded(root)) {
       writesByRoot[*root].push_back(writtenRef);
@@ -2277,7 +2342,7 @@ void IntervalDataFlowAnalysis::updateRefWrite(
       group.ranged.push_back(writtenRef);
     }
   }
-  writeResults[writtenRef] = *combined;
+  writeResults[writtenRef] = combineWrites(writtenRef);
   // Ranged reads can observe actual writes independently of a no-write default that
   // leaves the combined interval unchanged.
   // Several changed leaves can notify the same copy or read before it is visited.
@@ -3219,6 +3284,7 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
       return success();
     }
     auto forwardedVals = ArrayRef(operandVals).take_back(forwarded.size());
+    const bool loopResult = isa<LoopLikeOpInterface>(parent);
 
     // Bind scalar yielded values to the corresponding parent results.
     for (unsigned idx = 0; idx < forwarded.size(); ++idx) {
@@ -3228,7 +3294,7 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
       // has possible value that must be merged.
       ExpressionValue exprVal = resLattice->getValue().getScalarValue();
       ExpressionValue newResVal = forwardedVals[idx].getScalarValue();
-      if (auto loopOp = llvm::dyn_cast<LoopLikeOpInterface>(parent)) {
+      if (loopResult) {
         // We overapproximate for loops because we aren't going to try to track trip count.
         newResVal = ExpressionValue(getOrCreateSymbol(parentRes), Interval::Entire(field.get()));
       }
@@ -3261,8 +3327,9 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
       }
 
       SmallVector<Value, 2> sources {forwarded[idx]};
-      auto loop = getFreshAggregateLoop(parentRes);
-      if (loop) {
+      // Only a fresh scf.for result needs an explicit zero-trip alternative.
+      // scf.while already exposes entry and backedge through the condition.
+      if (auto loop = getFreshAggregateLoop(parentRes)) {
         auto trips = loop.getStaticTripCount();
         if (trips && trips->isZero()) {
           continue;
@@ -3286,7 +3353,7 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
         for (const SourceRef &ref : refs.getScalarValue()) {
           ++alternatives;
           for (const auto &[translatedRef, translatedVal] : getAggregateWrites(
-                   ref, resultRef, source, op, loop ? &possiblyUnwritten : nullptr
+                   ref, resultRef, source, op, loopResult ? &possiblyUnwritten : nullptr
                )) {
             auto [it, inserted] = remappedWrites.try_emplace(translatedRef, translatedVal, 1);
             if (inserted) {
@@ -3301,10 +3368,10 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
       for (auto &[translatedRef, leaf] : remappedWrites) {
         auto &[value, count] = leaf;
         const bool mayBeUnwritten =
-            loop && (count != alternatives || possiblyUnwritten.contains(translatedRef));
+            loopResult && (count != alternatives || possiblyUnwritten.contains(translatedRef));
         // The loop materializes its result before its users; distinct branch yields retain
         // their own publications, even when they share a parent result.
-        recordRefWrite(translatedRef, value, loop ? parent : op, mayBeUnwritten);
+        recordRefWrite(translatedRef, value, loopResult ? parent : op, mayBeUnwritten);
       }
     }
   } else if (

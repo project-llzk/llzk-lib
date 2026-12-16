@@ -1,0 +1,123 @@
+// RUN: llzk-opt -verify-diagnostics -llzk-print-interval-analysis="field=babybear print-compute-intervals print-ssa-intervals print-unreduced-intervals" %s -o /dev/null 2>&1 | FileCheck %s --match-full-lines
+
+!A = !array.type<2 x !felt.type>
+!B = !array.type<4 x !felt.type>
+!S = !struct.type<@WhileResultMember>
+module attributes {llzk.lang} {
+  // The loop can return %a or %b. Both initialize cell one. The other cells
+  // may contain arbitrary inputs at the time of the copy.
+  struct.def @WhileResultMember {
+    struct.member @copy : !B
+    struct.member @direct : !felt.type
+
+    function.def @compute(%start: i1, %b: !B) -> !S {
+      %self = struct.new : !S
+      %zero = arith.constant 0 : index
+      %one = arith.constant 1 : index
+      %two = arith.constant 2 : index
+      %last = arith.constant 3 : index
+      %three = felt.const 3
+      %five = felt.const 5
+      %seven = felt.const 7
+      %a = array.new %three, %three, %three, %three : !B
+      array.write %b[%one] = %five : !B, !felt.type
+      %r = scf.while (%again = %start, %current = %a) : (i1, !B) -> !B {
+        scf.condition(%again) %current : !B
+      } do {
+      ^bb0(%w: !B):
+        array.write %a[%zero] = %seven : !B, !felt.type
+        %stop = arith.constant false
+        scf.yield %stop, %b : i1, !B
+      }
+
+      %read = array.read %r[%zero] : !B, !felt.type
+      struct.writem %self[@copy] = %r : !S, !B
+      struct.writem %self[@direct] = %read : !S, !felt.type
+      // Neither write can initialize a cell of the earlier copy.
+      array.write %r[%two] = %five : !B, !felt.type
+      array.write %b[%last] = %five : !B, !felt.type
+      function.return %self : !S
+    }
+
+    function.def @constrain(%self: !S, %start: i1, %b: !B) {
+      function.return
+    }
+  }
+
+  // The before region rechecks the flag, but the body runs at most once.
+  // Its read must see 3 even after the solver has processed the write.
+  struct.def @WhileSingleIncrement {
+    function.def @product(%start: i1) -> !struct.type<@WhileSingleIncrement> {
+      %self = struct.new : !struct.type<@WhileSingleIncrement>
+      %zero = arith.constant 0 : index
+      %one = felt.const 1
+      %three = felt.const 3
+      %a = array.new %three, %three : !A
+      %r = scf.while (%again = %start) : (i1) -> !A {
+        scf.condition(%again) %a : !A
+      } do {
+      ^bb0(%w: !A):
+        %old = array.read %w[%zero] : !A, !felt.type
+        %next = felt.add %old, %one
+        array.write %w[%zero] = %next : !A, !felt.type
+        %stop = arith.constant false
+        scf.yield %stop : i1
+      }
+
+      %returned = array.read %r[%zero] : !A, !felt.type
+      %original = array.read %a[%zero] : !A, !felt.type
+      function.return %self : !struct.type<@WhileSingleIncrement>
+    }
+  }
+
+  // Repeated writes can expand both field and unreduced bounds. The second
+  // cell is independent of the recurrence and must keep its constant value.
+  struct.def @WhileRepeatedIncrement {
+    function.def @product(%start: i1, %limit: !felt.type) -> !struct.type<@WhileRepeatedIncrement> {
+      %self = struct.new : !struct.type<@WhileRepeatedIncrement>
+      %zero = arith.constant 0 : index
+      %index = arith.constant 1 : index
+      %one = felt.const 1
+      %three = felt.const 3
+      %a = array.new %three, %three : !A
+      %r = scf.while (%again = %start) : (i1) -> !A {
+        scf.condition(%again) %a : !A
+      } do {
+      ^bb0(%w: !A):
+        %old = array.read %w[%zero] : !A, !felt.type
+        %next = felt.add %old, %one
+        array.write %w[%zero] = %next : !A, !felt.type
+        %continue = bool.cmp lt(%next, %limit)
+        scf.yield %continue : i1
+      }
+
+      %returned = array.read %r[%zero] : !A, !felt.type
+      %unchanged = array.read %r[%index] : !A, !felt.type
+      function.return %self : !struct.type<@WhileRepeatedIncrement>
+    }
+  }
+}
+
+// CHECK-LABEL: @WhileResultMember StructIntervals {
+// CHECK-NEXT:      compute {
+// CHECK-NEXT:          %[[VAL_0:[0-9a-zA-Z_.-]+]] in Entire ( Unreduced:[ 0, 2013265920 ] )
+// CHECK-NEXT:          %[[VAL_1:[0-9a-zA-Z_.-]+]][0] in Entire ( Unreduced:[ 0, 2013265920 ] )
+// CHECK-NEXT:          %[[VAL_1]][1] in Degenerate(5) ( Unreduced:[ 5, 5 ] )
+// CHECK-NEXT:          %[[VAL_1]][2] in Entire ( Unreduced:[ 0, 2013265920 ] )
+// CHECK-NEXT:          %[[VAL_1]][3] in Degenerate(5) ( Unreduced:[ 5, 5 ] )
+// CHECK-NEXT:          %self.copy[0] in Entire ( Unreduced:[ 0, 2013265920 ] )
+// CHECK-NEXT:          %self.copy[1] in TypeA:[ 3, 5 ] ( Unreduced:[ 3, 5 ] )
+// CHECK-NEXT:          %self.copy[2] in Entire ( Unreduced:[ 0, 2013265920 ] )
+// CHECK-NEXT:          %self.copy[3] in Entire ( Unreduced:[ 0, 2013265920 ] )
+// CHECK-NEXT:          %self.direct in Entire ( Unreduced:[ 0, 2013265920 ] )
+
+// CHECK-LABEL: @WhileSingleIncrement SSAIntervals {
+// CHECK:          %[[OLD:[0-9a-zA-Z_.-]+]] [array.read] in Degenerate(3) ( unreduced: Unreduced:[ 3, 3 ] )
+// CHECK-NEXT:          %[[NEXT:[0-9a-zA-Z_.-]+]] [felt.add] in Degenerate(4) ( unreduced: Unreduced:[ 4, 4 ] )
+// CHECK:          %[[RETURNED:[0-9a-zA-Z_.-]+]] [array.read] in TypeA:[ 3, 4 ] ( unreduced: Unreduced:[ 3, 4 ] )
+// CHECK-NEXT:          %[[ORIGINAL:[0-9a-zA-Z_.-]+]] [array.read] in TypeA:[ 3, 4 ] ( unreduced: Unreduced:[ 3, 4 ] )
+
+// CHECK-LABEL: @WhileRepeatedIncrement SSAIntervals {
+// CHECK:          %[[REPEATED_READ:[0-9a-zA-Z_.-]+]] [array.read] in Entire
+// CHECK:          %[[REPEATED_RESULT:[0-9a-zA-Z_.-]+]] [array.read] in Entire
+// CHECK-NEXT:          %[[UNCHANGED:[0-9a-zA-Z_.-]+]] [array.read] in Degenerate(3) ( unreduced: Unreduced:[ 3, 3 ] )
