@@ -172,9 +172,9 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:abc2ccc9dab6dc86f57b3745c65986c56" id="r_abc2ccc9dab6dc86f57b3745c65986c56"><td class="memItemLeft">&#160;</td><td class="memItemRight"><a class="el" href="#abc2ccc9dab6dc86f57b3745c65986c56">Interval</a> ()</td></tr>
 <tr class="memdesc:abc2ccc9dab6dc86f57b3745c65986c56"><td class="mdescLeft">&#160;</td><td class="mdescRight">To satisfy the <a class="el" href="conceptllzk_1_1dataflow_1_1ScalarLatticeValue.html">dataflow::ScalarLatticeValue</a> requirements, this class must be default initializable.  <br /></td></tr>
 <tr class="memitem:a5672413be80a34a5727e2d3089aa0308" id="r_a5672413be80a34a5727e2d3089aa0308"><td class="memItemLeft"><a class="el" href="classllzk_1_1UnreducedInterval.html">UnreducedInterval</a>&#160;</td><td class="memItemRight"><a class="el" href="#a5672413be80a34a5727e2d3089aa0308">toUnreduced</a> () const</td></tr>
-<tr class="memdesc:a5672413be80a34a5727e2d3089aa0308"><td class="mdescLeft">&#160;</td><td class="mdescRight">Convert to an <a class="el" href="classllzk_1_1UnreducedInterval.html" title="An inclusive interval [a, b] where a and b are arbitrary integers not necessarily bound to a given fi...">UnreducedInterval</a>.  <br /></td></tr>
+<tr class="memdesc:a5672413be80a34a5727e2d3089aa0308"><td class="mdescLeft">&#160;</td><td class="mdescRight">Return the smallest integer interval enclosing the unsigned field representatives.  <br /></td></tr>
 <tr class="memitem:a601158cf04796c4963a1d2da30513970" id="r_a601158cf04796c4963a1d2da30513970"><td class="memItemLeft"><a class="el" href="classllzk_1_1UnreducedInterval.html">UnreducedInterval</a>&#160;</td><td class="memItemRight"><a class="el" href="#a601158cf04796c4963a1d2da30513970">firstUnreduced</a> () const</td></tr>
-<tr class="memdesc:a601158cf04796c4963a1d2da30513970"><td class="mdescLeft">&#160;</td><td class="mdescRight">Get the first side of the interval for TypeF intervals, otherwise just get the full interval as an <a class="el" href="classllzk_1_1UnreducedInterval.html" title="An inclusive interval [a, b] where a and b are arbitrary integers not necessarily bound to a given fi...">UnreducedInterval</a> (with toUnreduced).  <br /></td></tr>
+<tr class="memdesc:a601158cf04796c4963a1d2da30513970"><td class="mdescLeft">&#160;</td><td class="mdescRight">Return an integer interval representing exactly the same field elements.  <br /></td></tr>
 <tr class="memitem:a7927e0bce6d4c7c112672e04bbda71ca" id="r_a7927e0bce6d4c7c112672e04bbda71ca"><td class="memItemLeft"><a class="el" href="classllzk_1_1UnreducedInterval.html">UnreducedInterval</a>&#160;</td><td class="memItemRight"><a class="el" href="#a7927e0bce6d4c7c112672e04bbda71ca">secondUnreduced</a> () const</td></tr>
 <tr class="memdesc:a7927e0bce6d4c7c112672e04bbda71ca"><td class="mdescLeft">&#160;</td><td class="mdescRight">Get the second side of the interval for TypeA, TypeB, and TypeC intervals.  <br /></td></tr>
 <tr class="memitem:afb06a47bf4e8eebceaed94398087d34d" id="r_afb06a47bf4e8eebceaed94398087d34d"><td class="memItemLeft"><a class="el" href="#abc2ccc9dab6dc86f57b3745c65986c56">Interval</a>&#160;</td><td class="memItemRight"><a class="el" href="#afb06a47bf4e8eebceaed94398087d34d">join</a> (const <a class="el" href="#abc2ccc9dab6dc86f57b3745c65986c56">Interval</a> &amp;rhs) const</td></tr>
@@ -203,6 +203,7 @@ Public Member Functions</h2></td></tr>
 <tr class="memdesc:a8c51bbe068ccd2ca2cd59c3fd6b79f46"><td class="mdescLeft">&#160;</td><td class="mdescRight">Compare interval type, endpoints, and field prime, independently of field names.  <br /></td></tr>
 <tr class="memitem:a6b8d5beb8285968b27db13da62e9749e" id="r_a6b8d5beb8285968b27db13da62e9749e"><td class="memItemLeft">const <a class="el" href="classllzk_1_1Field.html">Field</a> &amp;&#160;</td><td class="memItemRight"><a class="el" href="#a6b8d5beb8285968b27db13da62e9749e">getField</a> () const</td></tr>
 <tr class="memitem:acb028ae81528c39df96fbf2fcf4beed4" id="r_acb028ae81528c39df96fbf2fcf4beed4"><td class="memItemLeft">llvm::DynamicAPInt&#160;</td><td class="memItemRight"><a class="el" href="#acb028ae81528c39df96fbf2fcf4beed4">width</a> () const</td></tr>
+<tr class="memdesc:acb028ae81528c39df96fbf2fcf4beed4"><td class="mdescLeft">&#160;</td><td class="mdescRight">Return the number of field elements in the interval.  <br /></td></tr>
 <tr class="memitem:aad7107c8b3809ad8fc66613bd7e5a9fa" id="r_aad7107c8b3809ad8fc66613bd7e5a9fa"><td class="memItemLeft">llvm::DynamicAPInt&#160;</td><td class="memItemRight"><a class="el" href="#aad7107c8b3809ad8fc66613bd7e5a9fa">lhs</a> () const</td></tr>
 <tr class="memitem:a2768c798373ec8745827c75fad76cefd" id="r_a2768c798373ec8745827c75fad76cefd"><td class="memItemLeft">llvm::DynamicAPInt&#160;</td><td class="memItemRight"><a class="el" href="#a2768c798373ec8745827c75fad76cefd">rhs</a> () const</td></tr>
 <tr class="memitem:a52bd7748f087dc64682eb89063510cd8" id="r_a52bd7748f087dc64682eb89063510cd8"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#a52bd7748f087dc64682eb89063510cd8">print</a> (llvm::raw_ostream &amp;os) const</td></tr>
@@ -390,7 +391,7 @@ template&lt;std::pair&lt; <a class="el" href="#ae7090a31ef19bbaaf1787b08fb76a79a
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="Intervals_8h_source.html#l00264">264</a> of file <a class="el" href="Intervals_8h_source.html">Intervals.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="Intervals_8h_source.html#l00266">266</a> of file <a class="el" href="Intervals_8h_source.html">Intervals.h</a>.</p>
 
 </div>
 </div>
@@ -572,7 +573,8 @@ template&lt;std::pair&lt; <a class="el" href="#ae7090a31ef19bbaaf1787b08fb76a79a
       </table>
 </div><div class="memdoc">
 
-<p>Get the first side of the interval for TypeF intervals, otherwise just get the full interval as an <a class="el" href="classllzk_1_1UnreducedInterval.html" title="An inclusive interval [a, b] where a and b are arbitrary integers not necessarily bound to a given fi...">UnreducedInterval</a> (with toUnreduced). </p>
+<p>Return an integer interval representing exactly the same field elements. </p>
+<p>For a wrapped interval [a, b], use [a - p, b]. Otherwise this matches <a class="el" href="#a5672413be80a34a5727e2d3089aa0308" title="Return the smallest integer interval enclosing the unsigned field representatives.">toUnreduced()</a>. </p>
 
 <p class="definition">Definition at line <a class="el" href="Intervals_8cpp_source.html#l00245">245</a> of file <a class="el" href="Intervals_8cpp_source.html">Intervals.cpp</a>.</p>
 
@@ -601,7 +603,7 @@ template&lt;std::pair&lt; <a class="el" href="#ae7090a31ef19bbaaf1787b08fb76a79a
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="Intervals_8h_source.html#l00338">338</a> of file <a class="el" href="Intervals_8h_source.html">Intervals.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="Intervals_8h_source.html#l00340">340</a> of file <a class="el" href="Intervals_8h_source.html">Intervals.h</a>.</p>
 
 </div>
 </div>
@@ -651,7 +653,7 @@ template&lt;Type... Types&gt; </div>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="Intervals_8h_source.html#l00329">329</a> of file <a class="el" href="Intervals_8h_source.html">Intervals.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="Intervals_8h_source.html#l00331">331</a> of file <a class="el" href="Intervals_8h_source.html">Intervals.h</a>.</p>
 
 </div>
 </div>
@@ -678,7 +680,7 @@ template&lt;Type... Types&gt; </div>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="Intervals_8h_source.html#l00327">327</a> of file <a class="el" href="Intervals_8h_source.html">Intervals.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="Intervals_8h_source.html#l00329">329</a> of file <a class="el" href="Intervals_8h_source.html">Intervals.h</a>.</p>
 
 </div>
 </div>
@@ -705,7 +707,7 @@ template&lt;Type... Types&gt; </div>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="Intervals_8h_source.html#l00326">326</a> of file <a class="el" href="Intervals_8h_source.html">Intervals.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="Intervals_8h_source.html#l00328">328</a> of file <a class="el" href="Intervals_8h_source.html">Intervals.h</a>.</p>
 
 </div>
 </div>
@@ -732,7 +734,7 @@ template&lt;Type... Types&gt; </div>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="Intervals_8h_source.html#l00324">324</a> of file <a class="el" href="Intervals_8h_source.html">Intervals.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="Intervals_8h_source.html#l00326">326</a> of file <a class="el" href="Intervals_8h_source.html">Intervals.h</a>.</p>
 
 </div>
 </div>
@@ -759,7 +761,7 @@ template&lt;Type... Types&gt; </div>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="Intervals_8h_source.html#l00325">325</a> of file <a class="el" href="Intervals_8h_source.html">Intervals.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="Intervals_8h_source.html#l00327">327</a> of file <a class="el" href="Intervals_8h_source.html">Intervals.h</a>.</p>
 
 </div>
 </div>
@@ -786,7 +788,7 @@ template&lt;Type... Types&gt; </div>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="Intervals_8h_source.html#l00317">317</a> of file <a class="el" href="Intervals_8h_source.html">Intervals.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="Intervals_8h_source.html#l00319">319</a> of file <a class="el" href="Intervals_8h_source.html">Intervals.h</a>.</p>
 
 </div>
 </div>
@@ -813,7 +815,7 @@ template&lt;Type... Types&gt; </div>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="Intervals_8h_source.html#l00315">315</a> of file <a class="el" href="Intervals_8h_source.html">Intervals.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="Intervals_8h_source.html#l00317">317</a> of file <a class="el" href="Intervals_8h_source.html">Intervals.h</a>.</p>
 
 </div>
 </div>
@@ -840,7 +842,7 @@ template&lt;Type... Types&gt; </div>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="Intervals_8h_source.html#l00318">318</a> of file <a class="el" href="Intervals_8h_source.html">Intervals.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="Intervals_8h_source.html#l00320">320</a> of file <a class="el" href="Intervals_8h_source.html">Intervals.h</a>.</p>
 
 </div>
 </div>
@@ -867,7 +869,7 @@ template&lt;Type... Types&gt; </div>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="Intervals_8h_source.html#l00316">316</a> of file <a class="el" href="Intervals_8h_source.html">Intervals.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="Intervals_8h_source.html#l00318">318</a> of file <a class="el" href="Intervals_8h_source.html">Intervals.h</a>.</p>
 
 </div>
 </div>
@@ -894,7 +896,7 @@ template&lt;Type... Types&gt; </div>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="Intervals_8h_source.html#l00319">319</a> of file <a class="el" href="Intervals_8h_source.html">Intervals.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="Intervals_8h_source.html#l00321">321</a> of file <a class="el" href="Intervals_8h_source.html">Intervals.h</a>.</p>
 
 </div>
 </div>
@@ -921,7 +923,7 @@ template&lt;Type... Types&gt; </div>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="Intervals_8h_source.html#l00320">320</a> of file <a class="el" href="Intervals_8h_source.html">Intervals.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="Intervals_8h_source.html#l00322">322</a> of file <a class="el" href="Intervals_8h_source.html">Intervals.h</a>.</p>
 
 </div>
 </div>
@@ -948,7 +950,7 @@ template&lt;Type... Types&gt; </div>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="Intervals_8h_source.html#l00321">321</a> of file <a class="el" href="Intervals_8h_source.html">Intervals.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="Intervals_8h_source.html#l00323">323</a> of file <a class="el" href="Intervals_8h_source.html">Intervals.h</a>.</p>
 
 </div>
 </div>
@@ -975,7 +977,7 @@ template&lt;Type... Types&gt; </div>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="Intervals_8h_source.html#l00322">322</a> of file <a class="el" href="Intervals_8h_source.html">Intervals.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="Intervals_8h_source.html#l00324">324</a> of file <a class="el" href="Intervals_8h_source.html">Intervals.h</a>.</p>
 
 </div>
 </div>
@@ -1023,7 +1025,7 @@ template&lt;Type... Types&gt; </div>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="Intervals_8h_source.html#l00342">342</a> of file <a class="el" href="Intervals_8h_source.html">Intervals.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="Intervals_8h_source.html#l00345">345</a> of file <a class="el" href="Intervals_8h_source.html">Intervals.h</a>.</p>
 
 </div>
 </div>
@@ -1071,7 +1073,7 @@ template&lt;Type... Types&gt; </div>
 
 <p>Compare interval type, endpoints, and field prime, independently of field names. </p>
 
-<p class="definition">Definition at line <a class="el" href="Intervals_8h_source.html#l00332">332</a> of file <a class="el" href="Intervals_8h_source.html">Intervals.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="Intervals_8h_source.html#l00334">334</a> of file <a class="el" href="Intervals_8h_source.html">Intervals.h</a>.</p>
 
 </div>
 </div>
@@ -1109,7 +1111,7 @@ template&lt;Type... Types&gt; </div>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="Intervals_8cpp_source.html#l00801">801</a> of file <a class="el" href="Intervals_8cpp_source.html">Intervals.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="Intervals_8cpp_source.html#l00790">790</a> of file <a class="el" href="Intervals_8cpp_source.html">Intervals.cpp</a>.</p>
 
 </div>
 </div>
@@ -1136,7 +1138,7 @@ template&lt;Type... Types&gt; </div>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="Intervals_8h_source.html#l00343">343</a> of file <a class="el" href="Intervals_8h_source.html">Intervals.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="Intervals_8h_source.html#l00346">346</a> of file <a class="el" href="Intervals_8h_source.html">Intervals.h</a>.</p>
 
 </div>
 </div>
@@ -1177,7 +1179,8 @@ template&lt;Type... Types&gt; </div>
       </table>
 </div><div class="memdoc">
 
-<p>Convert to an <a class="el" href="classllzk_1_1UnreducedInterval.html" title="An inclusive interval [a, b] where a and b are arbitrary integers not necessarily bound to a given fi...">UnreducedInterval</a>. </p>
+<p>Return the smallest integer interval enclosing the unsigned field representatives. </p>
+<p>A wrapped interval contains both 0 and p - 1, so its bounds are [0, p - 1]. Reducing these bounds gives Entire. Use <a class="el" href="#a601158cf04796c4963a1d2da30513970" title="Return an integer interval representing exactly the same field elements.">firstUnreduced()</a> to preserve the wrapped interval. </p>
 
 <p class="definition">Definition at line <a class="el" href="Intervals_8cpp_source.html#l00233">233</a> of file <a class="el" href="Intervals_8cpp_source.html">Intervals.cpp</a>.</p>
 
@@ -1396,6 +1399,8 @@ template&lt;Type... Types&gt; </div>
       </table>
 </div><div class="memdoc">
 
+<p>Return the number of field elements in the interval. </p>
+
 <p class="definition">Definition at line <a class="el" href="Intervals_8cpp_source.html#l00714">714</a> of file <a class="el" href="Intervals_8cpp_source.html">Intervals.cpp</a>.</p>
 
 </div>
@@ -1428,7 +1433,7 @@ template&lt;Type... Types&gt; </div>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="Intervals_8cpp_source.html#l00727">727</a> of file <a class="el" href="Intervals_8cpp_source.html">Intervals.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="Intervals_8cpp_source.html#l00716">716</a> of file <a class="el" href="Intervals_8cpp_source.html">Intervals.cpp</a>.</p>
 
 </div>
 </div>
@@ -1455,7 +1460,7 @@ template&lt;Type... Types&gt; </div>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="Intervals_8cpp_source.html#l00787">787</a> of file <a class="el" href="Intervals_8cpp_source.html">Intervals.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="Intervals_8cpp_source.html#l00776">776</a> of file <a class="el" href="Intervals_8cpp_source.html">Intervals.cpp</a>.</p>
 
 </div>
 </div>
@@ -1486,7 +1491,7 @@ template&lt;Type... Types&gt; </div>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="Intervals_8cpp_source.html#l00744">744</a> of file <a class="el" href="Intervals_8cpp_source.html">Intervals.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="Intervals_8cpp_source.html#l00733">733</a> of file <a class="el" href="Intervals_8cpp_source.html">Intervals.cpp</a>.</p>
 
 </div>
 </div>
@@ -1517,7 +1522,7 @@ template&lt;Type... Types&gt; </div>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="Intervals_8cpp_source.html#l00761">761</a> of file <a class="el" href="Intervals_8cpp_source.html">Intervals.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="Intervals_8cpp_source.html#l00750">750</a> of file <a class="el" href="Intervals_8cpp_source.html">Intervals.cpp</a>.</p>
 
 </div>
 </div>
@@ -1734,7 +1739,7 @@ template&lt;Type... Types&gt; </div>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="Intervals_8h_source.html#l00357">357</a> of file <a class="el" href="Intervals_8h_source.html">Intervals.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="Intervals_8h_source.html#l00360">360</a> of file <a class="el" href="Intervals_8h_source.html">Intervals.h</a>.</p>
 
 </div>
 </div>
