@@ -168,6 +168,28 @@ TEST_F(IntervalTests, JoinWrappedIntervalWithContainedSingleton) {
   }
 }
 
+TEST_F(IntervalTests, IntersectSingletonInEitherOrder) {
+  const auto negative = interval(-5, -1);
+  const auto wrapped = interval(-2, 2);
+  for (int value : {-6, -5, -3, -2, -1, 0, 1, 2, 3}) {
+    SCOPED_TRACE(value);
+    const auto point = degen(value);
+    const auto inNegative = -5 <= value && value <= -1 ? point : empty;
+    const auto inWrapped = -2 <= value && value <= 2 ? point : empty;
+    AssertIntervalEq(inNegative, negative.intersect(point));
+    AssertIntervalEq(inNegative, point.intersect(negative));
+    AssertIntervalEq(inWrapped, wrapped.intersect(point));
+    AssertIntervalEq(inWrapped, point.intersect(wrapped));
+  }
+}
+
+TEST_F(IntervalTests, RemoveSingletonFromWrappedInterval) {
+  const auto wrapped = interval(-1, 1);
+  AssertIntervalEq(interval(0, 1), wrapped.difference(degen(-1)));
+  AssertIntervalEq(interval(-1, 0), wrapped.difference(degen(1)));
+  AssertIntervalEq(wrapped, wrapped.difference(degen(0)));
+}
+
 TEST_F(IntervalTests, Difference) {
   // Following the examples in the Interval::difference docs.
   auto a = Interval::TypeA(f, f.felt(1), f.felt(10));
