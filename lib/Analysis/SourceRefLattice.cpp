@@ -53,8 +53,12 @@ using namespace polymorphic;
 
 mlir::ChangeResult SourceRefLatticeValue::insert(const SourceRef &rhs) {
   if (isScalar()) {
-    return getScalarValue().insert(rhs).second ? mlir::ChangeResult::Change
-                                               : mlir::ChangeResult::NoChange;
+    auto &refs = getScalarValue();
+    // Start singleton sets small and keep any capacity reserved by the caller.
+    if (refs.getMemorySize() == 0) {
+      refs = ScalarTy(1);
+    }
+    return refs.insert(rhs).second ? mlir::ChangeResult::Change : mlir::ChangeResult::NoChange;
   }
   return foldAndUpdate(SourceRefLatticeValue(rhs));
 }
@@ -268,8 +272,9 @@ SourceRefLatticeValue::resolvePath(ArrayRef<SourceRefIndex> path, const SourceRe
     }
   }
 
-  SourceRefSet resolved;
-  for (const SourceRef &ref : foldToScalar()) {
+  auto refs = foldToScalar();
+  SourceRefSet resolved(refs.size());
+  for (const SourceRef &ref : refs) {
     resolved.insert(source ? source->translateSuffix(path, ref) : ref.withSuffix(path));
   }
   return resolved;
@@ -450,6 +455,7 @@ SourceRefSet translateRef(
 
 mlir::ChangeResult SourceRefLatticeValue::translateScalar(const TranslationMap &translation) {
   ScalarTy translated;
+  translated.reserveForBulkInsert(getScalarValue().size());
   for (const SourceRef &currRef : getScalarValue()) {
     for (const auto &[prefix, replacementVal] : translation) {
       if (auto suffix = currRef.getSuffix(prefix); succeeded(suffix)) {
@@ -466,8 +472,7 @@ mlir::ChangeResult SourceRefLatticeValue::replacePrefixesScalar(
     const TranslationMap &translation, bool preserveCaptures
 ) {
   const ScalarTy &current = getScalarValue();
-  ScalarTy replaced;
-  replaced.reserve(current.size());
+  ScalarTy replaced(current.size());
   for (const SourceRef &currentRef : current) {
     bool matched = false;
     for (const auto &[prefix, replacementVal] : translation) {
@@ -497,7 +502,7 @@ SourceRefLatticeValue::elementwiseTransform(
   auto newVal = *this;
   auto res = mlir::ChangeResult::NoChange;
   if (newVal.isScalar()) {
-    ScalarTy indexed;
+    ScalarTy indexed(newVal.getScalarValue().size());
     for (const auto &ref : newVal.getScalarValue()) {
       auto transformedRef = transform(ref);
       if (failed(transformedRef)) {

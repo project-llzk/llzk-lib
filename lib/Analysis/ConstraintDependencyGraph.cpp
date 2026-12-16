@@ -4326,7 +4326,7 @@ SourceRefSet ConstraintDependencyGraph::getConstrainingValues(const SourceRef &r
   auto isExternalAlias = [&ref](const SourceRef &alias) {
     return !alias.overlaps(ref) && !containsSelection(ref, alias) && !containsSelection(alias, ref);
   };
-  SourceRefSet normalized;
+  SourceRefSet normalized(res.size());
   for (const SourceRef &resultRef : res) {
     // Logical inputs remain distinct dependencies even when constrained equal to each other.
     if (resultRef.isBlockArgument() && *resultRef.getInputNum() > 0) {

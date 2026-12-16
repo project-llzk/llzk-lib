@@ -4452,12 +4452,16 @@ LogicalResult StructIntervals::computeIntervals(
     // from the search set.
 
     SourceRefSet searchSet;
-    for (const auto &ref : SourceRef::getAllSourceRefs(structDef, fn)) {
-      // We only want to compute intervals for field elements and not composite types.
-      if (!ref.isScalar()) {
-        continue;
+    {
+      auto refs = SourceRef::getAllSourceRefs(structDef, fn);
+      searchSet.reserveForBulkInsert(refs.size());
+      for (const auto &ref : refs) {
+        // We only want to compute intervals for field elements and not composite types.
+        if (!ref.isScalar()) {
+          continue;
+        }
+        searchSet.insert(ref);
       }
-      searchSet.insert(ref);
     }
     SourceRefSet functionRefs = searchSet;
 

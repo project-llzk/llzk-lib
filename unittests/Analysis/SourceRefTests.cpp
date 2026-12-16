@@ -3965,3 +3965,57 @@ module attributes {llzk.lang} {
   const auto &graph = analysis.getResult(structDef);
   EXPECT_EQ(graph.getConstrainingValues(SourceRef(fn.getArgument(1))), expected);
 }
+
+TEST_F(SourceRefTests, SourceRefSetPreservesReferencesAcrossSmallAndBulkJoins) {
+  Block block;
+  auto makeRef = [&]() { return SourceRef(block.addArgument(IndexType::get(&ctx), loc)); };
+  SourceRef original = makeRef(), shared = makeRef();
+  SourceRefLatticeValue value;
+  EXPECT_EQ(value.insert(original), ChangeResult::Change);
+  EXPECT_EQ(value.insert(original), ChangeResult::NoChange);
+
+  SourceRefSet refs;
+  refs.join(value.getScalarValue());
+  EXPECT_EQ(refs, SourceRefSet({original}));
+  refs.insert(shared);
+
+  SourceRefSet batch {shared};
+  for (unsigned i = 0; i < 64; ++i) {
+    batch.insert(makeRef());
+  }
+  refs.join(batch);
+  EXPECT_EQ(refs.size(), batch.size() + 1);
+  EXPECT_TRUE(refs.contains(original));
+  for (const auto &ref : batch) {
+    EXPECT_TRUE(refs.contains(ref));
+  }
+  refs.join(batch);
+  EXPECT_EQ(refs.size(), batch.size() + 1);
+}
+
+TEST_F(SourceRefTests, SourceRefSetHandlesConstantRefs) {
+  static constexpr auto source = R"mlir(
+module attributes {llzk.lang} {
+  struct.def @ConstantRef {
+    function.def @compute() -> !struct.type<@ConstantRef> {
+      %self = struct.new : !struct.type<@ConstantRef>
+      function.return %self : !struct.type<@ConstantRef>
+    }
+
+    function.def @constrain(%self: !struct.type<@ConstantRef>) {
+      %zero = felt.const 0
+      function.return
+    }
+  }
+}
+)mlir";
+
+  auto mod = parseSourceString<ModuleOp>(source, ParserConfig(&ctx));
+  ASSERT_TRUE(mod);
+  felt::FeltConstantOp constant;
+  mod->walk([&](felt::FeltConstantOp op) { constant = op; });
+  ASSERT_TRUE(constant);
+
+  SourceRefSet refs {SourceRef(constant)};
+  EXPECT_TRUE(refs.contains(SourceRef(constant)));
+}
