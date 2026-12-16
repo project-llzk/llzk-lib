@@ -32,8 +32,7 @@ namespace array {
 class ArrayAccessOpInterface;
 } // namespace array
 
-class SourceRefLatticeValue;
-using TranslationMap = std::unordered_map<SourceRef, SourceRefLatticeValue, SourceRef::Hash>;
+class TranslationMap;
 
 /// @brief A value at a given point of the SourceRefLattice.
 class SourceRefLatticeValue
@@ -175,6 +174,73 @@ SourceRefSet translateRef(
     const SourceRef &ref, const SourceRefRemappings &translations,
     const std::function<SourceRefLatticeValue(const SourceRef &, const SourceRef &)> &resolve = {}
 );
+
+/// A prefix-to-replacement map with a lazily materialized, root-indexed view.
+///
+/// Mutation is restricted to this class so cached replacement references are
+/// invalidated before a subsequent lookup.
+class TranslationMap {
+  using Storage = std::unordered_map<SourceRef, SourceRefLatticeValue, SourceRef::Hash>;
+
+public:
+  struct Entry {
+    SourceRef prefix;
+    SourceRefSet replacementPrefixes;
+    const SourceRefLatticeValue *shapedReplacement;
+
+    /// Translate the suffix, selecting individual elements for shaped array replacements.
+    SourceRefSet
+    resolveSuffix(const SourceRef &source, llvm::ArrayRef<SourceRefIndex> suffix) const;
+  };
+
+  /// Folded translation entries indexed by prefix root.
+  /// The root lists point into this index's own entries, so copying them would
+  /// leave the copy pointing into the original index.
+  class Index {
+  public:
+    Index() = default;
+    Index(const Index &) = delete;
+    Index &operator=(const Index &) = delete;
+
+    /// The returned view and its entry pointers are valid only for the lifetime of this index.
+    llvm::ArrayRef<const Entry *> getEntriesForRoot(mlir::Value root) const;
+
+  private:
+    friend class TranslationMap;
+
+    std::vector<Entry> entries;
+    llvm::DenseMap<mlir::Value, llvm::SmallVector<const Entry *>> entriesByRoot;
+  };
+
+  TranslationMap() = default;
+  TranslationMap(std::initializer_list<Storage::value_type> initialEntries)
+      : entries(initialEntries) {}
+  TranslationMap(const TranslationMap &other) : entries(other.entries) {}
+  TranslationMap(TranslationMap &&other) noexcept : entries(std::move(other.entries)) {
+    other.invalidateCache();
+  }
+  TranslationMap &operator=(const TranslationMap &other);
+  TranslationMap &operator=(TranslationMap &&other) noexcept;
+
+  /// Insert or replace the translation for `prefix`.
+  void set(SourceRef prefix, SourceRefLatticeValue replacements);
+
+  /// Return a read-only view of the translations.
+  Storage::const_iterator begin() const { return entries.begin(); }
+  Storage::const_iterator end() const { return entries.end(); }
+  size_t size() const { return entries.size(); }
+
+  /// Return the lazily constructed index owned by this map.
+  /// Calling set(), assigning to the map, moving from it, or destroying it invalidates
+  /// this reference and all views and entry pointers obtained from the index.
+  const Index &getIndex() const;
+
+private:
+  void invalidateCache() { cachedIndex.reset(); }
+
+  Storage entries;
+  mutable std::optional<Index> cachedIndex;
+};
 
 /// Sparse SSA-value lattice for SourceRef propagation.
 class SourceRefLattice : public dataflow::AbstractSparseLattice {
