@@ -236,7 +236,7 @@ UnreducedInterval Interval::toUnreduced() const {
     // This matches the definition provided by UnreducedInterval::width().
     return UnreducedInterval(field.get().one(), field.get().zero());
   }
-  if (isEntire()) {
+  if (isEntire() || isTypeF()) {
     return UnreducedInterval(field.get().zero(), field.get().maxVal());
   }
   return UnreducedInterval(a, b);
@@ -711,18 +711,7 @@ Interval operator>>(const Interval &lhs, const Interval &rhs) {
   return Interval::Entire(f);
 }
 
-DynamicAPInt Interval::width() const {
-  switch (ty) {
-  case Type::Empty:
-    return field.get().zero();
-  case Type::Degenerate:
-    return field.get().one();
-  case Type::Entire:
-    return field.get().prime();
-  default:
-    return field.get().reduce(toUnreduced().width());
-  }
-}
+DynamicAPInt Interval::width() const { return firstUnreduced().width(); }
 
 Interval boolAnd(const Interval &lhs, const Interval &rhs) {
   ensure(
