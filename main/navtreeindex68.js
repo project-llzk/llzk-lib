@@ -1,5 +1,17 @@
 var NAVTREEINDEX68 =
 {
+"dialects.html#attributes-19":[7,9,1],
+"dialects.html#attributes-2":[7,1,0,2,0],
+"dialects.html#attributes-20":[7,10,0,0,0],
+"dialects.html#attributes-21":[7,10,0,1,0],
+"dialects.html#attributes-22":[7,10,0,2,0],
+"dialects.html#attributes-23":[7,10,0,3,0],
+"dialects.html#attributes-24":[7,10,0,4,0],
+"dialects.html#attributes-25":[7,11,0,0,0],
+"dialects.html#attributes-26":[7,12,0,0,0],
+"dialects.html#attributes-27":[7,12,0,1,0],
+"dialects.html#attributes-28":[7,12,0,3,0],
+"dialects.html#attributes-29":[7,12,0,4,0],
 "dialects.html#attributes-3":[7,1,1],
 "dialects.html#attributes-4":[7,2,0,0,0],
 "dialects.html#attributes-5":[7,2,0,1,0],
@@ -237,17 +249,5 @@ var NAVTREEINDEX68 =
 "dir_21f7a74b6c5f1eb2415984ada0252316.html":[14,0,2,0,1],
 "dir_22dab5f5d42fbb54e1e17c6b88d05e38.html":[14,0,3,3,14,0],
 "dir_2333218f17efae3e90b6d759a11695c8.html":[14,0,3,2],
-"dir_235ab06f4509d0a57bcf325347694085.html":[14,0,3,3,9,1],
-"dir_24dba797e8c0dc9b39d7afce76ab53ee.html":[14,0,0,0,0,2,11,0],
-"dir_26e1be785b551eb8c229f81e256f8c59.html":[14,0,2,0,2,16,0],
-"dir_28997e874da7ccb52a024cd4ed9f7446.html":[14,0,2,0,2,16],
-"dir_293cf3c01cbcd760e39ca91b603bbeb5.html":[14,0,2,1,1],
-"dir_2ab68c972233b0089594395aa5285f50.html":[14,0,0,0,0,2,0,0],
-"dir_2b91016203e1f3305da2d7feababf490.html":[14,0,2,1,0],
-"dir_2e22e9dcb40222794ec2520e848db258.html":[14,0,0,0,0,2,14],
-"dir_2fb0deeec98c66c2321c89d296cf4044.html":[14,0,0,0,0,2,3],
-"dir_303a645775d7c586afea5555a77293cf.html":[14,0,3,3,3,0],
-"dir_319fca381753f725e6025a9faa977c7f.html":[14,0,3,3,5,0],
-"dir_320ed45e53e1983f926a8351355dbd89.html":[14,0,2,0,2,7],
-"dir_37dc2c1bfb3e27bd534b87538e5e728b.html":[14,0,3,3,16,0]
+"dir_235ab06f4509d0a57bcf325347694085.html":[14,0,3,3,9,1]
 };

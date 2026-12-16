@@ -161,6 +161,16 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:a95708f95ee034406e76bf4f8d1dca2a8" id="r_a95708f95ee034406e76bf4f8d1dca2a8"><td class="memItemLeft">&#160;</td><td class="memItemRight"><a class="el" href="#a95708f95ee034406e76bf4f8d1dca2a8">SourceRef</a> (mlir::arith::ConstantIndexOp c)</td></tr>
 <tr class="memitem:ace06a82e1a9a14a796e665544bdc93b5" id="r_ace06a82e1a9a14a796e665544bdc93b5"><td class="memItemLeft">&#160;</td><td class="memItemRight"><a class="el" href="#ace06a82e1a9a14a796e665544bdc93b5">SourceRef</a> (<a class="el" href="classllzk_1_1polymorphic_1_1ConstReadOp.html">polymorphic::ConstReadOp</a> c)</td></tr>
 <tr class="memitem:af9c7c7c33bb4c85ade8ccca472476314" id="r_af9c7c7c33bb4c85ade8ccca472476314"><td class="memItemLeft">mlir::Type&#160;</td><td class="memItemRight"><a class="el" href="#af9c7c7c33bb4c85ade8ccca472476314">getType</a> () const</td></tr>
+<tr class="memitem:a02305de6cc0fed430c3993869c863796" id="r_a02305de6cc0fed430c3993869c863796"><td class="memItemLeft">SourceRef&#160;</td><td class="memItemRight"><a class="el" href="#a02305de6cc0fed430c3993869c863796">captureComponent</a> () const</td></tr>
+<tr class="memdesc:a02305de6cc0fed430c3993869c863796"><td class="mdescLeft">&#160;</td><td class="mdescRight">Freeze the component currently denoted by this path independently of its mutable slot.  <br /></td></tr>
+<tr class="memitem:a06a9eb5a195b62e702d2f724907b204d" id="r_a06a9eb5a195b62e702d2f724907b204d"><td class="memItemLeft">SourceRef&#160;</td><td class="memItemRight"><a class="el" href="#a06a9eb5a195b62e702d2f724907b204d">withoutComponentCapture</a> () const</td></tr>
+<tr class="memdesc:a06a9eb5a195b62e702d2f724907b204d"><td class="mdescLeft">&#160;</td><td class="mdescRight">Return the underlying storage path for call-entry binding or structural summaries.  <br /></td></tr>
+<tr class="memitem:a6c822a1752bb3dbae277c4f746625f2a" id="r_a6c822a1752bb3dbae277c4f746625f2a"><td class="memItemLeft">bool&#160;</td><td class="memItemRight"><a class="el" href="#a6c822a1752bb3dbae277c4f746625f2a">protectsCapturedComponent</a> (const SourceRef &amp;prefix) const</td></tr>
+<tr class="memdesc:a6c822a1752bb3dbae277c4f746625f2a"><td class="mdescLeft">&#160;</td><td class="mdescRight">Whether replacing this possibly ranged prefix would retarget a captured component.  <br /></td></tr>
+<tr class="memitem:a7176f1c21e4c4456ed0084977ac4ea56" id="r_a7176f1c21e4c4456ed0084977ac4ea56"><td class="memItemLeft">SourceRef&#160;</td><td class="memItemRight"><a class="el" href="#a7176f1c21e4c4456ed0084977ac4ea56">inCallContext</a> (mlir::Operation *call) const</td></tr>
+<tr class="memdesc:a7176f1c21e4c4456ed0084977ac4ea56"><td class="mdescLeft">&#160;</td><td class="mdescRight">Return this origin in a particular invocation, retaining its type and path.  <br /></td></tr>
+<tr class="memitem:a1fb69f63e5bc64053498951971377efd" id="r_a1fb69f63e5bc64053498951971377efd"><td class="memItemLeft">llvm::ArrayRef&lt; mlir::Operation * &gt;&#160;</td><td class="memItemRight"><a class="el" href="#a1fb69f63e5bc64053498951971377efd">getCallContext</a> () const</td></tr>
+<tr class="memdesc:a1fb69f63e5bc64053498951971377efd"><td class="mdescLeft">&#160;</td><td class="mdescRight">Calls enclosing this origin, ordered from the innermost to the outermost.  <br /></td></tr>
 <tr class="memitem:a4156e8dd03b684bb219b5d35a464a016" id="r_a4156e8dd03b684bb219b5d35a464a016"><td class="memItemLeft">bool&#160;</td><td class="memItemRight"><a class="el" href="#a4156e8dd03b684bb219b5d35a464a016">isConstantFelt</a> () const</td></tr>
 <tr class="memitem:a673ae7e9c5e5e5e1a11c4d2deb353df8" id="r_a673ae7e9c5e5e5e1a11c4d2deb353df8"><td class="memItemLeft">bool&#160;</td><td class="memItemRight"><a class="el" href="#a673ae7e9c5e5e5e1a11c4d2deb353df8">isConstantIndex</a> () const</td></tr>
 <tr class="memitem:ad1a505582f321bc0cb663b98624bd80c" id="r_ad1a505582f321bc0cb663b98624bd80c"><td class="memItemLeft">bool&#160;</td><td class="memItemRight"><a class="el" href="#ad1a505582f321bc0cb663b98624bd80c">isTemplateConstant</a> () const</td></tr>
@@ -175,6 +185,7 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:a4389e79840f242ae4609ee4b0f76927c" id="r_a4389e79840f242ae4609ee4b0f76927c"><td class="memItemLeft">bool&#160;</td><td class="memItemRight"><a class="el" href="#a4389e79840f242ae4609ee4b0f76927c">isRooted</a> () const</td></tr>
 <tr class="memitem:a044a9355de498cd54fa337157f81115b" id="r_a044a9355de498cd54fa337157f81115b"><td class="memItemLeft">bool&#160;</td><td class="memItemRight"><a class="el" href="#a044a9355de498cd54fa337157f81115b">isBlockArgument</a> () const</td></tr>
 <tr class="memitem:ae77745b0ef066aded6e384055f75c8f1" id="r_ae77745b0ef066aded6e384055f75c8f1"><td class="memItemLeft">mlir::FailureOr&lt; mlir::Value &gt;&#160;</td><td class="memItemRight"><a class="el" href="#ae77745b0ef066aded6e384055f75c8f1">getRoot</a> () const</td></tr>
+<tr class="memdesc:ae77745b0ef066aded6e384055f75c8f1"><td class="mdescLeft">&#160;</td><td class="mdescRight">Original IR root; a call context further qualifies this reference's identity.  <br /></td></tr>
 <tr class="memitem:ac443516dc81caa91576e42c2ebcc4378" id="r_ac443516dc81caa91576e42c2ebcc4378"><td class="memItemLeft">mlir::FailureOr&lt; mlir::Value &gt;&#160;</td><td class="memItemRight"><a class="el" href="#ac443516dc81caa91576e42c2ebcc4378">getConstant</a> () const</td></tr>
 <tr class="memitem:a96520acff78aa1c849c02e29a7324b1e" id="r_a96520acff78aa1c849c02e29a7324b1e"><td class="memItemLeft">mlir::FailureOr&lt; mlir::BlockArgument &gt;&#160;</td><td class="memItemRight"><a class="el" href="#a96520acff78aa1c849c02e29a7324b1e">getBlockArgument</a> () const</td></tr>
 <tr class="memitem:a8321b7d77e4c239809d8d10f86c2e405" id="r_a8321b7d77e4c239809d8d10f86c2e405"><td class="memItemLeft">mlir::FailureOr&lt; unsigned &gt;&#160;</td><td class="memItemRight"><a class="el" href="#a8321b7d77e4c239809d8d10f86c2e405">getInputNum</a> () const</td></tr>
@@ -208,6 +219,8 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:a521ea7b93008e712f33aeb8f484ebc2a" id="r_a521ea7b93008e712f33aeb8f484ebc2a"><td class="memItemLeft">mlir::FailureOr&lt; llvm::ArrayRef&lt; <a class="el" href="classllzk_1_1SourceRefIndex.html">SourceRefIndex</a> &gt; &gt;&#160;</td><td class="memItemRight"><a class="el" href="#a521ea7b93008e712f33aeb8f484ebc2a">getSuffix</a> (const SourceRef &amp;prefix) const &amp;&amp;=delete</td></tr>
 <tr class="memitem:abf7267ebf9d6ba04624925f41d34d551" id="r_abf7267ebf9d6ba04624925f41d34d551"><td class="memItemLeft">mlir::FailureOr&lt; SourceRef &gt;&#160;</td><td class="memItemRight"><a class="el" href="#abf7267ebf9d6ba04624925f41d34d551">translate</a> (const SourceRef &amp;prefix, const SourceRef &amp;other) const</td></tr>
 <tr class="memdesc:abf7267ebf9d6ba04624925f41d34d551"><td class="mdescLeft">&#160;</td><td class="mdescRight">Create a new reference with prefix replaced with other iff prefix is a valid prefix for this reference.  <br /></td></tr>
+<tr class="memitem:aa4b005ddf30efc06f8ba133d24b55a45" id="r_aa4b005ddf30efc06f8ba133d24b55a45"><td class="memItemLeft">SourceRef&#160;</td><td class="memItemRight"><a class="el" href="#aa4b005ddf30efc06f8ba133d24b55a45">translateSuffix</a> (llvm::ArrayRef&lt; <a class="el" href="classllzk_1_1SourceRefIndex.html">SourceRefIndex</a> &gt; suffix, const SourceRef &amp;other) const</td></tr>
+<tr class="memdesc:aa4b005ddf30efc06f8ba133d24b55a45"><td class="mdescLeft">&#160;</td><td class="mdescRight">Translate a previously checked suffix onto <span class="tt">other</span>, preserving captured-component boundaries.  <br /></td></tr>
 <tr class="memitem:a8c05a55a91d37f5602ba3c4ab28e6ac5" id="r_a8c05a55a91d37f5602ba3c4ab28e6ac5"><td class="memItemLeft">SourceRef&#160;</td><td class="memItemRight"><a class="el" href="#a8c05a55a91d37f5602ba3c4ab28e6ac5">withSuffix</a> (llvm::ArrayRef&lt; <a class="el" href="classllzk_1_1SourceRefIndex.html">SourceRefIndex</a> &gt; suffix) const</td></tr>
 <tr class="memdesc:a8c05a55a91d37f5602ba3c4ab28e6ac5"><td class="mdescLeft">&#160;</td><td class="mdescRight">Append a path to a rooted reference. Constants continue to identify the same dependency.  <br /></td></tr>
 <tr class="memitem:a27874a79324b85ff7aa1ebed0d90e313" id="r_a27874a79324b85ff7aa1ebed0d90e313"><td class="memItemLeft">mlir::FailureOr&lt; SourceRef &gt;&#160;</td><td class="memItemRight"><a class="el" href="#a27874a79324b85ff7aa1ebed0d90e313">getParentPrefix</a> () const</td></tr>
@@ -245,7 +258,7 @@ Friends</h2></td></tr>
 </ul>
 <p>These references are relative to a particular function call, so they are either (1) constants, or (2) rooted at a value (e.g., <span class="tt">self</span>, a nondet op, an external call result, an array.new result, an array.read result, or another block argument), and optionally contain indices into root (e.g., a member reference in a struct or a index into an array). </p>
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00160">160</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00162">162</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
 </div><a name="doc-typedef-members" id="doc-typedef-members"></a><h2 id="header-doc-typedef-members" class="groupheader">Member Typedef Documentation</h2>
 <a id="a6d3a2eebe39597a8d729892d18ba548c" name="a6d3a2eebe39597a8d729892d18ba548c"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a6d3a2eebe39597a8d729892d18ba548c">&#9670;&#160;</a></span>Path</h2>
@@ -259,7 +272,7 @@ Friends</h2></td></tr>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00162">162</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00164">164</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
 
 </div>
 </div>
@@ -291,7 +304,7 @@ Friends</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00232">232</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00234">234</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
 
 </div>
 </div>
@@ -322,7 +335,7 @@ Friends</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00234">234</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00236">236</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
 
 </div>
 </div>
@@ -353,7 +366,7 @@ Friends</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00236">236</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00238">238</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
 
 </div>
 </div>
@@ -384,7 +397,7 @@ Friends</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00238">238</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00240">240</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
 
 </div>
 </div>
@@ -411,7 +424,7 @@ Friends</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00243">243</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00245">245</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
 
 </div>
 </div>
@@ -438,7 +451,7 @@ Friends</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00245">245</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00247">247</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
 
 </div>
 </div>
@@ -465,11 +478,33 @@ Friends</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00247">247</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00249">249</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
 
 </div>
 </div>
 <a name="doc-func-members" id="doc-func-members"></a><h2 id="header-doc-func-members" class="groupheader">Member Function Documentation</h2>
+<a id="a02305de6cc0fed430c3993869c863796" name="a02305de6cc0fed430c3993869c863796"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a02305de6cc0fed430c3993869c863796">&#9670;&#160;</a></span>captureComponent()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">SourceRef llzk::SourceRef::captureComponent </td>
+          <td>(</td>
+          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Freeze the component currently denoted by this path independently of its mutable slot. </p>
+<p>Root SSA handles already have stable identities and are returned unchanged. </p>
+
+<p class="definition">Definition at line <a class="el" href="SourceRef_8cpp_source.html#l00241">241</a> of file <a class="el" href="SourceRef_8cpp_source.html">SourceRef.cpp</a>.</p>
+
+</div>
+</div>
 <a id="ab08bb18154a73fdda0f4a79c83889f64" name="ab08bb18154a73fdda0f4a79c83889f64"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#ab08bb18154a73fdda0f4a79c83889f64">&#9670;&#160;</a></span>createChild() <span class="overload">[1/2]</span></h2>
 
@@ -493,7 +528,7 @@ Friends</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00419">419</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00459">459</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
 
 </div>
 </div>
@@ -520,7 +555,7 @@ Friends</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00410">410</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00450">450</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
 
 </div>
 </div>
@@ -547,7 +582,7 @@ Friends</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00437">437</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00477">477</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
 
 </div>
 </div>
@@ -572,7 +607,7 @@ Friends</h2></td></tr>
 
 <p>Get all direct children of this <a class="el" href="classllzk_1_1SourceRef.html" title="A reference to a &quot;source&quot;, which is the base value from which other SSA values are derived.">SourceRef</a>, assuming this ref is not a scalar. </p>
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8cpp_source.html#l00599">599</a> of file <a class="el" href="SourceRef_8cpp_source.html">SourceRef.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8cpp_source.html#l00645">645</a> of file <a class="el" href="SourceRef_8cpp_source.html">SourceRef.cpp</a>.</p>
 
 </div>
 </div>
@@ -606,7 +641,7 @@ Friends</h2></td></tr>
 <p>Produce all possible SourceRefs from a specific member in a struct. </p>
 <p>May produce multiple if the given member is of an aggregate type. </p>
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8cpp_source.html#l00375">375</a> of file <a class="el" href="SourceRef_8cpp_source.html">SourceRef.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8cpp_source.html#l00407">407</a> of file <a class="el" href="SourceRef_8cpp_source.html">SourceRef.cpp</a>.</p>
 
 </div>
 </div>
@@ -639,7 +674,7 @@ Friends</h2></td></tr>
 
 <p>Produce all possible SourceRefs that are present from given struct function. </p>
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8cpp_source.html#l00346">346</a> of file <a class="el" href="SourceRef_8cpp_source.html">SourceRef.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8cpp_source.html#l00378">378</a> of file <a class="el" href="SourceRef_8cpp_source.html">SourceRef.cpp</a>.</p>
 
 </div>
 </div>
@@ -702,7 +737,36 @@ Friends</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00290">290</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00315">315</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
+
+</div>
+</div>
+<a id="a1fb69f63e5bc64053498951971377efd" name="a1fb69f63e5bc64053498951971377efd"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a1fb69f63e5bc64053498951971377efd">&#9670;&#160;</a></span>getCallContext()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">llvm::ArrayRef&lt; mlir::Operation * &gt; llzk::SourceRef::getCallContext </td>
+          <td>(</td>
+          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>Calls enclosing this origin, ordered from the innermost to the outermost. </p>
+
+<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00274">274</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
 
 </div>
 </div>
@@ -729,7 +793,7 @@ Friends</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00313">313</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00338">338</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
 
 </div>
 </div>
@@ -756,7 +820,7 @@ Friends</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00284">284</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00309">309</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
 
 </div>
 </div>
@@ -785,7 +849,7 @@ Friends</h2></td></tr>
 
 <p>Return the field representative, or failure for a nonconstant or unspecified field. </p>
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00316">316</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00341">341</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
 
 </div>
 </div>
@@ -812,7 +876,7 @@ Friends</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00325">325</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00350">350</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
 
 </div>
 </div>
@@ -841,7 +905,7 @@ Friends</h2></td></tr>
 
 <p>Return a known numeric value, failing for fieldless felt constants. </p>
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00337">337</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00362">362</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
 
 </div>
 </div>
@@ -863,7 +927,7 @@ Friends</h2></td></tr>
 <p>Reduce a felt constant's declared-field representative into the supplied analysis field. </p>
 <p>Fieldless constants use their raw literals instead. Index constants retain integer semantics. </p>
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8cpp_source.html#l00729">729</a> of file <a class="el" href="SourceRef_8cpp_source.html">SourceRef.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8cpp_source.html#l00798">798</a> of file <a class="el" href="SourceRef_8cpp_source.html">SourceRef.cpp</a>.</p>
 
 </div>
 </div>
@@ -890,7 +954,7 @@ Friends</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00305">305</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00330">330</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
 
 </div>
 </div>
@@ -917,7 +981,7 @@ Friends</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00296">296</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00321">321</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
 
 </div>
 </div>
@@ -944,7 +1008,7 @@ Friends</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00310">310</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00335">335</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
 
 </div>
 </div>
@@ -966,7 +1030,7 @@ Friends</h2></td></tr>
 <p>The root used for storage overlap, shared by the compute and constrain self of one struct. </p>
 <p>A constant has no storage root. </p>
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8cpp_source.html#l00444">444</a> of file <a class="el" href="SourceRef_8cpp_source.html">SourceRef.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8cpp_source.html#l00476">476</a> of file <a class="el" href="SourceRef_8cpp_source.html">SourceRef.cpp</a>.</p>
 
 </div>
 </div>
@@ -995,7 +1059,7 @@ Friends</h2></td></tr>
 
 <p>Create a new reference that is the immediate prefix of this reference if possible. </p>
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00397">397</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00426">426</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
 
 </div>
 </div>
@@ -1022,7 +1086,7 @@ Friends</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00432">432</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00472">472</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
 
 </div>
 </div>
@@ -1049,7 +1113,7 @@ Friends</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00429">429</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00469">469</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
 
 </div>
 </div>
@@ -1076,7 +1140,9 @@ Friends</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00278">278</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
+<p>Original IR root; a call context further qualifies this reference's identity. </p>
+
+<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00303">303</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
 
 </div>
 </div>
@@ -1099,7 +1165,7 @@ Friends</h2></td></tr>
 <p>I.e., <span class="tt">this</span> = <span class="tt">prefix</span> + <span class="tt">suffix</span>.</p>
 <p>The returned view is valid while this reference is alive and unmodified. </p>
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8cpp_source.html#l00518">518</a> of file <a class="el" href="SourceRef_8cpp_source.html">SourceRef.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8cpp_source.html#l00551">551</a> of file <a class="el" href="SourceRef_8cpp_source.html">SourceRef.cpp</a>.</p>
 
 </div>
 </div>
@@ -1143,7 +1209,7 @@ Friends</h2></td></tr>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8cpp_source.html#l00394">394</a> of file <a class="el" href="SourceRef_8cpp_source.html">SourceRef.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8cpp_source.html#l00425">425</a> of file <a class="el" href="SourceRef_8cpp_source.html">SourceRef.cpp</a>.</p>
 
 </div>
 </div>
@@ -1165,7 +1231,29 @@ Friends</h2></td></tr>
 <p>Return whether <span class="tt">prefix</span> overlaps the beginning of this reference's path. </p>
 <p>Roots must be identical; compute/constrain self references remain distinct. </p>
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8cpp_source.html#l00439">439</a> of file <a class="el" href="SourceRef_8cpp_source.html">SourceRef.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8cpp_source.html#l00471">471</a> of file <a class="el" href="SourceRef_8cpp_source.html">SourceRef.cpp</a>.</p>
+
+</div>
+</div>
+<a id="a7176f1c21e4c4456ed0084977ac4ea56" name="a7176f1c21e4c4456ed0084977ac4ea56"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a7176f1c21e4c4456ed0084977ac4ea56">&#9670;&#160;</a></span>inCallContext()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">SourceRef llzk::SourceRef::inCallContext </td>
+          <td>(</td>
+          <td class="paramtype">mlir::Operation *</td>          <td class="paramname"><span class="paramname"><em>call</em></span></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Return this origin in a particular invocation, retaining its type and path. </p>
+<p>Constants remain shared. Repeated call sites truncate recursive contexts so recursive summaries have a finite set of identities. </p>
+
+<p class="definition">Definition at line <a class="el" href="SourceRef_8cpp_source.html#l00259">259</a> of file <a class="el" href="SourceRef_8cpp_source.html">SourceRef.cpp</a>.</p>
 
 </div>
 </div>
@@ -1191,7 +1279,7 @@ Friends</h2></td></tr>
 <p>Project a query across an elementwise edge from source to this target. </p>
 <p>Corresponding array dimensions must intersect at both endpoints and, when present, in the query. </p>
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8cpp_source.html#l00496">496</a> of file <a class="el" href="SourceRef_8cpp_source.html">SourceRef.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8cpp_source.html#l00529">529</a> of file <a class="el" href="SourceRef_8cpp_source.html">SourceRef.cpp</a>.</p>
 
 </div>
 </div>
@@ -1218,7 +1306,7 @@ Friends</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00277">277</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00301">301</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
 
 </div>
 </div>
@@ -1245,7 +1333,7 @@ Friends</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00312">312</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00337">337</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
 
 </div>
 </div>
@@ -1272,7 +1360,7 @@ Friends</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00264">264</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00288">288</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
 
 </div>
 </div>
@@ -1299,7 +1387,7 @@ Friends</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00252">252</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00276">276</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
 
 </div>
 </div>
@@ -1326,7 +1414,7 @@ Friends</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00255">255</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00279">279</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
 
 </div>
 </div>
@@ -1353,7 +1441,7 @@ Friends</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00265">265</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00289">289</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
 
 </div>
 </div>
@@ -1380,7 +1468,7 @@ Friends</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00304">304</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00329">329</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
 
 </div>
 </div>
@@ -1407,7 +1495,7 @@ Friends</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00267">267</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00291">291</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
 
 </div>
 </div>
@@ -1434,7 +1522,7 @@ Friends</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00268">268</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00292">292</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
 
 </div>
 </div>
@@ -1461,7 +1549,7 @@ Friends</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00269">269</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00293">293</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
 
 </div>
 </div>
@@ -1488,7 +1576,7 @@ Friends</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00309">309</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00334">334</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
 
 </div>
 </div>
@@ -1515,7 +1603,7 @@ Friends</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00275">275</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00299">299</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
 
 </div>
 </div>
@@ -1542,7 +1630,7 @@ Friends</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00271">271</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00295">295</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
 
 </div>
 </div>
@@ -1571,7 +1659,7 @@ Friends</h2></td></tr>
 
 <p>Return whether this reference originates from a template constant read. </p>
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00260">260</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00284">284</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
 
 </div>
 </div>
@@ -1598,7 +1686,7 @@ Friends</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00270">270</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00294">294</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
 
 </div>
 </div>
@@ -1619,7 +1707,7 @@ Friends</h2></td></tr>
 
 <p>Returns true iff <span class="tt">prefix</span> is a valid prefix of this reference. </p>
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8cpp_source.html#l00421">421</a> of file <a class="el" href="SourceRef_8cpp_source.html">SourceRef.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8cpp_source.html#l00452">452</a> of file <a class="el" href="SourceRef_8cpp_source.html">SourceRef.cpp</a>.</p>
 
 </div>
 </div>
@@ -1641,7 +1729,7 @@ Friends</h2></td></tr>
 <p>Return a copy with ranged array indices narrowed by concrete indices from <span class="tt">rhs</span>. </p>
 <p>Array indices are paired by dimension order; member and POD-record path components are ignored when pairing dimensions. A range is replaced only when the corresponding component in <span class="tt">rhs</span> is a concrete index contained in that range. Other path components remain unchanged. For example, narrowing <span class="tt">self.out[0:4].values[0:8]</span> with <span class="tt">arg0[2][5]</span> produces <span class="tt">self.out[2].values[5]</span>. </p>
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8cpp_source.html#l00474">474</a> of file <a class="el" href="SourceRef_8cpp_source.html">SourceRef.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8cpp_source.html#l00507">507</a> of file <a class="el" href="SourceRef_8cpp_source.html">SourceRef.cpp</a>.</p>
 
 </div>
 </div>
@@ -1668,7 +1756,7 @@ Friends</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00441">441</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00481">481</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
 
 </div>
 </div>
@@ -1687,7 +1775,7 @@ Friends</h2></td></tr>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8cpp_source.html#l00759">759</a> of file <a class="el" href="SourceRef_8cpp_source.html">SourceRef.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8cpp_source.html#l00830">830</a> of file <a class="el" href="SourceRef_8cpp_source.html">SourceRef.cpp</a>.</p>
 
 </div>
 </div>
@@ -1706,7 +1794,7 @@ Friends</h2></td></tr>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8cpp_source.html#l00749">749</a> of file <a class="el" href="SourceRef_8cpp_source.html">SourceRef.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8cpp_source.html#l00818">818</a> of file <a class="el" href="SourceRef_8cpp_source.html">SourceRef.cpp</a>.</p>
 
 </div>
 </div>
@@ -1727,7 +1815,7 @@ Friends</h2></td></tr>
 
 <p>Return true when both references select overlapping storage at the same path depth. </p>
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8cpp_source.html#l00468">468</a> of file <a class="el" href="SourceRef_8cpp_source.html">SourceRef.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8cpp_source.html#l00500">500</a> of file <a class="el" href="SourceRef_8cpp_source.html">SourceRef.cpp</a>.</p>
 
 </div>
 </div>
@@ -1749,7 +1837,28 @@ Friends</h2></td></tr>
 <p>Print this reference using source-style names. </p>
 <p>The entry self argument of a struct constrain function is printed as <span class="tt">self</span>. </p>
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8cpp_source.html#l00669">669</a> of file <a class="el" href="SourceRef_8cpp_source.html">SourceRef.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8cpp_source.html#l00715">715</a> of file <a class="el" href="SourceRef_8cpp_source.html">SourceRef.cpp</a>.</p>
+
+</div>
+</div>
+<a id="a6c822a1752bb3dbae277c4f746625f2a" name="a6c822a1752bb3dbae277c4f746625f2a"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a6c822a1752bb3dbae277c4f746625f2a">&#9670;&#160;</a></span>protectsCapturedComponent()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool llzk::SourceRef::protectsCapturedComponent </td>
+          <td>(</td>
+          <td class="paramtype">const SourceRef &amp;</td>          <td class="paramname"><span class="paramname"><em>prefix</em></span></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Whether replacing this possibly ranged prefix would retarget a captured component. </p>
+
+<p class="definition">Definition at line <a class="el" href="SourceRef_8cpp_source.html#l00248">248</a> of file <a class="el" href="SourceRef_8cpp_source.html">SourceRef.cpp</a>.</p>
 
 </div>
 </div>
@@ -1782,7 +1891,62 @@ Friends</h2></td></tr>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd></dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8cpp_source.html#l00525">525</a> of file <a class="el" href="SourceRef_8cpp_source.html">SourceRef.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8cpp_source.html#l00558">558</a> of file <a class="el" href="SourceRef_8cpp_source.html">SourceRef.cpp</a>.</p>
+
+</div>
+</div>
+<a id="aa4b005ddf30efc06f8ba133d24b55a45" name="aa4b005ddf30efc06f8ba133d24b55a45"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aa4b005ddf30efc06f8ba133d24b55a45">&#9670;&#160;</a></span>translateSuffix()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">SourceRef llzk::SourceRef::translateSuffix </td>
+          <td>(</td>
+          <td class="paramtype">llvm::ArrayRef&lt; <a class="el" href="classllzk_1_1SourceRefIndex.html">SourceRefIndex</a> &gt;</td>          <td class="paramname"><span class="paramname"><em>suffix</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const SourceRef &amp;</td>          <td class="paramname"><span class="paramname"><em>other</em></span>&#160;) const</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Translate a previously checked suffix onto <span class="tt">other</span>, preserving captured-component boundaries. </p>
+<p>The suffix must come from a successful <a class="el" href="#a7ffe14037ba4106e6449632311ec6244" title="If prefix is a valid prefix of this reference, return a view of the suffix that remains after removin...">getSuffix()</a> call on this unmodified reference. </p>
+
+<p class="definition">Definition at line <a class="el" href="SourceRef_8cpp_source.html#l00571">571</a> of file <a class="el" href="SourceRef_8cpp_source.html">SourceRef.cpp</a>.</p>
+
+</div>
+</div>
+<a id="a06a9eb5a195b62e702d2f724907b204d" name="a06a9eb5a195b62e702d2f724907b204d"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a06a9eb5a195b62e702d2f724907b204d">&#9670;&#160;</a></span>withoutComponentCapture()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">SourceRef llzk::SourceRef::withoutComponentCapture </td>
+          <td>(</td>
+          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>Return the underlying storage path for call-entry binding or structural summaries. </p>
+
+<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00259">259</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
 
 </div>
 </div>
@@ -1803,7 +1967,7 @@ Friends</h2></td></tr>
 
 <p>Append a path to a rooted reference. Constants continue to identify the same dependency. </p>
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8cpp_source.html#l00537">537</a> of file <a class="el" href="SourceRef_8cpp_source.html">SourceRef.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8cpp_source.html#l00583">583</a> of file <a class="el" href="SourceRef_8cpp_source.html">SourceRef.cpp</a>.</p>
 
 </div>
 </div>
@@ -1828,7 +1992,7 @@ Friends</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00444">444</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRef_8h_source.html#l00484">484</a> of file <a class="el" href="SourceRef_8h_source.html">SourceRef.h</a>.</p>
 
 </div>
 </div>

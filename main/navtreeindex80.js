@@ -1,5 +1,17 @@
 var NAVTREEINDEX80 =
 {
+"structllzk_1_1detail_1_1DiscardableAllocationAccessorOpInterfaceInterfaceTraits_1_1Concept.html#a5be0e9d874ed5b99939750a7060abaf5":[13,0,1,6,0,0,1],
+"structllzk_1_1detail_1_1DiscardableAllocationAccessorOpInterfaceInterfaceTraits_1_1Concept.html#ae074d4f994eeb0aa8d21731c78e37e0d":[11,0,3,9,0,0,0],
+"structllzk_1_1detail_1_1DiscardableAllocationAccessorOpInterfaceInterfaceTraits_1_1Concept.html#ae074d4f994eeb0aa8d21731c78e37e0d":[13,0,1,6,0,0,0],
+"structllzk_1_1detail_1_1DiscardableAllocationAccessorOpInterfaceTrait.html":[11,0,3,9,1],
+"structllzk_1_1detail_1_1DiscardableAllocationAccessorOpInterfaceTrait.html":[13,0,1,6,1],
+"structllzk_1_1detail_1_1LLZKCallLikeOpInterfaceInterfaceTraits.html":[11,0,3,9,2],
+"structllzk_1_1detail_1_1LLZKCallLikeOpInterfaceInterfaceTraits.html":[13,0,1,6,2],
+"structllzk_1_1detail_1_1LLZKCallLikeOpInterfaceInterfaceTraits_1_1Concept.html":[11,0,3,9,2,0],
+"structllzk_1_1detail_1_1LLZKCallLikeOpInterfaceInterfaceTraits_1_1Concept.html":[13,0,1,6,2,0],
+"structllzk_1_1detail_1_1LLZKCallLikeOpInterfaceInterfaceTraits_1_1Concept.html#a03cc43a4acefdfc56017ebf7ce8abe12":[11,0,3,9,2,0,3],
+"structllzk_1_1detail_1_1LLZKCallLikeOpInterfaceInterfaceTraits_1_1Concept.html#a03cc43a4acefdfc56017ebf7ce8abe12":[13,0,1,6,2,0,3],
+"structllzk_1_1detail_1_1LLZKCallLikeOpInterfaceInterfaceTraits_1_1Concept.html#a1d53bf676b0d647bc139a60bdfba76de":[11,0,3,9,2,0,11],
 "structllzk_1_1detail_1_1LLZKCallLikeOpInterfaceInterfaceTraits_1_1Concept.html#a1d53bf676b0d647bc139a60bdfba76de":[13,0,1,6,2,0,11],
 "structllzk_1_1detail_1_1LLZKCallLikeOpInterfaceInterfaceTraits_1_1Concept.html#a291a47d69d1045743f4c7a96fb3adc21":[11,0,3,9,2,0,4],
 "structllzk_1_1detail_1_1LLZKCallLikeOpInterfaceInterfaceTraits_1_1Concept.html#a291a47d69d1045743f4c7a96fb3adc21":[13,0,1,6,2,0,4],
@@ -237,17 +249,5 @@ var NAVTREEINDEX80 =
 "structllzk_1_1global_1_1detail_1_1GlobalDefOpGenericAdaptorBase_1_1Properties.html#af3738774559c064ecacbc077f52fc1a8":[13,0,1,9,0,0,0,10],
 "structllzk_1_1global_1_1detail_1_1GlobalReadOpGenericAdaptorBase_1_1Properties.html":[11,0,3,12,0,1,0],
 "structllzk_1_1global_1_1detail_1_1GlobalReadOpGenericAdaptorBase_1_1Properties.html":[13,0,1,9,0,1,0],
-"structllzk_1_1global_1_1detail_1_1GlobalReadOpGenericAdaptorBase_1_1Properties.html#a38b101aeccbfb1499869c849e9188f1a":[11,0,3,12,0,1,0,8],
-"structllzk_1_1global_1_1detail_1_1GlobalReadOpGenericAdaptorBase_1_1Properties.html#a38b101aeccbfb1499869c849e9188f1a":[13,0,1,9,0,1,0,8],
-"structllzk_1_1global_1_1detail_1_1GlobalReadOpGenericAdaptorBase_1_1Properties.html#a3e74253bbb88fe90a8f23aa1da6740f8":[11,0,3,12,0,1,0,9],
-"structllzk_1_1global_1_1detail_1_1GlobalReadOpGenericAdaptorBase_1_1Properties.html#a3e74253bbb88fe90a8f23aa1da6740f8":[13,0,1,9,0,1,0,9],
-"structllzk_1_1global_1_1detail_1_1GlobalReadOpGenericAdaptorBase_1_1Properties.html#a4c2823c14d255a6b4d26194259967ef2":[11,0,3,12,0,1,0,4],
-"structllzk_1_1global_1_1detail_1_1GlobalReadOpGenericAdaptorBase_1_1Properties.html#a4c2823c14d255a6b4d26194259967ef2":[13,0,1,9,0,1,0,4],
-"structllzk_1_1global_1_1detail_1_1GlobalReadOpGenericAdaptorBase_1_1Properties.html#a5dcf916729c1b671d24ca181418f1c18":[11,0,3,12,0,1,0,1],
-"structllzk_1_1global_1_1detail_1_1GlobalReadOpGenericAdaptorBase_1_1Properties.html#a5dcf916729c1b671d24ca181418f1c18":[13,0,1,9,0,1,0,1],
-"structllzk_1_1global_1_1detail_1_1GlobalReadOpGenericAdaptorBase_1_1Properties.html#a6db04b04dd01ccec319e5e91b5056f5c":[11,0,3,12,0,1,0,0],
-"structllzk_1_1global_1_1detail_1_1GlobalReadOpGenericAdaptorBase_1_1Properties.html#a6db04b04dd01ccec319e5e91b5056f5c":[13,0,1,9,0,1,0,0],
-"structllzk_1_1global_1_1detail_1_1GlobalReadOpGenericAdaptorBase_1_1Properties.html#a7609349889099ab505a81855ab6e2c23":[11,0,3,12,0,1,0,6],
-"structllzk_1_1global_1_1detail_1_1GlobalReadOpGenericAdaptorBase_1_1Properties.html#a7609349889099ab505a81855ab6e2c23":[13,0,1,9,0,1,0,6],
-"structllzk_1_1global_1_1detail_1_1GlobalReadOpGenericAdaptorBase_1_1Properties.html#aa14f5768d4ac0100051a64a5102cb8de":[11,0,3,12,0,1,0,5]
+"structllzk_1_1global_1_1detail_1_1GlobalReadOpGenericAdaptorBase_1_1Properties.html#a38b101aeccbfb1499869c849e9188f1a":[11,0,3,12,0,1,0,8]
 };

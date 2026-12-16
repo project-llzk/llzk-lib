@@ -19,9 +19,9 @@ var classllzk_1_1SourceRefLatticeValue =
     [ "referenceMember", "classllzk_1_1SourceRefLatticeValue.html#a9d4360bfd5246c3dc32a8835538bd66d", null ],
     [ "referencePodRecord", "classllzk_1_1SourceRefLatticeValue.html#a77853bb944b513a04261789d0040064a", null ],
     [ "remove", "classllzk_1_1SourceRefLatticeValue.html#a7d7852eddbe4fea0bfff128529b5c670", null ],
-    [ "replacePrefixes", "classllzk_1_1SourceRefLatticeValue.html#afbbd262c91ea50b1d322324a59e6ee6e", null ],
-    [ "replacePrefixesScalar", "classllzk_1_1SourceRefLatticeValue.html#a8bf875fb3ea2161e58d4deda351d7bb2", null ],
-    [ "resolvePath", "classllzk_1_1SourceRefLatticeValue.html#ab0bc655558d87fdfda94772d39e87e6e", null ],
+    [ "replacePrefixes", "classllzk_1_1SourceRefLatticeValue.html#a2744934d43151a636b4b3d718f32b679", null ],
+    [ "replacePrefixesScalar", "classllzk_1_1SourceRefLatticeValue.html#abd0b82fc93d315c6c1b2a7fc007b3c0c", null ],
+    [ "resolvePath", "classllzk_1_1SourceRefLatticeValue.html#a07083df360c2be86d94cfa1aa5aecf8e", null ],
     [ "translate", "classllzk_1_1SourceRefLatticeValue.html#aceaa981713550fcca3e5fcaea6b788d3", null ],
     [ "translateScalar", "classllzk_1_1SourceRefLatticeValue.html#aea85925ae5b731368fbdaed6868c7f0a", null ],
     [ "write", "classllzk_1_1SourceRefLatticeValue.html#a1440f65ca272885cff2d6bb54da9920f", null ]
