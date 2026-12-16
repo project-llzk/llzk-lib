@@ -2295,6 +2295,45 @@ static bool expandsWriteBounds(const ExpressionValue &before, const ExpressionVa
              before.getUnreducedInterval();
 }
 
+bool IntervalDataFlowAnalysis::mayDependOnOwnWrite(WriteArrayOp write) {
+  if (acyclicArrayWrites.contains(write)) {
+    return false;
+  }
+  // Follow scalar SSA backwards, crossing storage at the writers that
+  // rescheduled each read. An opaque input can hide a recurrence.
+  auto dependencies = walkSlice(write.getRvalue(), [&](Value value) {
+    Operation *producer = value.getDefiningOp();
+    if (!producer) {
+      return isa<FuncDefOp>(value.getParentRegion()->getParentOp()) ? WalkContinuation::skip()
+                                                                    : WalkContinuation::interrupt();
+    }
+    if (isConstOp(producer) || isArithmeticOp(producer) || isa<arith::SelectOp>(producer)) {
+      return WalkContinuation::advanceTo(producer->getOperands());
+    }
+    if (!isa<ReadArrayOp>(producer)) {
+      return WalkContinuation::interrupt();
+    }
+    auto writers = arrayReadWriters.find(producer);
+    if (writers == arrayReadWriters.end()) {
+      return WalkContinuation::skip();
+    }
+    SmallVector<Value> inputs;
+    for (Operation *site : writers->second) {
+      auto store = dyn_cast<WriteArrayOp>(site);
+      if (!store || store == write) {
+        return WalkContinuation::interrupt();
+      }
+      inputs.push_back(store.getRvalue());
+    }
+    return WalkContinuation::advanceTo(inputs);
+  });
+  if (dependencies.wasInterrupted()) {
+    return true;
+  }
+  acyclicArrayWrites.insert(write);
+  return false;
+}
+
 void IntervalDataFlowAnalysis::updateRefWrite(
     const SourceRef &writtenRef, const ExpressionValue *writeVal, Operation *writeSite,
     bool mayBeSkipped
@@ -2305,6 +2344,7 @@ void IntervalDataFlowAnalysis::updateRefWrite(
   // Most leaves have one publisher. Avoid the default map's large first-insertion allocation.
   auto [groupIt, newRef] = writeContributions.try_emplace(writtenRef, 1);
   auto &contributions = groupIt->second;
+  bool revisingWrite = false;
   if (writeVal) {
     auto [it, inserted] =
         contributions.try_emplace(writeSite, WriteContribution {*writeVal, mayBeSkipped});
@@ -2315,12 +2355,18 @@ void IntervalDataFlowAnalysis::updateRefWrite(
           (prior.growth == Growth::Widened || prior.value == *writeVal)) {
         return;
       }
-      // Allow an initial expansion as incoming values arrive. Repeated growth
-      // at a loop store can otherwise take one solver visit per field element.
-      if (prior.growth != Growth::Widened && isa<WriteArrayOp>(writeSite) &&
-          writeSite->getParentOfType<LoopLikeOpInterface>() &&
+      revisingWrite = true;
+      // A recurrence can take one solver visit per field element. An acyclic
+      // chain can also expand repeatedly as its inputs arrive, then stabilize.
+      if (auto store = dyn_cast<WriteArrayOp>(writeSite);
+          store && prior.growth != Growth::Widened &&
+          store->getParentOfType<LoopLikeOpInterface>() &&
           expandsWriteBounds(prior.value, *writeVal)) {
-        prior.growth = prior.growth == Growth::Initial ? Growth::Expanded : Growth::Widened;
+        if (prior.growth == Growth::Initial) {
+          prior.growth = Growth::Expanded;
+        } else if (mayDependOnOwnWrite(store)) {
+          prior.growth = Growth::Widened;
+        }
       }
       prior.mayBeSkipped = mayBeSkipped;
       // An unbounded recurrence need not fit in the field before reduction.
@@ -2351,6 +2397,12 @@ void IntervalDataFlowAnalysis::updateRefWrite(
     if (writtenRef.getPath().size() == source.getPath().size() &&
         writtenRef.hasOverlappingPrefix(source)) {
       for (Operation *reader : storageReaders.at(source)) {
+        // A cycle can sustain growth only if each writer changes after its
+        // first publication. Record those edges after resolving aliases and ranges.
+        if (revisingWrite && isa<ReadArrayOp>(reader) &&
+            arrayReadWriters[reader].insert(writeSite).second) {
+          acyclicArrayWrites.clear();
+        }
         enqueueStorageConsumer(reader);
       }
     }

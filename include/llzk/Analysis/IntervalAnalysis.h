@@ -37,6 +37,7 @@
 #include <llvm/ADT/MapVector.h>
 #include <llvm/ADT/ScopeExit.h>
 #include <llvm/ADT/SetVector.h>
+#include <llvm/ADT/SmallPtrSet.h>
 #include <llvm/Support/SMTAPI.h>
 
 #include <array>
@@ -531,6 +532,11 @@ private:
   llvm::DenseMap<SourceRef, llvm::DenseMap<mlir::Operation *, WriteContribution>>
       writeContributions;
 
+  /// Writers that have rescheduled each array read after a contribution changed.
+  llvm::DenseMap<mlir::Operation *, llvm::SmallPtrSet<mlir::Operation *, 2>> arrayReadWriters;
+  /// Cache acyclic writes until a new storage dependency is discovered.
+  llvm::DenseSet<mlir::Operation *> acyclicArrayWrites;
+
   /// Revisit consumers when overlapping storage descendants appear or change, including
   /// fields that were not stored when an aggregate was first copied. Group subscriptions by
   /// root so writes inspect only prefixes that can overlap the changed storage.
@@ -747,6 +753,9 @@ private:
       const SourceRef &writtenRef, const ExpressionValue &writeVal, mlir::Operation *writeSite,
       bool mayBeSkipped = false
   );
+
+  /// Check whether a growing array write can affect its own input through storage reads.
+  bool mayDependOnOwnWrite(array::WriteArrayOp write);
 
   /// A null value publishes an unwritten default without adding a writer to the leaf.
   void updateRefWrite(
