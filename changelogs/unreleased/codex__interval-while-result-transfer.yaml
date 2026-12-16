@@ -1,2 +1,3 @@
 fixed:
   - Use values forwarded by scf.condition for scf.while result intervals and handle loops with no results.
+  - Include writes through arrays forwarded by scf.while in the intervals of subsequent reads.
