@@ -386,8 +386,9 @@ SourceRef::Path getProvenArrayAccessIndices(
     }
     return failure();
   };
-  // The solver can run intraprocedurally. Follow call returns and forwarded formals in
-  // their invocation context. Recursive calls and disagreeing returns have no proven index.
+  // The free-function inliner skips calls in nested modules, and canonicalization can erase
+  // source dependencies. Follow returns and forwarded arguments per call site to supplement
+  // intraprocedural constant propagation. Reject recursive calls and disagreeing returns.
   auto resolve = [&](auto &self, Value value,
                      ArrayRef<function::CallOp> calls) -> FailureOr<DynamicAPInt> {
     if (auto known = foldedIndex(value); succeeded(known)) {
