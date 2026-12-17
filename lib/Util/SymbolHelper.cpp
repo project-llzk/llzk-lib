@@ -792,10 +792,7 @@ LogicalResult verifyTypeResolution(SymbolTableCollection &tables, Operation *ori
                   "\" with type other than ", vTy
               )
               .attachNote(param.getLoc())
-              .append(
-                  "parameter declared here with type ", *restriction,
-                  ". The restriction may be omitted"
-              );
+              .append("This parameter restriction must be ", vTy, " or omitted.");
         }
         return success();
       }
