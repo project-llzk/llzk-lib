@@ -202,8 +202,10 @@ jobs:
               review_link = f"{link}#issuecomment-{receipt['id']}"
               # Keep contributor-supplied titles on one line and escape markup.
               title = escape(" ".join(current["title"].split()), quote=False)
+              author = (current.get("user") or {}).get("login")
+              byline = f" from {author}" if author else ""
               message = (
-                  f"🔍 <{link}|llzk-lib #{n}> is ready for review\n"
+                  f"🔍 <{link}|llzk-lib #{n}>{byline} is ready for review\n"
                   f"{title}\n"
                   f"<{review_link}|Codex reviewed {sha[:10]}> and found no major issues"
               )
