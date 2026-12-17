@@ -115,6 +115,8 @@ TEST_F(IntervalTests, IntervalWidth) {
   Interval c = UnreducedInterval(4, 3).reduce(f);
   ASSERT_EQ(f.zero(), c.width());
 
+  // A wrapped interval counts both tails, including zero.
+  ASSERT_EQ(f.felt(3), interval(-1, 1).width());
   ASSERT_EQ(Interval::Entire(f).width(), f.prime());
   ASSERT_EQ(Interval::Empty(f).width(), f.zero());
   ASSERT_EQ(Interval::Degenerate(f, f.felt(7)).width(), f.one());
@@ -151,6 +153,45 @@ TEST_F(IntervalTests, Partitions) {
   AssertUnreducedIntervalEq(d, d.computeGEPart(d));
 }
 
+TEST_F(IntervalTests, JoinWrappedIntervalWithSingleton) {
+  const auto wrapped = interval(-1, 1);
+  ASSERT_TRUE(wrapped.isTypeF());
+  AssertIntervalEq(interval(-1, 7), wrapped.join(degen(7)));
+  AssertIntervalEq(interval(-1, 7), degen(7).join(wrapped));
+  AssertIntervalEq(interval(-7, 1), wrapped.join(degen(-7)));
+  AssertIntervalEq(interval(-7, 1), degen(-7).join(wrapped));
+}
+
+TEST_F(IntervalTests, JoinWrappedIntervalWithContainedSingleton) {
+  const auto wrapped = interval(-1, 1);
+  for (int value : {-1, 0, 1}) {
+    AssertIntervalEq(wrapped, wrapped.join(degen(value)));
+    AssertIntervalEq(wrapped, degen(value).join(wrapped));
+  }
+}
+
+TEST_F(IntervalTests, IntersectSingletonInEitherOrder) {
+  const auto negative = interval(-5, -1);
+  const auto wrapped = interval(-2, 2);
+  for (int value : {-6, -5, -3, -2, -1, 0, 1, 2, 3}) {
+    SCOPED_TRACE(value);
+    const auto point = degen(value);
+    const auto inNegative = -5 <= value && value <= -1 ? point : empty;
+    const auto inWrapped = -2 <= value && value <= 2 ? point : empty;
+    AssertIntervalEq(inNegative, negative.intersect(point));
+    AssertIntervalEq(inNegative, point.intersect(negative));
+    AssertIntervalEq(inWrapped, wrapped.intersect(point));
+    AssertIntervalEq(inWrapped, point.intersect(wrapped));
+  }
+}
+
+TEST_F(IntervalTests, RemoveSingletonFromWrappedInterval) {
+  const auto wrapped = interval(-1, 1);
+  AssertIntervalEq(interval(0, 1), wrapped.difference(degen(-1)));
+  AssertIntervalEq(interval(-1, 0), wrapped.difference(degen(1)));
+  AssertIntervalEq(wrapped, wrapped.difference(degen(0)));
+}
+
 TEST_F(IntervalTests, Difference) {
   // Following the examples in the Interval::difference docs.
   auto a = Interval::TypeA(f, f.felt(1), f.felt(10));
@@ -162,12 +203,25 @@ TEST_F(IntervalTests, Difference) {
 }
 
 TEST_F(IntervalTests, UnreduceReduce) {
-  // unreducing and reducing should not be destructive
+  // Non-wrapping intervals round-trip through their unsigned bounds.
   AssertIntervalEq(Interval::Entire(f), Interval::Entire(f).toUnreduced().reduce(f));
   AssertIntervalEq(Interval::Empty(f), Interval::Empty(f).toUnreduced().reduce(f));
   AssertIntervalEq(
       Interval::Degenerate(f, f.felt(8)), Interval::Degenerate(f, f.felt(8)).toUnreduced().reduce(f)
   );
+}
+
+TEST_F(IntervalTests, WrappedIntervalUnreducedBounds) {
+  const auto wrapped = interval(-2, 1);
+  ASSERT_TRUE(wrapped.isTypeF());
+
+  const auto bounds = wrapped.toUnreduced();
+  AssertUnreducedIntervalEq(UnreducedInterval(f.zero(), f.maxVal()), bounds);
+  AssertIntervalEq(entire, bounds.reduce(f));
+
+  const auto exact = wrapped.firstUnreduced();
+  AssertUnreducedIntervalEq(UnreducedInterval(-2, 1), exact);
+  AssertIntervalEq(wrapped, exact.reduce(f));
 }
 
 TEST_F(IntervalTests, AdditiveIdentities) {

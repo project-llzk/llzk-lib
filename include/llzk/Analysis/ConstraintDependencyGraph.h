@@ -165,6 +165,12 @@ public:
   /// @param os The LLVM/MLIR output stream.
   void print(mlir::raw_ostream &os) const;
 
+  /// Translate dependencies and retain direct aliases through the subset of mappings proven
+  /// to preserve source identity. Each translated alias must identify a single storage location.
+  ConstraintDependencyGraph translate(
+      const SourceRefRemappings &translation, const SourceRefRemappings &identityTranslations
+  ) const;
+
   /// @brief Translate the SourceRefs in this CDG to that of a different
   /// context. Used to translate a CDG of a struct to a CDG for a called subcomponent.
   /// @param translation A vector of mappings of current reference prefix -> translated reference
@@ -174,13 +180,9 @@ public:
   /// references within subcomponents that are inaccessible to the caller.
   /// Paths through omitted references still connect their translated endpoints.
   /// These mappings describe dependencies and carry no proof of direct aliases.
-  ConstraintDependencyGraph translate(SourceRefRemappings translation) const;
-
-  /// Translate dependencies and retain direct aliases through the subset of mappings proven
-  /// to preserve source identity. Each translated alias must identify a single storage location.
-  ConstraintDependencyGraph translate(
-      const SourceRefRemappings &translation, const SourceRefRemappings &identityTranslations
-  ) const;
+  ConstraintDependencyGraph translate(const SourceRefRemappings &translation) const {
+    return translate(translation, {});
+  }
 
   /// @brief Get the values that are connected to the given ref via emitted constraints.
   /// This method looks for constraints to the value in the ref and constraints to any

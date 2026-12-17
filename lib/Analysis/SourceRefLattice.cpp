@@ -85,15 +85,16 @@ SourceRefLatticeValue::translate(const TranslationMap &translation) const {
   return {newVal, res};
 }
 
-std::pair<SourceRefLatticeValue, mlir::ChangeResult>
-SourceRefLatticeValue::replacePrefixes(const TranslationMap &translation) const {
+std::pair<SourceRefLatticeValue, mlir::ChangeResult> SourceRefLatticeValue::replacePrefixes(
+    const TranslationMap &translation, bool preserveCaptures
+) const {
   auto newVal = *this;
   auto res = mlir::ChangeResult::NoChange;
   if (newVal.isScalar()) {
-    res = newVal.replacePrefixesScalar(translation);
+    res = newVal.replacePrefixesScalar(translation, preserveCaptures);
   } else {
     for (auto &elem : newVal.getArrayValue()) {
-      auto [newElem, elemRes] = elem->replacePrefixes(translation);
+      auto [newElem, elemRes] = elem->replacePrefixes(translation, preserveCaptures);
       *elem = std::move(newElem);
       res |= elemRes;
     }
@@ -248,8 +249,9 @@ SourceRefLatticeValue::extract(llvm::ArrayRef<SourceRefIndex> indices) const {
   }
 }
 
-SourceRefSet SourceRefLatticeValue::resolvePath(ArrayRef<SourceRefIndex> path) const {
-  if (path.empty()) {
+SourceRefSet
+SourceRefLatticeValue::resolvePath(ArrayRef<SourceRefIndex> path, const SourceRef *source) const {
+  if (path.empty() && !source) {
     return foldToScalar();
   }
   if (isArray()) {
@@ -259,13 +261,13 @@ SourceRefSet SourceRefLatticeValue::resolvePath(ArrayRef<SourceRefIndex> path) c
     if (!indices.empty()) {
       auto selected = extract(indices);
       ensure(succeeded(selected), "could not resolve translated SourceRef array element");
-      return selected->first.resolvePath(path.drop_front(indices.size()));
+      return selected->first.resolvePath(path.drop_front(indices.size()), source);
     }
   }
 
   SourceRefSet resolved;
   for (const SourceRef &ref : foldToScalar()) {
-    resolved.insert(ref.withSuffix(path));
+    resolved.insert(source ? source->translateSuffix(path, ref) : ref.withSuffix(path));
   }
   return resolved;
 }
@@ -353,7 +355,7 @@ SourceRefSet translateRef(const SourceRef &ref, const SourceRefRemappings &trans
   SourceRefSet resolved;
   for (const auto &[prefix, replacement] : translations) {
     if (auto suffix = ref.getSuffix(prefix); succeeded(suffix)) {
-      resolved.join(replacement.resolvePath(*suffix));
+      resolved.join(replacement.resolvePath(*suffix, &ref));
     }
   }
   return resolved;
@@ -364,7 +366,7 @@ mlir::ChangeResult SourceRefLatticeValue::translateScalar(const TranslationMap &
   for (const SourceRef &currRef : getScalarValue()) {
     for (const auto &[prefix, replacementVal] : translation) {
       if (auto suffix = currRef.getSuffix(prefix); succeeded(suffix)) {
-        translated.join(replacementVal.resolvePath(*suffix));
+        translated.join(replacementVal.resolvePath(*suffix, &currRef));
       }
     }
   }
@@ -373,16 +375,21 @@ mlir::ChangeResult SourceRefLatticeValue::translateScalar(const TranslationMap &
   return getScalarValue().empty() ? ChangeResult::NoChange : ChangeResult::Change;
 }
 
-mlir::ChangeResult SourceRefLatticeValue::replacePrefixesScalar(const TranslationMap &translation) {
+mlir::ChangeResult SourceRefLatticeValue::replacePrefixesScalar(
+    const TranslationMap &translation, bool preserveCaptures
+) {
   const ScalarTy &current = getScalarValue();
   ScalarTy replaced;
   replaced.reserve(current.size());
   for (const SourceRef &currentRef : current) {
     bool matched = false;
     for (const auto &[prefix, replacementVal] : translation) {
+      if (preserveCaptures && currentRef.protectsCapturedComponent(prefix)) {
+        continue;
+      }
       if (auto suffix = currentRef.getSuffix(prefix); succeeded(suffix)) {
         matched = true;
-        replaced.join(replacementVal.resolvePath(*suffix));
+        replaced.join(replacementVal.resolvePath(*suffix, &currentRef));
       }
     }
     if (!matched) {
