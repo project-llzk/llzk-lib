@@ -1,0 +1,38 @@
+// RUN: llzk-opt --llzk-compute-constrain-to-product %s | FileCheck --enable-var-scope %s
+
+// Every @compute call has exactly one matching @constrain call, so all of them must be aligned.
+module attributes {llzk.lang} {
+  struct.def @Child {
+    function.def @compute(%in: !felt.type) -> !struct.type<@Child> {
+      %self = struct.new : !struct.type<@Child>
+      function.return %self : !struct.type<@Child>
+    }
+    function.def @constrain(%self: !struct.type<@Child>, %in: !felt.type) {
+      function.return
+    }
+  }
+  struct.def @Main {
+    function.def @compute(%a: !felt.type, %b: !felt.type, %c: !felt.type) -> !struct.type<@Main> {
+      %self = struct.new : !struct.type<@Main>
+      %0 = function.call @Child::@compute(%a) : (!felt.type) -> !struct.type<@Child>
+      %1 = function.call @Child::@compute(%b) : (!felt.type) -> !struct.type<@Child>
+      %2 = function.call @Child::@compute(%c) : (!felt.type) -> !struct.type<@Child>
+      function.return %self : !struct.type<@Main>
+    }
+    function.def @constrain(%self: !struct.type<@Main>, %a: !felt.type, %b: !felt.type, %c: !felt.type) {
+      %x = llzk.nondet : !struct.type<@Child>
+      function.call @Child::@constrain(%x, %a) : (!struct.type<@Child>, !felt.type) -> ()
+      function.call @Child::@constrain(%x, %b) : (!struct.type<@Child>, !felt.type) -> ()
+      function.call @Child::@constrain(%x, %c) : (!struct.type<@Child>, !felt.type) -> ()
+      function.return
+    }
+  }
+}
+
+// CHECK-LABEL: struct.def @Main {
+// CHECK:         function.def @product(%[[A:[0-9a-zA-Z_.-]+]]: !felt.type, %[[B:[0-9a-zA-Z_.-]+]]: !felt.type, %[[C:[0-9a-zA-Z_.-]+]]: !felt.type)
+// CHECK:           function.call @Child::@product(%[[A]])
+// CHECK:           function.call @Child::@product(%[[B]])
+// CHECK:           function.call @Child::@product(%[[C]])
+// CHECK-NOT:       function.call
+// CHECK:           function.return
