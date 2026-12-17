@@ -24,8 +24,9 @@ def TypeVarSummary { string r = "type variable"; }
 def TypeVarType : PolymorphicDialectType<"TypeVar", "tvar"> {
   let summary = TypeVarSummary.r;
   let description = [{
-    This type serves as a placeholder for a type that is instantiated
-    via a parameter of the struct.
+    This type is a placeholder for a type supplied by a parameter of the
+    enclosing template. The parameter must be unrestricted or have a
+    `!poly.tvar` restriction. A value parameter cannot supply a type.
 
     For example, we can define a struct that holds a size-2 array where the
     type of the elements in the array is specified by a parameter of the
@@ -45,7 +46,7 @@ def TypeVarType : PolymorphicDialectType<"TypeVar", "tvar"> {
 
   let parameters =
       (ins TypeParameter<"::mlir::FlatSymbolRefAttr",
-                         "reference to the struct parameter">:$nameRef);
+                         "reference to the template parameter">:$nameRef);
 
   let assemblyFormat = [{ `<` $nameRef `>` }];
 

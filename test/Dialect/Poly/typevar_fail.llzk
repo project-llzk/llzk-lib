@@ -133,3 +133,42 @@ module attributes {llzk.lang} {
     }
   }
 }
+
+// -----
+
+module attributes {llzk.lang} {
+  poly.template @T {
+    // expected-note@+1 {{parameter declared here}}
+    poly.param @N : index
+    // expected-error@+1 {{type variable '!poly.tvar<@N>' cannot reference parameter "@N" with value type 'index'}}
+    function.def @id(%v: !poly.tvar<@N>) -> !poly.tvar<@N> {
+      function.return %v : !poly.tvar<@N>
+    }
+  }
+}
+
+// -----
+
+module attributes {llzk.lang} {
+  poly.template @T {
+    // expected-note@+1 {{parameter declared here}}
+    poly.param @N : i1
+    // expected-error@+1 {{type variable '!poly.tvar<@N>' cannot reference parameter "@N" with value type 'i1'}}
+    function.def @id(%v: !poly.tvar<@N>) -> !poly.tvar<@N> {
+      function.return %v : !poly.tvar<@N>
+    }
+  }
+}
+
+// -----
+
+module attributes {llzk.lang} {
+  poly.template @T {
+    // expected-note@+1 {{parameter declared here}}
+    poly.param @N : !felt.type<"babybear">
+    // expected-error@+1 {{type variable '!poly.tvar<@N>' cannot reference parameter "@N" with value type '!felt.type<"babybear">'}}
+    function.def @id(%v: !poly.tvar<@N>) -> !poly.tvar<@N> {
+      function.return %v : !poly.tvar<@N>
+    }
+  }
+}
