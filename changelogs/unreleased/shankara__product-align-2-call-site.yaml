@@ -1,0 +1,3 @@
+added:
+  - Pair child `@compute` and `@constrain` calls in `llzk-compute-constrain-to-product` by an optional `llzk.call_site` id, for calls whose inputs cannot be proven equivalent. The emitter of the id guarantees that both calls use the same child and inputs.
+  - Expose the attribute name in the C API as `LLZK_CALL_SITE_ATTR_NAME`.

@@ -1,0 +1,87 @@
+// RUN: llzk-opt --llzk-compute-constrain-to-product %s | FileCheck --enable-var-scope %s
+
+!arr = !array.type<1 x !felt.type>
+
+module attributes {llzk.lang} {
+  struct.def @X {
+    function.def @compute(%in: !arr) -> !struct.type<@X> {
+      %self = struct.new : !struct.type<@X>
+      function.return %self : !struct.type<@X>
+    }
+    function.def @constrain(%self: !struct.type<@X>, %in: !arr) {
+      function.return
+    }
+  }
+  struct.def @Y {
+    function.def @compute(%in: !arr) -> !struct.type<@Y> {
+      %self = struct.new : !struct.type<@Y>
+      function.return %self : !struct.type<@Y>
+    }
+    function.def @constrain(%self: !struct.type<@Y>, %in: !arr) {
+      function.return
+    }
+  }
+  struct.def @Main {
+    struct.member @u : !arr
+    struct.member @v : !arr
+    struct.member @w : !arr
+    function.def @compute(%a: !arr, %b: !arr, %c: !arr, %d: !arr, %e: !arr) -> !struct.type<@Main> {
+      %self = struct.new : !struct.type<@Main>
+      %u = llzk.nondet : !arr
+      %v = llzk.nondet : !arr
+      %w = llzk.nondet : !arr
+      struct.writem %self[@u] = %u : !struct.type<@Main>, !arr
+      struct.writem %self[@v] = %v : !struct.type<@Main>, !arr
+      struct.writem %self[@w] = %w : !struct.type<@Main>, !arr
+      // Paired by id. The input arrays are read back from members, so they cannot be proven equivalent.
+      %0 = function.call @X::@compute(%u) : (!arr) -> !struct.type<@X> {llzk.call_site = 0}
+      %1 = function.call @X::@compute(%v) : (!arr) -> !struct.type<@X> {llzk.call_site = 1}
+      // Paired: another child struct may use the same id.
+      %2 = function.call @Y::@compute(%u) : (!arr) -> !struct.type<@Y> {llzk.call_site = 0}
+      // Not paired: no ids, and the inputs cannot be proven equivalent.
+      %3 = function.call @Y::@compute(%w) : (!arr) -> !struct.type<@Y>
+      // Not paired, even though the inputs are equivalent: different ids, then an id on one side only.
+      %4 = function.call @X::@compute(%a) : (!arr) -> !struct.type<@X> {llzk.call_site = 2}
+      %5 = function.call @X::@compute(%b) : (!arr) -> !struct.type<@X> {llzk.call_site = 4}
+      %6 = function.call @X::@compute(%c) : (!arr) -> !struct.type<@X>
+      // Not paired: the id is repeated in @compute, then in @constrain.
+      %7 = function.call @X::@compute(%d) : (!arr) -> !struct.type<@X> {llzk.call_site = 6}
+      %8 = function.call @X::@compute(%d) : (!arr) -> !struct.type<@X> {llzk.call_site = 6}
+      %9 = function.call @X::@compute(%e) : (!arr) -> !struct.type<@X> {llzk.call_site = 7}
+      function.return %self : !struct.type<@Main>
+    }
+    function.def @constrain(%self: !struct.type<@Main>, %a: !arr, %b: !arr, %c: !arr, %d: !arr, %e: !arr) {
+      %x = llzk.nondet : !struct.type<@X>
+      %y = llzk.nondet : !struct.type<@Y>
+      %u = struct.readm %self[@u] : !struct.type<@Main>, !arr
+      %v = struct.readm %self[@v] : !struct.type<@Main>, !arr
+      %w = struct.readm %self[@w] : !struct.type<@Main>, !arr
+      function.call @X::@constrain(%x, %v) : (!struct.type<@X>, !arr) -> () {llzk.call_site = 1}
+      function.call @X::@constrain(%x, %u) : (!struct.type<@X>, !arr) -> () {llzk.call_site = 0}
+      function.call @Y::@constrain(%y, %u) : (!struct.type<@Y>, !arr) -> () {llzk.call_site = 0}
+      function.call @Y::@constrain(%y, %w) : (!struct.type<@Y>, !arr) -> ()
+      function.call @X::@constrain(%x, %a) : (!struct.type<@X>, !arr) -> () {llzk.call_site = 3}
+      function.call @X::@constrain(%x, %b) : (!struct.type<@X>, !arr) -> ()
+      function.call @X::@constrain(%x, %c) : (!struct.type<@X>, !arr) -> () {llzk.call_site = 5}
+      function.call @X::@constrain(%x, %d) : (!struct.type<@X>, !arr) -> () {llzk.call_site = 6}
+      function.call @X::@constrain(%x, %e) : (!struct.type<@X>, !arr) -> () {llzk.call_site = 7}
+      function.call @X::@constrain(%x, %e) : (!struct.type<@X>, !arr) -> () {llzk.call_site = 7}
+      function.return
+    }
+  }
+}
+
+// CHECK-LABEL: struct.def @Main {
+// CHECK:         function.def @product(
+// CHECK:           %[[U:[0-9a-zA-Z_.-]+]] = llzk.nondet
+// CHECK:           %[[V:[0-9a-zA-Z_.-]+]] = llzk.nondet
+// CHECK:           function.call @X::@product(%[[U]])
+// CHECK-NEXT:      {{.*}}function.call @X::@product(%[[V]])
+// CHECK-NEXT:      {{.*}}function.call @Y::@product(%[[U]])
+// CHECK-NEXT:      {{.*}}function.call @Y::@compute(
+// CHECK-COUNT-6:   function.call @X::@compute(
+// CHECK-NOT:       function.call
+// CHECK:           function.call @Y::@constrain(
+// CHECK-COUNT-6:   function.call @X::@constrain(
+// CHECK-NOT:       function.call
+// CHECK:           function.return

@@ -31,7 +31,9 @@ public:
       : tables {_tables}, equivalence {_equivalence} {}
 
   // Given a @product function body, try to match up calls to @A::@compute and @A::@constrain for
-  // every sub-struct @A and replace them with a call to @A::@product
+  // every sub-struct @A and replace them with a call to @A::@product. Calls that carry an
+  // `llzk.call_site` id (see `CALL_SITE_ATTR_NAME`) are matched by that id, all others by checking
+  // that their operands are equivalent.
   mlir::LogicalResult alignCalls(function::FuncDefOp product);
 
   // Given a StructDefOp @root, replace the @root::@compute and @root::@constrain functions with a

@@ -42,6 +42,11 @@ extern const char *LLZK_FIELD_ATTR_NAME;
 /// a `TypeAttr` specifying the `StructType` of the main struct.
 extern const char *LLZK_MAIN_ATTR_NAME;
 
+/// Name of the optional attribute that pairs a call to a struct's `@compute` function with the call
+/// to its `@constrain` function for the same child instance. The emitter must guarantee that both
+/// calls use the same child instance and inputs.
+extern const char *LLZK_CALL_SITE_ATTR_NAME;
+
 /// Name of the attribute on function arguments that stores source-level argument names.
 extern const char *LLZK_FUNCTION_ARG_NAME_ATTR_NAME;
 

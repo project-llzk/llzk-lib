@@ -127,7 +127,33 @@ def ComputeConstrainToProductPass
     : LLZKPass<"llzk-compute-constrain-to-product"> {
   let summary = "Replace separate `@compute` and `@constrain` functions in a "
                 "struct with a single `@product` function";
-  let description = summary;
+  let description = [{
+    Replaces the `@compute` and `@constrain` functions of the root struct with a
+    single `@product` function. Calls to a child's `@compute` and `@constrain`
+    are paired and replaced with one call to the child's `@product`,
+    recursively. Calls that cannot be paired unambiguously are left as they are.
+
+    Two calls to the same child struct are paired if their inputs are provably
+    equivalent. When that cannot be proven, e.g. because the inputs are arrays
+    that are filled in a loop and read back through a struct member, whoever
+    emits the calls can pair them explicitly with an `llzk.call_site` attribute:
+
+    ```
+    %c = function.call @Child::@compute(%in) : ... {llzk.call_site = 3 : i64}
+    function.call @Child::@constrain(%c2, %in2) : ... {llzk.call_site = 3 : i64}
+    ```
+
+    Calls with equal ids are paired without comparing their inputs. Calls with
+    different ids, or where only one has an id, are never paired. An id that is
+    repeated for the same child struct is ambiguous and its calls are not paired.
+
+    The ids are trusted. Whoever emits them must guarantee that the `@constrain`
+    call reads the child and its inputs from the same member slots that hold the
+    result and inputs of the `@compute` call, that neither is modified between the
+    two calls, and that both calls execute under the same conditions and for the
+    same loop iterations. Otherwise the resulting program constrains the wrong
+    values.
+  }];
   let options = [Option<"rootStruct", "root-struct", "std::string",
                         /* default */ "\"Main\"",
                         "Root struct at which to start alignment "

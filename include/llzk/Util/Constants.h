@@ -39,4 +39,19 @@ constexpr char MAIN_ATTR_NAME[] = "llzk.main";
 /// Name of the attribute on aligned product program ops that specifies where they came from.
 constexpr char PRODUCT_SOURCE[] = "product_source";
 
+/// Name of the optional attribute on calls to a struct's `@compute` and `@constrain` functions that
+/// identifies which two calls belong to the same child instance. The value is an arbitrary
+/// attribute, compared for equality; an integer is recommended.
+///
+/// A matching id replaces the check that the operands of the two calls are equivalent, so whoever
+/// emits it must guarantee that:
+/// - the `@constrain` call reads the child instance and its inputs from the same member slots that
+///   hold the result and operands of the `@compute` call,
+/// - neither the inputs nor the child are modified between the two calls, and
+/// - both calls execute under the same conditions and, inside loops, for the same iterations.
+///
+/// Give each pair of calls its own id within the parent struct. An id that is repeated for the same
+/// child struct (e.g. after unrolling a loop) is ambiguous and its calls are left unaligned.
+constexpr char CALL_SITE_ATTR_NAME[] = "llzk.call_site";
+
 } // namespace llzk

@@ -126,6 +126,14 @@ LogicalResult ProductAligner::alignCalls(FuncDefOp product) {
     }
   });
 
+  // Count the calls that share a callee and call site id, to detect ambiguous ids
+  llvm::DenseMap<std::pair<SymbolRefAttr, Attribute>, unsigned> callSiteCounts;
+  for (CallOp call : llvm::concat<const CallOp>(computeCalls, constrainCalls)) {
+    if (Attribute site = call->getAttr(CALL_SITE_ATTR_NAME)) {
+      callSiteCounts[{call.getCallee(), site}]++;
+    }
+  }
+
   llvm::SetVector<std::pair<CallOp, CallOp>> alignedCalls;
 
   // A @compute matches a @constrain if they belong to the same struct and all their input signals
@@ -148,6 +156,14 @@ LogicalResult ProductAligner::alignCalls(FuncDefOp product) {
     auto constrainArgs = constrain.getArgOperands();
     if (constrainArgs.size() != computeArgs.size() + 1) {
       return false;
+    }
+    // Call site ids take the place of the equivalence check, as long as they are unambiguous
+    Attribute computeSite = compute->getAttr(CALL_SITE_ATTR_NAME);
+    Attribute constrainSite = constrain->getAttr(CALL_SITE_ATTR_NAME);
+    if (computeSite || constrainSite) {
+      return computeSite == constrainSite &&
+             callSiteCounts.lookup({compute.getCallee(), computeSite}) == 1 &&
+             callSiteCounts.lookup({constrain.getCallee(), constrainSite}) == 1;
     }
     for (unsigned i = 0, e = computeArgs.size(); i < e; i++) {
       if (!equivalence.areSignalsEquivalent(computeArgs[i], constrainArgs[i + 1])) {
