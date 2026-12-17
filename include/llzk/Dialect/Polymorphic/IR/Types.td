@@ -26,7 +26,8 @@ def TypeVarType : PolymorphicDialectType<"TypeVar", "tvar"> {
   let description = [{
     This type is a placeholder for a type supplied by a parameter of the
     enclosing template. The parameter must be unrestricted or have a
-    `!poly.tvar` restriction. A value parameter cannot supply a type.
+    `!poly.tvar` restriction that names the parameter itself. A value
+    parameter cannot supply a type.
 
     For example, we can define a struct that holds a size-2 array where the
     type of the elements in the array is specified by a parameter of the

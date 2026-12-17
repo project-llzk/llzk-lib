@@ -788,11 +788,14 @@ LogicalResult verifyTypeResolution(SymbolTableCollection &tables, Operation *ori
             restriction && !llvm::isa<TypeVarType>(*restriction)) {
           return origin->emitError()
               .append(
-                  "type variable ", vTy, " cannot reference parameter \"@", param.getName(),
-                  "\" with value type ", *restriction
+                  vTy, " cannot reference parameter \"@", param.getName(),
+                  "\" with type other than ", vTy
               )
               .attachNote(param.getLoc())
-              .append("parameter declared here");
+              .append(
+                  "parameter declared here with type ", *restriction,
+                  ". The restriction may be omitted"
+              );
         }
         return success();
       }
