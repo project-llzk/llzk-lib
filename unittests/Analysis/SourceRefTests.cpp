@@ -125,6 +125,18 @@ TEST_F(SourceRefTests, DynamicDimensionOverlap) {
   EXPECT_TRUE(tail.overlaps(dynamic));
 }
 
+// A block argument should resolve to itself without creating a lattice entry.
+TEST_F(SourceRefTests, MissingValueStateUsesDefaultWithoutCreatingLattice) {
+  Block block;
+  auto arg = block.addArgument(IndexType::get(&ctx), UnknownLoc::get(&ctx));
+  DataFlowSolver solver;
+
+  auto state = SourceRefAnalysis::getValueState(solver, arg);
+  ASSERT_TRUE(state.isSingleValue());
+  EXPECT_EQ(state.getSingleValue(), SourceRef(arg));
+  EXPECT_EQ(SourceRefAnalysis::getLattice(solver, arg), nullptr);
+}
+
 // Exercise the three analysis paths that construct fallback access ranges:
 // source-reference reads, source-reference write targets, and interval writes.
 TEST_F(SourceRefTests, SymbolicArrayAccessesRetainOverlappingReferences) {
@@ -163,6 +175,8 @@ module attributes {llzk.lang} {
   auto readState = SourceRefAnalysis::getValueState(solver, read.getResult());
   ASSERT_TRUE(readState.isSingleValue());
   EXPECT_TRUE(readState.getSingleValue().overlaps(element));
+  // The CDG queries every live operation for write targets, so reads must return failure.
+  EXPECT_TRUE(failed(SourceRefAnalysis::getWriteTargetState(solver, read)));
   auto writeState = SourceRefAnalysis::getWriteTargetState(solver, write);
   ASSERT_TRUE(succeeded(writeState));
   ASSERT_TRUE(writeState->isSingleValue());
