@@ -1,0 +1,3 @@
+changed:
+  - Run clang-tidy before pushes and keep clang-format on commits.
+    Rerun `pre-commit install` in existing clones to enable the pre-push hook.
