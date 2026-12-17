@@ -214,12 +214,16 @@ you can run the following commands:
   * To run only unit tests: `cmake --build . --target check-unit`
   * To run only lit tests: `cmake --build . --target check-lit`
 * Generate API docs (in `doc/html`): `cmake --build . --target doc`
-* Run install target (requires `CMAKE_INSTALL_PREFIX` to be set):
+* Run install target (requires `CMAKE_INSTALL_PREFIX` to be set):\
   `cmake --build . --target install`
-* Run clang-format on C++ and tablegen files:
-  ``clang-format -i $(find include lib tools backends unittests -name '*.h' -o -name '*.cpp' -o -name '*.td' -type f)``
-* Run the clang-tidy hook on all tracked C and C++ sources and headers:
-  `pre-commit run clang-tidy --hook-stage pre-push --all-files`
+* Run clang-format on C++ and tablegen files:\
+  `pre-commit run clang-format`\
+  or\
+  `clang-format -i $(find include lib tools backends unittests -name '*.h' -o -name '*.cpp' -o -name '*.td' -type f)`
+* Run the clang-tidy hook on all tracked C and C++ sources and headers:\
+  `pre-commit run clang-tidy --hook-stage pre-push --all-files`\
+  or\
+  `clang-tidy -p build/compile_commands.json $(find include/llzk lib tools backends unittests -name '*.h' -o -name '*.cpp' -type f)`
 
 The build configuration will automatically export `compile_commands.json`, so
 LSP servers such as `clangd` should be able to pick up helpful IDE information
