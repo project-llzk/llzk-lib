@@ -110,8 +110,7 @@ lines or prose inside a check block. These layout adjustments must not omit any 
 
 Commit the changes once you are happy with them.
 Enable the \ref formatting-hooks "formatting and linting hooks" once per clone
-to run clang-format and clang-tidy before each commit. Review formatting changes,
-fix reported issues, and stage the changes before retrying the commit.
+to run clang-format before each commit and clang-tidy before each push.
 All code must pass the CI formatting and tidy checks before it can be merged.
 
 ### Pull Request
