@@ -253,19 +253,26 @@ Building with PCL</h1>
 </div><!-- fragment --><p>Use <span class="tt">-DLLZK_WITH_PCL=OFF</span> to disable the backend.</p>
 <h1 class="doxsection"><a class="anchor" id="formatting-hooks"></a>
 Formatting and linting hooks</h1>
-<p>The repository uses <a href="https://pre-commit.com/">pre-commit</a> and <a href="https://github.com/cpp-linter/cpp-linter-hooks">cpp-linter-hooks</a> to run clang-format and clang-tidy. Enable the Git hook once per clone; it is not activated automatically. The first time you run the hook, it will download and cache any missing tools.</p>
-<p>When using Nix, build and commit from the development shell which already includes <span class="tt">pre-commit</span>. From the repository root, run:</p>
+<p>The repository uses <a href="https://pre-commit.com/">pre-commit</a> and <a href="https://github.com/cpp-linter/cpp-linter-hooks">cpp-linter-hooks</a> to run two Git hooks.</p>
+<ul>
+<li>On commit, <span class="tt">clang-format</span> formats staged C and C++ sources, headers, and TableGen files. If it modifies a file, review the diff, stage the changes, and retry the commit.</li>
+<li>On push, <span class="tt">clang-tidy</span> checks changes to C and C++ sources and headers in the commits being pushed. If linting fails, Git blocks the push. Fix the reported issues, commit the fixes, and push again.</li>
+</ul>
+<p>Install both hooks once per clone. If you already installed the <span class="tt">pre-commit</span> hook, <b>rerun <span class="tt">pre-commit install</span></b> from the repository root to add the <span class="tt">pre-push</span> hook. The hooks download and cache any missing tools on first use.</p>
+<p>The Nix development shell includes <span class="tt">pre-commit</span>. Use the shell to build, commit, and push. Run the following command from the repository root to install both hooks.</p>
 <div class="fragment"><div class="line">nix develop --command bash -c &quot;pre-commit install --install-hooks&quot;</div>
-</div><!-- fragment --><p>Without Nix, use Python 3.10 or newer to install <span class="tt">pre-commit</span> in a virtual environment, then activate the hook from the repository root:</p>
+</div><!-- fragment --><p>Without Nix, use Python 3.10 or newer to install <span class="tt">pre-commit</span> in a virtual environment, then install both hooks from the repository root.</p>
 <div class="fragment"><div class="line">python3 -m venv ~/.venvs/llzk-pre-commit</div>
 <div class="line">source ~/.venvs/llzk-pre-commit/bin/activate</div>
 <div class="line">python -m pip install pre-commit</div>
 <div class="line">pre-commit install --install-hooks</div>
-</div><!-- fragment --><p>Now, <span class="tt">pre-commit</span> will run on every commit. If any <span class="tt">clang-tidy</span> errors block the commit, fix the reported issues and stage the changes before retrying. If <span class="tt">clang-format</span> changes files, review the diff and stage the desired changes before retrying the commit.</p>
-<p>Configuring CMake in <span class="tt">build/</span> generates <span class="tt">build/clang-tidy-includes.cfg</span> and <span class="tt">build/compile_commands.json</span>. The hook and CI use the former to locate source and generated headers for every enabled backend. To generate or refresh the TableGen headers without a full build, run <span class="tt">cmake --build build --target llzk-headers</span> from the root.</p>
-<p>Optionally, you can run either hook manually on staged files, or add <span class="tt">--all-files</span> to check all tracked files that match the hook (by default, they check only staged files). Note that <span class="tt">clang-tidy</span> takes several minutes to run with <span class="tt">--all-files</span>. </p><div class="fragment"><div class="line">nix develop --command bash -c &quot;pre-commit run clang-format&quot;</div>
-<div class="line">nix develop --command bash -c &quot;pre-commit run clang-tidy&quot;</div>
-</div><!-- fragment --><p> Without Nix, run the <span class="tt">pre-commit</span> commands directly in the virtual environment.</p>
+</div><!-- fragment --><p>Configuring CMake in <span class="tt">build/</span> generates <span class="tt">build/clang-tidy-includes.cfg</span> and <span class="tt">build/compile_commands.json</span>. The pre-push hook and CI use the former to locate source and generated headers for every enabled backend. To generate or refresh the TableGen headers without a full build, run <span class="tt">cmake --build build --target llzk-headers</span> from the root.</p>
+<p>To run either hook manually on staged files, use the corresponding command below. Add <span class="tt">--all-files</span> to check all matching tracked files. This can take several minutes with <span class="tt">clang-tidy</span>.</p>
+<div class="fragment"><div class="line">nix develop --command bash -c &quot;pre-commit run clang-format&quot;</div>
+<div class="line">nix develop --command bash -c &quot;pre-commit run clang-tidy --hook-stage pre-push&quot;</div>
+</div><!-- fragment --><p>To lint the changes committed on your branch since it diverged from <span class="tt">origin/main</span>, specify the commit range.</p>
+<div class="fragment"><div class="line">nix develop --command bash -c &quot;pre-commit run clang-tidy --hook-stage pre-push --from-ref origin/main --to-ref HEAD&quot;</div>
+</div><!-- fragment --><p>Without Nix, run the <span class="tt">pre-commit</span> commands directly in the virtual environment.</p>
 <p>The hook revision (<span class="tt">rev</span>) and tool versions (<span class="tt">--version</span>) are pinned separately in <span class="tt">.pre-commit-config.yaml</span>. When upgrading LLVM, keep both tool versions aligned with the Nix tools used by CI. </p><div class="fragment"><div class="line">nix develop .#debugClang --command bash -c &quot;clang-format --version&quot;</div>
 <div class="line">nix develop .#debugClang --command bash -c &quot;clang-tidy --version&quot;</div>
 </div><!-- fragment --><h1 class="doxsection"><a class="anchor" id="dev-workflow"></a>
@@ -279,9 +286,9 @@ Development Workflow</h1>
 </ul>
 </li>
 <li>Generate API docs (in <span class="tt">doc/html</span>): <span class="tt">cmake --build . --target doc</span></li>
-<li>Run install target (requires <span class="tt">CMAKE_INSTALL_PREFIX</span> to be set): <span class="tt">cmake --build . --target install</span></li>
-<li>Run clang-format on C++ and tablegen files: <span class="tt">clang-format -i $(find include lib tools backends unittests -name '*.h' -o -name '*.cpp' -o -name '*.td' -type f)</span></li>
-<li>Run clang-tidy on C++ files: <span class="tt">clang-tidy -p build/compile_commands.json $(find include/llzk lib tools backends unittests -name '*.h' -o -name '*.cpp' -type f)</span></li>
+<li>Run install target (requires <span class="tt">CMAKE_INSTALL_PREFIX</span> to be set):\ <span class="tt">cmake --build . --target install</span></li>
+<li>Run clang-format on C++ and tablegen files:\ <span class="tt">pre-commit run clang-format</span>\ or\ <span class="tt">clang-format -i $(find include lib tools backends unittests -name '*.h' -o -name '*.cpp' -o -name '*.td' -type f)</span></li>
+<li>Run the clang-tidy hook on all tracked C and C++ sources and headers:\ <span class="tt">pre-commit run clang-tidy --hook-stage pre-push --all-files</span>\ or\ <span class="tt">clang-tidy -p build/compile_commands.json $(find include/llzk lib tools backends unittests -name '*.h' -o -name '*.cpp' -type f)</span></li>
 </ul>
 <p>The build configuration will automatically export <span class="tt">compile_commands.json</span>, so LSP servers such as <span class="tt">clangd</span> should be able to pick up helpful IDE information like include paths, etc.</p>
 <h1 class="doxsection"><a class="anchor" id="python-bindings"></a>
