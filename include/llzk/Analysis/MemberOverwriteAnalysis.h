@@ -9,15 +9,39 @@
 
 #pragma once
 
+#include "llzk/Dialect/Array/IR/Ops.h"
 #include "llzk/Dialect/POD/IR/Ops.h"
 #include "llzk/Dialect/Struct/IR/Ops.h"
 
 #include <mlir/Analysis/DataFlow/DenseAnalysis.h>
 #include <mlir/Analysis/DataFlowFramework.h>
 
+#include <llvm/ADT/DynamicAPInt.h>
+#include <llvm/ADT/SmallVector.h>
 #include <llvm/Support/Debug.h>
 
 namespace llzk {
+
+// When tracking which array indices are written, an index can be a constant or an SSA value
+struct ArrayIndex {
+  std::variant<llvm::DynamicAPInt, mlir::Value> index;
+
+  bool operator==(const ArrayIndex &other) const = default;
+};
+
+inline llvm::hash_code hash_value(const ArrayIndex &idx) {
+  return std::visit([&idx](const auto &value) {
+    return llvm::hash_combine(idx.index.index(), value);
+  }, idx.index);
+}
+
+} // namespace llzk
+
+namespace llvm {}
+
+namespace llzk {
+/// Identifies an element of an exact array SSA value
+using ArrayElement = std::pair<mlir::Value, llvm::SmallVector<ArrayIndex>>;
 
 /// Identifies a member of an exact struct SSA value; aliases are not resolved.
 using StructMember = std::pair<mlir::Value, llvm::StringRef>;
@@ -113,6 +137,7 @@ class WriteLattice : public mlir::dataflow::AbstractDenseLattice {
 
   FuzzySet<StructMember> memberMustWrites;
   FuzzySet<PodRecord> podMustWrites;
+  FuzzySet<ArrayElement> arrayMustWrites;
 
   friend llvm::raw_ostream &operator<<(llvm::raw_ostream &os, const WriteLattice &lat);
   friend llvm::FailureOr<std::pair<llvm::SetVector<Overwrite>, FuzzySet<StructMember>>>
@@ -123,8 +148,11 @@ public:
   mlir::ChangeResult join(const mlir::dataflow::AbstractDenseLattice &other) override;
 
   bool operator==(const WriteLattice &other) const {
-    return std::tie(mayWrites, overwrites, memberMustWrites, podMustWrites) ==
-           std::tie(other.mayWrites, other.overwrites, other.memberMustWrites, other.podMustWrites);
+    return std::tie(mayWrites, overwrites, memberMustWrites, podMustWrites, arrayMustWrites) ==
+           std::tie(
+               other.mayWrites, other.overwrites, other.memberMustWrites, other.podMustWrites,
+               other.arrayMustWrites
+           );
   }
 
   void print(llvm::raw_ostream &os) const override;
@@ -134,7 +162,10 @@ public:
 
   mlir::ChangeResult visit(component::MemberWriteOp write);
   mlir::ChangeResult visit(pod::WritePodOp write);
+  mlir::ChangeResult visit(array::WriteArrayOp write);
+
   void visit(pod::NewPodOp alloc);
+  void visit(array::CreateArrayOp alloc);
 
   bool hasOverwrites() const;
   llvm::SetVector<Overwrite> getOverwrites() const;
@@ -144,6 +175,9 @@ public:
 
   /// Whether this POD's record has been written on every incoming path
   bool checkWritten(mlir::Value pod, llvm::StringRef recordName) const;
+
+  /// Whether this array element has been written on every incoming path
+  bool checkWritten(mlir::Value array, mlir::ValueRange indices) const;
 };
 
 /// Tracks possible overwrites and definite writes per struct SSA value and member, as well as

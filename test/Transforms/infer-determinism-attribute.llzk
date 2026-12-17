@@ -108,6 +108,23 @@ module attributes {llzk.lang} {
     function.return %result : !felt.type
   }
 
+  function.def @initialized_array_element(%x: !felt.type) -> !felt.type {
+    %zero = arith.constant 0 : index
+    %array = array.new : !array.type<2 x !felt.type>
+    array.write %array[%zero] = %x : !array.type<2 x !felt.type>, !felt.type
+    %result = array.read %array[%zero] : !array.type<2 x !felt.type>, !felt.type
+    function.return %result : !felt.type
+  }
+
+  function.def @uninitialized_array_element(%x: !felt.type) -> !felt.type {
+    %zero = arith.constant 0 : index
+    %one = arith.constant 1 : index
+    %array = array.new : !array.type<2 x !felt.type>
+    array.write %array[%zero] = %x : !array.type<2 x !felt.type>, !felt.type
+    %result = array.read %array[%one] : !array.type<2 x !felt.type>, !felt.type
+    function.return %result : !felt.type
+  }
+
   // Otherwise deterministic arithmetic does not make a call to a nondeterministic
   // function deterministic.
   function.def @nondeterministic_call(%x: !felt.type) -> !felt.type {
@@ -207,6 +224,23 @@ module attributes {llzk.lang} {
 // CHECK-NEXT:      %[[VAL_1:[0-9a-zA-Z_.-]+]] = pod.new { @foo = %[[VAL_0]] }  : <[@foo: !felt.type]>
 // CHECK-NEXT:      %[[VAL_2:[0-9a-zA-Z_.-]+]] = pod.read %[[VAL_1]][@foo] : <[@foo: !felt.type]>, !felt.type
 // CHECK-NEXT:      function.return %[[VAL_2]] : !felt.type
+// CHECK-NEXT:    }
+// CHECK-LABEL:   function.def @initialized_array_element(
+// CHECK-SAME:                                            %[[VAL_0:[0-9a-zA-Z_.-]+]]: !felt.type) -> !felt.type attributes {function.deterministic} {
+// CHECK-NEXT:      %[[VAL_1:[0-9a-zA-Z_.-]+]] = arith.constant 0 : index
+// CHECK-NEXT:      %[[VAL_2:[0-9a-zA-Z_.-]+]] = array.new  : <2 x !felt.type>
+// CHECK-NEXT:      array.write %[[VAL_2]]{{\[}}%[[VAL_1]]] = %[[VAL_0]] : <2 x !felt.type>, !felt.type
+// CHECK-NEXT:      %[[VAL_3:[0-9a-zA-Z_.-]+]] = array.read %[[VAL_2]]{{\[}}%[[VAL_1]]] : <2 x !felt.type>, !felt.type
+// CHECK-NEXT:      function.return %[[VAL_3]] : !felt.type
+// CHECK-NEXT:    }
+// CHECK-LABEL:   function.def @uninitialized_array_element(
+// CHECK-SAME:                                              %[[VAL_0:[0-9a-zA-Z_.-]+]]: !felt.type) -> !felt.type {
+// CHECK-NEXT:      %[[VAL_1:[0-9a-zA-Z_.-]+]] = arith.constant 0 : index
+// CHECK-NEXT:      %[[VAL_2:[0-9a-zA-Z_.-]+]] = arith.constant 1 : index
+// CHECK-NEXT:      %[[VAL_3:[0-9a-zA-Z_.-]+]] = array.new  : <2 x !felt.type>
+// CHECK-NEXT:      array.write %[[VAL_3]]{{\[}}%[[VAL_1]]] = %[[VAL_0]] : <2 x !felt.type>, !felt.type
+// CHECK-NEXT:      %[[VAL_4:[0-9a-zA-Z_.-]+]] = array.read %[[VAL_3]]{{\[}}%[[VAL_2]]] : <2 x !felt.type>, !felt.type
+// CHECK-NEXT:      function.return %[[VAL_4]] : !felt.type
 // CHECK-NEXT:    }
 // CHECK-NEXT:    function.def @nondeterministic_call(%[[VAL_38:[0-9a-zA-Z_.-]+]]: !felt.type) -> !felt.type {
 // CHECK-NEXT:      %[[VAL_39:[0-9a-zA-Z_.-]+]] = function.call @mutable_global_unmarked() : () -> !felt.type

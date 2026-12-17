@@ -10,13 +10,22 @@
 #include "llzk/Analysis/MemberOverwriteAnalysis.h"
 
 #include "llzk/Analysis/AnalysisUtil.h"
+#include "llzk/Analysis/SourceRef.h"
+#include "llzk/Dialect/Array/IR/Ops.h"
+#include "llzk/Dialect/Felt/IR/Ops.h"
 #include "llzk/Dialect/Function/IR/Ops.h"
 #include "llzk/Dialect/POD/IR/Attrs.h"
 #include "llzk/Dialect/POD/IR/Ops.h"
+#include "llzk/Dialect/Shared/ConstantValue.h"
 #include "llzk/Dialect/Struct/IR/Ops.h"
+
+#include <mlir/Analysis/DataFlowFramework.h>
+#include <mlir/Dialect/Arith/IR/Arith.h>
+#include <mlir/IR/BuiltinAttributes.h>
 
 #include <llvm/ADT/TypeSwitch.h>
 #include <llvm/Support/Debug.h>
+#include <llvm/Support/LogicalResult.h>
 
 #define DEBUG_TYPE "member-overwrite-analysis"
 
@@ -54,6 +63,23 @@ mlir::ChangeResult WriteLattice::visit(pod::WritePodOp write) {
   return ChangeResult {podMustWrites.insert(name)};
 }
 
+mlir::ChangeResult WriteLattice::visit(array::WriteArrayOp write) {
+  SmallVector<ArrayIndex> indices;
+
+  for (auto idx : write.getIndices()) {
+    auto constIdx = getConstantValue(idx);
+    if (llvm::succeeded(constIdx)) {
+      indices.push_back({*constIdx});
+    } else {
+      // Could be a bit more precise here; e.g. if `idx` comes from a loop induction variable we
+      // could add concrete entries for the entire iteration space
+      indices.push_back({idx});
+    }
+  }
+
+  return ChangeResult {arrayMustWrites.insert(ArrayElement {write.getArrRef(), indices})};
+}
+
 void WriteLattice::visit(pod::NewPodOp alloc) {
   // Clear all records
   auto podType = alloc.getType();
@@ -89,6 +115,7 @@ ChangeResult WriteLattice::join(const AbstractDenseLattice &other) {
   // "Intersect" the mustWrites
   changed |= memberMustWrites.intersect(rhs->memberMustWrites);
   changed |= podMustWrites.intersect(rhs->podMustWrites);
+  changed |= arrayMustWrites.intersect(rhs->arrayMustWrites);
 
   return ChangeResult {changed};
 }
@@ -122,6 +149,20 @@ bool WriteLattice::checkWritten(Value pod, StringRef recordName) const {
   return podMustWrites.contains({pod, recordName});
 }
 
+bool WriteLattice::checkWritten(mlir::Value array, mlir::ValueRange indices) const {
+  SmallVector<ArrayIndex> constIndices;
+  for (auto idx : indices) {
+    auto constIdx = getConstantValue(idx);
+    if (succeeded(constIdx)) {
+      constIndices.push_back({*constIdx});
+    } else {
+      constIndices.push_back({idx});
+    }
+  }
+
+  return arrayMustWrites.contains({array, constIndices});
+}
+
 void WriteLattice::print(llvm::raw_ostream &os) const { os << *this << '\n'; }
 
 LogicalResult MemberWriteAnalysis::visitOperation(
@@ -135,6 +176,9 @@ LogicalResult MemberWriteAnalysis::visitOperation(
     result |= after->visit(write);
   }
   if (auto write = dyn_cast<pod::WritePodOp>(op)) {
+    result |= after->visit(write);
+  }
+  if (auto write = dyn_cast<array::WriteArrayOp>(op)) {
     result |= after->visit(write);
   }
   if (auto podAlloc = dyn_cast<pod::NewPodOp>(op)) {

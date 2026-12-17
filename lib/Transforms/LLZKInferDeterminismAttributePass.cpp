@@ -16,6 +16,7 @@
 #include "llzk/Analysis/CallGraph.h"
 #include "llzk/Analysis/CallGraphAnalyses.h"
 #include "llzk/Analysis/MemberOverwriteAnalysis.h"
+#include "llzk/Dialect/Array/IR/Ops.h"
 #include "llzk/Dialect/Function/IR/Attrs.h"
 #include "llzk/Dialect/Function/IR/Ops.h"
 #include "llzk/Dialect/Global/IR/Ops.h"
@@ -63,6 +64,11 @@ bool isInitialized(pod::ReadPodOp read, mlir::DataFlowSolver &solver) {
   return state && state->checkWritten(read.getPodRef(), read.getRecordName());
 }
 
+bool isInitialized(array::ReadArrayOp read, mlir::DataFlowSolver &solver) {
+  const auto *state = solver.lookupState<WriteLattice>(solver.getProgramPointBefore(read));
+  return state && state->checkWritten(read.getArrRef(), read.getIndices());
+}
+
 bool isLocalRead(component::MemberReadOp read) {
   auto component = read.getComponent();
   if (auto nestedRead = component.getDefiningOp<component::MemberReadOp>()) {
@@ -99,7 +105,13 @@ bool isNondeterministicOp(
   }
   if (auto podRead = dyn_cast<pod::ReadPodOp>(op)) {
     if (!isInitialized(podRead, solver)) {
-      reporter("uninitialized POD member read");
+      reporter("uninitialized POD record read");
+      return true;
+    }
+  }
+  if (auto arrRead = dyn_cast<array::ReadArrayOp>(op)) {
+    if (!isInitialized(arrRead, solver)) {
+      reporter("possible uninitialized array element read");
       return true;
     }
   }
