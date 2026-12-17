@@ -42,6 +42,9 @@ using namespace llzk;
 // Bitwidth of `index` for instantiating SMT variables
 constexpr int INDEX_WIDTH = 64;
 
+// Value of `product_source` on ops that result from fusing a "compute" op with a "constrain" op
+constexpr char ATTR_FUSED[] = "fused";
+
 static inline bool isConstOrStructParam(Value val) {
   // TODO: doing arithmetic over constants should also be fine?
   return llvm::isa<arith::ConstantIndexOp, polymorphic::ConstReadOp, felt::FeltConstantOp>(
@@ -140,13 +143,17 @@ canPrepareForFusion(scf::ForOp witnessLoop, scf::ForOp constraintLoop) {
 
   SmallVector<Operation *> opsToSink;
   for (auto *op = witnessLoop->getNextNode(); op != constraintLoop; op = op->getNextNode()) {
-    if (op->getAttrOfType<StringAttr>(PRODUCT_SOURCE) == "fused") {
+    auto productSource = op->getAttrOfType<StringAttr>(PRODUCT_SOURCE);
+    if (!productSource || productSource == ATTR_FUSED) {
       // "fused" means "compute" + "constrain". Conservatively, a "compute" op we want to sink can't
       // be sunk if it also has "constrain" since we need to preserve the relative orders within
-      // compute/constrain
+      // compute/constrain.
+      //
+      // Ops without a source are calls to a child's @product that replace an aligned pair of calls.
+      // TODO: sink these if no constraint up to the end of `constraintLoop` reads the child.
       return failure();
     }
-    if (op->getAttrOfType<StringAttr>(PRODUCT_SOURCE) == FUNC_NAME_COMPUTE) {
+    if (productSource == FUNC_NAME_COMPUTE) {
       opsToSink.push_back(op);
     }
   }
@@ -204,7 +211,7 @@ static LogicalResult fuseMatchingLoopPairs(Region &body, MLIRContext *context) {
       continue;
     }
     auto fusedLoop = fuseIndependentSiblingForLoops(w, c, rewriter);
-    fusedLoop->setAttr(PRODUCT_SOURCE, rewriter.getAttr<StringAttr>("fused"));
+    fusedLoop->setAttr(PRODUCT_SOURCE, rewriter.getAttr<StringAttr>(ATTR_FUSED));
     // ...and recurse to fuse nested loops
     if (failed(fuseMatchingLoopPairs(fusedLoop.getBodyRegion(), context))) {
       return failure();
