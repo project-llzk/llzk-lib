@@ -236,7 +236,7 @@ UnreducedInterval Interval::toUnreduced() const {
     // This matches the definition provided by UnreducedInterval::width().
     return UnreducedInterval(field.get().one(), field.get().zero());
   }
-  if (isEntire()) {
+  if (isEntire() || isTypeF()) {
     return UnreducedInterval(field.get().zero(), field.get().maxVal());
   }
   return UnreducedInterval(a, b);
@@ -269,6 +269,13 @@ Interval Interval::join(const Interval &rhs) const {
     return lhs;
   }
   if (lhs.isDegenerate() || rhs.isDegenerate()) {
+    // A wrapped interval has reversed unsigned endpoints. Join both operands
+    // in the signed range where the interval is contiguous.
+    if (lhs.isTypeF() || rhs.isTypeF()) {
+      const auto &wrapped = lhs.isTypeF() ? lhs : rhs;
+      const auto value = f.toSigned(lhs.isDegenerate() ? lhs.a : rhs.a);
+      return wrapped.firstUnreduced().doUnion(UnreducedInterval(value, value)).reduce(f);
+    }
     return lhs.toUnreduced().doUnion(rhs.toUnreduced()).reduce(f);
   }
 
@@ -328,15 +335,15 @@ Interval Interval::intersect(const Interval &rhs) const {
   if (rhs.isEntire()) {
     return lhs;
   }
-  if (lhs.isDegenerate() && rhs.isDegenerate()) {
-    // These must not be equal
-    return Interval::Empty(f);
-  }
   if (lhs.isDegenerate()) {
-    return Interval::TypeA(f, lhs.a, lhs.a).intersect(rhs);
+    // A wrapped interval contains both tails of the unsigned field range.
+    const bool aboveLower = rhs.a <= lhs.a;
+    const bool belowUpper = lhs.a <= rhs.b;
+    const bool contains = rhs.isTypeF() ? aboveLower || belowUpper : aboveLower && belowUpper;
+    return contains ? lhs : Interval::Empty(f);
   }
   if (rhs.isDegenerate()) {
-    return Interval::TypeA(f, rhs.a, rhs.a).intersect(lhs);
+    return rhs.intersect(lhs);
   }
 
   // More complex cases
@@ -429,17 +436,14 @@ Interval Interval::difference(const Interval &other) const {
     // else b == intersection.b
     return UnreducedInterval(a, intersection.a - f.one()).reduce(f);
   }
-  // - Mixed internal/external cases. We flip the comparison
-  if (isTypeF()) {
-    if (a != intersection.b && b != intersection.a) {
-      return *this;
+  // Trim a singleton endpoint where the wrapped interval is contiguous.
+  if (isTypeF() && intersection.isDegenerate()) {
+    if (a == intersection.a) {
+      return UnreducedInterval(a - f.prime() + f.one(), b).reduce(f);
     }
-    // Otherwise, remove the intersection and reduce
-    if (a == intersection.b) {
-      return UnreducedInterval(intersection.a + f.one(), b).reduce(f);
+    if (b == intersection.b) {
+      return UnreducedInterval(a - f.prime(), b - f.one()).reduce(f);
     }
-    // else b == intersection.a
-    return UnreducedInterval(a, intersection.b - f.one()).reduce(f);
   }
 
   // In cases we don't know how to handle, we over-approximate and return
@@ -707,18 +711,7 @@ Interval operator>>(const Interval &lhs, const Interval &rhs) {
   return Interval::Entire(f);
 }
 
-DynamicAPInt Interval::width() const {
-  switch (ty) {
-  case Type::Empty:
-    return field.get().zero();
-  case Type::Degenerate:
-    return field.get().one();
-  case Type::Entire:
-    return field.get().prime();
-  default:
-    return field.get().reduce(toUnreduced().width());
-  }
-}
+DynamicAPInt Interval::width() const { return firstUnreduced().width(); }
 
 Interval boolAnd(const Interval &lhs, const Interval &rhs) {
   ensure(

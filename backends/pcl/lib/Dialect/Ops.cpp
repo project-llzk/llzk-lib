@@ -273,8 +273,8 @@ OpFoldResult MulOp::fold(FoldAdaptor adaptor) {
   }, [](auto &value, auto) { return value == 1; }, [](auto &value, auto) { return value == 0; });
 }
 
-void MulOp::getCanonicalizationPatterns(RewritePatternSet &patterns, MLIRContext *context) {
-  patterns.add<RewriteXTimesMinus1ToNegX>(context);
+void MulOp::getCanonicalizationPatterns(RewritePatternSet &results, MLIRContext *context) {
+  results.add<RewriteXTimesMinus1ToNegX>(context);
 }
 
 //===----------------------------------------------------------------------===//
@@ -293,8 +293,8 @@ OpFoldResult NegOp::fold(FoldAdaptor adaptor) {
   return prime->reduce(-attr.getValue());
 }
 
-void NegOp::getCanonicalizationPatterns(RewritePatternSet &patterns, MLIRContext *context) {
-  patterns.add<FoldDoubleNeg<NegOp>>(context);
+void NegOp::getCanonicalizationPatterns(RewritePatternSet &results, MLIRContext *context) {
+  results.add<FoldDoubleNeg<NegOp>>(context);
 }
 
 //===----------------------------------------------------------------------===//
@@ -328,8 +328,8 @@ private:
 
 } // namespace
 
-void SubOp::getCanonicalizationPatterns(RewritePatternSet &patterns, MLIRContext *context) {
-  patterns.add<ZeroMinusXToNegX>(context);
+void SubOp::getCanonicalizationPatterns(RewritePatternSet &results, MLIRContext *context) {
+  results.add<ZeroMinusXToNegX>(context);
 }
 
 OpFoldResult SubOp::fold(FoldAdaptor adaptor) {
@@ -555,8 +555,8 @@ OpFoldResult CmpEqOp::fold(FoldAdaptor adaptor) {
   return foldCmpOp(*this, adaptor, [](const auto &lhs, const auto &rhs) { return lhs == rhs; });
 }
 
-void CmpEqOp::getCanonicalizationPatterns(RewritePatternSet &patterns, MLIRContext *context) {
-  patterns.add<FoldEqBoolean, FoldEqOfNegations, FoldEqOfZeroAndSum, FoldEqOfZeroAndSub>(context);
+void CmpEqOp::getCanonicalizationPatterns(RewritePatternSet &results, MLIRContext *context) {
+  results.add<FoldEqBoolean, FoldEqOfNegations, FoldEqOfZeroAndSum, FoldEqOfZeroAndSub>(context);
 }
 
 //===----------------------------------------------------------------------===//
@@ -676,8 +676,8 @@ OpFoldResult NotOp::fold(FoldAdaptor adaptor) {
   return BoolAttr::get(getContext(), !attr.getValue());
 }
 
-void NotOp::getCanonicalizationPatterns(RewritePatternSet &patterns, MLIRContext *context) {
-  patterns.add<FoldDoubleNeg<NotOp>>(context);
+void NotOp::getCanonicalizationPatterns(RewritePatternSet &results, MLIRContext *context) {
+  results.add<FoldDoubleNeg<NotOp>>(context);
 }
 
 //===----------------------------------------------------------------------===//
@@ -737,14 +737,14 @@ void addAssertLikeCanonicalizationPatterns(RewritePatternSet &patterns, MLIRCont
 // AssertOp
 //===----------------------------------------------------------------------===//
 
-void AssertOp::getCanonicalizationPatterns(RewritePatternSet &patterns, MLIRContext *context) {
-  addAssertLikeCanonicalizationPatterns<AssertOp>(patterns, context);
+void AssertOp::getCanonicalizationPatterns(RewritePatternSet &results, MLIRContext *context) {
+  addAssertLikeCanonicalizationPatterns<AssertOp>(results, context);
 }
 
 //===----------------------------------------------------------------------===//
 // PostOp
 //===----------------------------------------------------------------------===//
 
-void PostOp::getCanonicalizationPatterns(RewritePatternSet &patterns, MLIRContext *context) {
-  addAssertLikeCanonicalizationPatterns<PostOp>(patterns, context);
+void PostOp::getCanonicalizationPatterns(RewritePatternSet &results, MLIRContext *context) {
+  addAssertLikeCanonicalizationPatterns<PostOp>(results, context);
 }
