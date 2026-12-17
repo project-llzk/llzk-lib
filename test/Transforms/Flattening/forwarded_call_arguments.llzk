@@ -1,7 +1,10 @@
 // RUN: llzk-opt %s --llzk-flatten | FileCheck %s
 
-// The inner signature cannot infer @N. Forward both a known parameter and
-// a folded expression before the cloned function leaves the template scope.
+// @N does not appear in @read's signature, so it cannot be inferred
+// from the call's operand or result types. When instantiating @forward
+// with @M = 7, flattening must substitute both the template parameter
+// @M and the evaluated template expression @Next into the nested
+// calls, producing @read<[7]> and @read<[8]>, respectively.
 module attributes {llzk.lang} {
   poly.template @Inner {
     poly.param @N : index
