@@ -14,7 +14,7 @@
 #include "llzk/Analysis/SparseAnalysis.h"
 #include "llzk/Util/ErrorHelper.h"
 
-#include <mlir/Analysis/DataFlow/DenseAnalysis.h>
+#include <mlir/Analysis/DataFlowFramework.h>
 
 #include <llvm/ADT/DenseMap.h>
 #include <llvm/ADT/PointerUnion.h>
