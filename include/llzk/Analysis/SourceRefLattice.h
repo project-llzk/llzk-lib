@@ -14,6 +14,7 @@
 #include "llzk/Analysis/SparseAnalysis.h"
 #include "llzk/Util/ErrorHelper.h"
 
+#include <mlir/Analysis/DataFlow/ConstantPropagationAnalysis.h>
 #include <mlir/Analysis/DataFlow/DenseAnalysis.h>
 
 #include <llvm/ADT/DenseMap.h>
@@ -60,27 +61,10 @@ public:
   // Create an empty array of the given shape.
   explicit SourceRefLatticeValue(mlir::ArrayRef<int64_t> shape) : Base(shape) {}
 
+  /// Return the sole dependency. A constant dependency can differ from the computed SSA value.
   const SourceRef &getSingleValue() const {
     ensure(isSingleValue(), "not a single value");
     return *getScalarValue().begin();
-  }
-
-  /// Return the numeric value of a single constant reference, or failure otherwise.
-  /// Fieldless felt constants fail until an analysis field is supplied.
-  mlir::FailureOr<llvm::DynamicAPInt> getConstantValue() const {
-    if (isSingleValue()) {
-      return getSingleValue().getConstantValue();
-    }
-    return mlir::failure();
-  }
-
-  /// Return a single constant reference's value using the supplied analysis field.
-  /// Uses SourceRef::getConstantValue semantics; fails unless there is one constant reference.
-  mlir::FailureOr<llvm::DynamicAPInt> getConstantValue(const Field &field) const {
-    if (isSingleValue()) {
-      return getSingleValue().getConstantValue(field);
-    }
-    return mlir::failure();
   }
 
   /// Return the dimensions of this array-shaped value.
@@ -167,6 +151,17 @@ SourceRef::Path getArrayAccessIndices(
     llvm::function_ref<mlir::FailureOr<llvm::DynamicAPInt>(mlir::Value)> getConstantIndex,
     llvm::function_ref<std::optional<SourceRefIndex::IndexRange>(mlir::Value)> getIndexRange =
         nullptr
+);
+
+using ConstantValueLattice = mlir::dataflow::Lattice<mlir::dataflow::ConstantValue>;
+
+/// Select coordinates from folded SSA values and the executable returns of defined calls.
+/// The optional field gives fieldless felt literals a representative for cast.toindex.
+SourceRef::Path getProvenArrayAccessIndices(
+    array::ArrayAccessOpInterface access,
+    llvm::function_ref<const ConstantValueLattice *(mlir::Value)> lookup,
+    llvm::function_ref<const mlir::dataflow::PredecessorState *(mlir::Operation *)> returnSites,
+    const Field *field = nullptr
 );
 
 using SourceRefRemappings = std::vector<std::pair<SourceRef, SourceRefLatticeValue>>;
