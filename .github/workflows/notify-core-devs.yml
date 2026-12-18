@@ -53,7 +53,16 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     concurrency:
-      group: llzk-notify-core-devs
+      # Group concurrent runs by PR number, else fallback to commit sha or just "scan" for chron
+      # runs. The 'eyes' reaction added on the codex approval comment guards against duplicate
+      # sends if full repo scans or fork runs overlap PR jobs.
+      group: llzk-notify-core-devs-${{
+          github.event.issue.number ||
+          inputs.pr_number ||
+          github.event.workflow_run.pull_requests[0].number ||
+          github.event.workflow_run.head_sha ||
+          'scan'
+        }}
       queue: max
     steps:
       # This job has write access and a secret. Never check out or execute PR code.
