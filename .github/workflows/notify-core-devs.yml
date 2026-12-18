@@ -53,7 +53,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     concurrency:
-      # The reaction guards against duplicate sends when scans or fork runs overlap PR jobs.
+      # Group concurrent runs by PR number, else fallback to commit sha or just "scan" for chron
+      # runs. The 'eyes' reaction added on the codex approval comment guards against duplicate
+      # sends if full repo scans or fork runs overlap PR jobs.
       group: llzk-notify-core-devs-${{
           github.event.issue.number ||
           inputs.pr_number ||
