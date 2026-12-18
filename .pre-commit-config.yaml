@@ -23,3 +23,15 @@ repos:
           - --version=23.1.3
           - --compile-commands=build
           - --jobs=2
+  - repo: https://github.com/hukkin/mdformat
+    rev: 1.0.0
+    hooks:
+      - id: mdformat
+        stages: [pre-push]
+        # The wrapper formats text in memory without filenames, so mdformat's CLI exclusions don't apply.
+        exclude: '^CHANGELOG\.md$'
+        # Preserve Doxygen commands and links while formatting the documentation.
+        entry: python scripts/format_markdown.py
+        additional_dependencies:
+          - mdformat-gfm==1.0.0
+          - mdformat-gfm-alerts==2.1.0
