@@ -12,6 +12,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import mdformat
+from markdown_it import MarkdownIt
 
 if sys.version_info >= (3, 11):
     import tomllib
@@ -35,19 +36,22 @@ LINE_DIRECTIVE = (
 # Protect the TeX between paired delimiters before matching individual commands.
 DISPLAY_FORMULA = r"[\\@]f(?:\[[\s\S]*?[\\@]f\]|\{[\s\S]*?[\\@]f\})"
 
+# A directive can start a list item or a block quote, including nested ones.
+BLOCK_PREFIX = r"[ \t]*(?:>[ \t]*|(?:[-+*]|[0-9]{1,9}[.)])[ \t]+)*"
+
 # Use block markers for standalone displays and inline markers within prose.
 # Hide the space in [text](\ref target) so mdformat recognizes it as a link.
 DOXYGEN = re.compile(
-    r"^(?P<indent>[ \t]*)(?:[\\@](?:start)?"
+    rf"^(?P<prefix>{BLOCK_PREFIX})(?:[\\@](?:start)?"
     r"(?P<kind>verbatim|code|dot|msc|uml|(?:html|latex|man|rtf|xml|docbook)only)\b"
-    r"[\s\S]*?^[ \t]*[\\@]end(?P=kind)\b.*"
+    rf"[\s\S]*?^{BLOCK_PREFIX}[\\@]end(?P=kind)\b.*"
     rf"|{LINE_DIRECTIVE}(?:\n[ \t]*{LINE_DIRECTIVE})*"
     rf"|{DISPLAY_FORMULA}[ \t]*)"
     r"|[\\@]f\$[\s\S]*?[\\@]f\$"
     r"|[\\@]f\([\s\S]*?[\\@]f\)"
     rf"|{DISPLAY_FORMULA}"
     r"|(?<=\]\()[\\@](?:ref|subpage)[ \t]+[^)\n]+(?=\))"
-    r"|\\+[A-Za-z]+",
+    r"|\\+(?:@|[A-Za-z]+)",
     re.MULTILINE,
 )
 
@@ -55,26 +59,50 @@ DOXYGEN = re.compile(
 def format_markdown(source: str, *, doxygen: bool) -> str:
     """Format GitHub Markdown, preserving Doxygen syntax in documentation files."""
     commands = {}
+    deep_markers = set()
 
     def protect(match: re.Match[str]) -> str:
         """Keep block markers on their own lines and inline markers valid in URLs."""
         marker = f"mdformatdoxygen{len(commands)}x"
         while marker in source:
             marker += "x"
-        indent = match["indent"]
-        if indent is not None and source[match.end():match.end() + 1] in ("", "\r", "\n"):
-            # Keep the marker in its list. Four columns would start a Markdown
-            # code block, so restore the exact indentation with the directive.
+        prefix = match["prefix"]
+        if prefix is not None and source[match.end():match.end() + 1] in ("", "\r", "\n"):
             marker = f"<!--{marker}-->"
-            commands[rf"^[ \t]*{marker}"] = match[0]
-            return indent.expandtabs(4)[:3] + marker
+            if prefix.strip():
+                # Leave the list or quote marker visible to the Markdown parser.
+                commands[marker] = match[0][len(prefix):]
+            else:
+                commands[rf"^(?P<indent>[ \t]*){marker}"] = match[0]
+                if len(prefix.expandtabs(4)) >= 4:
+                    deep_markers.add(marker)
+            return prefix + marker
         commands[marker] = match[0]
         return marker
 
+    def restore(match: re.Match[str], command: str) -> str:
+        """Follow changes in list indentation without reflowing the block body."""
+        indent = match.groupdict().get("indent")
+        if not indent:
+            return command
+        original = re.match(r"[ \t]*", command)[0]
+        return re.sub(rf"^{original}", indent, command, flags=re.MULTILINE)
+
     masked = DOXYGEN.sub(protect, source) if doxygen else source
+    if deep_markers:
+        # Four columns can be list indentation or an indented code block.
+        # Only outdent markers that Markdown didn't recognize as HTML blocks.
+        for token in MarkdownIt().parse(masked):
+            if token.type == "html_block":
+                deep_markers.discard(token.content.strip())
+        for marker in deep_markers:
+            masked = re.sub(rf"^[ \t]+{marker}", marker, masked, flags=re.MULTILINE)
+
     formatted = mdformat.text(masked, extensions=["gfm", "gfm_alerts"], options=OPTIONS)
     for pattern, command in commands.items():
-        formatted, count = re.subn(pattern, lambda _: command, formatted, flags=re.MULTILINE)
+        formatted, count = re.subn(
+            pattern, lambda match: restore(match, command), formatted, flags=re.MULTILINE
+        )
         if count != 1:
             raise ValueError(f"Could not safely restore Doxygen command {command!r}")
     return formatted
