@@ -2933,7 +2933,7 @@ PodType</h3>
 <div class="fragment"><div class="line">!pod.type&lt;</div>
 <div class="line">  ::llvm::ArrayRef&lt;::llzk::pod::RecordAttr&gt;   # records</div>
 <div class="line">&gt;</div>
-</div><!-- fragment --><p>Contains a list of <span class="tt">RecordAttr</span> defining structure of a pod. The order of records in the pod matters and each record must have a unique name. It is possible to have a pod with no records.</p>
+</div><!-- fragment --><p>Contains a list of <span class="tt">RecordAttr</span> defining structure of a pod. The order of records in the pod matters and each record must have a unique name. Symbol references in each record type must resolve in the scope where the pod is used. It is possible to have a pod with no records.</p>
 <p>Two <span class="tt">PODType</span> types unify if they have the same record names, defined in the same order, and if the types of corresponding records unify.</p>
 <p>This type can be used in the <span class="tt">struct.member</span> op, and it can be declared as a column, in which case that annotation is also implied on the inner records (except those that cannot be column such as <span class="tt">string.type</span> records).</p>
 <div class="fragment"><div class="line">// Type with no records.</div>
