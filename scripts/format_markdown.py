@@ -44,6 +44,7 @@ DOXYGEN = re.compile(
     rf"|{LINE_DIRECTIVE}(?:\n[ \t]*{LINE_DIRECTIVE})*"
     rf"|{DISPLAY_FORMULA}[ \t]*)"
     r"|[\\@]f\$[\s\S]*?[\\@]f\$"
+    r"|[\\@]f\([\s\S]*?[\\@]f\)"
     rf"|{DISPLAY_FORMULA}"
     r"|(?<=\]\()[\\@](?:ref|subpage)[ \t]+[^)\n]+(?=\))"
     r"|\\+[A-Za-z]+",
