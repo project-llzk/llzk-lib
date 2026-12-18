@@ -27,6 +27,7 @@
 #include "llzk/Transforms/LLZKTransformationPasses.h"
 
 #include <mlir/Analysis/DataFlowFramework.h>
+#include <mlir/Dialect/Func/IR/FuncOps.h>
 #include <mlir/IR/Attributes.h>
 #include <mlir/IR/BuiltinAttributes.h>
 #include <mlir/IR/Diagnostics.h>
@@ -131,6 +132,12 @@ bool isNondeterministicOp(
       reporter("call to unresolved function");
       return true;
     }
+  }
+  if (auto callOp = dyn_cast<mlir::func::CallOp>(op)) {
+    // Non-LLZK functions can't be annotated deterministic, so we have to give up here. This can
+    // be improved by another pass inlining the function body first, if necessary
+    reporter("call to non-LLZK function");
+    return true;
   }
 
   return false;
