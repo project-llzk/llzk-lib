@@ -9,7 +9,10 @@
 
 #include "llzk/Util/DynamicAPIntHelper.h"
 
+#include "llzk/Dialect/Felt/IR/Ops.h"
 #include "llzk/Util/Compare.h"
+
+#include <mlir/Dialect/Arith/IR/Arith.h>
 
 #include <llvm/ADT/ArrayRef.h>
 #include <llvm/ADT/SmallString.h>
@@ -249,6 +252,19 @@ DynamicAPInt modInversePrime(const DynamicAPInt &f, const DynamicAPInt &p) {
   DynamicAPInt result = modExp(f, exp, p);
   assert(llvm::mod(f * result, p) == 1 && "inverse is incorrect");
   return result;
+}
+
+FailureOr<DynamicAPInt> getConstantValue(mlir::Value value) {
+  if (auto feltConst = value.getDefiningOp<felt::FeltConstantOp>()) {
+    return feltConst.getValue().getReducedValueOrRaw();
+  }
+  if (auto indexConst = value.getDefiningOp<mlir::arith::ConstantIndexOp>()) {
+    return toDynamicAPInt(cast<mlir::IntegerAttr>(indexConst.getValue()).getValue());
+  }
+  if (auto intConst = value.getDefiningOp<mlir::arith::ConstantIntOp>()) {
+    return toDynamicAPInt(cast<mlir::IntegerAttr>(intConst.getValue()).getValue());
+  }
+  return failure();
 }
 
 } // namespace llzk

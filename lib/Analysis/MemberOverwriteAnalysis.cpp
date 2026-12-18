@@ -10,11 +10,21 @@
 #include "llzk/Analysis/MemberOverwriteAnalysis.h"
 
 #include "llzk/Analysis/AnalysisUtil.h"
+#include "llzk/Dialect/Array/IR/Ops.h"
 #include "llzk/Dialect/Function/IR/Ops.h"
+#include "llzk/Dialect/POD/IR/Attrs.h"
+#include "llzk/Dialect/POD/IR/Ops.h"
+#include "llzk/Dialect/Shared/ConstantValue.h"
 #include "llzk/Dialect/Struct/IR/Ops.h"
 
+#include <mlir/Analysis/DataFlowFramework.h>
+#include <mlir/Dialect/Arith/IR/Arith.h>
+#include <mlir/IR/BuiltinAttributes.h>
+
+#include <llvm/ADT/STLExtras.h>
 #include <llvm/ADT/TypeSwitch.h>
 #include <llvm/Support/Debug.h>
+#include <llvm/Support/LogicalResult.h>
 
 #define DEBUG_TYPE "member-overwrite-analysis"
 
@@ -24,13 +34,13 @@ using namespace mlir::dataflow;
 namespace llzk {
 using namespace component;
 
-llvm::raw_ostream &operator<<(llvm::raw_ostream &os, const MemberOverwriteLattice &lat) {
-  os << lat.mustWrites;
+llvm::raw_ostream &operator<<(llvm::raw_ostream &os, const WriteLattice &lat) {
+  lat.memberMustWrites.print(os);
   return os;
 }
 
-ChangeResult MemberOverwriteLattice::record(MemberWriteOp write) {
-  auto name = write.getMemberName();
+ChangeResult WriteLattice::visit(MemberWriteOp write) {
+  StructMember name {write.getComponent(), write.getMemberName()};
 
   bool changed = false;
 
@@ -43,12 +53,99 @@ ChangeResult MemberOverwriteLattice::record(MemberWriteOp write) {
     changed = true;
   }
 
-  changed |= mustWrites.insert(name);
+  changed |= memberMustWrites.insert(name);
   return ChangeResult {changed};
 }
 
-ChangeResult MemberOverwriteLattice::join(const AbstractDenseLattice &other) {
-  const auto *rhs = dynamic_cast<const MemberOverwriteLattice *>(&other);
+mlir::ChangeResult WriteLattice::visit(pod::WritePodOp write) {
+  PodRecord name {write.getPodRef(), write.getRecordName()};
+  return ChangeResult {podMustWrites.insert(name)};
+}
+
+static inline SmallVector<ArrayIndex> getArrayIndices(ValueRange indices) {
+  SmallVector<ArrayIndex> result;
+  for (auto idx : indices) {
+    auto constant = getConstantValue(idx);
+    if (succeeded(constant)) {
+      result.push_back({*constant});
+    } else {
+      result.push_back({idx});
+    }
+  }
+  return result;
+}
+
+mlir::ChangeResult WriteLattice::visit(array::WriteArrayOp write) {
+  return ChangeResult {
+      arrayMustWrites.insert({write.getArrRef(), getArrayIndices(write.getIndices())})
+  };
+}
+
+mlir::ChangeResult WriteLattice::visit(array::InsertArrayOp insert) {
+  auto source = insert.getRvalue();
+  auto dest = insert.getArrRef();
+  // Where in `dest` the inserted slice lives
+  auto prefix = getArrayIndices(insert.getIndices());
+
+  // If the source is dynamically sized, just conservatively havoc everything in dest because we
+  // don't know what might be overwritten and what might be uninitialized
+  // (We could do better e.g. if the first N elements are guaranteed to be initialized then maybe
+  // its fine?)
+  bool copyWrites = source.getType().hasStaticShape();
+
+  llvm::DenseSet<ArrayElement> copied;
+  SmallVector<ArrayElement> overwritten;
+  arrayMustWrites.forEachPresent([&](const ArrayElement &element) {
+    const auto &[array, indices] = element;
+    if (array == source && copyWrites) {
+      // Propagate what we know about `source[k1, ...]` into `dest[n1, ..., k1, ...]`
+      auto target = prefix;
+      llvm::append_range(target, indices);
+      copied.insert({dest, std::move(target)});
+    }
+    if (array == dest) {
+      for (auto [lhs, rhs] : llvm::zip(prefix, indices)) {
+        if (std::holds_alternative<llvm::DynamicAPInt>(lhs.index) &&
+            std::holds_alternative<llvm::DynamicAPInt>(rhs.index) && lhs != rhs) {
+          // The entry we're visiting doesn't belong to the slice being written to write now, so
+          // ignore it
+          return;
+        }
+      }
+      // Otherwise, its being overwritten
+      overwritten.push_back(element);
+    }
+  });
+
+  bool changed = false;
+  // Something overwritten but not copied will just be deleted (defaulted to NO); something both
+  // overwritten and copied will be replaced by what the source array says about that element
+  for (const auto &element : overwritten) {
+    if (!copied.contains(element)) {
+      changed |= arrayMustWrites.remove(element);
+    }
+  }
+  for (const auto &element : copied) {
+    changed |= arrayMustWrites.insert(element);
+  }
+  return ChangeResult {changed};
+}
+
+void WriteLattice::visit(pod::NewPodOp alloc) {
+  // Clear all records
+  auto podType = alloc.getType();
+  for (auto record : podType.getRecords()) {
+    podMustWrites.remove({alloc.getResult(), record.getName().getValue()});
+  }
+
+  // Add back the ones that are initialized
+  for (auto [record, _] : alloc.getInitializedRecordValues()) {
+    podMustWrites.insert({alloc.getResult(), record});
+  }
+}
+
+ChangeResult WriteLattice::join(const AbstractDenseLattice &other) {
+  const auto *rhs = dynamic_cast<const WriteLattice *>(&other);
   ensure(rhs, "cannot join incomparable lattices");
 
   LLVM_DEBUG(
@@ -67,37 +164,78 @@ ChangeResult MemberOverwriteLattice::join(const AbstractDenseLattice &other) {
   changed |= overwrites.set_union(rhs->overwrites);
 
   // "Intersect" the mustWrites
-  changed |= mustWrites.intersect(rhs->mustWrites);
+  changed |= memberMustWrites.intersect(rhs->memberMustWrites);
+  changed |= podMustWrites.intersect(rhs->podMustWrites);
+  changed |= arrayMustWrites.intersect(rhs->arrayMustWrites);
 
   return ChangeResult {changed};
 }
 
-bool MemberOverwriteLattice::hasOverwrites() const { return !overwrites.empty(); }
+bool WriteLattice::hasOverwrites() const { return !overwrites.empty(); }
 
-llvm::SetVector<Overwrite> MemberOverwriteLattice::getOverwrites() const { return overwrites; }
+llvm::SetVector<Overwrite> WriteLattice::getOverwrites() const { return overwrites; }
 
-bool MemberOverwriteLattice::checkWritten(component::MemberDefOp memberDef) const {
-  return mustWrites.contains(memberDef.getSymName());
+void WriteLattice::entry() {
+  auto *parent = cast<ProgramPoint *>(getAnchor())->getBlock()->getParentOp();
+  auto func = dyn_cast<function::FuncDefOp>(parent);
+  if (!func) {
+    func = parent->getParentOfType<function::FuncDefOp>();
+  }
+  if (!func) {
+    return;
+  }
+  auto structDef = func->getParentOfType<StructDefOp>();
+  func.walk([&](CreateStructOp instance) {
+    for (auto member : structDef.getMemberDefs()) {
+      memberMustWrites.remove({instance.getResult(), member.getSymName()});
+    }
+  });
+
+  arrayMustWrites.setDefault(false);
 }
 
-void MemberOverwriteLattice::print(llvm::raw_ostream &os) const { os << *this << '\n'; }
+bool WriteLattice::checkWritten(Value instance, component::MemberDefOp memberDef) const {
+  return memberMustWrites.contains({instance, memberDef.getSymName()});
+}
 
-LogicalResult MemberOverwriteAnalysis::visitOperation(
-    Operation *op, const MemberOverwriteLattice &before, MemberOverwriteLattice *after
+bool WriteLattice::checkWritten(Value pod, StringRef recordName) const {
+  return podMustWrites.contains({pod, recordName});
+}
+
+bool WriteLattice::checkWritten(mlir::Value array, mlir::ValueRange indices) const {
+  return arrayMustWrites.contains({array, getArrayIndices(indices)});
+}
+
+void WriteLattice::print(llvm::raw_ostream &os) const { os << *this << '\n'; }
+
+LogicalResult MemberWriteAnalysis::visitOperation(
+    Operation *op, const WriteLattice &before, WriteLattice *after
 ) {
   ChangeResult result = after->join(before);
 
   LLVM_DEBUG(llvm::dbgs() << "Visiting operation: " << *op << ": " << before << '\n');
 
   if (auto write = dyn_cast<MemberWriteOp>(op)) {
-    result |= after->record(write);
+    result |= after->visit(write);
+  }
+  if (auto write = dyn_cast<pod::WritePodOp>(op)) {
+    result |= after->visit(write);
+  }
+  if (auto write = dyn_cast<array::WriteArrayOp>(op)) {
+    result |= after->visit(write);
+  }
+  if (auto insert = dyn_cast<array::InsertArrayOp>(op)) {
+    result |= after->visit(insert);
+  }
+  if (auto podAlloc = dyn_cast<pod::NewPodOp>(op)) {
+    after->visit(podAlloc);
   }
 
   propagateIfChanged(after, result);
   return success();
 }
 
-llvm::FailureOr<std::pair<llvm::SetVector<Overwrite>, FuzzySet>>
+llvm::FailureOr<std::pair<llvm::SetVector<Overwrite>, FuzzySet<StructMember>>>
 analyzeStruct(component::StructDefOp structDef) {
   function::FuncDefOp computeOrProductFunc = structDef.getComputeFuncOp();
   if (!computeOrProductFunc) {
@@ -106,7 +244,7 @@ analyzeStruct(component::StructDefOp structDef) {
 
   DataFlowSolver solver {DataFlowConfig {}.setInterprocedural(false)};
   llzk::dataflow::loadRequiredAnalyses(solver);
-  solver.load<MemberOverwriteAnalysis>();
+  solver.load<MemberWriteAnalysis>();
   if (failed(solver.initializeAndRun(computeOrProductFunc))) {
     return llvm::failure();
   }
@@ -119,9 +257,8 @@ analyzeStruct(component::StructDefOp structDef) {
   }
 
   auto *returnOp = funcBody.back().getTerminator();
-  const auto *lattice =
-      solver.lookupState<MemberOverwriteLattice>(solver.getProgramPointAfter(returnOp));
-  return {{lattice->getOverwrites(), lattice->mustWrites}};
+  const auto *lattice = solver.lookupState<WriteLattice>(solver.getProgramPointAfter(returnOp));
+  return {{lattice->getOverwrites(), lattice->memberMustWrites}};
 }
 
 } // namespace llzk
