@@ -25,6 +25,7 @@
 
 #include <mlir/Dialect/Arith/IR/Arith.h>
 #include <mlir/Dialect/SCF/IR/SCF.h>
+#include <mlir/IR/SymbolTable.h>
 #include <mlir/Parser/Parser.h>
 
 #include <llvm/ADT/DenseSet.h>
@@ -563,8 +564,10 @@ module attributes {llzk.lang} {
   auto read = *func.getOps<global::GlobalReadOp>().begin();
   auto ref = SourceRefLattice::getSourceRef(read.getResult());
   ASSERT_TRUE(succeeded(ref));
+  SymbolTableCollection tables;
   EXPECT_TRUE(ref->isRooted());
   EXPECT_FALSE(ref->isTemplateConstant());
+  EXPECT_TRUE(ref->isImmutableGlobal(tables));
 }
 
 TEST_F(SourceRefTests, ScfBlockArgumentsUseUnnamedFallback) {
