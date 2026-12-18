@@ -32,6 +32,7 @@ def LLZK_PODType
   let description = [{
     Contains a list of `RecordAttr` defining structure of a pod.
     The order of records in the pod matters and each record must have a unique name.
+    Symbol references in each record type must resolve in the scope where the pod is used.
     It is possible to have a pod with no records.
 
     Two `PODType` types unify if they have the same record names, defined in the

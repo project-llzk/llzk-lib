@@ -158,7 +158,10 @@ LogicalResult ProductAligner::alignCalls(FuncDefOp product) {
     return true;
   };
 
-  for (auto compute : computeCalls) {
+  // Matched calls are erased from `computeCalls` in the loop body, so only advance the iterator
+  // when nothing was erased.
+  for (const auto *it = computeCalls.begin(); it != computeCalls.end();) {
+    CallOp compute = *it;
     // If there is exactly one @compute that matches a given @constrain, we can align them
     auto matches = llvm::filter_to_vector(constrainCalls, [&](CallOp constrain) {
       return doCallsMatch(compute, constrain);
@@ -166,8 +169,10 @@ LogicalResult ProductAligner::alignCalls(FuncDefOp product) {
 
     if (matches.size() == 1) {
       alignedCalls.insert({compute, matches[0]});
-      computeCalls.remove(compute);
+      it = computeCalls.erase(it);
       constrainCalls.remove(matches[0]);
+    } else {
+      ++it;
     }
   }
 
