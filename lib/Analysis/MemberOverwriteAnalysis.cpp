@@ -139,6 +139,8 @@ void WriteLattice::entry() {
       memberMustWrites.remove({instance.getResult(), member.getSymName()});
     }
   });
+
+  arrayMustWrites.setDefault(false);
 }
 
 bool WriteLattice::checkWritten(Value instance, component::MemberDefOp memberDef) const {

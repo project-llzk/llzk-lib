@@ -125,6 +125,16 @@ module attributes {llzk.lang} {
     function.return %result : !felt.type
   }
 
+  function.def @control_flow_array(%x: !felt.type, %b: i1) -> !felt.type {
+    %zero = arith.constant 0 : index
+    %array = array.new : !array.type<1 x !felt.type>
+    scf.if %b {
+      array.write %array[%zero] = %x : !array.type<1 x !felt.type>, !felt.type
+    }
+    %result = array.read %array[%zero] : !array.type<1 x !felt.type>, !felt.type
+    function.return %result : !felt.type
+  }
+
   // Otherwise deterministic arithmetic does not make a call to a nondeterministic
   // function deterministic.
   function.def @nondeterministic_call(%x: !felt.type) -> !felt.type {
@@ -240,6 +250,15 @@ module attributes {llzk.lang} {
 // CHECK-NEXT:      %[[VAL_3:[0-9a-zA-Z_.-]+]] = array.new  : <2 x !felt.type>
 // CHECK-NEXT:      array.write %[[VAL_3]]{{\[}}%[[VAL_1]]] = %[[VAL_0]] : <2 x !felt.type>, !felt.type
 // CHECK-NEXT:      %[[VAL_4:[0-9a-zA-Z_.-]+]] = array.read %[[VAL_3]]{{\[}}%[[VAL_2]]] : <2 x !felt.type>, !felt.type
+// CHECK-NEXT:      function.return %[[VAL_4]] : !felt.type
+// CHECK-NEXT:    }
+// CHECK-NEXT:    function.def @control_flow_array(%[[VAL_0:[0-9a-zA-Z_.-]+]]: !felt.type, %[[VAL_1:[0-9a-zA-Z_.-]+]]: i1) -> !felt.type {
+// CHECK-NEXT:      %[[VAL_2:[0-9a-zA-Z_.-]+]] = arith.constant 0 : index
+// CHECK-NEXT:      %[[VAL_3:[0-9a-zA-Z_.-]+]] = array.new  : <1 x !felt.type>
+// CHECK-NEXT:      scf.if %[[VAL_1]] {
+// CHECK-NEXT:        array.write %[[VAL_3]]{{\[}}%[[VAL_2]]] = %[[VAL_0]] : <1 x !felt.type>, !felt.type
+// CHECK-NEXT:      }
+// CHECK-NEXT:      %[[VAL_4:[0-9a-zA-Z_.-]+]] = array.read %[[VAL_3]]{{\[}}%[[VAL_2]]] : <1 x !felt.type>, !felt.type
 // CHECK-NEXT:      function.return %[[VAL_4]] : !felt.type
 // CHECK-NEXT:    }
 // CHECK-NEXT:    function.def @nondeterministic_call(%[[VAL_38:[0-9a-zA-Z_.-]+]]: !felt.type) -> !felt.type {

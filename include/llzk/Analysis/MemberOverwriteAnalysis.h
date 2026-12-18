@@ -16,6 +16,7 @@
 #include <mlir/Analysis/DataFlow/DenseAnalysis.h>
 #include <mlir/Analysis/DataFlowFramework.h>
 
+#include <llvm/ADT/DenseSet.h>
 #include <llvm/ADT/DynamicAPInt.h>
 #include <llvm/ADT/SmallVector.h>
 #include <llvm/Support/Debug.h>
@@ -57,9 +58,12 @@ template <class KeyT> class FuzzySet {
 
   using Present = bool;
 
+  std::optional<Present> defaultValue = std::nullopt;
+
   llvm::DenseMap<KeyT, Present> isPresent;
   bool _value_is(KeyT key, Present present) const {
-    return isPresent.contains(key) && isPresent.at(key) == present;
+    return (isPresent.contains(key) && isPresent.at(key) == present) ||
+           (!isPresent.contains(key) && defaultValue.has_value() && present == *defaultValue);
   }
   bool _set_to(KeyT key, Present present) {
     bool changed = !_value_is(key, present);
@@ -68,6 +72,10 @@ template <class KeyT> class FuzzySet {
   }
 
 public:
+  FuzzySet() = default;
+
+  void setDefault(Present _defaultValue) { defaultValue = _defaultValue; }
+
   void print(llvm::raw_ostream &os) const {
     os << "[ ";
     for (auto [key, c] : isPresent) {
@@ -109,12 +117,22 @@ public:
     }
 
     for (auto key : allKeys) {
-      if (isPresent.contains(key) && other.isPresent.contains(key)) {
-        changed |= _set_to(key, isPresent.at(key) && other.isPresent.at(key));
-      } else if (other.isPresent.contains(key)) {
-        changed |= _set_to(key, other.isPresent.at(key));
+      if (doesNotContain(key) || other.doesNotContain(key)) {
+        changed |= _set_to(key, false);
+      } else if (contains(key) || other.contains(key)) {
+        // We know neither is NO in this branch
+        changed |= _set_to(key, true);
       }
     }
+
+    // Propagate default value
+    auto oldDefault = defaultValue;
+    if (!defaultValue.has_value()) {
+      defaultValue = other.defaultValue;
+    } else if (other.defaultValue.has_value()) {
+      defaultValue = *defaultValue && *other.defaultValue;
+    }
+    changed |= oldDefault != defaultValue;
 
     return changed;
   }
