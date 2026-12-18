@@ -23,14 +23,28 @@ DOC_DIR = ROOT / "doc"
 with (ROOT / ".mdformat.toml").open("rb") as config:
     OPTIONS = tomllib.load(config)
 
-# Match entire literal blocks before individual commands inside them.
-# Protect consecutive includes as a block so unwrapping keeps one per line.
+# These directives consume the rest of their line. Keep consecutive directives
+# together, including their indentation, without treating inline \ref as a block.
+LINE_DIRECTIVE = (
+    r"[\\@](?:mainpage|page|section|subsection|subsubsection|paragraph|par|anchor"
+    r"|tableofcontents|name|defgroup|addtogroup|weakgroup|ingroup"
+    r"|(?:dont|verb|html|latex|rtf|man|xml|docbook)?include|snippet|line|skip|skipline|until"
+    r"|image|dotfile|mscfile|diafile)\b.*"
+)
+
+# Protect the TeX between paired delimiters before matching individual commands.
+DISPLAY_FORMULA = r"[\\@]f(?:\[[\s\S]*?[\\@]f\]|\{[\s\S]*?[\\@]f\})"
+
+# Use block markers for standalone displays and inline markers within prose.
 # Hide the space in [text](\ref target) so mdformat recognizes it as a link.
 DOXYGEN = re.compile(
-    r"^(?P<block>[ \t]*[\\@](?:start)?"
+    r"^(?P<indent>[ \t]*)(?:[\\@](?:start)?"
     r"(?P<kind>verbatim|code|dot|msc|uml|(?:html|latex|man|rtf|xml|docbook)only)\b"
     r"[\s\S]*?^[ \t]*[\\@]end(?P=kind)\b.*"
-    r"|[\\@]include\b.*(?:\n[\\@]include\b.*)*)"
+    rf"|{LINE_DIRECTIVE}(?:\n[ \t]*{LINE_DIRECTIVE})*"
+    rf"|{DISPLAY_FORMULA}[ \t]*)"
+    r"|[\\@]f\$[\s\S]*?[\\@]f\$"
+    rf"|{DISPLAY_FORMULA}"
     r"|(?<=\]\()[\\@](?:ref|subpage)[ \t]+[^)\n]+(?=\))"
     r"|\\+[A-Za-z]+",
     re.MULTILINE,
@@ -46,17 +60,22 @@ def format_markdown(source: str, *, doxygen: bool) -> str:
         marker = f"mdformatdoxygen{len(commands)}x"
         while marker in source:
             marker += "x"
-        if match["block"]:
+        indent = match["indent"]
+        if indent is not None and source[match.end():match.end() + 1] in ("", "\r", "\n"):
+            # Keep the marker in its list. Four columns would start a Markdown
+            # code block, so restore the exact indentation with the directive.
             marker = f"<!--{marker}-->"
+            commands[rf"^[ \t]*{marker}"] = match[0]
+            return indent.expandtabs(4)[:3] + marker
         commands[marker] = match[0]
         return marker
 
     masked = DOXYGEN.sub(protect, source) if doxygen else source
     formatted = mdformat.text(masked, extensions=["gfm", "gfm_alerts"], options=OPTIONS)
-    for marker, command in commands.items():
-        if formatted.count(marker) != 1:
+    for pattern, command in commands.items():
+        formatted, count = re.subn(pattern, lambda _: command, formatted, flags=re.MULTILINE)
+        if count != 1:
             raise ValueError(f"Could not safely restore Doxygen command {command!r}")
-        formatted = formatted.replace(marker, command)
     return formatted
 
 
