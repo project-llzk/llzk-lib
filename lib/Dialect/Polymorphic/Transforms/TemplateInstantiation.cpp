@@ -619,8 +619,19 @@ Attribute TemplateTypeConverter::convertAttr(Attribute attr) const {
 }
 
 void convertCalleesInPlace(Operation *op, const DenseMap<Attribute, Attribute> &paramNameToValue) {
-  op->walk([&paramNameToValue](CallOp callOp) {
+  std::optional<TemplateTypeConverter> converter;
+  op->walk([&](CallOp callOp) {
     callOp.setCalleeAttr(convertCalleeSymRefs(callOp.getCalleeAttr(), paramNameToValue));
+    if (auto parameters = callOp.getTemplateParamsAttr()) {
+      if (!converter) {
+        converter.emplace(paramNameToValue);
+      }
+      SmallVector<Attribute> values;
+      for (Attribute parameter : parameters) {
+        values.push_back(converter->convertAttr(parameter));
+      }
+      callOp.setTemplateParamsAttr(ArrayAttr::get(callOp.getContext(), values));
+    }
   });
 }
 
