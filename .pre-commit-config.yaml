@@ -28,6 +28,9 @@ repos:
     hooks:
       - id: mdformat
         stages: [pre-push]
+        # Check the pushed tree once, even if its Markdown files aren't checked out.
+        always_run: true
+        require_serial: true
         # The wrapper formats text in memory without filenames, so mdformat's CLI exclusions don't apply.
         exclude: '^CHANGELOG\.md$'
         # Preserve Doxygen commands and links while formatting the documentation.

@@ -139,9 +139,9 @@ The repository uses [pre-commit](https://pre-commit.com/) to run [cpp-linter-hoo
 
 - On commit, `clang-format` formats staged C and C++ sources, headers, and TableGen files. If it modifies a file, review the diff, stage the changes, and retry the commit.
 - On push, `clang-tidy` checks changes to C and C++ sources and headers in the commits being pushed. If linting fails, Git blocks the push. Fix the reported issues, commit the fixes, and push again.
-- On push, `mdformat` formats Markdown files changed in the commits being pushed. If it edits a file, Git stops the push. Review the diff, commit the formatting changes, and push again.
+- On push, `mdformat` checks the committed versions of changed Markdown files and blocks the push if any need formatting. The hook edits a local file only when you push `HEAD` and the file matches the committed version. Review and commit the formatting fixes on the branch you are pushing, then push again.
 
-The repository's `.mdformat.toml` joins soft-wrapped lines within paragraphs and keeps numbered lists sequential. Use the `mdformat` hook to preserve GitHub alerts, tables, and task lists. Its wrapper, `scripts/format_markdown.py`, also protects Doxygen commands and links under `doc/`.
+The repository's `.mdformat.toml` joins soft-wrapped lines within paragraphs and keeps numbered lists sequential. Use the `mdformat` hook to preserve GitHub alerts, tables, and task lists. Its wrapper, `scripts/format_markdown.py`, also protects Doxygen commands, links, and literal blocks under `doc/`.
 
 Install both Git hooks once per clone. If you only installed the `pre-commit` hook, **rerun `pre-commit install`** to add the `pre-push` hook. The hooks download and cache any missing tools on first use.
 
