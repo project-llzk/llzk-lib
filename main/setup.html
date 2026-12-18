@@ -153,7 +153,8 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('setup.html',''
 </ul>
 </div>
 <div class="textblock"><p><a class="anchor" id="md_doc_2doxygen_201__setup"></a></p>
-<p>There are two options for setting up the environment:</p><ul>
+<p>There are two options for setting up the environment:</p>
+<ul>
 <li>Nix (recommended)</li>
 <li>manual (does not require Nix)</li>
 </ul>
@@ -166,7 +167,8 @@ Nix Setup</h1>
 <div class="fragment"><div class="line">nix develop</div>
 </div><!-- fragment --><p>Within the developer shell, run the following command to generate the CMake configuration:</p>
 <div class="fragment"><div class="line">phases=configurePhase genericBuild</div>
-</div><!-- fragment --><p> or (since v23.11) </p><div class="fragment"><div class="line">runPhase configurePhase</div>
+</div><!-- fragment --><p>or (since v23.11)</p>
+<div class="fragment"><div class="line">runPhase configurePhase</div>
 </div><!-- fragment --><p>By default, the developer shell is set up to build in debug mode. If you want to generate a release build, append <span class="tt">-DCMAKE_BUILD_TYPE=Release</span> to <span class="tt">cmakeFlags</span>:</p>
 <div class="fragment"><div class="line">phases=configurePhase cmakeFlags=&quot;$cmakeFlags -DCMAKE_BUILD_TYPE=Release&quot; genericBuild</div>
 </div><!-- fragment --><p>Notes:</p>
@@ -183,10 +185,12 @@ Manual Build Setup</h1>
 <li>Z3</li>
 <li>Clang 16 or higher (use the same compiler for both LLVM and LLZK repos)</li>
 </ul>
-<p>To optionally generate API documentation, you need:</p><ul>
+<p>To optionally generate API documentation, you need:</p>
+<ul>
 <li>Doxygen (tested on 1.10 and newer)</li>
 </ul>
-<p>To run tests, you also need:</p><ul>
+<p>To run tests, you also need:</p>
+<ul>
 <li>Python 3</li>
 <li>llvm-lit</li>
 <li>gtest</li>
@@ -253,12 +257,14 @@ Building with PCL</h1>
 </div><!-- fragment --><p>Use <span class="tt">-DLLZK_WITH_PCL=OFF</span> to disable the backend.</p>
 <h1 class="doxsection"><a class="anchor" id="formatting-hooks"></a>
 Formatting and linting hooks</h1>
-<p>The repository uses <a href="https://pre-commit.com/">pre-commit</a> and <a href="https://github.com/cpp-linter/cpp-linter-hooks">cpp-linter-hooks</a> to run two Git hooks.</p>
+<p>The repository uses <a href="https://pre-commit.com/">pre-commit</a> to run <a href="https://github.com/cpp-linter/cpp-linter-hooks">cpp-linter-hooks</a> and <a href="https://github.com/hukkin/mdformat">mdformat</a>.</p>
 <ul>
 <li>On commit, <span class="tt">clang-format</span> formats staged C and C++ sources, headers, and TableGen files. If it modifies a file, review the diff, stage the changes, and retry the commit.</li>
 <li>On push, <span class="tt">clang-tidy</span> checks changes to C and C++ sources and headers in the commits being pushed. If linting fails, Git blocks the push. Fix the reported issues, commit the fixes, and push again.</li>
+<li>On push, <span class="tt">mdformat</span> checks the committed versions of changed Markdown files and blocks the push if any need formatting. The hook edits a local file only when you push <span class="tt">HEAD</span> and the file matches the committed version. Review and commit the formatting fixes on the branch you are pushing, then push again.</li>
 </ul>
-<p>Install both hooks once per clone. If you already installed the <span class="tt">pre-commit</span> hook, <b>rerun <span class="tt">pre-commit install</span></b> from the repository root to add the <span class="tt">pre-push</span> hook. The hooks download and cache any missing tools on first use.</p>
+<p>The repository's <span class="tt">.mdformat.toml</span> joins soft-wrapped lines within paragraphs and keeps numbered lists sequential. Use the <span class="tt">mdformat</span> hook to preserve GitHub alerts, tables, and task lists. Its wrapper, <span class="tt">scripts/format_markdown.py</span>, also protects Doxygen commands, links, and literal blocks under <span class="tt">doc/</span>.</p>
+<p>Install both Git hooks once per clone. If you only installed the <span class="tt">pre-commit</span> hook, <b>rerun <span class="tt">pre-commit install</span></b> to add the <span class="tt">pre-push</span> hook. The hooks download and cache any missing tools on first use.</p>
 <p>The Nix development shell includes <span class="tt">pre-commit</span>. Use the shell to build, commit, and push. Run the following command from the repository root to install both hooks.</p>
 <div class="fragment"><div class="line">nix develop --command bash -c &quot;pre-commit install --install-hooks&quot;</div>
 </div><!-- fragment --><p>Without Nix, use Python 3.10 or newer to install <span class="tt">pre-commit</span> in a virtual environment, then install both hooks from the repository root.</p>
@@ -266,14 +272,16 @@ Formatting and linting hooks</h1>
 <div class="line">source ~/.venvs/llzk-pre-commit/bin/activate</div>
 <div class="line">python -m pip install pre-commit</div>
 <div class="line">pre-commit install --install-hooks</div>
-</div><!-- fragment --><p>Configuring CMake in <span class="tt">build/</span> generates <span class="tt">build/clang-tidy-includes.cfg</span> and <span class="tt">build/compile_commands.json</span>. The pre-push hook and CI use the former to locate source and generated headers for every enabled backend. To generate or refresh the TableGen headers without a full build, run <span class="tt">cmake --build build --target llzk-headers</span> from the root.</p>
-<p>To run either hook manually on staged files, use the corresponding command below. Add <span class="tt">--all-files</span> to check all matching tracked files. This can take several minutes with <span class="tt">clang-tidy</span>.</p>
+</div><!-- fragment --><p>Configuring CMake in <span class="tt">build/</span> generates <span class="tt">build/clang-tidy-includes.cfg</span> and <span class="tt">build/compile_commands.json</span>. The <span class="tt">clang-tidy</span> hook and CI use the former to locate source and generated headers for every enabled backend. To generate or refresh the TableGen headers without a full build, run <span class="tt">cmake --build build --target llzk-headers</span> from the root.</p>
+<p>To run a tool manually on staged files, use the corresponding command below. Add <span class="tt">--all-files</span> to process all matching tracked files. This can take several minutes with <span class="tt">clang-tidy</span>.</p>
 <div class="fragment"><div class="line">nix develop --command bash -c &quot;pre-commit run clang-format&quot;</div>
 <div class="line">nix develop --command bash -c &quot;pre-commit run clang-tidy --hook-stage pre-push&quot;</div>
+<div class="line">nix develop --command bash -c &quot;pre-commit run mdformat --hook-stage pre-push&quot;</div>
 </div><!-- fragment --><p>To lint the changes committed on your branch since it diverged from <span class="tt">origin/main</span>, specify the commit range.</p>
 <div class="fragment"><div class="line">nix develop --command bash -c &quot;pre-commit run clang-tidy --hook-stage pre-push --from-ref origin/main --to-ref HEAD&quot;</div>
 </div><!-- fragment --><p>Without Nix, run the <span class="tt">pre-commit</span> commands directly in the virtual environment.</p>
-<p>The hook revision (<span class="tt">rev</span>) and tool versions (<span class="tt">--version</span>) are pinned separately in <span class="tt">.pre-commit-config.yaml</span>. When upgrading LLVM, keep both tool versions aligned with the Nix tools used by CI. </p><div class="fragment"><div class="line">nix develop .#debugClang --command bash -c &quot;clang-format --version&quot;</div>
+<p>The <span class="tt">cpp-linter-hooks</span> revision (<span class="tt">rev</span>) and tool versions (<span class="tt">--version</span>) are pinned separately in <span class="tt">.pre-commit-config.yaml</span>. When upgrading LLVM, keep both tool versions aligned with the Nix tools used by CI.</p>
+<div class="fragment"><div class="line">nix develop .#debugClang --command bash -c &quot;clang-format --version&quot;</div>
 <div class="line">nix develop .#debugClang --command bash -c &quot;clang-tidy --version&quot;</div>
 </div><!-- fragment --><h1 class="doxsection"><a class="anchor" id="dev-workflow"></a>
 Development Workflow</h1>

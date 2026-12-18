@@ -234,7 +234,7 @@ Generate FileCheck directives</h3>
 <p>LLZK tests should have <span class="tt">// RUN:</span> on the first line(s) followed by a blank line. Any necessary check lines shold follow the input IR. In a multi-test file each individual test should have a brief description before the test input and any necessary check lines after the input but before the next <span class="tt">// -----</span> separator. Keep the generated indentation and SSA substitutions, with no blank lines or prose inside a check block. These layout adjustments must not omit any transformed output.</p>
 <h2 class="doxsection"><a class="anchor" id="commit-your-update"></a>
 Commit your update</h2>
-<p>Commit the changes once you are happy with them. Enable the <a class="el" href="setup.html#formatting-hooks" title="Formatting and linting hooks">formatting and linting hooks</a> once per clone to run clang-format before each commit and clang-tidy before each push. All code must pass the CI formatting and tidy checks before it can be merged.</p>
+<p>Commit the changes once you are happy with them. Enable the <a class="el" href="setup.html#formatting-hooks" title="Formatting and linting hooks">formatting and linting hooks</a> once per clone. Git runs <span class="tt">clang-format</span> before each commit and both <span class="tt">clang-tidy</span> and <span class="tt">mdformat</span> before each push. All code must pass the CI formatting and tidy checks before it can be merged.</p>
 <h2 class="doxsection"><a class="anchor" id="pull-request"></a>
 Pull Request</h2>
 <p>When you are finished with the changes, create a <em>pull request</em>, also known as a PR. External PRs must link to the approved issue or issues they resolve.</p>
@@ -262,7 +262,8 @@ Best Practices Checklist</h3>
 <h3 class="doxsection"><a class="anchor" id="pull-request-review"></a>
 Pull Request Review</h3>
 <p>Once you submit your PR, a maintainer will first review its linked issue(s). We may defer implementation review until every issue addressed by an external PR is marked <span class="tt">approved</span>. If the motivation or scope is unclear, we will continue that discussion on the issue before reviewing the implementation.</p>
-<p>After the linked issues are approved, a maintainer will review the PR. We may ask questions or request additional information.</p><ul>
+<p>After the linked issues are approved, a maintainer will review the PR. We may ask questions or request additional information.</p>
+<ul>
 <li>We may ask for changes to be made before a PR can be merged, either using <a href="https://docs.github.com/en/github/collaborating-with-issues-and-pull-requests/incorporating-feedback-in-your-pull-request">suggested changes</a> or pull request comments. You can apply suggested changes directly through the UI. You can make any other changes in your fork, then commit them to your branch.</li>
 <li>As you update your PR and apply changes, mark each conversation as <a href="https://docs.github.com/en/github/collaborating-with-issues-and-pull-requests/commenting-on-a-pull-request#resolving-conversations">resolved</a>.</li>
 <li>If you run into any merge issues, checkout this <a href="https://github.com/skills/resolve-merge-conflicts">git tutorial</a> to help you resolve merge conflicts and other issues.</li>

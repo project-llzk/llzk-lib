@@ -138,7 +138,8 @@ Tracking a New Version</h1>
 <h2 class="doxsection"><a class="anchor" id="release-version"></a>
 Release version</h2>
 <p>Before creating a new release milestone, decide on the release version.</p>
-<p>The release process uses <a href="https://semver.org/">semantic versioning</a>, so the release version must match the format <span class="tt">v[0-9]+.[0-9]+.[0-9]+</span>. </p><blockquote class="doxtable">
+<p>The release process uses <a href="https://semver.org/">semantic versioning</a>, so the release version must match the format <span class="tt">v[0-9]+.[0-9]+.[0-9]+</span>.</p>
+<blockquote class="doxtable">
 <p>Given a version number MAJOR.MINOR.PATCH, increment the:</p>
 <ul>
 <li>MAJOR version when you make incompatible API changes</li>
@@ -153,7 +154,8 @@ Patches</h2>
 <h1 class="doxsection"><a class="anchor" id="releasing-a-new-version"></a>
 Releasing a New Version</h1>
 <p>Once a release milestone is met, the release can be created.</p>
-<p>The general procedure is:</p><ul>
+<p>The general procedure is:</p>
+<ul>
 <li>Run the <span class="tt">Prepare Release</span> workflow and clean up the changelog in the new pre-release branch.</li>
 <li>Run the <span class="tt">Create Release Candidate</span> workflow and ensure the RC is ready for release.</li>
 <li>Run the <span class="tt">Create Release PR</span> workflow when the RC is ready.</li>
