@@ -37,9 +37,11 @@
 #include <llvm/ADT/MapVector.h>
 #include <llvm/ADT/ScopeExit.h>
 #include <llvm/ADT/SetVector.h>
+#include <llvm/ADT/SmallPtrSet.h>
 #include <llvm/Support/SMTAPI.h>
 
 #include <array>
+#include <cstdint>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -519,12 +521,21 @@ private:
 
   /// Actual writes, excluding the default for executions that perform no write.
   struct WriteContribution {
+    /// Only expanding bounds count toward widening, independent of solver visits.
+    enum class Growth : std::uint8_t { Initial, Expanded, Widened };
+
     ExpressionValue value;
     bool mayBeSkipped;
+    Growth growth = Growth::Initial;
   };
   /// Recomputing one write site must preserve other sites that can write the same location.
   llvm::DenseMap<SourceRef, llvm::DenseMap<mlir::Operation *, WriteContribution>>
       writeContributions;
+
+  /// Writers that have rescheduled each array read after a contribution changed.
+  llvm::DenseMap<mlir::Operation *, llvm::SmallPtrSet<mlir::Operation *, 2>> arrayReadWriters;
+  /// Cache acyclic writes until a new storage dependency is discovered.
+  llvm::DenseSet<mlir::Operation *> acyclicArrayWrites;
 
   /// Revisit consumers when overlapping storage descendants appear or change, including
   /// fields that were not stored when an aggregate was first copied. Group subscriptions by
@@ -728,6 +739,9 @@ private:
   ExpressionValue
   joinStoredValues(const SourceRef &ref, const ExpressionValue &lhs, const ExpressionValue &rhs);
 
+  /// Join the current contributions, excluding writes known to follow a non-repeating read.
+  ExpressionValue combineWrites(const SourceRef &ref, mlir::Operation *singleRead = nullptr);
+
   /// @brief Record a write to the given SourceRef and revisit reads of that location
   /// when its stored value changes, including when new contributions expand it.
   ///
@@ -739,6 +753,9 @@ private:
       const SourceRef &writtenRef, const ExpressionValue &writeVal, mlir::Operation *writeSite,
       bool mayBeSkipped = false
   );
+
+  /// Check whether a growing array write can affect its own input through storage reads.
+  bool mayDependOnOwnWrite(array::WriteArrayOp write);
 
   /// A null value publishes an unwritten default without adding a writer to the leaf.
   void updateRefWrite(
@@ -759,7 +776,7 @@ private:
   /// Distinguish parallel CFG edges by their successor index and folded selector.
   bool canTakeSuccessor(mlir::Operation *terminator, unsigned index);
 
-  /// Follow live SCF yields and execute-region CFG arguments to their candidate aggregate
+  /// Follow live SCF transfers and execute-region CFG arguments to their candidate aggregate
   /// allocations. Set `throughExtract` if a write through a yielded extract can leave its parent
   /// unchanged.
   SourceRefSet getForwardedAggregateRoots(
