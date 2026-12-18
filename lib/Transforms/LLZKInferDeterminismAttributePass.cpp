@@ -125,11 +125,11 @@ bool isNondeterministicOp(
     auto target = callOp.getCalleeTarget(tables);
     if (succeeded(target) && !target->get().hasDeterministicAttr()) {
       reporter("call to nondeterministic function");
-      return false;
+      return true;
     }
     if (failed(target)) {
       reporter("call to unresolved function");
-      return false;
+      return true;
     }
   }
 

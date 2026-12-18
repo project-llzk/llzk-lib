@@ -18,6 +18,7 @@
 
 #include <llvm/ADT/DenseSet.h>
 #include <llvm/ADT/DynamicAPInt.h>
+#include <llvm/ADT/STLFunctionalExtras.h>
 #include <llvm/ADT/SmallVector.h>
 #include <llvm/Support/Debug.h>
 
@@ -100,6 +101,15 @@ public:
   /// @param key
   bool remove(KeyT key) { return _set_to(key, false); }
 
+  /// Visit explicitly present keys without mutating the set.
+  void forEachPresent(llvm::function_ref<void(const KeyT &)> visit) const {
+    for (const auto &[key, present] : isPresent) {
+      if (present) {
+        visit(key);
+      }
+    }
+  }
+
   /// @brief Perform an intersection in-place. If an element is only known about in one of the two
   /// sets being intersected, keep it as-is; otherwise, intersect it as normal.
   /// @param other
@@ -181,6 +191,8 @@ public:
   mlir::ChangeResult visit(component::MemberWriteOp write);
   mlir::ChangeResult visit(pod::WritePodOp write);
   mlir::ChangeResult visit(array::WriteArrayOp write);
+  /// Replace the destination slice's write guarantees with those of the source.
+  mlir::ChangeResult visit(array::InsertArrayOp insert);
 
   void visit(pod::NewPodOp alloc);
   void visit(array::CreateArrayOp alloc);

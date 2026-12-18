@@ -21,6 +21,7 @@
 #include <mlir/Dialect/Arith/IR/Arith.h>
 #include <mlir/IR/BuiltinAttributes.h>
 
+#include <llvm/ADT/STLExtras.h>
 #include <llvm/ADT/TypeSwitch.h>
 #include <llvm/Support/Debug.h>
 #include <llvm/Support/LogicalResult.h>
@@ -61,21 +62,73 @@ mlir::ChangeResult WriteLattice::visit(pod::WritePodOp write) {
   return ChangeResult {podMustWrites.insert(name)};
 }
 
-mlir::ChangeResult WriteLattice::visit(array::WriteArrayOp write) {
-  SmallVector<ArrayIndex> indices;
-
-  for (auto idx : write.getIndices()) {
-    auto constIdx = getConstantValue(idx);
-    if (llvm::succeeded(constIdx)) {
-      indices.push_back({*constIdx});
+static inline SmallVector<ArrayIndex> getArrayIndices(ValueRange indices) {
+  SmallVector<ArrayIndex> result;
+  for (auto idx : indices) {
+    auto constant = getConstantValue(idx);
+    if (succeeded(constant)) {
+      result.push_back({*constant});
     } else {
-      // Could be a bit more precise here; e.g. if `idx` comes from a loop induction variable we
-      // could add concrete entries for the entire iteration space
-      indices.push_back({idx});
+      result.push_back({idx});
     }
   }
+  return result;
+}
 
-  return ChangeResult {arrayMustWrites.insert(ArrayElement {write.getArrRef(), indices})};
+mlir::ChangeResult WriteLattice::visit(array::WriteArrayOp write) {
+  return ChangeResult {
+      arrayMustWrites.insert({write.getArrRef(), getArrayIndices(write.getIndices())})
+  };
+}
+
+mlir::ChangeResult WriteLattice::visit(array::InsertArrayOp insert) {
+  auto source = insert.getRvalue();
+  auto dest = insert.getArrRef();
+  // Where in `dest` the inserted slice lives
+  auto prefix = getArrayIndices(insert.getIndices());
+
+  // If the source is dynamically sized, just conservatively havoc everything in dest because we
+  // don't know what might be overwritten and what might be uninitialized
+  // (We could do better e.g. if the first N elements are guaranteed to be initialized then maybe
+  // its fine?)
+  bool copyWrites = source.getType().hasStaticShape();
+
+  llvm::DenseSet<ArrayElement> copied;
+  SmallVector<ArrayElement> overwritten;
+  arrayMustWrites.forEachPresent([&](const ArrayElement &element) {
+    const auto &[array, indices] = element;
+    if (array == source && copyWrites) {
+      // Propagate what we know about `source[k1, ...]` into `dest[n1, ..., k1, ...]`
+      auto target = prefix;
+      llvm::append_range(target, indices);
+      copied.insert({dest, std::move(target)});
+    }
+    if (array == dest) {
+      for (auto [lhs, rhs] : llvm::zip(prefix, indices)) {
+        if (std::holds_alternative<llvm::DynamicAPInt>(lhs.index) &&
+            std::holds_alternative<llvm::DynamicAPInt>(rhs.index) && lhs != rhs) {
+          // The entry we're visiting doesn't belong to the slice being written to write now, so
+          // ignore it
+          return;
+        }
+      }
+      // Otherwise, its being overwritten
+      overwritten.push_back(element);
+    }
+  });
+
+  bool changed = false;
+  // Something overwritten but not copied will just be deleted (defaulted to NO); something both
+  // overwritten and copied will be replaced by what the source array says about that element
+  for (const auto &element : overwritten) {
+    if (!copied.contains(element)) {
+      changed |= arrayMustWrites.remove(element);
+    }
+  }
+  for (const auto &element : copied) {
+    changed |= arrayMustWrites.insert(element);
+  }
+  return ChangeResult {changed};
 }
 
 void WriteLattice::visit(pod::NewPodOp alloc) {
@@ -150,17 +203,7 @@ bool WriteLattice::checkWritten(Value pod, StringRef recordName) const {
 }
 
 bool WriteLattice::checkWritten(mlir::Value array, mlir::ValueRange indices) const {
-  SmallVector<ArrayIndex> constIndices;
-  for (auto idx : indices) {
-    auto constIdx = getConstantValue(idx);
-    if (succeeded(constIdx)) {
-      constIndices.push_back({*constIdx});
-    } else {
-      constIndices.push_back({idx});
-    }
-  }
-
-  return arrayMustWrites.contains({array, constIndices});
+  return arrayMustWrites.contains({array, getArrayIndices(indices)});
 }
 
 void WriteLattice::print(llvm::raw_ostream &os) const { os << *this << '\n'; }
@@ -180,6 +223,9 @@ LogicalResult MemberWriteAnalysis::visitOperation(
   }
   if (auto write = dyn_cast<array::WriteArrayOp>(op)) {
     result |= after->visit(write);
+  }
+  if (auto insert = dyn_cast<array::InsertArrayOp>(op)) {
+    result |= after->visit(insert);
   }
   if (auto podAlloc = dyn_cast<pod::NewPodOp>(op)) {
     after->visit(podAlloc);
