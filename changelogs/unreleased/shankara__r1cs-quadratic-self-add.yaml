@@ -1,0 +1,2 @@
+fixed:
+  - Do not crash in `--llzk-full-r1cs-lowering` when a quadratic value is added to or subtracted from itself (e.g. `felt.add %p, %p`); materialize an auxiliary signal instead.
