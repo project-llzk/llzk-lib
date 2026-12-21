@@ -250,7 +250,7 @@ Functions</h2></td></tr>
 <tr class="memitem:aa5ce27908a19f4748bf19687b152d4a1" id="r_aa5ce27908a19f4748bf19687b152d4a1"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#aa5ce27908a19f4748bf19687b152d4a1">reportDelayedDiagnostics</a> (mlir::Operation *site, llvm::SmallVector&lt; mlir::Diagnostic &gt; &amp;&amp;diagnostics)</td></tr>
 <tr class="memdesc:aa5ce27908a19f4748bf19687b152d4a1"><td class="mdescLeft">&#160;</td><td class="mdescRight">Report diagnostics emitted while substituting a clone, preserving notes and moving notes with unknown locations to the instantiation site.  <br /></td></tr>
 <tr class="memitem:ac5eb293332120cbae31342c9fd4a1ce4" id="r_ac5eb293332120cbae31342c9fd4a1ce4"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#ac5eb293332120cbae31342c9fd4a1ce4">convertCalleesInPlace</a> (mlir::Operation *op, const llvm::DenseMap&lt; mlir::Attribute, mlir::Attribute &gt; &amp;paramNameToValue)</td></tr>
-<tr class="memdesc:ac5eb293332120cbae31342c9fd4a1ce4"><td class="mdescLeft">&#160;</td><td class="mdescRight">Rewrite callees rooted at a type parameter using that parameter's struct binding.  <br /></td></tr>
+<tr class="memdesc:ac5eb293332120cbae31342c9fd4a1ce4"><td class="mdescLeft">&#160;</td><td class="mdescRight">Rewrite callees rooted at type parameters and substitute known bindings in explicit call arguments.  <br /></td></tr>
 <tr class="memitem:a73a701b8c3bfbc81c49f408c9d1847eb" id="r_a73a701b8c3bfbc81c49f408c9d1847eb"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#a73a701b8c3bfbc81c49f408c9d1847eb">evaluateTemplateExprs</a> (<a class="el" href="classllzk_1_1polymorphic_1_1TemplateOp.html">TemplateOp</a> templateOp, llvm::DenseMap&lt; mlir::Attribute, mlir::Attribute &gt; &amp;paramNameToConcrete)</td></tr>
 <tr class="memdesc:a73a701b8c3bfbc81c49f408c9d1847eb"><td class="mdescLeft">&#160;</td><td class="mdescRight">Add foldable template-expression results to bindings in declaration order.  <br /></td></tr>
 <tr class="memitem:a675bf66f2609ed68c6027e068d2bd1ec" id="r_a675bf66f2609ed68c6027e068d2bd1ec"><td class="memItemLeft">std::optional&lt; mlir::Attribute &gt;&#160;</td><td class="memItemRight"><a class="el" href="#a675bf66f2609ed68c6027e068d2bd1ec">inferUnifiedParam</a> (const <a class="el" href="namespacellzk.html#a513acdd19d4296f6623ca75ed5eeb904">UnificationMap</a> &amp;unifyResult, mlir::SymbolRefAttr paramName)</td></tr>
@@ -478,8 +478,8 @@ Variables</h2></td></tr>
       </table>
 </div><div class="memdoc">
 
-<p>Rewrite callees rooted at a type parameter using that parameter's struct binding. </p>
-<p>Other callees and explicit call arguments are left unchanged. </p>
+<p>Rewrite callees rooted at type parameters and substitute known bindings in explicit call arguments. </p>
+<p>Other callees and unresolved arguments are preserved. </p>
 
 </div>
 </div>
@@ -567,7 +567,7 @@ Variables</h2></td></tr>
 <p>Evaluate all <span class="tt"><a class="el" href="classllzk_1_1polymorphic_1_1TemplateExprOp.html">TemplateExprOp</a></span>s in <span class="tt">templateOp</span> that can be computed from the currently-known concrete param values in <span class="tt">paramNameToConcrete</span>, and add their results to the map. </p>
 <p>Exprs whose operands are not all concrete are silently skipped (partial instantiation). </p>
 
-<p class="definition">Definition at line <a class="el" href="TemplateInstantiation_8cpp_source.html#l00630">630</a> of file <a class="el" href="TemplateInstantiation_8cpp_source.html">TemplateInstantiation.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="TemplateInstantiation_8cpp_source.html#l00641">641</a> of file <a class="el" href="TemplateInstantiation_8cpp_source.html">TemplateInstantiation.cpp</a>.</p>
 
 </div>
 </div>
@@ -734,7 +734,7 @@ Variables</h2></td></tr>
 
 <p>Return an unambiguous callee-side binding; absent and unresolved entries have no value. </p>
 
-<p class="definition">Definition at line <a class="el" href="TemplateInstantiation_8cpp_source.html#l00656">656</a> of file <a class="el" href="TemplateInstantiation_8cpp_source.html">TemplateInstantiation.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="TemplateInstantiation_8cpp_source.html#l00667">667</a> of file <a class="el" href="TemplateInstantiation_8cpp_source.html">TemplateInstantiation.cpp</a>.</p>
 
 </div>
 </div>
@@ -1166,7 +1166,7 @@ template&lt;typename... AdditionalOpClasses, typename... AdditionalChecks&gt; </
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="TemplateInstantiation_8cpp_source.html#l00682">682</a> of file <a class="el" href="TemplateInstantiation_8cpp_source.html">TemplateInstantiation.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="TemplateInstantiation_8cpp_source.html#l00693">693</a> of file <a class="el" href="TemplateInstantiation_8cpp_source.html">TemplateInstantiation.cpp</a>.</p>
 
 </div>
 </div>
@@ -1262,7 +1262,7 @@ template&lt;typename... AdditionalOpClasses, typename... AdditionalChecks&gt; </
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="TemplateInstantiation_8cpp_source.html#l00661">661</a> of file <a class="el" href="TemplateInstantiation_8cpp_source.html">TemplateInstantiation.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="TemplateInstantiation_8cpp_source.html#l00672">672</a> of file <a class="el" href="TemplateInstantiation_8cpp_source.html">TemplateInstantiation.cpp</a>.</p>
 
 </div>
 </div>
@@ -1290,7 +1290,7 @@ template&lt;typename... AdditionalOpClasses, typename... AdditionalChecks&gt; </
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="TemplateInstantiation_8cpp_source.html#l00703">703</a> of file <a class="el" href="TemplateInstantiation_8cpp_source.html">TemplateInstantiation.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="TemplateInstantiation_8cpp_source.html#l00714">714</a> of file <a class="el" href="TemplateInstantiation_8cpp_source.html">TemplateInstantiation.cpp</a>.</p>
 
 </div>
 </div>
