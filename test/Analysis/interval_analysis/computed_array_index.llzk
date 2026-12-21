@@ -1,0 +1,27 @@
+// RUN: llzk-opt -llzk-print-interval-analysis="field=babybear print-compute-intervals" %s -o /dev/null 2>&1 | FileCheck %s --match-full-lines --implicit-check-not=error:
+
+// The index depends only on 1, but the read selects element 2.
+module attributes {llzk.lang} {
+  struct.def @ComputedArrayIndex {
+    struct.member @selected : !felt.type
+    function.def @compute() -> !struct.type<@ComputedArrayIndex> {
+      %self = struct.new : !struct.type<@ComputedArrayIndex>
+      %three = felt.const 3
+      %five = felt.const 5
+      %seven = felt.const 7
+      %array = array.new %three, %five, %seven : !array.type<3 x !felt.type>
+      %one = arith.constant 1 : index
+      %two = arith.addi %one, %one : index
+      %selected = array.read %array[%two] : !array.type<3 x !felt.type>, !felt.type
+      struct.writem %self[@selected] = %selected : !struct.type<@ComputedArrayIndex>, !felt.type
+      function.return %self : !struct.type<@ComputedArrayIndex>
+    }
+    function.def @constrain(%self: !struct.type<@ComputedArrayIndex>) {
+      function.return
+    }
+  }
+}
+
+// CHECK-LABEL: @ComputedArrayIndex StructIntervals {
+// CHECK-NEXT:      compute {
+// CHECK-NEXT:          %self.selected in Degenerate(7)
