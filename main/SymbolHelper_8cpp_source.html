@@ -758,7 +758,7 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('SymbolHelper_8
 <div class="line"><a id="l00592" name="l00592"></a><span class="lineno">  592</span>    }</div>
 <div class="line"><a id="l00593" name="l00593"></a><span class="lineno">  593</span>    <span class="keywordflow">if</span> (!compatible) {</div>
 <div class="line"><a id="l00594" name="l00594"></a><span class="lineno">  594</span>      <span class="keywordflow">return</span> origin-&gt;emitOpError().append(</div>
-<div class="line"><a id="l00595" name="l00595"></a><span class="lineno">  595</span>          <span class="stringliteral">&quot;instantiation value &#39;&quot;</span>, value, <span class="stringliteral">&quot;&#39; is not compatible with parameter \&quot;@&quot;</span>,</div>
+<div class="line"><a id="l00595" name="l00595"></a><span class="lineno">  595</span>          <span class="stringliteral">&quot;instantiation argument &#39;&quot;</span>, value, <span class="stringliteral">&quot;&#39; is not compatible with parameter \&quot;@&quot;</span>,</div>
 <div class="line"><a id="l00596" name="l00596"></a><span class="lineno">  596</span>          targetParam.getName(), <span class="stringliteral">&quot;\&quot; type restriction &quot;</span>, *declaredType</div>
 <div class="line"><a id="l00597" name="l00597"></a><span class="lineno">  597</span>      );</div>
 <div class="line"><a id="l00598" name="l00598"></a><span class="lineno">  598</span>    }</div>
@@ -782,7 +782,7 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('SymbolHelper_8
 <div class="line"><a id="l00616" name="l00616"></a><span class="lineno">  616</span>  }</div>
 <div class="line"><a id="l00617" name="l00617"></a><span class="lineno">  617</span>  <span class="keywordflow">if</span> (!compatible) {</div>
 <div class="line"><a id="l00618" name="l00618"></a><span class="lineno">  618</span>    <span class="keywordflow">return</span> origin-&gt;emitOpError().append(</div>
-<div class="line"><a id="l00619" name="l00619"></a><span class="lineno">  619</span>        <span class="stringliteral">&quot;instantiation value &#39;&quot;</span>, value, <span class="stringliteral">&quot;&#39; is not compatible with parameter \&quot;@&quot;</span>,</div>
+<div class="line"><a id="l00619" name="l00619"></a><span class="lineno">  619</span>        <span class="stringliteral">&quot;instantiation argument &#39;&quot;</span>, value, <span class="stringliteral">&quot;&#39; is not compatible with parameter \&quot;@&quot;</span>,</div>
 <div class="line"><a id="l00620" name="l00620"></a><span class="lineno">  620</span>        targetParam.getName(), <span class="stringliteral">&quot;\&quot; type restriction &quot;</span>, *declaredType</div>
 <div class="line"><a id="l00621" name="l00621"></a><span class="lineno">  621</span>    );</div>
 <div class="line"><a id="l00622" name="l00622"></a><span class="lineno">  622</span>  }</div>
@@ -827,7 +827,7 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('SymbolHelper_8
 <div class="line"><a id="l00657" name="l00657"></a><span class="lineno">  657</span>    <span class="comment">// that become equal after instantiating an enclosing template, so defer validation.</span></div>
 <div class="line"><a id="l00658" name="l00658"></a><span class="lineno">  658</span>    <span class="keywordflow">if</span> (it != unifications.end() &amp;&amp; it-&gt;second &amp;&amp; !<a class="code hl_function" href="namespacellzk.html#ac0200f46aeb61d24a1630b2eebf0abe7">typeParamsUnify</a>({attr}, {it-&gt;second})) {</div>
 <div class="line"><a id="l00659" name="l00659"></a><span class="lineno">  659</span>      <span class="keywordflow">return</span> origin-&gt;emitOpError().append(</div>
-<div class="line"><a id="l00660" name="l00660"></a><span class="lineno">  660</span>          <span class="stringliteral">&quot;template instantiation value &#39;&quot;</span>, attr, <span class="stringliteral">&quot;&#39; for parameter \&quot;@&quot;</span>, paramOp.getName(),</div>
+<div class="line"><a id="l00660" name="l00660"></a><span class="lineno">  660</span>          <span class="stringliteral">&quot;template instantiation argument &#39;&quot;</span>, attr, <span class="stringliteral">&quot;&#39; for parameter \&quot;@&quot;</span>, paramOp.getName(),</div>
 <div class="line"><a id="l00661" name="l00661"></a><span class="lineno">  661</span>          <span class="stringliteral">&quot;\&quot; conflicts with value &#39;&quot;</span>, it-&gt;second, <span class="stringliteral">&quot;&#39; inferred from function type signature&quot;</span></div>
 <div class="line"><a id="l00662" name="l00662"></a><span class="lineno">  662</span>      );</div>
 <div class="line"><a id="l00663" name="l00663"></a><span class="lineno">  663</span>    }</div>
