@@ -2,7 +2,7 @@
 //
 // Part of the LLZK Project, under the Apache License v2.0.
 // See LICENSE.txt for license information.
-// Copyright 2025 Veridise Inc.
+// Copyright 2026 Project LLZK.
 // SPDX-License-Identifier: Apache-2.0
 //
 //===----------------------------------------------------------------------===//
@@ -16,9 +16,8 @@
 using namespace mlir;
 
 namespace llzk {
-using mlir::IntegerAttr;
 
-FailureOr<DynamicAPInt> getConstantValue(mlir::Value value) {
+FailureOr<DynamicAPInt> getConstantValue(Value value) {
   if (auto feltConst = value.getDefiningOp<felt::FeltConstantOp>()) {
     return feltConst.getValue().getReducedValueOrRaw();
   }
@@ -26,7 +25,7 @@ FailureOr<DynamicAPInt> getConstantValue(mlir::Value value) {
     return toDynamicAPInt(cast<IntegerAttr>(indexConst.getValue()).getValue());
   }
   if (auto intConst = value.getDefiningOp<arith::ConstantIntOp>()) {
-    return toDynamicAPInt(cast<mlir::IntegerAttr>(intConst.getValue()).getValue());
+    return toDynamicAPInt(cast<IntegerAttr>(intConst.getValue()).getValue());
   }
   return failure();
 }

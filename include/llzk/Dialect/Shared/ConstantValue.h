@@ -16,6 +16,7 @@
 
 #include <llvm/ADT/DynamicAPInt.h>
 #include <llvm/Support/LogicalResult.h>
+
 namespace llzk {
 
 /// If `value` is the result of a constant op, return the associated constant

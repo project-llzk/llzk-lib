@@ -48,10 +48,12 @@ mlir::LogicalResult llzk::function::FunctionDialect::verifyOperationAttribute(
 ) {
   if (attr.getName() == DeterministicAttr::name) {
     if (!llvm::isa<FuncDefOp>(op)) {
-      return op->emitError("'function.deterministic' attribute is only valid on 'function.def'");
+      return op->emitError() << '\'' << DeterministicAttr::name << "' attribute is only valid on '"
+                             << FuncDefOp::getOperationName() << '\'';
     }
     if (!llvm::isa<mlir::UnitAttr>(attr.getValue())) {
-      return op->emitError("'function.deterministic' attribute must be a unit attribute");
+      return op->emitError() << '\'' << DeterministicAttr::name
+                             << "' attribute must be a unit attribute";
     }
   }
   return mlir::success();

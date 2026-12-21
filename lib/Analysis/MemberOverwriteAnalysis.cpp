@@ -15,6 +15,7 @@
 #include "llzk/Dialect/POD/IR/Attrs.h"
 #include "llzk/Dialect/POD/IR/Ops.h"
 #include "llzk/Dialect/Shared/ConstantValue.h"
+#include "llzk/Dialect/Shared/OpHelpers.h"
 #include "llzk/Dialect/Struct/IR/Ops.h"
 
 #include <mlir/Analysis/DataFlowFramework.h>
@@ -36,6 +37,8 @@ using namespace component;
 
 llvm::raw_ostream &operator<<(llvm::raw_ostream &os, const WriteLattice &lat) {
   lat.memberMustWrites.print(os);
+  lat.podMustWrites.print(os);
+  lat.arrayMustWrites.print(os);
   return os;
 }
 
@@ -97,7 +100,7 @@ mlir::ChangeResult WriteLattice::visit(array::InsertArrayOp insert) {
   SmallVector<ArrayElement> overwritten;
   arrayMustWrites.forEachPresent([&](const ArrayElement &element) {
     const auto &[array, indices] = element;
-    if (array == source && copyWrites) {
+    if (copyWrites && array == source) {
       // Propagate what we know about `source[k1, ...]` into `dest[n1, ..., k1, ...]`
       auto target = prefix;
       llvm::append_range(target, indices);
@@ -177,14 +180,12 @@ llvm::SetVector<Overwrite> WriteLattice::getOverwrites() const { return overwrit
 
 void WriteLattice::entry() {
   auto *parent = cast<ProgramPoint *>(getAnchor())->getBlock()->getParentOp();
-  auto func = dyn_cast<function::FuncDefOp>(parent);
-  if (!func) {
-    func = parent->getParentOfType<function::FuncDefOp>();
-  }
+  auto func = getSelfOrParentOfType<function::FuncDefOp>(parent);
   if (!func) {
     return;
   }
   auto structDef = func->getParentOfType<StructDefOp>();
+  ensure(structDef, "expected function within StructDefOp");
   func.walk([&](CreateStructOp instance) {
     for (auto member : structDef.getMemberDefs()) {
       memberMustWrites.remove({instance.getResult(), member.getSymName()});

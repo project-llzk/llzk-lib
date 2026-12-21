@@ -39,8 +39,6 @@ inline llvm::hash_code hash_value(const ArrayIndex &idx) {
 
 } // namespace llzk
 
-namespace llvm {}
-
 namespace llzk {
 /// Identifies an element of an exact array SSA value
 using ArrayElement = std::pair<mlir::Value, llvm::SmallVector<ArrayIndex>>;

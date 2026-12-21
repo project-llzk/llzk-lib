@@ -254,17 +254,4 @@ DynamicAPInt modInversePrime(const DynamicAPInt &f, const DynamicAPInt &p) {
   return result;
 }
 
-FailureOr<DynamicAPInt> getConstantValue(mlir::Value value) {
-  if (auto feltConst = value.getDefiningOp<felt::FeltConstantOp>()) {
-    return feltConst.getValue().getReducedValueOrRaw();
-  }
-  if (auto indexConst = value.getDefiningOp<mlir::arith::ConstantIndexOp>()) {
-    return toDynamicAPInt(cast<mlir::IntegerAttr>(indexConst.getValue()).getValue());
-  }
-  if (auto intConst = value.getDefiningOp<mlir::arith::ConstantIntOp>()) {
-    return toDynamicAPInt(cast<mlir::IntegerAttr>(intConst.getValue()).getValue());
-  }
-  return failure();
-}
-
 } // namespace llzk
