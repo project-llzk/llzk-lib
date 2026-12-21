@@ -465,13 +465,13 @@ class PassImpl : public r1cs::impl::R1CSLoweringPassBase<PassImpl> {
           degrees.lookup(operands[1]) == 2) {
         operands[0] = createAuxiliarySignal(operands[0], builder);
       }
-      IRMapping mapping;
-      for (auto [before, after] : llvm::zip(op->getOperands(), operands)) {
-        mapping.map(before, after);
-      }
       Value replacement = value;
       if (!llvm::equal(op->getOperands(), operands)) {
-        replacement = builder.clone(*op, mapping)->getResult(0);
+        // Replace operands by position: a value-keyed mapping would collapse a
+        // repeated operand (e.g. `p + p`) back onto a single replacement.
+        Operation *clone = builder.clone(*op);
+        clone->setOperands(operands);
+        replacement = clone->getResult(0);
       }
       unsigned degree = degrees.lookup(operands[0]);
       if (operands.size() == 2) {
