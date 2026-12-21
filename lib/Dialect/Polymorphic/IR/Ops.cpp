@@ -94,6 +94,12 @@ LogicalResult checkForNameConflict(SymbolTableCollection &tables, SymbolOpInterf
 } // namespace
 
 LogicalResult TemplateParamOp::verifySymbolUses(SymbolTableCollection &symbolTables) {
+  auto typeVar = llvm::dyn_cast_if_present<TypeVarType>(getTypeOpt().value_or(Type()));
+  if (typeVar && typeVar.getRefName() != getSymName()) {
+    auto expected = TypeVarType::get(FlatSymbolRefAttr::get(getSymNameAttr()));
+    return emitOpError() << "type-variable restriction must be " << expected << ", but got "
+                         << typeVar;
+  }
   return checkForNameConflict(symbolTables, *this);
 }
 
