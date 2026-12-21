@@ -3158,7 +3158,7 @@ TypeVarType</h3>
 <div class="fragment"><div class="line">!poly.tvar&lt;</div>
 <div class="line">  ::mlir::FlatSymbolRefAttr   # nameRef</div>
 <div class="line">&gt;</div>
-</div><!-- fragment --><p>This type serves as a placeholder for a type that is instantiated via a parameter of the struct.</p>
+</div><!-- fragment --><p>This type is a placeholder for a type supplied by a parameter of the enclosing template. The parameter must be unrestricted or have a <span class="tt">!poly.tvar</span> restriction that names the parameter itself. A value parameter cannot supply a type.</p>
 <p>For example, we can define a struct that holds a size-2 array where the type of the elements in the array is specified by a parameter of the struct and instantiated with a specific type at the uses of the struct.</p>
 <div class="fragment"><div class="line">poly.template @TA {</div>
 <div class="line">  poly.param @Ty</div>
@@ -3173,7 +3173,7 @@ Parameters:</h4>
 <tr class="markdownTableHead">
 <th class="markdownTableHeadCenter">Parameter  </th><th class="markdownTableHeadCenter">C++ type  </th><th class="markdownTableHeadNone">Description  </th></tr>
 <tr class="markdownTableRowOdd">
-<td class="markdownTableBodyCenter">nameRef  </td><td class="markdownTableBodyCenter"><span class="tt">::mlir::FlatSymbolRefAttr</span>  </td><td class="markdownTableBodyNone">reference to the struct parameter  </td></tr>
+<td class="markdownTableBodyCenter">nameRef  </td><td class="markdownTableBodyCenter"><span class="tt">::mlir::FlatSymbolRefAttr</span>  </td><td class="markdownTableBodyNone">reference to the template parameter  </td></tr>
 </table>
 <h1 class="doxsection"><a class="anchor" id="string-dialect"></a>
 'string' Dialect</h1>
