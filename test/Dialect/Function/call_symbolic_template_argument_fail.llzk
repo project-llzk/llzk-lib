@@ -1,0 +1,65 @@
+// RUN: llzk-opt -split-input-file -verify-diagnostics %s
+
+// A type parameter cannot supply the value of @N.
+module attributes {llzk.lang} {
+  poly.template @Target {
+    // expected-note@+1 {{parameter restriction declared here}}
+    poly.param @N : index
+    function.def @get() -> index {
+      %n = poly.read_const @N : index
+      function.return %n : index
+    }
+  }
+  poly.template @Caller {
+    // expected-note@+1 {{instantiation argument symbol defined here}}
+    poly.param @Ty : !poly.tvar<@Ty>
+    function.def @bad() -> index {
+      // expected-error@+1 {{'function.call' op instantiation argument '@Ty' is not compatible with parameter "@N" type restriction 'index'}}
+      %v = function.call @Target::@get<[@Ty]>() : () -> index
+      function.return %v : index
+    }
+  }
+}
+
+// -----
+
+// A poly.expr yields a value even when the value has a type-variable type.
+module attributes {llzk.lang} {
+  poly.template @Target {
+    // expected-note@+1 {{parameter restriction declared here}}
+    poly.param @Ty : !poly.tvar<@Ty>
+    function.def @entry() { function.return }
+  }
+  poly.template @Caller {
+    poly.param @Unknown
+    poly.param @Ty : !poly.tvar<@Ty>
+    // expected-note@+1 {{instantiation argument symbol defined here}}
+    poly.expr @Value {
+      %value = poly.read_const @Unknown : !poly.tvar<@Ty>
+      poly.yield %value : !poly.tvar<@Ty>
+    }
+    function.def @use() {
+      // expected-error@+1 {{'function.call' op instantiation argument '@Value' is not compatible with parameter "@Ty" type restriction '!poly.tvar<@Ty>'}}
+      function.call @Target::@entry<[@Value]>() : () -> ()
+      function.return
+    }
+  }
+}
+
+// -----
+
+// A forward reference must let the expression verifier diagnose the empty region.
+module attributes {llzk.lang} {
+  poly.template @Target {
+    poly.param @N : index
+    function.def @entry() { function.return }
+  }
+  poly.template @Caller {
+    function.def @use() {
+      function.call @Target::@entry<[@E]>() : () -> ()
+      function.return
+    }
+    // expected-error@+1 {{'poly.expr' op expects a non-empty block}}
+    poly.expr @E {}
+  }
+}

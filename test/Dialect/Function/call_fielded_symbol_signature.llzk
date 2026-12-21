@@ -1,0 +1,36 @@
+// RUN: llzk-opt -split-input-file -verify-diagnostics %s
+
+// The field supplied by a symbolic argument applies to the result.
+module attributes {llzk.lang} {
+  global.def const @FieldedGlobal : !felt.type<"bn128"> = 35
+  poly.template @Target {
+    poly.param @N : !felt.type
+    function.def @value() -> !felt.type {
+      %n = poly.read_const @N : !felt.type
+      function.return %n : !felt.type
+    }
+  }
+  function.def @use() -> !felt.type<"bn128"> {
+    %value = function.call @Target::@value<[@FieldedGlobal]>() : () -> !felt.type<"bn128">
+    function.return %value : !felt.type<"bn128">
+  }
+}
+
+// -----
+
+// A different concrete result field must still be rejected.
+module attributes {llzk.lang} {
+  global.def const @FieldedGlobal : !felt.type<"bn128"> = 35
+  poly.template @Target {
+    poly.param @N : !felt.type
+    function.def @value() -> !felt.type {
+      %n = poly.read_const @N : !felt.type
+      function.return %n : !felt.type
+    }
+  }
+  function.def @use() -> !felt.type<"goldilocks"> {
+    // expected-error@+1 {{result type mismatch: expected type '!felt.type<"bn128">'}}
+    %value = function.call @Target::@value<[@FieldedGlobal]>() : () -> !felt.type<"goldilocks">
+    function.return %value : !felt.type<"goldilocks">
+  }
+}

@@ -160,6 +160,14 @@ def LLZK_TemplateParamOp
     Declares a parameter of a `poly.template` that can be used by the function and/or struct
     definitions within the template. Each parameter can have an optional type restriction.
 
+    At a `function.call` or `verif.include`, a symbolic argument must satisfy the
+    parameter's restriction. A constant global or a `poly.expr` supplies a value.
+    A type-only parameter supplies a type. A fieldless `!felt.type` restriction
+    accepts both fieldless and fielded felt values. A concrete field supplied
+    to a fieldless or unrestricted parameter also applies to fieldless felt
+    types in the target signature. It must agree with the template's stored
+    `poly.felt_type`, if present.
+
     Example:
     ```llzk
     poly.template @TemplateName {
