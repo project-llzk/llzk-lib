@@ -389,21 +389,6 @@ class TemplateInstantiationWorklist {
     return SpecializationKey(source.getOperation(), *normalized);
   }
 
-  /// Substitute explicit arguments on nested calls before discovering their targets.
-  static void
-  convertCallArguments(Operation *clone, const StructSpecializationDiscovery::Bindings &bindings) {
-    TemplateTypeConverter converter(bindings);
-    clone->walk([&converter](function::CallOp call) {
-      if (auto parameters = call.getTemplateParamsAttr()) {
-        SmallVector<Attribute> values;
-        for (Attribute parameter : parameters) {
-          values.push_back(converter.convertAttr(parameter));
-        }
-        call.setTemplateParamsAttr(ArrayAttr::get(call.getContext(), values));
-      }
-    });
-  }
-
   /// Bind concrete template parameters and evaluate the source's template
   /// expressions before substituting the clone body.
   FailureOr<StructSpecializationDiscovery::Bindings>
@@ -550,7 +535,6 @@ class TemplateInstantiationWorklist {
       functionCloneToId[clone.getOperation()] = id;
       functionEntries.push_back({source, clone, {}, active, false, call.getLoc()});
       convertCalleesInPlace(clone, bindings);
-      convertCallArguments(clone, bindings);
       SmallVector<Diagnostic> diagnostics;
       if (failed(substituteFunctionBody(clone, bindings, diagnostics))) {
         return failure();
@@ -638,15 +622,6 @@ class TemplateInstantiationWorklist {
     structCloneToId[clone.getOperation()] = id;
     structEntries.push_back({source, clone, {}});
     convertCalleesInPlace(clone, bindings);
-    clone.walk([&parameterConverter](function::CallOp call) {
-      if (auto parameters = call.getTemplateParamsAttr()) {
-        SmallVector<Attribute> values;
-        for (Attribute parameter : parameters) {
-          values.push_back(parameterConverter.convertAttr(parameter));
-        }
-        call.setTemplateParamsAttr(ArrayAttr::get(call.getContext(), values));
-      }
-    });
     if (!names || names.empty()) {
       StructType canonicalSelf = source.getType();
       AttrTypeReplacer selfTypes;

@@ -75,8 +75,8 @@ void reportDelayedDiagnostics(
     mlir::Operation *site, llvm::SmallVector<mlir::Diagnostic> &&diagnostics
 );
 
-/// Rewrite callees rooted at a type parameter using that parameter's struct binding.
-/// Other callees and explicit call arguments are left unchanged.
+/// Rewrite callees rooted at type parameters and substitute known bindings in
+/// explicit call arguments. Other callees and unresolved arguments are preserved.
 void convertCalleesInPlace(
     mlir::Operation *op, const llvm::DenseMap<mlir::Attribute, mlir::Attribute> &paramNameToValue
 );
