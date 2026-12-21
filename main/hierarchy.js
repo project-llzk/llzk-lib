@@ -13,10 +13,10 @@ var hierarchy =
     ] ],
     [ "mlir::dataflow::AbstractSparseForwardDataFlowAnalysis", null, [
       [ "llzk::dataflow::AbstractSparseForwardDataFlowAnalysis", "classllzk_1_1dataflow_1_1AbstractSparseForwardDataFlowAnalysis.html", [
-        [ "llzk::dataflow::SparseForwardDataFlowAnalysis< Lattice >", "classllzk_1_1dataflow_1_1SparseForwardDataFlowAnalysis.html", null ],
         [ "llzk::dataflow::SparseForwardDataFlowAnalysis< IntervalAnalysisLattice >", "classllzk_1_1dataflow_1_1SparseForwardDataFlowAnalysis.html", [
           [ "llzk::IntervalDataFlowAnalysis", "classllzk_1_1IntervalDataFlowAnalysis.html", null ]
         ] ],
+        [ "llzk::dataflow::SparseForwardDataFlowAnalysis< Lattice >", "classllzk_1_1dataflow_1_1SparseForwardDataFlowAnalysis.html", null ],
         [ "llzk::dataflow::SparseForwardDataFlowAnalysis< SourceRefLattice >", "classllzk_1_1dataflow_1_1SparseForwardDataFlowAnalysis.html", [
           [ "llzk::SourceRefAnalysis", "classllzk_1_1SourceRefAnalysis.html", null ]
         ] ],

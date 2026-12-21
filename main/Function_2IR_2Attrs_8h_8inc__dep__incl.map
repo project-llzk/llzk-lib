@@ -1,146 +1,148 @@
 <map id="build/include/llzk/Dialect/Function/IR/Attrs.h.inc" name="build/include/llzk/Dialect/Function/IR/Attrs.h.inc">
-<area shape="rect" id="Node000001" title=" " alt="" coords="9309,5,9456,67"/>
-<area shape="rect" id="Node000002" href="$Function_2IR_2Attrs_8h.html" title=" " alt="" coords="9310,115,9456,160"/>
-<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="9385,81,9385,116,9381,113,9381,85"/>
-<area shape="rect" id="Node000003" href="$Function_2IR_2Ops_8h.html" title=" " alt="" coords="3950,208,4096,252"/>
-<area shape="poly" id="edge2_Node000002_Node000003" title=" " alt="" coords="9294,143,4096,230,4096,225,9295,137"/>
-<area shape="rect" id="Node000063" href="$Function_2IR_2Dialect_8cpp.html" title=" " alt="" coords="9310,309,9456,354"/>
-<area shape="poly" id="edge83_Node000002_Node000063" title=" " alt="" coords="9385,173,9385,310,9381,307,9381,177"/>
-<area shape="rect" id="Node000064" href="$Function_2IR_2Ops_8cpp.html" title=" " alt="" coords="9480,309,9627,354"/>
-<area shape="poly" id="edge84_Node000002_Node000064" title=" " alt="" coords="9413,169,9537,310,9532,308,9411,174"/>
-<area shape="rect" id="Node000004" href="$CallGraphAnalyses_8h.html" title=" " alt="" coords="5517,309,5678,354"/>
-<area shape="poly" id="edge3_Node000003_Node000004" title=" " alt="" coords="4111,230,4408,235,4811,247,5213,267,5380,281,5506,298,5541,309,5536,308,5505,303,5379,286,5212,272,4811,252,4408,240,4111,235"/>
-<area shape="rect" id="Node000005" href="$CallGraphAnalyses_8cpp.html" title=" " alt="" coords="5531,427,5781,455"/>
-<area shape="poly" id="edge33_Node000003_Node000005" title=" " alt="" coords="4111,229,4492,232,5006,242,5255,251,5467,263,5620,278,5667,288,5691,298,5701,314,5706,331,5700,367,5685,401,5667,429,5665,424,5680,399,5695,366,5700,331,5697,316,5688,302,5666,293,5619,284,5467,268,5254,256,5006,248,4492,238,4111,234"/>
-<area shape="rect" id="Node000006" href="$CallGraphPasses_8cpp.html" title="This file implements the &#45;llzk&#45;print&#45;call&#45;graph and &#45;llzk&#45;print&#45;call&#45;graph&#45;sccs passes." alt="" coords="3344,427,3579,455"/>
-<area shape="poly" id="edge34_Node000003_Node000006" title=" " alt="" coords="3932,232,3554,238,3038,248,2789,256,2576,268,2423,284,2376,293,2354,302,2344,317,2341,331,2344,346,2354,360,2367,366,2393,372,2482,385,2756,406,3076,422,3346,436,3341,436,3075,428,2756,411,2482,390,2392,378,2365,371,2350,364,2339,348,2335,331,2339,314,2350,298,2375,288,2422,278,2575,263,2788,251,3038,242,3554,232,3938,231"/>
-<area shape="rect" id="Node000007" href="$LLZKInlineFreeFunctionsPass_8cpp.html" title="This file implements the &#45;llzk&#45;inline&#45;free&#45;functions pass." alt="" coords="4749,418,4934,463"/>
-<area shape="poly" id="edge74_Node000003_Node000007" title=" " alt="" coords="3932,232,3562,238,3061,248,2819,257,2613,269,2464,284,2419,293,2398,302,2388,317,2385,331,2388,346,2398,360,2485,368,2710,379,3413,401,4751,437,4746,438,3413,407,2710,384,2485,374,2395,364,2383,348,2379,331,2383,314,2394,298,2418,288,2464,279,2612,264,2819,252,3061,243,3562,233,3937,232"/>
-<area shape="rect" id="Node000009" href="$IntervalAnalysis_8h.html" title=" " alt="" coords="9131,309,9285,354"/>
-<area shape="poly" id="edge7_Node000003_Node000009" title=" " alt="" coords="4111,229,5133,236,6762,250,8315,270,8851,283,9021,290,9113,298,9150,309,9145,308,9112,303,9021,296,8850,289,8315,276,6762,255,5133,241,4111,234"/>
-<area shape="rect" id="Node000011" href="$IntervalAnalysisPass_8cpp.html" title="This file implements the &#45;llzk&#45;print&#45;interval&#45;analysis pass." alt="" coords="9048,418,9254,463"/>
-<area shape="poly" id="edge36_Node000003_Node000011" title=" " alt="" coords="4111,229,5149,230,6796,239,7625,248,8340,260,8850,276,9002,286,9047,292,9070,298,9089,318,9109,349,9144,419,9139,417,9105,352,9085,321,9067,303,9045,297,9001,292,8850,281,8340,265,7625,253,6796,244,5149,236,4111,234"/>
-<area shape="rect" id="Node000012" href="$SourceRef_8h.html" title=" " alt="" coords="139,309,293,354"/>
-<area shape="poly" id="edge9_Node000003_Node000012" title=" " alt="" coords="3932,232,3196,236,2060,245,1476,254,953,266,545,282,401,292,306,303,274,311,272,306,305,298,401,287,545,277,953,261,1476,248,2060,240,3196,231,3937,231"/>
-<area shape="rect" id="Node000019" href="$SourceRef_8cpp.html" title=" " alt="" coords="5,427,198,455"/>
-<area shape="poly" id="edge39_Node000003_Node000019" title=" " alt="" coords="3932,232,3109,236,1844,245,1214,253,673,265,289,282,176,292,143,297,128,303,117,315,109,330,100,365,99,399,102,427,97,426,94,400,95,364,104,328,113,312,125,298,142,292,175,286,288,276,673,260,1214,248,1844,239,3109,231,3937,231"/>
-<area shape="rect" id="Node000020" href="$Builders_8h.html" title=" " alt="" coords="912,309,1057,354"/>
-<area shape="poly" id="edge11_Node000003_Node000020" title=" " alt="" coords="3932,232,3333,239,2437,250,1980,259,1573,270,1255,285,1143,294,1069,303,1038,311,1037,306,1068,298,1142,288,1255,280,1573,265,1980,254,2437,245,3333,233,3937,232"/>
-<area shape="rect" id="Node000022" href="$Verif_2IR_2Ops_8h.html" title=" " alt="" coords="1081,309,1226,354"/>
-<area shape="poly" id="edge12_Node000003_Node000022" title=" " alt="" coords="3932,232,3367,241,2528,254,1723,275,1427,288,1253,303,1217,311,1216,306,1252,298,1427,283,1723,270,2528,249,3366,236,3937,232"/>
-<area shape="rect" id="Node000026" href="$OpTraits_8cpp.html" title=" " alt="" coords="483,418,629,463"/>
-<area shape="poly" id="edge48_Node000003_Node000026" title=" " alt="" coords="3932,232,3255,241,2239,254,1288,275,963,288,860,295,805,303,740,327,679,358,626,391,585,420,582,416,623,387,676,354,738,322,804,298,859,290,962,283,1288,270,2239,249,3255,236,3937,232"/>
-<area shape="rect" id="Node000027" href="$Polymorphic_2IR_2Ops_8cpp.html" title=" " alt="" coords="654,418,826,463"/>
-<area shape="poly" id="edge52_Node000003_Node000027" title=" " alt="" coords="3932,232,3273,238,2287,248,1793,257,1365,269,1051,284,952,293,900,303,855,327,816,358,783,391,758,420,755,416,779,387,812,354,852,322,898,298,951,288,1051,279,1365,263,1793,252,2286,243,3273,232,3937,231"/>
-<area shape="rect" id="Node000028" href="$TypeVarInferencePass_8cpp.html" title="This file implements the &#45;llzk&#45;infer&#45;tvar pass." alt="" coords="851,410,1064,472"/>
-<area shape="poly" id="edge65_Node000003_Node000028" title=" " alt="" coords="3932,232,3346,237,2487,247,2060,256,1690,268,1420,283,1335,293,1291,303,1274,316,1265,331,1256,348,1239,364,1065,414,1064,409,1236,360,1252,345,1260,328,1270,312,1288,298,1334,287,1419,278,1690,262,2060,251,2487,242,3346,232,3937,231"/>
-<area shape="rect" id="Node000029" href="$Struct_2IR_2Ops_8cpp.html" title=" " alt="" coords="1089,418,1218,463"/>
-<area shape="poly" id="edge68_Node000003_Node000029" title=" " alt="" coords="3932,232,3363,241,2533,255,1763,275,1501,288,1418,295,1374,303,1349,315,1331,329,1315,346,1291,364,1195,420,1193,415,1288,360,1311,342,1328,325,1346,310,1373,298,1417,290,1501,283,1763,270,2533,249,3363,236,3937,232"/>
-<area shape="rect" id="Node000031" href="$SymbolHelper_8cpp.html" title="This file contains the implementations for symbol helper functions." alt="" coords="1242,427,1428,455"/>
-<area shape="poly" id="edge79_Node000003_Node000031" title=" " alt="" coords="3932,232,3377,238,2569,248,2169,257,1822,269,1569,284,1489,293,1448,303,1410,330,1380,364,1357,400,1342,429,1339,424,1353,397,1376,361,1407,326,1446,298,1488,288,1568,279,1822,263,2169,252,2569,243,3377,232,3938,231"/>
-<area shape="rect" id="Node000032" href="$ConversionUtils_8h.html" title=" " alt="" coords="1696,309,1867,354"/>
-<area shape="poly" id="edge18_Node000003_Node000032" title=" " alt="" coords="3932,231,3524,236,2931,245,2619,254,2327,266,2076,282,1886,303,1849,311,1848,306,1885,298,2075,277,2327,260,2619,248,2930,240,3524,231,3937,231"/>
-<area shape="rect" id="Node000033" href="$TypeConversionPatterns_8h.html" title="Reusable MLIR dialect conversion functions for LLZK StructType replacement." alt="" coords="1504,418,1697,463"/>
-<area shape="poly" id="edge30_Node000003_Node000033" title=" " alt="" coords="3932,232,3392,241,2616,254,1913,275,1685,288,1618,295,1591,303,1583,314,1577,328,1576,359,1583,391,1592,420,1588,417,1577,392,1571,360,1572,327,1578,312,1588,298,1617,290,1684,283,1913,270,2616,249,3392,236,3937,232"/>
-<area shape="rect" id="Node000040" href="$WildcardArraySpecializationPass_8cpp.html" title="This file implements the &#45;llzk&#45;specialize&#45;wildcard&#45;arrays pass." alt="" coords="1342,520,1626,581"/>
-<area shape="poly" id="edge66_Node000003_Node000040" title=" " alt="" coords="3932,232,3399,238,2630,248,2250,256,1922,268,1682,284,1607,293,1568,303,1537,323,1519,346,1506,374,1493,411,1486,439,1483,468,1483,521,1479,518,1478,467,1481,438,1488,409,1501,372,1514,343,1534,320,1566,298,1606,287,1681,278,1921,263,2250,251,2630,242,3399,232,3937,231"/>
-<area shape="rect" id="Node000041" href="$Struct_2IR_2Dialect_8cpp.html" title=" " alt="" coords="1660,528,1789,573"/>
-<area shape="poly" id="edge67_Node000003_Node000041" title=" " alt="" coords="3932,232,3407,242,2657,255,1978,276,1757,288,1693,295,1667,302,1659,316,1657,329,1668,361,1677,375,1688,384,1700,393,1711,409,1721,440,1726,473,1728,530,1724,526,1721,473,1716,441,1706,411,1696,397,1685,388,1673,379,1663,363,1652,329,1654,314,1664,298,1692,290,1757,283,1977,270,2656,250,3407,236,3937,232"/>
-<area shape="rect" id="Node000042" href="$ArrayToScalarPass_8cpp.html" title="This file implements the &#45;llzk&#45;array&#45;to&#45;scalar pass." alt="" coords="1772,418,1975,463"/>
-<area shape="poly" id="edge44_Node000003_Node000042" title=" " alt="" coords="3932,232,3411,242,2667,255,1994,276,1775,288,1712,295,1686,303,1676,316,1674,330,1678,345,1686,360,1703,375,1730,390,1800,418,1795,418,1727,394,1700,379,1682,364,1673,346,1669,330,1671,314,1683,298,1711,290,1775,283,1993,270,2666,250,3411,236,3937,232"/>
-<area shape="rect" id="Node000044" href="$PodToScalarPass_8cpp.html" title="This file implements the &#45;llzk&#45;pod&#45;to&#45;scalar pass." alt="" coords="1998,418,2194,463"/>
-<area shape="poly" id="edge51_Node000003_Node000044" title=" " alt="" coords="3932,231,3472,234,2826,241,2510,249,2240,262,2044,279,1985,290,1957,302,1947,316,1945,330,1949,344,1957,361,1970,378,1987,393,2027,419,2022,417,1984,397,1967,382,1953,363,1944,346,1940,330,1942,314,1953,298,1984,285,2044,274,2239,256,2510,244,2826,235,3472,228,3937,231"/>
-<area shape="rect" id="Node000047" href="$InlineStructsPass_8cpp.html" title="This file implements the &#45;llzk&#45;inline&#45;structs pass." alt="" coords="2218,418,2457,463"/>
-<area shape="poly" id="edge69_Node000003_Node000047" title=" " alt="" coords="3932,231,3476,234,2836,241,2523,249,2255,262,2062,279,2003,290,1975,302,1965,316,1963,331,1966,345,1976,360,2000,384,2024,398,2049,405,2076,406,2135,402,2169,402,2206,407,2244,418,2239,418,2205,413,2169,408,2135,407,2076,411,2049,410,2022,403,1997,389,1971,364,1961,347,1957,331,1961,314,1972,298,2002,285,2061,274,2255,257,2523,244,2836,236,3476,228,3937,231"/>
-<area shape="rect" id="Node000049" href="$LLZKComputeConstrainToProductPass_8h.html" title=" " alt="" coords="2043,300,2283,362"/>
-<area shape="poly" id="edge25_Node000003_Node000049" title=" " alt="" coords="3932,233,3124,256,2649,276,2451,289,2302,303,2284,306,2283,300,2301,298,2451,283,2649,271,3124,251,3937,233"/>
-<area shape="rect" id="Node000050" href="$LLZKComputeConstrainToProductPass_8cpp.html" title="This file implements the &#45;llzk&#45;product&#45;program pass." alt="" coords="2480,418,2688,463"/>
-<area shape="poly" id="edge71_Node000003_Node000050" title=" " alt="" coords="3932,231,3488,234,2867,242,2564,250,2304,263,2117,280,2060,291,2032,303,1978,356,1977,359,1980,360,2008,362,2067,363,2161,367,2294,380,2469,407,2508,418,2503,418,2468,413,2293,385,2161,372,2067,368,2008,367,1978,365,1972,361,1973,354,2029,298,2058,286,2116,275,2303,257,2563,245,2867,237,3488,229,3938,231"/>
-<area shape="rect" id="Node000051" href="$LoweringUtils_8h.html" title="Shared utility function implementations for LLZK lowering passes." alt="" coords="317,309,488,354"/>
-<area shape="poly" id="edge27_Node000003_Node000051" title=" " alt="" coords="3932,232,3311,238,2346,248,1342,269,921,284,603,303,489,317,488,312,603,298,920,279,1342,263,2346,243,3311,232,3937,231"/>
-<area shape="rect" id="Node000053" href="$LLZKPolyLoweringPass_8cpp.html" title="This file implements the &#45;llzk&#45;poly&#45;lowering pass." alt="" coords="222,418,458,463"/>
-<area shape="poly" id="edge76_Node000003_Node000053" title=" " alt="" coords="3932,231,3260,234,2236,242,1712,250,1244,262,880,280,751,291,666,303,609,321,533,353,386,420,384,415,531,348,607,316,665,298,750,285,879,274,1244,257,1712,245,2236,236,3260,229,3937,231"/>
-<area shape="rect" id="Node000054" href="$AnalysisUtil_8cpp.html" title=" " alt="" coords="2408,317,2614,345"/>
-<area shape="poly" id="edge31_Node000003_Node000054" title=" " alt="" coords="3932,234,3276,257,2900,277,2744,289,2626,303,2554,319,2553,314,2625,298,2744,284,2900,272,3276,252,3937,233"/>
-<area shape="rect" id="Node000055" href="$CallGraph_8cpp.html" title=" " alt="" coords="2638,317,2829,345"/>
-<area shape="poly" id="edge32_Node000003_Node000055" title=" " alt="" coords="3932,230,3738,234,3466,243,3156,264,2997,281,2842,303,2774,319,2773,314,2841,298,2996,276,3155,259,3466,237,3738,229,3938,230"/>
-<area shape="rect" id="Node000014" href="$ConstraintDependencyGraph_8cpp.html" title=" " alt="" coords="2853,309,3102,354"/>
-<area shape="poly" id="edge35_Node000003_Node000014" title=" " alt="" coords="3932,234,3576,256,3346,275,3114,303,3069,311,3069,306,3113,298,3345,270,3575,250,3937,234"/>
-<area shape="rect" id="Node000056" href="$MemberOverwriteAnalysis_8cpp.html" title=" " alt="" coords="3126,309,3344,354"/>
-<area shape="poly" id="edge37_Node000003_Node000056" title=" " alt="" coords="3932,237,3675,261,3516,279,3357,303,3318,311,3317,306,3356,298,3515,274,3674,256,3938,236"/>
-<area shape="rect" id="Node000057" href="$PredecessorAnalysisPass_8cpp.html" title="This file implements the &#45;llzk&#45;print&#45;predecessors pass." alt="" coords="3368,309,3547,354"/>
-<area shape="poly" id="edge38_Node000003_Node000057" title=" " alt="" coords="3937,241,3760,267,3559,303,3527,311,3527,306,3558,298,3760,261,3932,241"/>
-<area shape="rect" id="Node000016" href="$SourceRefLattice_8cpp.html" title=" " alt="" coords="3571,317,3808,345"/>
-<area shape="poly" id="edge40_Node000003_Node000016" title=" " alt="" coords="3938,257,3734,319,3733,314,3932,258"/>
-<area shape="rect" id="Node000058" href="$Constants_8cpp.html" title=" " alt="" coords="3832,317,4000,345"/>
-<area shape="poly" id="edge41_Node000003_Node000058" title=" " alt="" coords="3991,262,3931,320,3929,315,3986,264"/>
-<area shape="rect" id="Node000059" href="$Function_8cpp.html" title=" " alt="" coords="4024,317,4232,345"/>
-<area shape="poly" id="edge42_Node000003_Node000059" title=" " alt="" coords="4058,261,4117,318,4112,316,4056,266"/>
-<area shape="rect" id="Node000060" href="$Struct_8cpp.html" title=" " alt="" coords="4256,317,4446,345"/>
-<area shape="poly" id="edge43_Node000003_Node000060" title=" " alt="" coords="4110,255,4310,317,4305,316,4109,260"/>
-<area shape="rect" id="Node000061" href="$Cast_2IR_2Ops_8cpp.html" title=" " alt="" coords="4470,309,4608,354"/>
-<area shape="poly" id="edge45_Node000003_Node000061" title=" " alt="" coords="4111,238,4273,260,4366,277,4458,298,4486,309,4481,308,4457,303,4365,282,4273,265,4111,243"/>
-<area shape="rect" id="Node000062" href="$Constrain_2IR_2Ops_8cpp.html" title=" " alt="" coords="4632,309,4785,354"/>
-<area shape="poly" id="edge46_Node000003_Node000062" title=" " alt="" coords="4111,233,4343,254,4481,272,4619,298,4651,309,4646,308,4618,303,4481,277,4342,259,4111,239"/>
-<area shape="poly" id="edge47_Node000003_Node000063" title=" " alt="" coords="4111,229,5166,234,6855,247,8469,268,9026,281,9203,289,9298,298,9332,309,9326,308,9297,303,9203,295,9026,287,8469,273,6855,252,5166,240,4111,234"/>
-<area shape="poly" id="edge49_Node000003_Node000064" title=" " alt="" coords="4111,229,5196,234,6941,246,7831,256,8611,267,9187,281,9370,289,9469,298,9502,309,9497,308,9468,303,9370,294,9187,286,8611,272,7831,261,6941,252,5196,239,4111,234"/>
-<area shape="rect" id="Node000065" href="$LLZK_2IR_2Dialect_8cpp.html" title=" " alt="" coords="4809,309,4949,354"/>
-<area shape="poly" id="edge50_Node000003_Node000065" title=" " alt="" coords="4111,229,4245,234,4416,244,4607,265,4703,279,4797,298,4827,308,4822,308,4796,303,4702,285,4606,270,4416,250,4245,239,4111,235"/>
-<area shape="rect" id="Node000066" href="$ConstraintFlatteningPass_8cpp.html" title=" " alt="" coords="4974,300,5208,362"/>
-<area shape="poly" id="edge53_Node000003_Node000066" title=" " alt="" coords="4111,231,4270,237,4482,249,4721,268,4962,298,4976,302,4971,302,4961,303,4721,274,4482,254,4270,242,4111,236"/>
-<area shape="rect" id="Node000035" href="$EmptyTemplateRemovalPass_8cpp.html" title="This file implements the &#45;llzk&#45;drop&#45;empty&#45;templates pass." alt="" coords="5232,300,5494,362"/>
-<area shape="poly" id="edge54_Node000003_Node000035" title=" " alt="" coords="4111,229,4310,233,4586,244,4901,264,5063,279,5221,298,5234,302,5229,302,5220,303,5062,285,4901,270,4585,249,4310,239,4111,235"/>
-<area shape="rect" id="Node000067" href="$FlatteningContext_8h.html" title="Private state shared by flattening phases." alt="" coords="6390,309,6621,354"/>
-<area shape="poly" id="edge55_Node000003_Node000067" title=" " alt="" coords="4111,229,4558,233,5212,243,5881,264,6161,279,6373,298,6421,308,6416,308,6372,303,6161,284,5881,269,5212,248,4558,238,4111,234"/>
-<area shape="rect" id="Node000036" href="$FlatteningPass_8cpp.html" title="This file implements the &#45;llzk&#45;flatten pass." alt="" coords="6159,418,6382,463"/>
-<area shape="poly" id="edge57_Node000003_Node000036" title=" " alt="" coords="4110,230,4627,237,5361,250,6024,271,6239,283,6302,290,6330,298,6340,313,6343,329,6335,361,6317,393,6294,420,6291,416,6312,390,6330,359,6337,329,6335,315,6327,302,6301,296,6238,289,6023,276,5361,256,4627,242,4110,235"/>
-<area shape="rect" id="Node000069" href="$FlatteningTypeRefinement_8h.html" title="Private type&#45;refinement contracts used by scalarization and propagation." alt="" coords="5753,309,6037,354"/>
-<area shape="poly" id="edge58_Node000003_Node000069" title=" " alt="" coords="4111,228,4385,229,4786,237,5255,258,5497,275,5734,298,5791,308,5786,308,5733,303,5496,280,5255,263,4786,242,4385,234,4111,233"/>
-<area shape="rect" id="Node000070" href="$StructSpecializationDiscovery_8cpp.html" title=" " alt="" coords="8705,410,8935,472"/>
-<area shape="poly" id="edge60_Node000003_Node000070" title=" " alt="" coords="4111,229,5094,230,6640,237,7417,246,8085,258,8562,275,8703,286,8744,292,8766,298,8789,322,8805,351,8815,381,8820,411,8815,408,8810,383,8800,353,8785,325,8763,303,8743,297,8702,291,8562,280,8085,263,7417,251,6640,243,5094,235,4111,234"/>
-<area shape="rect" id="Node000071" href="$StructSpecializationDiscovery_8h.html" title=" " alt="" coords="8826,300,9057,362"/>
-<area shape="poly" id="edge61_Node000003_Node000071" title=" " alt="" coords="4111,229,5036,232,6508,243,7271,252,7957,263,8493,279,8683,288,8808,298,8828,303,8823,303,8808,303,8682,293,8493,284,7957,269,7271,257,6508,248,5036,238,4111,234"/>
-<area shape="rect" id="Node000072" href="$TemplateInstantiation_8h.html" title="Private parameter substitution helpers shared by polymorphic transformations." alt="" coords="6060,309,6316,354"/>
-<area shape="poly" id="edge63_Node000003_Node000072" title=" " alt="" coords="4111,230,4502,235,5063,247,5632,268,5870,281,6050,298,6100,308,6095,308,6049,303,5870,287,5632,273,5063,253,4502,241,4111,235"/>
-<area shape="rect" id="Node000024" href="$ForbiddenPreconditionInfluence_8cpp.html" title=" " alt="" coords="6645,309,6902,354"/>
-<area shape="poly" id="edge70_Node000003_Node000024" title=" " alt="" coords="4111,229,4602,232,5332,242,5718,250,6082,262,6396,278,6632,298,6685,308,6679,308,6632,303,6395,283,6081,268,5718,256,5331,247,4602,237,4111,234"/>
-<area shape="rect" id="Node000073" href="$LLZKEnforceNoOverwritePass_8cpp.html" title="This file implements the &#45;llzk&#45;enforce&#45;no&#45;overwrite pass." alt="" coords="6926,309,7125,354"/>
-<area shape="poly" id="edge72_Node000003_Node000073" title=" " alt="" coords="4111,230,4701,237,5577,250,6420,271,6731,283,6914,298,6956,308,6951,308,6913,303,6730,289,6420,276,5577,256,4701,242,4111,235"/>
-<area shape="rect" id="Node000074" href="$LLZKFuseProductControlFlowPass_8cpp.html" title="This file implements the &#45;llzk&#45;fuse&#45;product&#45;control&#45;flow pass." alt="" coords="7149,309,7377,354"/>
-<area shape="poly" id="edge73_Node000003_Node000074" title=" " alt="" coords="4111,230,5687,251,6601,271,6938,284,7136,298,7184,308,7179,308,7136,303,6937,289,6601,277,5687,256,4111,235"/>
-<area shape="rect" id="Node000075" href="$LLZKInliningExtensions_8cpp.html" title=" " alt="" coords="7402,309,7599,354"/>
-<area shape="poly" id="edge75_Node000003_Node000075" title=" " alt="" coords="4111,229,4787,235,5813,247,6807,268,7174,281,7304,289,7390,298,7432,308,7427,308,7389,303,7303,295,7173,287,6807,273,5813,252,4787,240,4111,235"/>
-<area shape="rect" id="Node000076" href="$LLZKRedundantReadAndWriteEliminationPass_8cpp.html" title="This file implements the &#45;llzk&#45;duplicate&#45;read&#45;write&#45;elim pass." alt="" coords="7623,309,7868,354"/>
-<area shape="poly" id="edge77_Node000003_Node000076" title=" " alt="" coords="4111,229,4825,236,5921,249,6986,270,7379,283,7611,298,7661,308,7656,308,7611,303,7379,288,6986,275,5921,255,4825,241,4111,235"/>
-<area shape="rect" id="Node000077" href="$LLZKLayout_8cpp.html" title=" " alt="" coords="7892,317,8063,345"/>
-<area shape="poly" id="edge78_Node000003_Node000077" title=" " alt="" coords="4111,229,4874,231,6055,241,6662,250,7206,262,7631,277,7781,287,7881,298,7946,317,7940,317,7880,303,7780,292,7630,283,7206,267,6662,255,6055,246,4874,237,4111,234"/>
-<area shape="rect" id="Node000078" href="$LLZKValidationPasses_8cpp.html" title="This file contains the implementation for the &#45;llzk&#45;validate&#45;member&#45;writes pass." alt="" coords="8087,309,8294,354"/>
-<area shape="poly" id="edge80_Node000003_Node000078" title=" " alt="" coords="4111,229,4908,233,6149,244,6789,253,7363,264,7811,279,7970,288,8075,298,8119,308,8114,308,8074,303,7970,293,7811,285,7363,270,6789,258,6149,249,4907,238,4111,234"/>
-<area shape="rect" id="Node000079" href="$ExecutionEngineBackend_8cpp.html" title=" " alt="" coords="8318,309,8514,354"/>
-<area shape="poly" id="edge81_Node000003_Node000079" title=" " alt="" coords="4111,229,4948,231,6263,241,6942,250,7551,262,8027,277,8196,287,8307,298,8349,308,8343,308,8306,303,8195,292,8027,283,7551,267,6942,255,6263,246,4948,237,4111,234"/>
-<area shape="rect" id="Node000080" href="$Interpreter_8h.html" title=" " alt="" coords="8539,317,8752,345"/>
-<area shape="poly" id="edge82_Node000003_Node000080" title=" " alt="" coords="4111,229,4987,232,6371,242,7087,250,7729,262,8232,278,8409,287,8527,298,8606,317,8600,317,8526,303,8409,293,8231,283,7729,268,7087,256,6371,247,4987,237,4111,234"/>
-<area shape="poly" id="edge4_Node000004_Node000005" title=" " alt="" coords="5618,365,5651,428,5647,425,5615,370"/>
-<area shape="poly" id="edge5_Node000004_Node000006" title=" " alt="" coords="5527,358,5506,365,5385,377,5182,389,4624,411,3580,440,3580,434,4624,406,5182,384,5385,372,5505,359,5521,358"/>
-<area shape="poly" id="edge6_Node000004_Node000007" title=" " alt="" coords="5524,358,5506,365,5350,393,5194,414,4935,437,4935,432,5193,409,5349,388,5505,359,5518,359"/>
-<area shape="poly" id="edge8_Node000009_Node000011" title=" " alt="" coords="9192,366,9164,420,9161,416,9187,369"/>
-<area shape="poly" id="edge10_Node000012_Node000019" title=" " alt="" coords="180,367,117,428,113,425,183,362"/>
-<area shape="poly" id="edge13_Node000022_Node000026" title=" " alt="" coords="1085,358,1069,365,1004,377,949,384,855,389,761,393,706,400,642,413,614,420,612,415,641,407,705,395,760,388,855,383,949,379,1004,372,1068,359,1080,359"/>
-<area shape="poly" id="edge14_Node000022_Node000027" title=" " alt="" coords="1082,358,1069,365,1005,380,954,389,839,413,810,421,809,415,838,407,953,384,1004,375,1067,359,1077,359"/>
-<area shape="poly" id="edge15_Node000022_Node000028" title=" " alt="" coords="1103,361,1014,412,1012,407,1098,362"/>
-<area shape="poly" id="edge16_Node000022_Node000029" title=" " alt="" coords="1155,367,1156,420,1151,416,1152,371"/>
-<area shape="poly" id="edge17_Node000022_Node000031" title=" " alt="" coords="1204,359,1316,427,1310,426,1203,365"/>
-<area shape="poly" id="edge19_Node000032_Node000033" title=" " alt="" coords="1734,361,1638,420,1636,415,1729,363"/>
-<area shape="poly" id="edge22_Node000032_Node000042" title=" " alt="" coords="1811,363,1857,419,1852,417,1809,368"/>
-<area shape="poly" id="edge23_Node000032_Node000044" title=" " alt="" coords="1860,356,2035,418,2030,418,1859,362"/>
-<area shape="poly" id="edge24_Node000032_Node000047" title=" " alt="" coords="1883,349,1937,359,2206,407,2246,418,2240,418,2205,413,1936,365,1882,355"/>
-<area shape="poly" id="edge20_Node000033_Node000040" title=" " alt="" coords="1568,473,1518,521,1516,517,1563,475"/>
-<area shape="poly" id="edge21_Node000033_Node000041" title=" " alt="" coords="1637,471,1702,528,1697,527,1636,476"/>
-<area shape="poly" id="edge26_Node000049_Node000050" title=" " alt="" coords="2296,364,2469,407,2502,418,2497,418,2468,413,2296,369"/>
-<area shape="poly" id="edge28_Node000051_Node000019" title=" " alt="" coords="327,362,139,429,137,424,328,357"/>
-<area shape="poly" id="edge29_Node000051_Node000053" title=" " alt="" coords="384,366,355,420,351,416,380,369"/>
-<area shape="poly" id="edge56_Node000067_Node000036" title=" " alt="" coords="6447,360,6319,420,6318,415,6441,361"/>
-<area shape="poly" id="edge59_Node000069_Node000036" title=" " alt="" coords="5986,356,6198,418,6192,418,5985,361"/>
-<area shape="poly" id="edge62_Node000071_Node000070" title=" " alt="" coords="8899,371,8855,412,8853,407,8894,373"/>
-<area shape="poly" id="edge64_Node000072_Node000036" title=" " alt="" coords="6215,363,6257,419,6252,417,6213,368"/>
+<area shape="rect" id="Node000001" title=" " alt="" coords="9301,5,9448,67"/>
+<area shape="rect" id="Node000002" href="$Function_2IR_2Attrs_8h.html" title=" " alt="" coords="9302,115,9448,160"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="9377,81,9377,116,9373,113,9373,85"/>
+<area shape="rect" id="Node000003" href="$Function_2IR_2Ops_8h.html" title=" " alt="" coords="4089,208,4234,252"/>
+<area shape="poly" id="edge2_Node000002_Node000003" title=" " alt="" coords="9286,143,4234,230,4234,225,9287,138"/>
+<area shape="rect" id="Node000065" href="$Function_2IR_2Dialect_8cpp.html" title=" " alt="" coords="9302,309,9448,354"/>
+<area shape="poly" id="edge85_Node000002_Node000065" title=" " alt="" coords="9377,173,9377,310,9373,307,9373,177"/>
+<area shape="rect" id="Node000066" href="$Function_2IR_2Ops_8cpp.html" title=" " alt="" coords="9472,309,9619,354"/>
+<area shape="poly" id="edge86_Node000002_Node000066" title=" " alt="" coords="9405,169,9529,310,9524,308,9403,174"/>
+<area shape="rect" id="Node000004" href="$CallGraphAnalyses_8h.html" title=" " alt="" coords="5876,309,6036,354"/>
+<area shape="poly" id="edge3_Node000003_Node000004" title=" " alt="" coords="4250,229,4586,233,5053,243,5522,264,5717,279,5865,298,5900,309,5894,308,5864,303,5717,284,5522,269,5052,249,4585,238,4250,234"/>
+<area shape="rect" id="Node000005" href="$CallGraphAnalyses_8cpp.html" title=" " alt="" coords="6035,427,6285,455"/>
+<area shape="poly" id="edge35_Node000003_Node000005" title=" " alt="" coords="4250,230,4678,235,5269,248,5558,257,5806,268,5988,282,6044,289,6075,298,6108,326,6133,362,6149,398,6159,428,6154,425,6144,400,6128,365,6104,330,6072,303,6043,295,5987,287,5806,273,5558,262,5269,253,4678,241,4250,235"/>
+<area shape="rect" id="Node000006" href="$CallGraphPasses_8cpp.html" title="This file implements the &#45;llzk&#45;print&#45;call&#45;graph and &#45;llzk&#45;print&#45;call&#45;graph&#45;sccs passes." alt="" coords="4382,427,4618,455"/>
+<area shape="poly" id="edge36_Node000003_Node000006" title=" " alt="" coords="4071,232,3747,241,3319,253,3113,261,2938,273,2813,286,2775,294,2757,302,2747,317,2743,331,2747,346,2757,360,2779,370,2826,379,2979,396,3193,409,3446,419,3974,431,4385,439,4379,439,3974,436,3446,424,3193,414,2979,401,2825,385,2777,375,2753,364,2742,348,2738,331,2742,314,2753,298,2773,289,2812,281,2938,267,3113,256,3318,247,3747,235,4076,232"/>
+<area shape="rect" id="Node000007" href="$LLZKInlineFreeFunctionsPass_8cpp.html" title="This file implements the &#45;llzk&#45;inline&#45;free&#45;functions pass." alt="" coords="5826,418,6012,463"/>
+<area shape="poly" id="edge77_Node000003_Node000007" title=" " alt="" coords="4249,229,4675,230,5262,238,5547,247,5792,259,5968,276,6022,286,6050,298,6061,314,6063,330,6059,346,6050,363,6037,382,6021,397,5982,420,5981,415,6017,393,6033,378,6046,361,6054,344,6058,330,6056,316,6046,302,6021,291,5967,281,5791,265,5547,252,5262,244,4675,235,4250,234"/>
+<area shape="rect" id="Node000009" href="$IntervalAnalysis_8h.html" title=" " alt="" coords="755,418,909,463"/>
+<area shape="poly" id="edge7_Node000003_Node000009" title=" " alt="" coords="4070,231,3458,235,2539,243,2071,252,1654,264,1329,281,1214,291,1138,303,1060,327,985,358,919,392,868,421,866,416,916,387,982,353,1058,322,1137,298,1213,286,1328,275,1654,259,2071,246,2539,238,3458,230,4076,231"/>
+<area shape="rect" id="Node000011" href="$IntervalAnalysisPass_8cpp.html" title="This file implements the &#45;llzk&#45;print&#45;interval&#45;analysis pass." alt="" coords="1230,528,1435,573"/>
+<area shape="poly" id="edge38_Node000003_Node000011" title=" " alt="" coords="4070,232,3593,238,2917,249,2584,258,2298,270,2089,285,2024,293,1991,303,1969,320,1955,340,1947,362,1942,385,1929,432,1915,454,1892,474,1857,491,1810,505,1689,527,1556,541,1436,548,1435,543,1556,535,1688,522,1808,500,1855,486,1889,469,1911,450,1924,429,1937,384,1942,361,1950,338,1965,317,1988,298,2023,288,2089,279,2297,264,2584,253,2917,244,3593,233,4076,232"/>
+<area shape="rect" id="Node000012" href="$SourceRef_8h.html" title=" " alt="" coords="727,309,881,354"/>
+<area shape="poly" id="edge9_Node000003_Node000012" title=" " alt="" coords="4071,233,2633,255,1730,276,1351,288,1066,303,882,322,881,317,1065,298,1351,283,1730,270,2632,250,4076,232"/>
+<area shape="rect" id="Node000020" href="$SourceRef_8cpp.html" title=" " alt="" coords="5,427,198,455"/>
+<area shape="poly" id="edge41_Node000003_Node000020" title=" " alt="" coords="4071,231,3262,233,2015,239,1386,247,839,260,437,278,310,290,244,303,199,329,161,365,131,400,112,428,107,425,127,397,157,361,196,325,242,298,309,284,436,273,839,254,1386,242,2015,234,3262,228,4076,231"/>
+<area shape="rect" id="Node000018" href="$SourceRefAnalysis_8cpp.html" title=" " alt="" coords="483,427,731,455"/>
+<area shape="poly" id="edge42_Node000003_Node000018" title=" " alt="" coords="4071,232,3336,242,2224,256,1198,277,860,289,760,296,716,303,679,329,650,364,628,400,614,428,610,424,624,397,646,361,676,326,714,298,759,291,859,284,1198,271,2224,251,3336,236,4076,232"/>
+<area shape="rect" id="Node000021" href="$Builders_8h.html" title=" " alt="" coords="1310,309,1456,354"/>
+<area shape="poly" id="edge13_Node000003_Node000021" title=" " alt="" coords="4071,232,3521,241,2709,254,1930,274,1644,288,1475,303,1442,311,1441,306,1474,298,1643,282,1930,269,2709,248,3521,236,4076,232"/>
+<area shape="rect" id="Node000023" href="$Verif_2IR_2Ops_8h.html" title=" " alt="" coords="1532,309,1677,354"/>
+<area shape="poly" id="edge14_Node000003_Node000023" title=" " alt="" coords="4070,233,3562,243,2823,257,2115,277,1856,289,1703,303,1668,311,1667,306,1702,298,1856,284,2115,272,2822,251,3562,237,4076,232"/>
+<area shape="rect" id="Node000028" href="$OpTraits_8cpp.html" title=" " alt="" coords="934,418,1080,463"/>
+<area shape="poly" id="edge51_Node000003_Node000028" title=" " alt="" coords="4070,231,3487,235,2619,244,2177,252,1784,264,1477,281,1369,291,1298,303,1223,327,1152,358,1089,392,1040,421,1039,416,1086,387,1149,354,1221,322,1297,298,1369,286,1477,276,1783,259,2177,247,2619,238,3487,230,4076,231"/>
+<area shape="rect" id="Node000029" href="$Polymorphic_2IR_2Ops_8cpp.html" title=" " alt="" coords="1105,418,1277,463"/>
+<area shape="poly" id="edge55_Node000003_Node000029" title=" " alt="" coords="4070,232,3502,238,2673,248,2261,257,1905,269,1644,284,1562,293,1520,303,1503,316,1494,331,1485,348,1468,364,1422,387,1382,397,1341,402,1290,413,1263,420,1262,415,1289,407,1340,397,1381,391,1420,382,1465,360,1481,345,1490,328,1499,312,1518,298,1562,288,1644,279,1905,263,2261,252,2672,243,3502,232,4076,231"/>
+<area shape="rect" id="Node000030" href="$TypeVarInferencePass_8cpp.html" title="This file implements the &#45;llzk&#45;infer&#45;tvar pass." alt="" coords="1302,410,1515,472"/>
+<area shape="poly" id="edge68_Node000003_Node000030" title=" " alt="" coords="4071,232,3546,239,2789,250,2414,259,2091,271,1854,285,1780,294,1741,303,1725,316,1716,331,1707,348,1689,364,1516,414,1515,409,1687,360,1702,345,1711,328,1721,312,1739,298,1779,288,1854,280,2090,266,2414,254,2789,245,3546,234,4076,232"/>
+<area shape="rect" id="Node000031" href="$Struct_2IR_2Ops_8cpp.html" title=" " alt="" coords="1540,418,1669,463"/>
+<area shape="poly" id="edge71_Node000003_Node000031" title=" " alt="" coords="4071,231,3584,233,2880,240,2525,248,2211,261,1967,279,1881,290,1825,303,1799,315,1782,329,1765,346,1742,364,1646,420,1644,415,1739,360,1762,342,1779,325,1797,311,1823,298,1880,285,1966,273,2210,255,2525,243,2880,234,3584,228,4076,231"/>
+<area shape="rect" id="Node000033" href="$SymbolHelper_8cpp.html" title="This file contains the implementations for symbol helper functions." alt="" coords="1692,427,1879,455"/>
+<area shape="poly" id="edge82_Node000003_Node000033" title=" " alt="" coords="4071,232,3577,240,2871,252,2523,261,2222,272,2003,286,1934,294,1899,303,1861,330,1831,364,1808,400,1793,429,1790,424,1803,397,1827,361,1858,326,1896,298,1933,289,2003,281,2222,267,2523,255,2871,246,3576,234,4076,232"/>
+<area shape="rect" id="Node000034" href="$ConversionUtils_8h.html" title=" " alt="" coords="2105,309,2276,354"/>
+<area shape="poly" id="edge20_Node000003_Node000034" title=" " alt="" coords="4070,232,3709,238,3194,249,2675,269,2459,284,2295,303,2258,311,2258,306,2294,298,2458,279,2675,264,3194,244,3709,233,4076,232"/>
+<area shape="rect" id="Node000035" href="$TypeConversionPatterns_8h.html" title="Reusable MLIR dialect conversion functions for LLZK StructType replacement." alt="" coords="2005,418,2198,463"/>
+<area shape="poly" id="edge32_Node000003_Node000035" title=" " alt="" coords="4071,231,3607,233,2955,240,2636,249,2362,261,2165,279,2105,290,2077,302,2068,314,2064,328,2066,359,2076,390,2090,419,2085,417,2071,392,2060,360,2059,327,2063,312,2073,298,2104,285,2165,274,2362,256,2636,243,2955,235,3607,228,4076,231"/>
+<area shape="rect" id="Node000042" href="$WildcardArraySpecializationPass_8cpp.html" title="This file implements the &#45;llzk&#45;specialize&#45;wildcard&#45;arrays pass." alt="" coords="1891,520,2176,581"/>
+<area shape="poly" id="edge69_Node000003_Node000042" title=" " alt="" coords="4071,232,3607,239,2952,250,2630,259,2353,270,2151,285,2088,293,2056,303,2015,336,2002,354,1993,373,1988,394,1987,417,1995,471,2004,495,2015,521,2011,518,1999,498,1990,472,1981,418,1982,394,1988,371,1997,351,2011,332,2054,298,2087,288,2151,280,2353,265,2630,253,2952,245,3607,233,4077,232"/>
+<area shape="rect" id="Node000043" href="$Struct_2IR_2Dialect_8cpp.html" title=" " alt="" coords="5733,528,5862,573"/>
+<area shape="poly" id="edge70_Node000003_Node000043" title=" " alt="" coords="4250,229,5306,234,6979,247,7817,256,8534,268,9039,282,9183,289,9240,298,9256,324,9256,352,9247,381,9230,408,9190,453,9164,474,9106,489,8997,501,8648,521,8173,535,7627,544,6549,552,5863,552,5863,547,6549,546,7627,539,8172,530,8648,516,8996,496,9105,483,9162,469,9186,449,9226,405,9242,378,9251,351,9251,326,9237,303,9182,295,9039,287,8534,273,7817,262,6979,252,5306,240,4250,234"/>
+<area shape="rect" id="Node000044" href="$ArrayToScalarPass_8cpp.html" title="This file implements the &#45;llzk&#45;array&#45;to&#45;scalar pass." alt="" coords="2222,418,2424,463"/>
+<area shape="poly" id="edge47_Node000003_Node000044" title=" " alt="" coords="4071,231,3611,234,2965,241,2649,249,2378,262,2183,279,2124,290,2095,302,2086,316,2083,330,2087,345,2095,360,2113,371,2150,386,2247,418,2242,418,2148,391,2111,376,2092,364,2082,347,2078,330,2081,314,2092,298,2122,285,2182,274,2378,256,2649,244,2965,235,3611,228,4076,231"/>
+<area shape="rect" id="Node000046" href="$PodToScalarPass_8cpp.html" title="This file implements the &#45;llzk&#45;pod&#45;to&#45;scalar pass." alt="" coords="2448,418,2643,463"/>
+<area shape="poly" id="edge54_Node000003_Node000046" title=" " alt="" coords="4071,232,3674,237,3129,246,2865,255,2639,267,2476,283,2427,292,2403,302,2394,316,2392,330,2395,344,2404,361,2417,378,2434,393,2475,419,2470,417,2431,398,2413,382,2399,363,2390,346,2386,330,2389,314,2400,298,2425,287,2475,277,2638,261,2864,249,3129,241,3674,231,4076,231"/>
+<area shape="rect" id="Node000049" href="$InlineStructsPass_8cpp.html" title="This file implements the &#45;llzk&#45;inline&#45;structs pass." alt="" coords="2668,418,2906,463"/>
+<area shape="poly" id="edge72_Node000003_Node000049" title=" " alt="" coords="4070,232,3677,237,3138,246,2877,255,2654,267,2494,283,2445,292,2422,302,2412,316,2409,331,2413,345,2422,360,2447,385,2472,399,2497,405,2524,406,2584,402,2618,402,2655,407,2694,418,2688,418,2654,413,2617,408,2584,407,2524,411,2496,410,2470,404,2444,389,2418,364,2408,347,2404,331,2407,314,2418,298,2444,287,2493,278,2654,262,2877,250,3138,241,3677,232,4076,231"/>
+<area shape="rect" id="Node000051" href="$LLZKComputeConstrainToProductPass_8h.html" title=" " alt="" coords="2452,300,2692,362"/>
+<area shape="poly" id="edge27_Node000003_Node000051" title=" " alt="" coords="4071,231,3837,234,3499,243,3108,264,2908,281,2711,303,2693,306,2693,300,2710,298,2907,276,3108,259,3499,238,3837,229,4076,230"/>
+<area shape="rect" id="Node000052" href="$LLZKComputeConstrainToProductPass_8cpp.html" title="This file implements the &#45;llzk&#45;product&#45;program pass." alt="" coords="2930,418,3137,463"/>
+<area shape="poly" id="edge74_Node000003_Node000052" title=" " alt="" coords="4071,232,3681,237,3150,247,2892,255,2671,267,2513,283,2465,292,2442,302,2432,317,2429,331,2432,346,2442,360,2458,373,2478,384,2531,398,2595,404,2666,406,2809,403,2870,403,2918,407,2958,418,2953,418,2917,413,2870,409,2809,408,2666,411,2595,410,2530,403,2476,388,2455,378,2438,364,2427,348,2423,331,2427,314,2438,298,2463,287,2512,278,2671,262,2891,250,3149,241,3681,232,4076,231"/>
+<area shape="rect" id="Node000053" href="$LoweringUtils_8h.html" title="Shared utility function implementations for LLZK lowering passes." alt="" coords="254,309,426,354"/>
+<area shape="poly" id="edge29_Node000003_Node000053" title=" " alt="" coords="4071,232,3419,237,2397,247,1849,256,1331,268,883,283,546,303,427,318,426,312,545,298,883,278,1331,263,1849,251,2397,242,3419,232,4076,231"/>
+<area shape="rect" id="Node000055" href="$LLZKPolyLoweringPass_8cpp.html" title="This file implements the &#45;llzk&#45;poly&#45;lowering pass." alt="" coords="222,418,458,463"/>
+<area shape="poly" id="edge79_Node000003_Node000055" title=" " alt="" coords="4071,232,3339,242,2225,256,1178,276,819,289,705,296,645,303,567,327,492,358,426,392,376,420,373,416,424,387,490,353,565,322,644,298,705,290,819,284,1178,271,2225,250,3339,236,4076,232"/>
+<area shape="rect" id="Node000056" href="$AnalysisUtil_8cpp.html" title=" " alt="" coords="2767,317,2972,345"/>
+<area shape="poly" id="edge33_Node000003_Node000056" title=" " alt="" coords="4071,231,3877,235,3607,244,3297,265,3139,282,2985,303,2913,319,2912,314,2984,298,3138,277,3297,260,3606,239,3877,230,4076,231"/>
+<area shape="rect" id="Node000057" href="$CallGraph_8cpp.html" title=" " alt="" coords="2996,317,3188,345"/>
+<area shape="poly" id="edge34_Node000003_Node000057" title=" " alt="" coords="4071,232,3910,239,3692,249,3447,270,3322,285,3201,303,3133,319,3132,314,3200,298,3322,279,3447,264,3692,244,3910,233,4076,232"/>
+<area shape="rect" id="Node000014" href="$ConstraintDependencyGraph_8cpp.html" title=" " alt="" coords="3212,309,3460,354"/>
+<area shape="poly" id="edge37_Node000003_Node000014" title=" " alt="" coords="4071,237,3804,262,3638,280,3473,303,3430,311,3429,306,3472,298,3638,275,3804,257,4076,237"/>
+<area shape="rect" id="Node000058" href="$MemberOverwriteAnalysis_8cpp.html" title=" " alt="" coords="3484,309,3703,354"/>
+<area shape="poly" id="edge39_Node000003_Node000058" title=" " alt="" coords="4076,242,3907,270,3715,303,3679,311,3678,306,3714,298,3906,264,4071,243"/>
+<area shape="rect" id="Node000059" href="$PredecessorAnalysisPass_8cpp.html" title="This file implements the &#45;llzk&#45;print&#45;predecessors pass." alt="" coords="3726,309,3906,354"/>
+<area shape="poly" id="edge40_Node000003_Node000059" title=" " alt="" coords="4076,256,3918,303,3891,311,3890,306,3917,298,4071,256"/>
+<area shape="rect" id="Node000019" href="$SourceRefLattice_8cpp.html" title=" " alt="" coords="3930,317,4167,345"/>
+<area shape="poly" id="edge43_Node000003_Node000019" title=" " alt="" coords="4128,262,4064,320,4062,315,4123,264"/>
+<area shape="rect" id="Node000060" href="$Constants_8cpp.html" title=" " alt="" coords="4191,317,4358,345"/>
+<area shape="poly" id="edge44_Node000003_Node000060" title=" " alt="" coords="4198,260,4263,318,4258,316,4196,265"/>
+<area shape="rect" id="Node000061" href="$Function_8cpp.html" title=" " alt="" coords="4383,317,4590,345"/>
+<area shape="poly" id="edge45_Node000003_Node000061" title=" " alt="" coords="4248,255,4446,317,4441,316,4247,260"/>
+<area shape="rect" id="Node000062" href="$Struct_8cpp.html" title=" " alt="" coords="4614,317,4805,345"/>
+<area shape="poly" id="edge46_Node000003_Node000062" title=" " alt="" coords="4250,239,4415,263,4603,298,4669,317,4664,317,4602,303,4414,268,4249,245"/>
+<area shape="rect" id="Node000063" href="$Cast_2IR_2Ops_8cpp.html" title=" " alt="" coords="4829,309,4966,354"/>
+<area shape="poly" id="edge48_Node000003_Node000063" title=" " alt="" coords="4250,231,4364,237,4506,249,4662,269,4817,298,4846,309,4841,308,4816,303,4661,274,4506,254,4364,243,4250,237"/>
+<area shape="rect" id="Node000064" href="$Constrain_2IR_2Ops_8cpp.html" title=" " alt="" coords="4990,309,5144,354"/>
+<area shape="poly" id="edge49_Node000003_Node000064" title=" " alt="" coords="4249,229,4390,233,4573,244,4776,265,4879,279,4979,298,5011,308,5006,308,4978,303,4878,285,4775,270,4572,249,4390,239,4249,235"/>
+<area shape="poly" id="edge50_Node000003_Node000065" title=" " alt="" coords="4250,229,5277,235,6916,249,8480,270,9019,283,9191,290,9283,298,9319,309,9314,308,9282,303,9191,295,9019,288,8480,275,6916,254,5277,241,4250,234"/>
+<area shape="poly" id="edge52_Node000003_Node000066" title=" " alt="" coords="4250,229,5310,234,7007,247,8628,268,9187,281,9365,289,9461,298,9494,309,9489,308,9460,303,9365,295,9187,287,8628,273,7007,252,5310,240,4250,234"/>
+<area shape="rect" id="Node000067" href="$LLZK_2IR_2Dialect_8cpp.html" title=" " alt="" coords="5167,309,5308,354"/>
+<area shape="poly" id="edge53_Node000003_Node000067" title=" " alt="" coords="4250,232,4718,254,4972,273,5077,285,5157,298,5187,309,5182,308,5156,303,5076,290,4971,278,4717,259,4250,237"/>
+<area shape="rect" id="Node000068" href="$ConstraintFlatteningPass_8cpp.html" title=" " alt="" coords="5332,300,5567,362"/>
+<area shape="poly" id="edge56_Node000003_Node000068" title=" " alt="" coords="4250,229,4444,232,4709,243,5013,263,5169,279,5321,298,5335,302,5329,302,5320,303,5168,284,5013,269,4709,248,4443,238,4250,234"/>
+<area shape="rect" id="Node000037" href="$EmptyTemplateRemovalPass_8cpp.html" title="This file implements the &#45;llzk&#45;drop&#45;empty&#45;templates pass." alt="" coords="5591,300,5852,362"/>
+<area shape="poly" id="edge57_Node000003_Node000037" title=" " alt="" coords="4250,228,4481,230,4811,239,5192,260,5388,276,5579,298,5593,302,5588,302,5579,303,5387,282,5191,265,4810,244,4481,235,4250,234"/>
+<area shape="rect" id="Node000069" href="$FlatteningContext_8h.html" title="Private state shared by flattening phases." alt="" coords="8693,309,8923,354"/>
+<area shape="poly" id="edge58_Node000003_Node000069" title=" " alt="" coords="4250,229,5128,232,6517,243,7235,252,7880,264,8385,279,8563,288,8682,298,8730,308,8724,308,8681,303,8563,293,8385,284,7880,269,7235,257,6517,248,5128,238,4250,234"/>
+<area shape="rect" id="Node000038" href="$FlatteningPass_8cpp.html" title="This file implements the &#45;llzk&#45;flatten pass." alt="" coords="6568,418,6792,463"/>
+<area shape="poly" id="edge60_Node000003_Node000038" title=" " alt="" coords="4250,229,4821,235,5645,248,6049,257,6393,268,6636,282,6708,289,6739,298,6749,313,6752,329,6745,361,6726,393,6703,420,6701,416,6722,390,6740,359,6747,329,6744,315,6736,302,6707,295,6636,287,6393,274,6049,262,5645,253,4821,241,4250,235"/>
+<area shape="rect" id="Node000071" href="$FlatteningTypeRefinement_8h.html" title="Private type&#45;refinement contracts used by scalarization and propagation." alt="" coords="6162,309,6446,354"/>
+<area shape="poly" id="edge61_Node000003_Node000071" title=" " alt="" coords="4250,230,5181,251,5736,271,5968,283,6143,298,6201,308,6196,308,6143,303,5967,289,5736,276,5181,256,4250,235"/>
+<area shape="rect" id="Node000072" href="$StructSpecializationDiscovery_8cpp.html" title=" " alt="" coords="8921,410,9151,472"/>
+<area shape="poly" id="edge63_Node000003_Node000072" title=" " alt="" coords="4250,229,5237,232,6793,243,7574,252,8248,263,8729,279,8872,288,8936,298,8972,341,9019,411,9014,408,8968,344,8934,303,8871,293,8729,284,8247,269,7574,257,6792,248,5237,238,4250,234"/>
+<area shape="rect" id="Node000073" href="$StructSpecializationDiscovery_8h.html" title=" " alt="" coords="8997,300,9227,362"/>
+<area shape="poly" id="edge64_Node000003_Node000073" title=" " alt="" coords="4250,229,5180,232,6663,243,7431,251,8121,263,8661,278,8853,288,8979,298,8999,303,8994,303,8979,303,8852,293,8661,284,8121,269,7431,257,6663,248,5180,238,4250,234"/>
+<area shape="rect" id="Node000074" href="$TemplateInstantiation_8h.html" title="Private parameter substitution helpers shared by polymorphic transformations." alt="" coords="6470,309,6725,354"/>
+<area shape="poly" id="edge66_Node000003_Node000074" title=" " alt="" coords="4250,229,4688,234,5327,245,5980,265,6253,280,6459,298,6510,308,6505,308,6459,303,6253,285,5980,270,5327,250,4688,239,4250,235"/>
+<area shape="rect" id="Node000026" href="$ForbiddenPreconditionInfluence_8cpp.html" title=" " alt="" coords="6800,309,7056,354"/>
+<area shape="poly" id="edge73_Node000003_Node000026" title=" " alt="" coords="4250,229,4742,232,5475,242,5863,251,6228,263,6544,278,6782,298,6836,308,6830,308,6781,303,6543,284,6228,268,5862,257,5475,248,4742,238,4250,234"/>
+<area shape="rect" id="Node000075" href="$LLZKEnforceNoOverwritePass_8cpp.html" title="This file implements the &#45;llzk&#45;enforce&#45;no&#45;overwrite pass." alt="" coords="7081,309,7279,354"/>
+<area shape="poly" id="edge75_Node000003_Node000075" title=" " alt="" coords="4250,230,4843,236,5724,250,6572,271,6884,283,7069,298,7111,308,7106,308,7068,303,6884,289,6572,276,5723,256,4843,242,4250,235"/>
+<area shape="rect" id="Node000076" href="$LLZKFuseProductControlFlowPass_8cpp.html" title="This file implements the &#45;llzk&#45;fuse&#45;product&#45;control&#45;flow pass." alt="" coords="7303,309,7532,354"/>
+<area shape="poly" id="edge76_Node000003_Node000076" title=" " alt="" coords="4250,230,4883,237,5833,251,6753,271,7091,284,7291,298,7339,308,7333,308,7291,303,7091,289,6752,277,5833,256,4883,242,4250,235"/>
+<area shape="rect" id="Node000077" href="$LLZKInliningExtensions_8cpp.html" title=" " alt="" coords="7556,309,7754,354"/>
+<area shape="poly" id="edge78_Node000003_Node000077" title=" " alt="" coords="4250,229,4929,235,5959,247,6959,267,7327,281,7458,289,7545,298,7587,308,7581,308,7544,303,7457,294,7327,287,6959,273,5959,252,4929,240,4250,235"/>
+<area shape="rect" id="Node000078" href="$LLZKRedundantReadAndWriteEliminationPass_8cpp.html" title="This file implements the &#45;llzk&#45;duplicate&#45;read&#45;write&#45;elim pass." alt="" coords="7778,309,8022,354"/>
+<area shape="poly" id="edge80_Node000003_Node000078" title=" " alt="" coords="4250,229,4968,236,6068,249,7138,270,7533,283,7766,298,7816,308,7811,308,7765,303,7533,288,7138,275,6068,254,4968,241,4250,235"/>
+<area shape="rect" id="Node000079" href="$LLZKLayout_8cpp.html" title=" " alt="" coords="8046,317,8218,345"/>
+<area shape="poly" id="edge81_Node000003_Node000079" title=" " alt="" coords="4250,229,5016,231,6201,241,6811,250,7357,261,7784,277,7935,287,8035,298,8100,317,8095,317,8034,303,7935,292,7784,283,7357,267,6811,255,6201,246,5016,237,4250,234"/>
+<area shape="rect" id="Node000080" href="$LLZKValidationPasses_8cpp.html" title="This file contains the implementation for the &#45;llzk&#45;validate&#45;member&#45;writes pass." alt="" coords="8242,309,8449,354"/>
+<area shape="poly" id="edge83_Node000003_Node000080" title=" " alt="" coords="4249,229,5049,233,6296,244,6938,253,7514,264,7965,279,8124,288,8230,298,8274,308,8268,308,8229,303,8124,293,7964,285,7514,270,6938,258,6296,249,5049,238,4250,234"/>
+<area shape="rect" id="Node000081" href="$ExecutionEngineBackend_8cpp.html" title=" " alt="" coords="8473,309,8669,354"/>
+<area shape="poly" id="edge84_Node000003_Node000081" title=" " alt="" coords="4250,229,5090,231,6410,241,7092,249,7703,261,8181,277,8350,287,8462,298,8503,308,8498,308,8461,303,8349,292,8180,283,7703,267,7091,255,6410,246,5090,237,4250,234"/>
+<area shape="poly" id="edge4_Node000004_Node000005" title=" " alt="" coords="6011,358,6138,427,6133,426,6010,364"/>
+<area shape="poly" id="edge5_Node000004_Node000006" title=" " alt="" coords="5884,358,5865,365,5754,380,5610,394,5259,416,4900,431,4618,439,4618,434,4900,425,5259,410,5609,389,5754,375,5864,359,5879,358"/>
+<area shape="poly" id="edge6_Node000004_Node000007" title=" " alt="" coords="5946,367,5928,420,5925,416,5942,370"/>
+<area shape="poly" id="edge8_Node000009_Node000011" title=" " alt="" coords="908,465,922,469,1083,505,1232,534,1227,534,1082,510,921,474,908,471"/>
+<area shape="poly" id="edge10_Node000012_Node000009" title=" " alt="" coords="815,367,829,419,824,417,812,371"/>
+<area shape="poly" id="edge11_Node000012_Node000020" title=" " alt="" coords="709,342,483,369,346,388,210,413,145,429,143,424,209,407,345,383,482,364,714,340"/>
+<area shape="poly" id="edge12_Node000012_Node000018" title=" " alt="" coords="753,360,632,429,630,424,748,362"/>
+<area shape="poly" id="edge15_Node000023_Node000028" title=" " alt="" coords="1519,352,1467,365,1362,379,1279,385,1197,393,1093,413,1065,420,1064,415,1092,407,1196,388,1279,380,1361,373,1466,359,1514,353"/>
+<area shape="poly" id="edge16_Node000023_Node000029" title=" " alt="" coords="1528,358,1513,365,1401,389,1290,413,1261,420,1260,415,1289,407,1400,384,1512,359,1522,359"/>
+<area shape="poly" id="edge17_Node000023_Node000030" title=" " alt="" coords="1554,361,1464,412,1462,407,1549,362"/>
+<area shape="poly" id="edge18_Node000023_Node000031" title=" " alt="" coords="1606,367,1606,420,1602,416,1602,371"/>
+<area shape="poly" id="edge19_Node000023_Node000033" title=" " alt="" coords="1655,359,1766,427,1761,426,1653,365"/>
+<area shape="poly" id="edge21_Node000034_Node000035" title=" " alt="" coords="2165,365,2121,420,2118,416,2161,367"/>
+<area shape="poly" id="edge24_Node000034_Node000044" title=" " alt="" coords="2230,361,2299,419,2294,417,2228,366"/>
+<area shape="poly" id="edge25_Node000034_Node000046" title=" " alt="" coords="2277,356,2476,418,2471,418,2277,361"/>
+<area shape="poly" id="edge26_Node000034_Node000049" title=" " alt="" coords="2292,350,2346,359,2501,383,2655,407,2696,418,2691,418,2654,413,2500,388,2345,365,2292,355"/>
+<area shape="poly" id="edge22_Node000035_Node000042" title=" " alt="" coords="2082,475,2054,521,2051,517,2077,478"/>
+<area shape="poly" id="edge23_Node000035_Node000043" title=" " alt="" coords="2185,465,2210,469,2304,478,2446,487,2848,503,3363,516,3935,526,5040,540,5735,549,5730,549,5040,545,3935,531,3363,521,2848,508,2446,493,2303,484,2209,474,2185,470"/>
+<area shape="poly" id="edge28_Node000051_Node000052" title=" " alt="" coords="2708,359,2918,407,2953,418,2947,418,2917,413,2707,365"/>
+<area shape="poly" id="edge30_Node000053_Node000020" title=" " alt="" coords="277,363,132,429,129,424,279,358"/>
+<area shape="poly" id="edge31_Node000053_Node000055" title=" " alt="" coords="342,367,343,419,338,417,339,372"/>
+<area shape="poly" id="edge59_Node000069_Node000038" title=" " alt="" coords="8713,357,8682,365,8509,382,8282,397,7736,419,7190,433,6792,441,6792,435,7190,428,7735,414,8282,391,8509,377,8681,359,8708,357"/>
+<area shape="poly" id="edge62_Node000071_Node000038" title=" " alt="" coords="6395,356,6607,418,6602,418,6394,361"/>
+<area shape="poly" id="edge65_Node000073_Node000072" title=" " alt="" coords="9085,373,9059,412,9056,407,9080,376"/>
+<area shape="poly" id="edge67_Node000074_Node000038" title=" " alt="" coords="6624,363,6666,419,6661,417,6622,368"/>
 </map>

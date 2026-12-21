@@ -1,5 +1,9 @@
 var NAVTREEINDEX84 =
 {
+"syntax.html#translation-guidelines":[4,3],
+"syntax.html#types":[4,1],
+"todo.html":[10],
+"tools.html":[3],
 "tools.html#analysis-passes":[3,0,0,0],
 "tools.html#autotoc_md-llzk-array-to-scalar":[3,0,0,1,10],
 "tools.html#autotoc_md-llzk-compute-constrain-to-product":[3,0,0,1,0],

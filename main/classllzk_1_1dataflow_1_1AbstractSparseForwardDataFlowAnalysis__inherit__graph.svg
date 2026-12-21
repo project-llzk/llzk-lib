@@ -6,15 +6,15 @@
 <!-- Title: llzk::dataflow::AbstractSparseForwardDataFlowAnalysis Pages: 1 -->
 <svg width="841pt" height="210pt"
  viewBox="0.00 0.00 841.00 210.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
-<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 205.5)">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 205.88)">
 <title>llzk::dataflow::AbstractSparseForwardDataFlowAnalysis</title>
 <!-- Node1 -->
 <g id="Node000001" class="node">
 <title>Node1</title>
 <g id="a_Node000001"><a xlink:title="Compatibility adapter over MLIR sparse forward data&#45;flow analysis.">
-<polygon fill="#999999" stroke="#666666" points="387.5,-114.5 211.75,-114.5 211.75,-81 387.5,-81 387.5,-114.5"/>
-<text xml:space="preserve" text-anchor="start" x="219.75" y="-101" font-family="Helvetica,sans-Serif" font-size="10.00">llzk::dataflow::Abstract</text>
-<text xml:space="preserve" text-anchor="middle" x="299.62" y="-88.25" font-family="Helvetica,sans-Serif" font-size="10.00">SparseForwardDataFlowAnalysis</text>
+<polygon fill="#999999" stroke="#666666" points="387.5,-111.5 211.75,-111.5 211.75,-78 387.5,-78 387.5,-111.5"/>
+<text xml:space="preserve" text-anchor="start" x="219.75" y="-98" font-family="Helvetica,sans-Serif" font-size="10.00">llzk::dataflow::Abstract</text>
+<text xml:space="preserve" text-anchor="middle" x="299.62" y="-85.25" font-family="Helvetica,sans-Serif" font-size="10.00">SparseForwardDataFlowAnalysis</text>
 </a>
 </g>
 </g>
@@ -22,9 +22,10 @@
 <g id="Node000003" class="node">
 <title>Node3</title>
 <g id="a_Node000003"><a xlink:href="classllzk_1_1dataflow_1_1SparseForwardDataFlowAnalysis.html" target="_top" xlink:title=" ">
-<polygon fill="white" stroke="#666666" points="607.5,-201.5 448.25,-201.5 448.25,-168 607.5,-168 607.5,-201.5"/>
-<text xml:space="preserve" text-anchor="start" x="456.25" y="-188" font-family="Helvetica,sans-Serif" font-size="10.00">llzk::dataflow::SparseForward</text>
-<text xml:space="preserve" text-anchor="middle" x="527.88" y="-175.25" font-family="Helvetica,sans-Serif" font-size="10.00">DataFlowAnalysis&lt; Lattice &gt;</text>
+<polygon fill="white" stroke="#666666" points="624.75,-201.88 431,-201.88 431,-155.62 624.75,-155.62 624.75,-201.88"/>
+<text xml:space="preserve" text-anchor="start" x="439" y="-188.38" font-family="Helvetica,sans-Serif" font-size="10.00">llzk::dataflow::SparseForward</text>
+<text xml:space="preserve" text-anchor="start" x="439" y="-175.62" font-family="Helvetica,sans-Serif" font-size="10.00">DataFlowAnalysis&lt; IntervalAnalysis</text>
+<text xml:space="preserve" text-anchor="middle" x="527.88" y="-162.88" font-family="Helvetica,sans-Serif" font-size="10.00">Lattice &gt;</text>
 </a>
 </g>
 </g>
@@ -32,28 +33,27 @@
 <g id="edge2_Node000001_Node000003" class="edge">
 <title>Node1&#45;&gt;Node3</title>
 <g id="a_edge2_Node000001_Node000003"><a xlink:title=" ">
-<path fill="none" stroke="#63b8ff" d="M340.59,-120.32C364.16,-132.93 394.89,-148.19 423.5,-158.75 432.18,-161.95 441.41,-164.9 450.65,-167.56"/>
-<polygon fill="#63b8ff" stroke="#63b8ff" points="342.41,-117.33 331.95,-115.64 339.07,-123.48 342.41,-117.33"/>
+<path fill="none" stroke="#63b8ff" d="M348.73,-116.43C371.23,-126.22 398.52,-137.62 423.5,-146.75 431.35,-149.62 439.6,-152.46 447.86,-155.19"/>
+<polygon fill="#63b8ff" stroke="#63b8ff" points="350.37,-113.33 339.81,-112.51 347.56,-119.74 350.37,-113.33"/>
 </a>
 </g>
 </g>
-<!-- Node4 -->
-<g id="Node000004" class="node">
-<title>Node4</title>
-<g id="a_Node000004"><a xlink:href="classllzk_1_1dataflow_1_1SparseForwardDataFlowAnalysis.html" target="_top" xlink:title=" ">
-<polygon fill="white" stroke="#666666" points="624.75,-149.88 431,-149.88 431,-103.62 624.75,-103.62 624.75,-149.88"/>
-<text xml:space="preserve" text-anchor="start" x="439" y="-136.38" font-family="Helvetica,sans-Serif" font-size="10.00">llzk::dataflow::SparseForward</text>
-<text xml:space="preserve" text-anchor="start" x="439" y="-123.62" font-family="Helvetica,sans-Serif" font-size="10.00">DataFlowAnalysis&lt; IntervalAnalysis</text>
-<text xml:space="preserve" text-anchor="middle" x="527.88" y="-110.88" font-family="Helvetica,sans-Serif" font-size="10.00">Lattice &gt;</text>
+<!-- Node5 -->
+<g id="Node000005" class="node">
+<title>Node5</title>
+<g id="a_Node000005"><a xlink:href="classllzk_1_1dataflow_1_1SparseForwardDataFlowAnalysis.html" target="_top" xlink:title=" ">
+<polygon fill="white" stroke="#666666" points="607.5,-137.5 448.25,-137.5 448.25,-104 607.5,-104 607.5,-137.5"/>
+<text xml:space="preserve" text-anchor="start" x="456.25" y="-124" font-family="Helvetica,sans-Serif" font-size="10.00">llzk::dataflow::SparseForward</text>
+<text xml:space="preserve" text-anchor="middle" x="527.88" y="-111.25" font-family="Helvetica,sans-Serif" font-size="10.00">DataFlowAnalysis&lt; Lattice &gt;</text>
 </a>
 </g>
 </g>
-<!-- Node1&#45;&gt;Node4 -->
-<g id="edge3_Node000001_Node000004" class="edge">
-<title>Node1&#45;&gt;Node4</title>
-<g id="a_edge3_Node000001_Node000004"><a xlink:title=" ">
-<path fill="none" stroke="#63b8ff" d="M399.09,-110.37C409.59,-111.72 420.26,-113.08 430.74,-114.43"/>
-<polygon fill="#63b8ff" stroke="#63b8ff" points="399.64,-106.91 389.28,-109.11 398.75,-113.86 399.64,-106.91"/>
+<!-- Node1&#45;&gt;Node5 -->
+<g id="edge4_Node000001_Node000005" class="edge">
+<title>Node1&#45;&gt;Node5</title>
+<g id="a_edge4_Node000001_Node000005"><a xlink:title=" ">
+<path fill="none" stroke="#63b8ff" d="M399.01,-106.06C415.36,-107.93 432.13,-109.86 447.91,-111.68"/>
+<polygon fill="#63b8ff" stroke="#63b8ff" points="399.61,-102.6 389.28,-104.94 398.81,-109.56 399.61,-102.6"/>
 </a>
 </g>
 </g>
@@ -71,8 +71,8 @@
 <g id="edge5_Node000001_Node000006" class="edge">
 <title>Node1&#45;&gt;Node6</title>
 <g id="a_edge5_Node000001_Node000006"><a xlink:title=" ">
-<path fill="none" stroke="#63b8ff" d="M399,-85.14C407,-84.12 415.1,-83.08 423.14,-82.05"/>
-<polygon fill="#63b8ff" stroke="#63b8ff" points="398.75,-81.64 389.28,-86.39 399.64,-88.59 398.75,-81.64"/>
+<path fill="none" stroke="#63b8ff" d="M399,-83.44C407,-82.53 415.1,-81.59 423.14,-80.67"/>
+<polygon fill="#63b8ff" stroke="#63b8ff" points="398.81,-79.94 389.28,-84.56 399.61,-86.9 398.81,-79.94"/>
 </a>
 </g>
 </g>
@@ -90,8 +90,8 @@
 <g id="edge7_Node000001_Node000008" class="edge">
 <title>Node1&#45;&gt;Node8</title>
 <g id="a_edge7_Node000001_Node000008"><a xlink:title=" ">
-<path fill="none" stroke="#63b8ff" d="M344.82,-75.72C367.88,-64.8 396.79,-52.01 423.5,-42.75 432.59,-39.6 442.26,-36.65 451.88,-33.96"/>
-<polygon fill="#63b8ff" stroke="#63b8ff" points="343.54,-72.45 336.03,-79.93 346.56,-78.76 343.54,-72.45"/>
+<path fill="none" stroke="#63b8ff" d="M347.5,-72.91C370.15,-62.87 397.9,-51.33 423.5,-42.75 432.8,-39.63 442.68,-36.69 452.5,-33.99"/>
+<polygon fill="#63b8ff" stroke="#63b8ff" points="346.23,-69.64 338.54,-76.92 349.09,-76.03 346.23,-69.64"/>
 </a>
 </g>
 </g>
@@ -99,9 +99,9 @@
 <g id="Node000002" class="node">
 <title>Node2</title>
 <g id="a_Node000002"><a xlink:title=" ">
-<polygon fill="white" stroke="#666666" points="175.75,-114.5 0,-114.5 0,-81 175.75,-81 175.75,-114.5"/>
-<text xml:space="preserve" text-anchor="start" x="8" y="-101" font-family="Helvetica,sans-Serif" font-size="10.00">mlir::dataflow::Abstract</text>
-<text xml:space="preserve" text-anchor="middle" x="87.88" y="-88.25" font-family="Helvetica,sans-Serif" font-size="10.00">SparseForwardDataFlowAnalysis</text>
+<polygon fill="white" stroke="#666666" points="175.75,-111.5 0,-111.5 0,-78 175.75,-78 175.75,-111.5"/>
+<text xml:space="preserve" text-anchor="start" x="8" y="-98" font-family="Helvetica,sans-Serif" font-size="10.00">mlir::dataflow::Abstract</text>
+<text xml:space="preserve" text-anchor="middle" x="87.88" y="-85.25" font-family="Helvetica,sans-Serif" font-size="10.00">SparseForwardDataFlowAnalysis</text>
 </a>
 </g>
 </g>
@@ -109,33 +109,33 @@
 <g id="edge1_Node000001_Node000002" class="edge">
 <title>Node2&#45;&gt;Node1</title>
 <g id="a_edge1_Node000001_Node000002"><a xlink:title=" ">
-<path fill="none" stroke="#63b8ff" d="M187.33,-97.75C195.37,-97.75 203.47,-97.75 211.43,-97.75"/>
-<polygon fill="#63b8ff" stroke="#63b8ff" points="187.52,-94.25 177.52,-97.75 187.52,-101.25 187.52,-94.25"/>
+<path fill="none" stroke="#63b8ff" d="M187.33,-94.75C195.37,-94.75 203.47,-94.75 211.43,-94.75"/>
+<polygon fill="#63b8ff" stroke="#63b8ff" points="187.52,-91.25 177.52,-94.75 187.52,-98.25 187.52,-91.25"/>
 </a>
 </g>
 </g>
-<!-- Node5 -->
-<g id="Node000005" class="node">
-<title>Node5</title>
-<g id="a_Node000005"><a xlink:href="classllzk_1_1IntervalDataFlowAnalysis.html" target="_top" xlink:title=" ">
-<polygon fill="white" stroke="#666666" points="832.75,-137.12 668.25,-137.12 668.25,-116.38 832.75,-116.38 832.75,-137.12"/>
-<text xml:space="preserve" text-anchor="middle" x="750.5" y="-123.62" font-family="Helvetica,sans-Serif" font-size="10.00">llzk::IntervalDataFlowAnalysis</text>
+<!-- Node4 -->
+<g id="Node000004" class="node">
+<title>Node4</title>
+<g id="a_Node000004"><a xlink:href="classllzk_1_1IntervalDataFlowAnalysis.html" target="_top" xlink:title=" ">
+<polygon fill="white" stroke="#666666" points="832.75,-189.12 668.25,-189.12 668.25,-168.38 832.75,-168.38 832.75,-189.12"/>
+<text xml:space="preserve" text-anchor="middle" x="750.5" y="-175.62" font-family="Helvetica,sans-Serif" font-size="10.00">llzk::IntervalDataFlowAnalysis</text>
 </a>
 </g>
 </g>
-<!-- Node4&#45;&gt;Node5 -->
-<g id="edge4_Node000004_Node000005" class="edge">
-<title>Node4&#45;&gt;Node5</title>
-<g id="a_edge4_Node000004_Node000005"><a xlink:title=" ">
-<path fill="none" stroke="#63b8ff" d="M636.43,-126.75C647,-126.75 657.6,-126.75 667.84,-126.75"/>
-<polygon fill="#63b8ff" stroke="#63b8ff" points="636.52,-123.25 626.52,-126.75 636.52,-130.25 636.52,-123.25"/>
+<!-- Node3&#45;&gt;Node4 -->
+<g id="edge3_Node000003_Node000004" class="edge">
+<title>Node3&#45;&gt;Node4</title>
+<g id="a_edge3_Node000003_Node000004"><a xlink:title=" ">
+<path fill="none" stroke="#63b8ff" d="M636.43,-178.75C647,-178.75 657.6,-178.75 667.84,-178.75"/>
+<polygon fill="#63b8ff" stroke="#63b8ff" points="636.52,-175.25 626.52,-178.75 636.52,-182.25 636.52,-175.25"/>
 </a>
 </g>
 </g>
 <!-- Node7 -->
 <g id="Node000007" class="node">
 <title>Node7</title>
-<g id="a_Node000007"><a xlink:href="classllzk_1_1SourceRefAnalysis.html" target="_top" xlink:title="The dataflow analysis that computes the set of references that LLZK operations use and produce.">
+<g id="a_Node000007"><a xlink:href="classllzk_1_1SourceRefAnalysis.html" target="_top" xlink:title="Propagate source references through SSA values and across calls.">
 <polygon fill="white" stroke="#666666" points="815.5,-79.12 685.5,-79.12 685.5,-58.38 815.5,-58.38 815.5,-79.12"/>
 <text xml:space="preserve" text-anchor="middle" x="750.5" y="-65.62" font-family="Helvetica,sans-Serif" font-size="10.00">llzk::SourceRefAnalysis</text>
 </a>

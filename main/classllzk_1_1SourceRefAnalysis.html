@@ -138,10 +138,10 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('classllzk_1_1S
 </div><!--header-->
 <div class="contents">
 
-<p>The dataflow analysis that computes the set of references that LLZK operations use and produce.  
+<p>Propagate source references through SSA values and across calls.  
  <a href="#details">More...</a></p>
 
-<p><code>#include &lt;<a class="el" href="ConstraintDependencyGraph_8h_source.html">ConstraintDependencyGraph.h</a>&gt;</code></p>
+<p><code>#include &lt;<a class="el" href="SourceRefAnalysis_8h_source.html">SourceRefAnalysis.h</a>&gt;</code></p>
 <div class="dynheader">
 Inheritance diagram for llzk::SourceRefAnalysis:</div>
 <div class="dyncontent">
@@ -181,8 +181,11 @@ Static Public Member Functions</h2></td></tr>
 <tr class="memitem:a1d35519fe0a06fa854aa109198d09887" id="r_a1d35519fe0a06fa854aa109198d09887"><td class="memItemLeft">static mlir::LogicalResult&#160;</td><td class="memItemRight"><a class="el" href="#a1d35519fe0a06fa854aa109198d09887">validateInput</a> (mlir::ModuleOp module)</td></tr>
 <tr class="memdesc:a1d35519fe0a06fa854aa109198d09887"><td class="mdescLeft">&#160;</td><td class="mdescRight">Diagnose opaque calls whose arguments contain shared component handles.  <br /></td></tr>
 <tr class="memitem:ade94212475c769b47b7c835432c9f09d" id="r_ade94212475c769b47b7c835432c9f09d"><td class="memItemLeft">static const <a class="el" href="#ab3f7e3e5c56cf17240450ffdc24cb119">Lattice</a> *&#160;</td><td class="memItemRight"><a class="el" href="#ade94212475c769b47b7c835432c9f09d">getLattice</a> (mlir::DataFlowSolver &amp;solver, mlir::Value val)</td></tr>
+<tr class="memdesc:ade94212475c769b47b7c835432c9f09d"><td class="mdescLeft">&#160;</td><td class="mdescRight">Return the existing lattice for <span class="tt">val</span>, or nullptr if the solver has no state for it.  <br /></td></tr>
 <tr class="memitem:a894529f40fcfa3574011e7468d16292c" id="r_a894529f40fcfa3574011e7468d16292c"><td class="memItemLeft">static <a class="el" href="classllzk_1_1SourceRefLatticeValue.html">SourceRefLatticeValue</a>&#160;</td><td class="memItemRight"><a class="el" href="#a894529f40fcfa3574011e7468d16292c">getValueState</a> (mlir::DataFlowSolver &amp;solver, mlir::Value val)</td></tr>
+<tr class="memdesc:a894529f40fcfa3574011e7468d16292c"><td class="mdescLeft">&#160;</td><td class="mdescRight">Return the solver's state for <span class="tt">val</span>, falling back to its default value if absent.  <br /></td></tr>
 <tr class="memitem:a237628dd3559e464c0da7c8ad7b289d5" id="r_a237628dd3559e464c0da7c8ad7b289d5"><td class="memItemLeft">static mlir::FailureOr&lt; <a class="el" href="classllzk_1_1SourceRefLatticeValue.html">SourceRefLatticeValue</a> &gt;&#160;</td><td class="memItemRight"><a class="el" href="#a237628dd3559e464c0da7c8ad7b289d5">getWriteTargetState</a> (mlir::DataFlowSolver &amp;solver, mlir::Operation *op)</td></tr>
+<tr class="memdesc:a237628dd3559e464c0da7c8ad7b289d5"><td class="mdescLeft">&#160;</td><td class="mdescRight">Resolve the destination of a member, POD, or array write from its operand states.  <br /></td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-pro-methods" class="groupheader"><a id="pro-methods" name="pro-methods"></a>
 Protected Member Functions</h2></td></tr>
@@ -200,7 +203,9 @@ Protected Member Functions</h2></td></tr>
 <tr class="heading"><td colspan="2"><h2 id="header-pro-static-methods" class="groupheader"><a id="pro-static-methods" name="pro-static-methods"></a>
 Static Protected Member Functions</h2></td></tr>
 <tr class="memitem:a4d89db04aede4b42407358ee7c09a855" id="r_a4d89db04aede4b42407358ee7c09a855"><td class="memItemLeft">static mlir::ChangeResult&#160;</td><td class="memItemRight"><a class="el" href="#a4d89db04aede4b42407358ee7c09a855">fallbackOpUpdate</a> (mlir::Operation *op, const <a class="el" href="#ae3021b0c154ccecdc939b68632576e47">OperandValues</a> &amp;operandVals, mlir::ArrayRef&lt; <a class="el" href="#ab3f7e3e5c56cf17240450ffdc24cb119">Lattice</a> * &gt; results)</td></tr>
+<tr class="memdesc:a4d89db04aede4b42407358ee7c09a855"><td class="mdescLeft">&#160;</td><td class="mdescRight">Combine operand references with each result's default references.  <br /></td></tr>
 <tr class="memitem:a80ff72374907a408b4a4b771fe286757" id="r_a80ff72374907a408b4a4b771fe286757"><td class="memItemLeft">static <a class="el" href="classllzk_1_1SourceRefLatticeValue.html">SourceRefLatticeValue</a>&#160;</td><td class="memItemRight"><a class="el" href="#a80ff72374907a408b4a4b771fe286757">arraySubdivisionOpUpdate</a> (<a class="el" href="classllzk_1_1array_1_1ArrayAccessOpInterface.html">array::ArrayAccessOpInterface</a> op, const <a class="el" href="#ae3021b0c154ccecdc939b68632576e47">OperandValues</a> &amp;operandVals)</td></tr>
+<tr class="memdesc:a80ff72374907a408b4a4b771fe286757"><td class="mdescLeft">&#160;</td><td class="mdescRight">Select the element or subarray referenced by an array access.  <br /></td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-inherited" class="groupheader"><a id="inherited" name="inherited"></a>
 Additional Inherited Members</h2></td></tr>
@@ -209,10 +214,10 @@ Additional Inherited Members</h2></td></tr>
 <tr class="memdesc:ab1ba30f767929f8f561e3ad1436206ce pro_attribs_classllzk_1_1dataflow_1_1AbstractSparseForwardDataFlowAnalysis"><td class="mdescLeft">&#160;</td><td class="mdescRight">LLZK: Kept as a compatibility cache for analyses that derived from the old ported class and used this protected member.  <br /></td></tr>
 </table>
 <a name="details" id="details"></a><h2 id="header-details" class="groupheader">Detailed Description</h2>
-<div class="textblock"><p>The dataflow analysis that computes the set of references that LLZK operations use and produce. </p>
-<p>The analysis is simple: any operation will simply output a union of its input references, regardless of what type of operation it performs, as the analysis is operator-insensitive. </p>
+<div class="textblock"><p>Propagate source references through SSA values and across calls. </p>
+<p>Aggregate operations track individual members and elements. Other operations combine the references of their operands with any roots created by their results. </p>
 
-<p class="definition">Definition at line <a class="el" href="ConstraintDependencyGraph_8h_source.html#l00036">36</a> of file <a class="el" href="ConstraintDependencyGraph_8h_source.html">ConstraintDependencyGraph.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRefAnalysis_8h_source.html#l00027">27</a> of file <a class="el" href="SourceRefAnalysis_8h_source.html">SourceRefAnalysis.h</a>.</p>
 </div><a name="doc-typedef-members" id="doc-typedef-members"></a><h2 id="header-doc-typedef-members" class="groupheader">Member Typedef Documentation</h2>
 <a id="adb844bf88acabdad448e50f600118d1e" name="adb844bf88acabdad448e50f600118d1e"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#adb844bf88acabdad448e50f600118d1e">&#9670;&#160;</a></span>Base</h2>
@@ -226,7 +231,7 @@ Additional Inherited Members</h2></td></tr>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="ConstraintDependencyGraph_8h_source.html#l00040">40</a> of file <a class="el" href="ConstraintDependencyGraph_8h_source.html">ConstraintDependencyGraph.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRefAnalysis_8h_source.html#l00031">31</a> of file <a class="el" href="SourceRefAnalysis_8h_source.html">SourceRefAnalysis.h</a>.</p>
 
 </div>
 </div>
@@ -242,7 +247,7 @@ Additional Inherited Members</h2></td></tr>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="ConstraintDependencyGraph_8h_source.html#l00038">38</a> of file <a class="el" href="ConstraintDependencyGraph_8h_source.html">ConstraintDependencyGraph.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRefAnalysis_8h_source.html#l00029">29</a> of file <a class="el" href="SourceRefAnalysis_8h_source.html">SourceRefAnalysis.h</a>.</p>
 
 </div>
 </div>
@@ -258,7 +263,7 @@ Additional Inherited Members</h2></td></tr>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="ConstraintDependencyGraph_8h_source.html#l00039">39</a> of file <a class="el" href="ConstraintDependencyGraph_8h_source.html">ConstraintDependencyGraph.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRefAnalysis_8h_source.html#l00030">30</a> of file <a class="el" href="SourceRefAnalysis_8h_source.html">SourceRefAnalysis.h</a>.</p>
 
 </div>
 </div>
@@ -290,7 +295,9 @@ Additional Inherited Members</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="ConstraintDependencyGraph_8cpp_source.html#l00550">550</a> of file <a class="el" href="ConstraintDependencyGraph_8cpp_source.html">ConstraintDependencyGraph.cpp</a>.</p>
+<p>Select the element or subarray referenced by an array access. </p>
+
+<p class="definition">Definition at line <a class="el" href="SourceRefAnalysis_8cpp_source.html#l00312">312</a> of file <a class="el" href="SourceRefAnalysis_8cpp_source.html">SourceRefAnalysis.cpp</a>.</p>
 
 </div>
 </div>
@@ -326,7 +333,9 @@ Additional Inherited Members</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="ConstraintDependencyGraph_8cpp_source.html#l00536">536</a> of file <a class="el" href="ConstraintDependencyGraph_8cpp_source.html">ConstraintDependencyGraph.cpp</a>.</p>
+<p>Combine operand references with each result's default references. </p>
+
+<p class="definition">Definition at line <a class="el" href="SourceRefAnalysis_8cpp_source.html#l00298">298</a> of file <a class="el" href="SourceRefAnalysis_8cpp_source.html">SourceRefAnalysis.cpp</a>.</p>
 
 </div>
 </div>
@@ -357,7 +366,9 @@ Additional Inherited Members</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="ConstraintDependencyGraph_8cpp_source.html#l00278">278</a> of file <a class="el" href="ConstraintDependencyGraph_8cpp_source.html">ConstraintDependencyGraph.cpp</a>.</p>
+<p>Return the existing lattice for <span class="tt">val</span>, or nullptr if the solver has no state for it. </p>
+
+<p class="definition">Definition at line <a class="el" href="SourceRefAnalysis_8cpp_source.html#l00040">40</a> of file <a class="el" href="SourceRefAnalysis_8cpp_source.html">SourceRefAnalysis.cpp</a>.</p>
 
 </div>
 </div>
@@ -388,7 +399,9 @@ Additional Inherited Members</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="ConstraintDependencyGraph_8cpp_source.html#l00282">282</a> of file <a class="el" href="ConstraintDependencyGraph_8cpp_source.html">ConstraintDependencyGraph.cpp</a>.</p>
+<p>Return the solver's state for <span class="tt">val</span>, falling back to its default value if absent. </p>
+
+<p class="definition">Definition at line <a class="el" href="SourceRefAnalysis_8cpp_source.html#l00044">44</a> of file <a class="el" href="SourceRefAnalysis_8cpp_source.html">SourceRefAnalysis.cpp</a>.</p>
 
 </div>
 </div>
@@ -419,7 +432,10 @@ Additional Inherited Members</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="ConstraintDependencyGraph_8cpp_source.html#l00290">290</a> of file <a class="el" href="ConstraintDependencyGraph_8cpp_source.html">ConstraintDependencyGraph.cpp</a>.</p>
+<p>Resolve the destination of a member, POD, or array write from its operand states. </p>
+<p>Return failure if <span class="tt">op</span> is not a supported write. </p>
+
+<p class="definition">Definition at line <a class="el" href="SourceRefAnalysis_8cpp_source.html#l00052">52</a> of file <a class="el" href="SourceRefAnalysis_8cpp_source.html">SourceRefAnalysis.cpp</a>.</p>
 
 </div>
 </div>
@@ -450,7 +466,7 @@ Additional Inherited Members</h2></td></tr>
 
 <p>Implements <a class="el" href="classllzk_1_1dataflow_1_1SparseForwardDataFlowAnalysis.html#acb9009bb770f79e51e2b3ae0afb03582">llzk::dataflow::SparseForwardDataFlowAnalysis&lt; SourceRefLattice &gt;</a>.</p>
 
-<p class="definition">Definition at line <a class="el" href="ConstraintDependencyGraph_8cpp_source.html#l00345">345</a> of file <a class="el" href="ConstraintDependencyGraph_8cpp_source.html">ConstraintDependencyGraph.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRefAnalysis_8cpp_source.html#l00107">107</a> of file <a class="el" href="SourceRefAnalysis_8cpp_source.html">SourceRefAnalysis.cpp</a>.</p>
 
 </div>
 </div>
@@ -507,7 +523,7 @@ Additional Inherited Members</h2></td></tr>
 <p>Diagnose opaque calls whose arguments contain shared component handles. </p>
 <p>Their unknown storage effects cannot be modeled, including when a handle is nested in an array or POD. Unresolved type variables are conservatively treated as possible component handles. Module analyses must validate input before running <a class="el" href="classllzk_1_1SourceRef.html" title="A reference to a &quot;source&quot;, which is the base value from which other SSA values are derived.">SourceRef</a> dataflow. </p>
 
-<p class="definition">Definition at line <a class="el" href="ConstraintDependencyGraph_8cpp_source.html#l00460">460</a> of file <a class="el" href="ConstraintDependencyGraph_8cpp_source.html">ConstraintDependencyGraph.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRefAnalysis_8cpp_source.html#l00222">222</a> of file <a class="el" href="SourceRefAnalysis_8cpp_source.html">SourceRefAnalysis.cpp</a>.</p>
 
 </div>
 </div>
@@ -556,7 +572,7 @@ Additional Inherited Members</h2></td></tr>
 
 <p>Reimplemented from <a class="el" href="classllzk_1_1dataflow_1_1SparseForwardDataFlowAnalysis.html#a39b1ae356210c9e60cc2fc8c496cf9c5">llzk::dataflow::SparseForwardDataFlowAnalysis&lt; SourceRefLattice &gt;</a>.</p>
 
-<p class="definition">Definition at line <a class="el" href="ConstraintDependencyGraph_8cpp_source.html#l00478">478</a> of file <a class="el" href="ConstraintDependencyGraph_8cpp_source.html">ConstraintDependencyGraph.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRefAnalysis_8cpp_source.html#l00240">240</a> of file <a class="el" href="SourceRefAnalysis_8cpp_source.html">SourceRefAnalysis.cpp</a>.</p>
 
 </div>
 </div>
@@ -605,13 +621,13 @@ Additional Inherited Members</h2></td></tr>
 
 <p>Implements <a class="el" href="classllzk_1_1dataflow_1_1SparseForwardDataFlowAnalysis.html#ac073da339fa3258e4e13a0efc229e331">llzk::dataflow::SparseForwardDataFlowAnalysis&lt; SourceRefLattice &gt;</a>.</p>
 
-<p class="definition">Definition at line <a class="el" href="ConstraintDependencyGraph_8cpp_source.html#l00361">361</a> of file <a class="el" href="ConstraintDependencyGraph_8cpp_source.html">ConstraintDependencyGraph.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="SourceRefAnalysis_8cpp_source.html#l00123">123</a> of file <a class="el" href="SourceRefAnalysis_8cpp_source.html">SourceRefAnalysis.cpp</a>.</p>
 
 </div>
 </div>
 <hr/>The documentation for this class was generated from the following files:<ul>
-<li>include/llzk/Analysis/<a class="el" href="ConstraintDependencyGraph_8h_source.html">ConstraintDependencyGraph.h</a></li>
-<li>lib/Analysis/<a class="el" href="ConstraintDependencyGraph_8cpp_source.html">ConstraintDependencyGraph.cpp</a></li>
+<li>include/llzk/Analysis/<a class="el" href="SourceRefAnalysis_8h_source.html">SourceRefAnalysis.h</a></li>
+<li>lib/Analysis/<a class="el" href="SourceRefAnalysis_8cpp_source.html">SourceRefAnalysis.cpp</a></li>
 </ul>
 </div><!-- contents -->
 </div><!-- doc-content -->

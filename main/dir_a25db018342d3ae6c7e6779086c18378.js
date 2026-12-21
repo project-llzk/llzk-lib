@@ -14,6 +14,7 @@ var dir_a25db018342d3ae6c7e6779086c18378 =
     [ "MemberOverwriteAnalysis.cpp", "MemberOverwriteAnalysis_8cpp.html", "MemberOverwriteAnalysis_8cpp" ],
     [ "PredecessorAnalysisPass.cpp", "PredecessorAnalysisPass_8cpp.html", "PredecessorAnalysisPass_8cpp" ],
     [ "SourceRef.cpp", "SourceRef_8cpp.html", "SourceRef_8cpp" ],
+    [ "SourceRefAnalysis.cpp", "SourceRefAnalysis_8cpp.html", "SourceRefAnalysis_8cpp" ],
     [ "SourceRefLattice.cpp", "SourceRefLattice_8cpp.html", "SourceRefLattice_8cpp" ],
     [ "SparseAnalysis.cpp", "SparseAnalysis_8cpp.html", null ],
     [ "SymbolDefTree.cpp", "SymbolDefTree_8cpp.html", null ],
