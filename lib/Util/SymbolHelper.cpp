@@ -592,7 +592,7 @@ LogicalResult verifyTemplateParamValueCompatibility(
     }
     if (!compatible) {
       return origin->emitOpError().append(
-          "instantiation value '", value, "' is not compatible with parameter \"@",
+          "instantiation argument '", value, "' is not compatible with parameter \"@",
           targetParam.getName(), "\" type restriction ", *declaredType
       );
     }
@@ -616,7 +616,7 @@ LogicalResult verifyTemplateParamValueCompatibility(
   }
   if (!compatible) {
     return origin->emitOpError().append(
-        "instantiation value '", value, "' is not compatible with parameter \"@",
+        "instantiation argument '", value, "' is not compatible with parameter \"@",
         targetParam.getName(), "\" type restriction ", *declaredType
     );
   }
@@ -657,7 +657,7 @@ LogicalResult verifyTemplateParamsMatchInferred(
     // that become equal after instantiating an enclosing template, so defer validation.
     if (it != unifications.end() && it->second && !typeParamsUnify({attr}, {it->second})) {
       return origin->emitOpError().append(
-          "template instantiation value '", attr, "' for parameter \"@", paramOp.getName(),
+          "template instantiation argument '", attr, "' for parameter \"@", paramOp.getName(),
           "\" conflicts with value '", it->second, "' inferred from function type signature"
       );
     }
