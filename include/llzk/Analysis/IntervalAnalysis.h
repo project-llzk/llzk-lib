@@ -11,8 +11,10 @@
 
 #include "llzk/Analysis/AbstractLatticeValue.h"
 #include "llzk/Analysis/AnalysisWrappers.h"
-#include "llzk/Analysis/ConstraintDependencyGraph.h"
 #include "llzk/Analysis/Intervals.h"
+#include "llzk/Analysis/SourceRef.h"
+#include "llzk/Analysis/SourceRefAnalysis.h"
+#include "llzk/Analysis/SourceRefLattice.h"
 #include "llzk/Analysis/SparseAnalysis.h"
 #include "llzk/Dialect/Array/IR/Ops.h"
 #include "llzk/Dialect/Bool/IR/Ops.h"

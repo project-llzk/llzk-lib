@@ -11,9 +11,8 @@
 
 #include "llzk/Analysis/AnalysisWrappers.h"
 #include "llzk/Analysis/SourceRef.h"
+#include "llzk/Analysis/SourceRefAnalysis.h"
 #include "llzk/Analysis/SourceRefLattice.h"
-#include "llzk/Analysis/SparseAnalysis.h"
-#include "llzk/Dialect/Array/IR/Ops.h"
 
 #include <mlir/Pass/AnalysisManager.h>
 
@@ -28,76 +27,6 @@ class DataFlowSolver;
 } // namespace mlir
 
 namespace llzk {
-
-/// @brief The dataflow analysis that computes the set of references that
-/// LLZK operations use and produce. The analysis is simple: any operation will
-/// simply output a union of its input references, regardless of what type of
-/// operation it performs, as the analysis is operator-insensitive.
-class SourceRefAnalysis : public dataflow::SparseForwardDataFlowAnalysis<SourceRefLattice> {
-public:
-  using Lattice = SourceRefLattice;
-  using OperandValues = mlir::DenseMap<mlir::Value, const Lattice *>;
-  using Base = dataflow::SparseForwardDataFlowAnalysis<Lattice>;
-  using Base::SparseForwardDataFlowAnalysis;
-
-  /// Diagnose opaque calls whose arguments contain shared component handles. Their unknown
-  /// storage effects cannot be modeled, including when a handle is nested in an array or POD.
-  /// Unresolved type variables are conservatively treated as possible component handles.
-  /// Module analyses must validate input before running SourceRef dataflow.
-  static mlir::LogicalResult validateInput(mlir::ModuleOp module);
-
-  static const Lattice *getLattice(mlir::DataFlowSolver &solver, mlir::Value val);
-  static SourceRefLatticeValue getValueState(mlir::DataFlowSolver &solver, mlir::Value val);
-  static mlir::FailureOr<SourceRefLatticeValue>
-  getWriteTargetState(mlir::DataFlowSolver &solver, mlir::Operation *op);
-
-  /// @brief Propagate `SourceRef` lattice values through an operation.
-  ///
-  /// Applies operation-specific reference propagation for aggregate accesses and constructions. For
-  /// all other operations, each result receives the union of its operands' references, along with
-  /// any root reference required for that result.
-  ///
-  /// @param op The operation whose results are being analyzed.
-  /// @param operands The current lattice states of @p op's operands, in operand order.
-  /// @param results The lattice states to update for @p op's results, in result order.
-  mlir::LogicalResult visitOperation(
-      mlir::Operation *op, mlir::ArrayRef<const Lattice *> operands,
-      mlir::ArrayRef<Lattice *> results
-  ) override;
-
-  /// @brief Propagate references across a call treated as external.
-  ///
-  /// For a call with no definition, assigns each result a fresh root reference.
-  /// For a defined callable, translates reference states returned by the callee
-  /// into the caller's context using the argument lattice states. This is also
-  /// used when interprocedural analysis deliberately treats a defined call as
-  /// external.
-  ///
-  /// @param call The call operation being analyzed.
-  /// @param argumentLattices The current lattice states of @p call's arguments, in argument order.
-  /// @param resultLattices The lattice states to update for @p call's results, in result order.
-  void visitExternalCall(
-      mlir::CallOpInterface call, mlir::ArrayRef<const Lattice *> argumentLattices,
-      mlir::ArrayRef<Lattice *> resultLattices
-  ) override;
-
-protected:
-  void setToEntryState(Lattice *lattice) override;
-
-  // Perform a standard union of operands into the results value.
-  static mlir::ChangeResult fallbackOpUpdate(
-      mlir::Operation *op, const OperandValues &operandVals, mlir::ArrayRef<Lattice *> results
-  );
-
-  // Create the references for either an array.read op or an array.extract op, which
-  // operate very similarly: index into the first operand using a variable number
-  // of provided indices.
-  static SourceRefLatticeValue
-  arraySubdivisionOpUpdate(array::ArrayAccessOpInterface op, const OperandValues &operandVals);
-
-private:
-  mlir::SymbolTableCollection tables;
-};
 
 /// @brief Parameters and shared objects to pass to child analyses.
 struct CDGAnalysisContext {

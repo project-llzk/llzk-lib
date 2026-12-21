@@ -11,6 +11,7 @@
 
 #include "llzk/Analysis/AnalysisUtil.h"
 #include "llzk/Analysis/IntervalAnalysis.h"
+#include "llzk/Analysis/SourceRefAnalysis.h"
 #include "llzk/Dialect/Bool/IR/Ops.h"
 #include "llzk/Dialect/Function/IR/Ops.h"
 
