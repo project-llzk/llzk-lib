@@ -265,7 +265,11 @@ public:
         SmallVector<Attribute> updated;
         for (Attribute a : inputTyParams) {
           if (TypeAttr ta = dyn_cast<TypeAttr>(a)) {
-            updated.push_back(TypeAttr::get(this->convertType(ta.getValue())));
+            Type converted = this->convertType(ta.getValue());
+            if (!converted) {
+              return StructType {};
+            }
+            updated.push_back(TypeAttr::get(converted));
           } else {
             updated.push_back(convertIfPossible(a));
           }
@@ -285,10 +289,12 @@ public:
           updated.push_back(convertIfPossible(a));
         }
         // Array-valued type arguments add dimensions instead of nesting array elements.
-        return flattenArrayElementType(
-            inputTy.cloneWith(inputTy.getElementType(), updated),
-            this->convertType(inputTy.getElementType())
-        );
+        ArrayType cloned = inputTy.cloneWith(inputTy.getElementType(), updated);
+        Type elementType = this->convertType(inputTy.getElementType());
+        if (!cloned || !elementType) {
+          return ArrayType {};
+        }
+        return flattenArrayElementType(cloned, elementType);
       }
       // Otherwise, return the type unchanged
       return inputTy;
@@ -572,10 +578,14 @@ TemplateTypeConverter::TemplateTypeConverter(DenseMap<Attribute, Attribute> bind
       }
     }
     Type newElemTy = this->convertType(inputTy.getElementType());
+    if (!newElemTy) {
+      return ArrayType {};
+    }
     if (!changed && newElemTy == inputTy.getElementType()) {
       return inputTy;
     }
-    return flattenArrayElementType(inputTy.cloneWith(inputTy.getElementType(), updated), newElemTy);
+    ArrayType cloned = inputTy.cloneWith(inputTy.getElementType(), updated);
+    return cloned ? flattenArrayElementType(cloned, newElemTy) : ArrayType {};
   });
 
   addConversion([this](StructType inputTy) -> StructType {
@@ -585,6 +595,9 @@ TemplateTypeConverter::TemplateTypeConverter(DenseMap<Attribute, Attribute> bind
       for (Attribute a : params) {
         if (TypeAttr ta = dyn_cast<TypeAttr>(a)) {
           Type newTy = this->convertType(ta.getValue());
+          if (!newTy) {
+            return StructType {};
+          }
           if (newTy != ta.getValue()) {
             updated.push_back(TypeAttr::get(newTy));
             changed = true;
