@@ -1,8 +1,6 @@
 // RUN: not llzk-opt --llzk-flatten %s -o /dev/null 2>&1 | FileCheck %s
 // RUN: not llzk-opt --llzk-full-r1cs-lowering %s -o /dev/null 2>&1 | FileCheck %s
 
-// CHECK: error: Array dimension must be one of ['builtin.integer', 'builtin.symbol_ref', 'builtin.affine_map'] but found 'felt.const'
-
 !F = !felt.type<"bn128">
 module attributes {llzk.lang, llzk.main = !struct.type<@Main>} {
   poly.template @T {
@@ -48,3 +46,6 @@ module attributes {llzk.lang, llzk.main = !struct.type<@Main>} {
     }
   }
 }
+
+// CHECK: error: Array dimension must be one of ['builtin.integer', 'builtin.symbol_ref', 'builtin.affine_map'] but found 'felt.const'
+// CHECK: llzk-flatten failed while instantiating structs in templates
