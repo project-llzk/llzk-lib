@@ -1,0 +1,24 @@
+// RUN: llzk-opt -llzk-print-interval-analysis="field=babybear print-ssa-intervals" %s -o /dev/null 2>&1 | FileCheck %s --match-full-lines --implicit-check-not=error:
+
+// The yield feeds the next condition check. The while has no results to update.
+module attributes {llzk.lang} {
+  struct.def @WhileZeroResults {
+    function.def @product(%start: i1) -> !struct.type<@WhileZeroResults> {
+      %self = struct.new : !struct.type<@WhileZeroResults>
+      scf.while (%again = %start) : (i1) -> () {
+        scf.condition(%again)
+      } do {
+        %stop = arith.constant false
+        scf.yield %stop : i1
+      }
+      function.return %self : !struct.type<@WhileZeroResults>
+    }
+  }
+}
+
+// CHECK-LABEL: @WhileZeroResults SSAIntervals {
+// CHECK-NEXT:      product {
+// CHECK-NEXT:          %[[VAL_0:[0-9a-zA-Z_.-]+]] in Entire
+// CHECK-NEXT:          %[[VAL_1:[0-9a-zA-Z_.-]+]] [arith.constant] in Degenerate(0)
+// CHECK-NEXT:      }
+// CHECK-NEXT:  }

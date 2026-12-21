@@ -1,0 +1,154 @@
+// RUN: llzk-opt -verify-diagnostics -llzk-print-interval-analysis="field=babybear print-ssa-intervals print-unreduced-intervals" %s -o /dev/null 2>&1 | FileCheck %s --match-full-lines
+
+!A = !array.type<4 x !felt.type>
+module attributes {llzk.lang} {
+  // A single execution can require several solver updates. Values only flow
+  // from higher indices to lower ones, so no write can feed itself.
+  struct.def @SingleShift {
+    function.def @product() -> !struct.type<@SingleShift> {
+      %self = struct.new : !struct.type<@SingleShift>
+      %i0 = arith.constant 0 : index
+      %i1 = arith.constant 1 : index
+      %i2 = arith.constant 2 : index
+      %i3 = arith.constant 3 : index
+      %one = felt.const 1
+      %two = felt.const 2
+      %three = felt.const 3
+      %four = felt.const 4
+      %a = array.new %one, %two, %three, %four : !A
+      scf.for %i = %i0 to %i1 step %i1 {
+        %x = array.read %a[%i1] : !A, !felt.type
+        array.write %a[%i0] = %x : !A, !felt.type
+        %y = array.read %a[%i2] : !A, !felt.type
+        array.write %a[%i1] = %y : !A, !felt.type
+        %z = array.read %a[%i3] : !A, !felt.type
+        array.write %a[%i2] = %z : !A, !felt.type
+      }
+      %first = array.read %a[%i0] : !A, !felt.type
+      function.return %self : !struct.type<@SingleShift>
+    }
+  }
+
+  // The body can repeat, but adding one to the next cell still cannot
+  // produce a recurrence. The body argument and the original array alias.
+  struct.def @RepeatedShift {
+    function.def @product(%start: i1, %limit: !felt.type) -> !struct.type<@RepeatedShift> {
+      %self = struct.new : !struct.type<@RepeatedShift>
+      %i0 = arith.constant 0 : index
+      %i1 = arith.constant 1 : index
+      %i2 = arith.constant 2 : index
+      %i3 = arith.constant 3 : index
+      %one = felt.const 1
+      %two = felt.const 2
+      %three = felt.const 3
+      %four = felt.const 4
+      // The initializer of the destination is independent of the reads.
+      %seed = scf.if %start -> (!felt.type) {
+        scf.yield %two : !felt.type
+      } else {
+        scf.yield %one : !felt.type
+      }
+      %a = array.new %seed, %two, %three, %four : !A
+      %r = scf.while (%again = %start) : (i1) -> !A {
+        scf.condition(%again) %a : !A
+      } do {
+      ^bb0(%w: !A):
+        %x = array.read %w[%i1] : !A, !felt.type
+        %next = felt.add %x, %one
+        array.write %a[%i0] = %next : !A, !felt.type
+        %y = array.read %a[%i2] : !A, !felt.type
+        array.write %w[%i1] = %y : !A, !felt.type
+        %z = array.read %w[%i3] : !A, !felt.type
+        array.write %w[%i2] = %z : !A, !felt.type
+        %continue = bool.cmp lt(%x, %limit)
+        scf.yield %continue : i1
+      }
+      %first = array.read %r[%i0] : !A, !felt.type
+      function.return %self : !struct.type<@RepeatedShift>
+    }
+  }
+
+  // The increment feeds back through a different cell and a different
+  // array name. Widen the cycle and preserve the independent cell.
+  struct.def @IndirectIncrement {
+    function.def @product(%start: i1, %limit: !felt.type) -> !struct.type<@IndirectIncrement> {
+      %self = struct.new : !struct.type<@IndirectIncrement>
+      %i0 = arith.constant 0 : index
+      %i1 = arith.constant 1 : index
+      %i2 = arith.constant 2 : index
+      %one = felt.const 1
+      %a = array.new %one, %one, %one, %one : !A
+      %r = scf.while (%again = %start) : (i1) -> !A {
+        scf.condition(%again) %a : !A
+      } do {
+      ^bb0(%w: !A):
+        %x = array.read %a[%i1] : !A, !felt.type
+        %next = felt.add %x, %one
+        array.write %w[%i0] = %next : !A, !felt.type
+        %y = array.read %w[%i0] : !A, !felt.type
+        array.write %a[%i1] = %y : !A, !felt.type
+        %continue = bool.cmp lt(%next, %limit)
+        scf.yield %continue : i1
+      }
+      %first = array.read %r[%i0] : !A, !felt.type
+      %other = array.read %r[%i2] : !A, !felt.type
+      function.return %self : !struct.type<@IndirectIncrement>
+    }
+  }
+}
+
+// CHECK-LABEL: @SingleShift SSAIntervals {
+// CHECK-NEXT:      product {
+// CHECK-NEXT:          %[[I0:[0-9a-zA-Z_.-]+]] [arith.constant] in Degenerate(0) ( unreduced: Unreduced:[ 0, 0 ] )
+// CHECK-NEXT:          %[[I1:[0-9a-zA-Z_.-]+]] [arith.constant] in Degenerate(1) ( unreduced: Unreduced:[ 1, 1 ] )
+// CHECK-NEXT:          %[[I2:[0-9a-zA-Z_.-]+]] [arith.constant] in Degenerate(2) ( unreduced: Unreduced:[ 2, 2 ] )
+// CHECK-NEXT:          %[[I3:[0-9a-zA-Z_.-]+]] [arith.constant] in Degenerate(3) ( unreduced: Unreduced:[ 3, 3 ] )
+// CHECK-NEXT:          %[[ONE:[0-9a-zA-Z_.-]+]] [felt.const] in Degenerate(1) ( unreduced: Unreduced:[ 1, 1 ] )
+// CHECK-NEXT:          %[[TWO:[0-9a-zA-Z_.-]+]] [felt.const] in Degenerate(2) ( unreduced: Unreduced:[ 2, 2 ] )
+// CHECK-NEXT:          %[[THREE:[0-9a-zA-Z_.-]+]] [felt.const] in Degenerate(3) ( unreduced: Unreduced:[ 3, 3 ] )
+// CHECK-NEXT:          %[[FOUR:[0-9a-zA-Z_.-]+]] [felt.const] in Degenerate(4) ( unreduced: Unreduced:[ 4, 4 ] )
+// CHECK-NEXT:          %[[X:[0-9a-zA-Z_.-]+]] [array.read] in TypeA:[ 2, 4 ] ( unreduced: Unreduced:[ 2, 4 ] )
+// CHECK-NEXT:          %[[Y:[0-9a-zA-Z_.-]+]] [array.read] in TypeA:[ 3, 4 ] ( unreduced: Unreduced:[ 3, 4 ] )
+// CHECK-NEXT:          %[[Z:[0-9a-zA-Z_.-]+]] [array.read] in Degenerate(4) ( unreduced: Unreduced:[ 4, 4 ] )
+// CHECK-NEXT:          %[[FIRST:[0-9a-zA-Z_.-]+]] [array.read] in TypeA:[ 1, 4 ] ( unreduced: Unreduced:[ 1, 4 ] )
+// CHECK-NEXT:      }
+// CHECK-NEXT:  }
+
+// CHECK-LABEL: @RepeatedShift SSAIntervals {
+// CHECK-NEXT:      product {
+// CHECK-NEXT:          %[[START:[0-9a-zA-Z_.-]+]] in Entire
+// CHECK-NEXT:          %[[LIMIT:[0-9a-zA-Z_.-]+]] in Entire ( unreduced: Unreduced:[ 0, 2013265920 ] )
+// CHECK-NEXT:          %[[I0:[0-9a-zA-Z_.-]+]] [arith.constant] in Degenerate(0) ( unreduced: Unreduced:[ 0, 0 ] )
+// CHECK-NEXT:          %[[I1:[0-9a-zA-Z_.-]+]] [arith.constant] in Degenerate(1) ( unreduced: Unreduced:[ 1, 1 ] )
+// CHECK-NEXT:          %[[I2:[0-9a-zA-Z_.-]+]] [arith.constant] in Degenerate(2) ( unreduced: Unreduced:[ 2, 2 ] )
+// CHECK-NEXT:          %[[I3:[0-9a-zA-Z_.-]+]] [arith.constant] in Degenerate(3) ( unreduced: Unreduced:[ 3, 3 ] )
+// CHECK-NEXT:          %[[ONE:[0-9a-zA-Z_.-]+]] [felt.const] in Degenerate(1) ( unreduced: Unreduced:[ 1, 1 ] )
+// CHECK-NEXT:          %[[TWO:[0-9a-zA-Z_.-]+]] [felt.const] in Degenerate(2) ( unreduced: Unreduced:[ 2, 2 ] )
+// CHECK-NEXT:          %[[THREE:[0-9a-zA-Z_.-]+]] [felt.const] in Degenerate(3) ( unreduced: Unreduced:[ 3, 3 ] )
+// CHECK-NEXT:          %[[FOUR:[0-9a-zA-Z_.-]+]] [felt.const] in Degenerate(4) ( unreduced: Unreduced:[ 4, 4 ] )
+// CHECK-NEXT:          %[[SEED:[0-9a-zA-Z_.-]+]] [scf.if] in TypeA:[ 1, 2 ] ( unreduced: Unreduced:[ 1, 2 ] )
+// CHECK-NEXT:          %[[X:[0-9a-zA-Z_.-]+]] [array.read] in TypeA:[ 2, 4 ] ( unreduced: Unreduced:[ 2, 4 ] )
+// CHECK-NEXT:          %[[NEXT:[0-9a-zA-Z_.-]+]] [felt.add] in TypeA:[ 3, 5 ] ( unreduced: Unreduced:[ 3, 5 ] )
+// CHECK-NEXT:          %[[Y:[0-9a-zA-Z_.-]+]] [array.read] in TypeA:[ 3, 4 ] ( unreduced: Unreduced:[ 3, 4 ] )
+// CHECK-NEXT:          %[[Z:[0-9a-zA-Z_.-]+]] [array.read] in Degenerate(4) ( unreduced: Unreduced:[ 4, 4 ] )
+// CHECK-NEXT:          %[[CONTINUE:[0-9a-zA-Z_.-]+]] [bool.cmp] in TypeA:[ 0, 1 ] ( unreduced: Unreduced:[ 0, 1 ] )
+// CHECK-NEXT:          %[[REPEATED:[0-9a-zA-Z_.-]+]] [array.read] in TypeA:[ 1, 5 ] ( unreduced: Unreduced:[ 1, 5 ] )
+// CHECK-NEXT:      }
+// CHECK-NEXT:  }
+
+// CHECK-LABEL: @IndirectIncrement SSAIntervals {
+// CHECK-NEXT:      product {
+// CHECK-NEXT:          %[[START:[0-9a-zA-Z_.-]+]] in Entire
+// CHECK-NEXT:          %[[LIMIT:[0-9a-zA-Z_.-]+]] in Entire ( unreduced: Unreduced:[ 0, 2013265920 ] )
+// CHECK-NEXT:          %[[I0:[0-9a-zA-Z_.-]+]] [arith.constant] in Degenerate(0) ( unreduced: Unreduced:[ 0, 0 ] )
+// CHECK-NEXT:          %[[I1:[0-9a-zA-Z_.-]+]] [arith.constant] in Degenerate(1) ( unreduced: Unreduced:[ 1, 1 ] )
+// CHECK-NEXT:          %[[I2:[0-9a-zA-Z_.-]+]] [arith.constant] in Degenerate(2) ( unreduced: Unreduced:[ 2, 2 ] )
+// CHECK-NEXT:          %[[ONE:[0-9a-zA-Z_.-]+]] [felt.const] in Degenerate(1) ( unreduced: Unreduced:[ 1, 1 ] )
+// CHECK-NEXT:          %[[X:[0-9a-zA-Z_.-]+]] [array.read] in Entire
+// CHECK-NEXT:          %[[NEXT:[0-9a-zA-Z_.-]+]] [felt.add] in Entire
+// CHECK-NEXT:          %[[Y:[0-9a-zA-Z_.-]+]] [array.read] in Entire
+// CHECK-NEXT:          %[[AGAIN:[0-9a-zA-Z_.-]+]] [bool.cmp] in TypeA:[ 0, 1 ] ( unreduced: Unreduced:[ 0, 1 ] )
+// CHECK-NEXT:          %[[RETURNED:[0-9a-zA-Z_.-]+]] [array.read] in Entire
+// CHECK-NEXT:          %[[OTHER:[0-9a-zA-Z_.-]+]] [array.read] in Degenerate(1) ( unreduced: Unreduced:[ 1, 1 ] )
+// CHECK-NEXT:      }
+// CHECK-NEXT:  }
