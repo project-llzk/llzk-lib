@@ -27,6 +27,8 @@
 #include <llvm/Support/Debug.h>
 #include <llvm/Support/LogicalResult.h>
 
+#include <utility>
+
 #define DEBUG_TYPE "member-overwrite-analysis"
 
 using namespace mlir;
@@ -38,8 +40,53 @@ using namespace component;
 llvm::raw_ostream &operator<<(llvm::raw_ostream &os, const WriteLattice &lat) {
   lat.memberMustWrites.print(os);
   lat.podMustWrites.print(os);
-  lat.arrayMustWrites.print(os);
+  // lat.arrayMustWrites.print(os);
   return os;
+}
+
+// For every entry (v1, e) and (v2, e), udpate writes[(result, e)] := writes[(v1, e)] /\ writes[(v2,
+// e)]
+template <class T>
+void _join_values(Value v1, Value v2, Value result, FuzzySet<std::pair<Value, T>> &writes) {
+  SmallVector<std::pair<T, bool>> toInsert;
+  writes.forEachPresent([v1, v2, &toInsert, &writes](auto entry) {
+    auto [v, idx] = std::move(entry);
+    if (v == v1) {
+      toInsert.push_back({idx, writes.contains({v2, idx})});
+    }
+    if (v == v2) {
+      toInsert.push_back({idx, writes.contains({v1, idx})});
+    }
+  });
+
+  for (const auto &[idx, present] : toInsert) {
+    if (present) {
+      writes.insert({result, idx});
+    } else {
+      writes.remove({result, idx});
+    }
+  }
+}
+
+mlir::ChangeResult WriteLattice::visit(mlir::scf::IfOp ifOp) {
+  if (ifOp->getNumResults() == 0) {
+    return ChangeResult::NoChange;
+  }
+
+  if (!(ifOp.getThenRegion().hasOneBlock() && ifOp.getElseRegion().hasOneBlock())) {
+    return ChangeResult::NoChange;
+  }
+
+  auto thenYield = cast<scf::YieldOp>(ifOp.getThenRegion().front().getTerminator());
+  auto elseYield = cast<scf::YieldOp>(ifOp.getElseRegion().front().getTerminator());
+
+  for (auto [result, v1, v2] :
+       llvm::zip(ifOp.getResults(), thenYield.getResults(), elseYield.getResults())) {
+    _join_values(v1, v2, result, podMustWrites);
+    _join_values(v1, v2, result, arrayMustWrites);
+  }
+
+  return ChangeResult::Change;
 }
 
 ChangeResult WriteLattice::visit(MemberWriteOp write) {
@@ -185,14 +232,15 @@ void WriteLattice::entry() {
     return;
   }
   auto structDef = func->getParentOfType<StructDefOp>();
-  ensure(structDef, "expected function within StructDefOp");
   func.walk([&](CreateStructOp instance) {
+    ensure(structDef, "expected function within StructDefOp");
     for (auto member : structDef.getMemberDefs()) {
       memberMustWrites.remove({instance.getResult(), member.getSymName()});
     }
   });
 
   arrayMustWrites.setDefault(false);
+  podMustWrites.setDefault(false);
 }
 
 bool WriteLattice::checkWritten(Value instance, component::MemberDefOp memberDef) const {
@@ -216,6 +264,9 @@ LogicalResult MemberWriteAnalysis::visitOperation(
 
   LLVM_DEBUG(llvm::dbgs() << "Visiting operation: " << *op << ": " << before << '\n');
 
+  if (auto ifOp = dyn_cast<scf::IfOp>(op)) {
+    result |= after->visit(ifOp);
+  }
   if (auto write = dyn_cast<MemberWriteOp>(op)) {
     result |= after->visit(write);
   }
@@ -230,6 +281,7 @@ LogicalResult MemberWriteAnalysis::visitOperation(
   }
   if (auto podAlloc = dyn_cast<pod::NewPodOp>(op)) {
     after->visit(podAlloc);
+    result = ChangeResult::Change;
   }
 
   propagateIfChanged(after, result);

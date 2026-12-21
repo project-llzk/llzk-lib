@@ -15,6 +15,7 @@
 
 #include <mlir/Analysis/DataFlow/DenseAnalysis.h>
 #include <mlir/Analysis/DataFlowFramework.h>
+#include <mlir/Dialect/SCF/IR/SCF.h>
 
 #include <llvm/ADT/DenseSet.h>
 #include <llvm/ADT/DynamicAPInt.h>
@@ -191,6 +192,8 @@ public:
   mlir::ChangeResult visit(array::WriteArrayOp write);
   /// Replace the destination slice's write guarantees with those of the source.
   mlir::ChangeResult visit(array::InsertArrayOp insert);
+
+  mlir::ChangeResult visit(mlir::scf::IfOp ifOp);
 
   void visit(pod::NewPodOp alloc);
   void visit(array::CreateArrayOp alloc);

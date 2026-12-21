@@ -108,6 +108,40 @@ module attributes {llzk.lang} {
     function.return %result : !felt.type
   }
 
+  // The yielded POD is uninitialized when the second condition is false.
+  function.def @conditional_pod_write(%a: i1, %b: i1, %x: !felt.type) -> !felt.type {
+    %pod = scf.if %a -> (!pod.type<[@n: !felt.type]>) {
+      %p1 = pod.new : !pod.type<[@n: !felt.type]>
+      scf.yield %p1 : !pod.type<[@n: !felt.type]>
+    } else {
+      %p2 = pod.new : !pod.type<[@n: !felt.type]>
+      scf.yield %p2 : !pod.type<[@n: !felt.type]>
+    }
+    scf.if %b {
+      pod.write %pod[@n] = %x : !pod.type<[@n: !felt.type]>, !felt.type
+    }
+    %result = pod.read %pod[@n] : !pod.type<[@n: !felt.type]>, !felt.type
+    function.return %result : !felt.type
+  }
+
+  // Both arms initialize the record before the read.
+  function.def @both_branches_pod_write(%a: i1, %b: i1, %x: !felt.type, %y: !felt.type) -> !felt.type {
+    %pod = scf.if %a -> (!pod.type<[@n: !felt.type]>) {
+      %p1 = pod.new : !pod.type<[@n: !felt.type]>
+      scf.yield %p1 : !pod.type<[@n: !felt.type]>
+    } else {
+      %p2 = pod.new : !pod.type<[@n: !felt.type]>
+      scf.yield %p2 : !pod.type<[@n: !felt.type]>
+    }
+    scf.if %b {
+      pod.write %pod[@n] = %x : !pod.type<[@n: !felt.type]>, !felt.type
+    } else {
+      pod.write %pod[@n] = %y : !pod.type<[@n: !felt.type]>, !felt.type
+    }
+    %result = pod.read %pod[@n] : !pod.type<[@n: !felt.type]>, !felt.type
+    function.return %result : !felt.type
+  }
+
   function.def @initialized_array_element(%x: !felt.type) -> !felt.type {
     %zero = arith.constant 0 : index
     %array = array.new : !array.type<2 x !felt.type>
@@ -235,6 +269,15 @@ module attributes {llzk.lang} {
 // CHECK-NEXT:      %[[VAL_2:[0-9a-zA-Z_.-]+]] = pod.read %[[VAL_1]][@foo] : <[@foo: !felt.type]>, !felt.type
 // CHECK-NEXT:      function.return %[[VAL_2]] : !felt.type
 // CHECK-NEXT:    }
+// CHECK-LABEL:   function.def @conditional_pod_write(
+// CHECK-SAME:                                        %[[VAL_0:[0-9a-zA-Z_.-]+]]: i1,
+// CHECK-SAME:                                        %[[VAL_1:[0-9a-zA-Z_.-]+]]: i1,
+// CHECK-SAME:                                        %[[VAL_2:[0-9a-zA-Z_.-]+]]: !felt.type) -> !felt.type {
+// CHECK-LABEL:   function.def @both_branches_pod_write(
+// CHECK-SAME:                                          %[[VAL_0:[0-9a-zA-Z_.-]+]]: i1,
+// CHECK-SAME:                                          %[[VAL_1:[0-9a-zA-Z_.-]+]]: i1,
+// CHECK-SAME:                                          %[[VAL_2:[0-9a-zA-Z_.-]+]]: !felt.type,
+// CHECK-SAME:                                          %[[VAL_3:[0-9a-zA-Z_.-]+]]: !felt.type) -> !felt.type attributes {function.deterministic} {
 // CHECK-LABEL:   function.def @initialized_array_element(
 // CHECK-SAME:                                            %[[VAL_0:[0-9a-zA-Z_.-]+]]: !felt.type) -> !felt.type attributes {function.deterministic} {
 // CHECK-NEXT:      %[[VAL_1:[0-9a-zA-Z_.-]+]] = arith.constant 0 : index
