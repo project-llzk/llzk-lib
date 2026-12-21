@@ -163,15 +163,6 @@ applyAndFoldGreedily(ModuleOp modOp, ConversionTracker &tracker, RewritePatternS
   return failure(result.failed() || failureListener.hadFailure);
 }
 
-/// Clone a function and substitute concrete template callees throughout its copied body.
-static FuncDefOp cloneFunctionWithConvertedCallees(
-    FuncDefOp function, const DenseMap<Attribute, Attribute> &paramNameToConcrete
-) {
-  FuncDefOp clone = function.clone();
-  convertCalleesInPlace(clone, paramNameToConcrete);
-  return clone;
-}
-
 /// Create a partial template with its remaining parameters in binding order.
 /// The caller owns insertion and populating the specialized definitions and expressions.
 static TemplateOp createPartialInstantiationTemplate(
@@ -812,7 +803,6 @@ class StructCloner {
 
     // Clone the original struct.
     StructDefOp newStruct = origStruct.clone();
-    convertCalleesInPlace(newStruct, paramNameToConcrete);
     Operation *insertedCloneRoot = nullptr;
     if (layout.remainingNames.empty()) { // FULL INSTANTIATION CASE
       // Set name of the new struct by prepending its name with instantiated template name.
@@ -860,7 +850,8 @@ class StructCloner {
     // Within the new struct, replace all references to the original StructType (i.e., the
     // locally-parameterized version) with the new locally-parameterized StructType,
     // and replace all uses of the removed struct parameters with the concrete values.
-    if (failed(substituteStructBody(
+    if (failed(convertCalleesInPlace(newStruct, paramNameToConcrete)) ||
+        failed(substituteStructBody(
             newStruct, typeAtDef, paramNameToConcrete,
             tracker_.delayedDiagnosticSet(
                 llvm::cast<StructType>(tracker_.scopeType(newRemoteType, rootMod))
@@ -869,12 +860,16 @@ class StructCloner {
       LLVM_DEBUG(llvm::dbgs() << "[StructCloner]   instantiating body of struct failed \n");
       assert(insertedCloneRoot && "clone root must have been inserted before body conversion");
       insertedCloneRoot->erase();
+      hadBodyConversionFailure = true;
       return failure();
     }
     return newRemoteType;
   }
 
 public:
+  /// Distinguish a rejected clone from a struct with no concrete parameters yet.
+  bool hadBodyConversionFailure = false;
+
   /// Construct a cloner rooted at `root` and reporting modifications through `tracker`.
   StructCloner(ConversionTracker &tracker, ModuleOp root)
       : tracker_(tracker), rootMod(root), symTables() {}
@@ -911,6 +906,9 @@ class ParameterizedStructUseTypeConverter : public TypeConverter {
   friend DisableReportMissing;
 
 public:
+  /// Body conversion errors must fail the pass even when discovered during a legality check.
+  bool hadBodyConversionFailure() const { return cloner.hadBodyConversionFailure; }
+
   /// Build a type converter that instantiates parameterized struct uses on demand.
   ParameterizedStructUseTypeConverter(ConversionTracker &tracker, ModuleOp lookupRoot)
       : tracker_(tracker), cloner(tracker, lookupRoot), root(lookupRoot) {
@@ -1324,7 +1322,8 @@ LogicalResult run(ModuleOp modOp, ConversionTracker &tracker) {
     patterns.add<CallStructFuncPattern, MemberDefOpPattern>(tyConv, ctx, tracker);
     patterns.add<NonDetOpPattern>(tyConv, ctx, &tracker, modOp, hadConflict);
     patterns.add<MemberWriteRefinedNonDetPattern>(tyConv, ctx);
-    if (failed(applyPartialConversion(root, target, std::move(patterns))) || hadConflict) {
+    if (failed(applyPartialConversion(root, target, std::move(patterns))) || hadConflict ||
+        tyConv.hadBodyConversionFailure()) {
       return failure();
     }
   }
@@ -1429,7 +1428,7 @@ private:
     }
     activeInferences_.emplace_back(func.getOperation(), paramName);
 
-    TemplateTypeConverter tyConv(paramNameToConcrete);
+    TemplateTypeConverter tyConv(paramNameToConcrete, func.getLoc());
     std::optional<Attribute> inferred;
     bool ambiguous = false;
     bool invalidEvidence = false;
@@ -1455,6 +1454,10 @@ private:
       if (auto castOp = llvm::dyn_cast<UnifiableCastOp>(bodyOp)) {
         Type inputTy = tyConv.convertType(castOp.getInput().getType());
         Type resultTy = tyConv.convertType(castOp.getResult().getType());
+        if (!inputTy || !resultTy) {
+          invalidEvidence = true;
+          return WalkResult::interrupt();
+        }
         if (auto inputTvar = llvm::dyn_cast<TypeVarType>(inputTy);
             inputTvar && inputTvar.getNameRef() == paramName && isConcreteType(resultTy)) {
           return noteCandidate(TypeAttr::get(resultTy));
@@ -1530,8 +1533,12 @@ private:
         if (invalidEvidence) {
           return WalkResult::interrupt();
         }
-        TemplateTypeConverter nestedTyConv(nestedParamNameToConcrete);
+        TemplateTypeConverter nestedTyConv(nestedParamNameToConcrete, nestedTgt.getLoc());
         Type convertedNestedTy = nestedTyConv.convertType(nestedTy);
+        if (!convertedNestedTy) {
+          invalidEvidence = true;
+          return WalkResult::interrupt();
+        }
         if (!isConcreteType(convertedNestedTy)) {
           return WalkResult::advance();
         }
@@ -1543,6 +1550,10 @@ private:
         convertedNestedTy = llvm::cast<TypeAttr>(*enclosingEvidence).getValue();
 
         Type convertedEnclosingTy = tyConv.convertType(enclosingTy);
+        if (!convertedEnclosingTy) {
+          invalidEvidence = true;
+          return WalkResult::interrupt();
+        }
         // Apply the nested call's bindings recursively before unifying. In particular, this
         // preserves evidence when the nested callee's type variable occurs within an aggregate
         // signature rather than as the complete operand or result type.
@@ -1596,6 +1607,9 @@ private:
     if (!isNullOrEmpty(callParams)) {
       for (auto [paramOp, arg] : llvm::zip_equal(nestedParams, callParams.getValue())) {
         Attribute value = enclosingTyConv.convertAttr(arg);
+        if (!value) {
+          return failure();
+        }
         if (isConcreteStructParamAttr(value)) {
           bindings[FlatSymbolRefAttr::get(paramOp.getSymNameAttr())] = value;
         }
@@ -1615,6 +1629,9 @@ private:
         }
         if (std::optional<Attribute> value = inferUnifiedParam(*unifyResult, paramName)) {
           Attribute convertedValue = enclosingTyConv.convertAttr(*value);
+          if (!convertedValue) {
+            return failure();
+          }
           if (isConcreteStructParamAttr(convertedValue)) {
             bindings[paramName] = convertedValue;
           }
@@ -1707,20 +1724,25 @@ static LogicalResult copyReferencedTemplateExprs(
 
 /// Clone every free function in `parentTemplate` reached through a call in the cloned functions.
 /// Rewriting these calls to the new template keeps partial instantiations self-contained.
+/// Append clones to `copiedFuncs` so the caller can discard them on substitution failure.
 /// Record redirected calls so symbol collisions can rename only references to copied siblings.
-static SmallVector<FuncDefOp> copyReferencedTemplateSiblingFuncs(
-    TemplateOp parentTemplate, TemplateOp newTemplate, FuncDefOp originalFunc, FuncDefOp newFunc,
+static LogicalResult copyReferencedTemplateSiblingFuncs(
+    TemplateOp parentTemplate, TemplateOp newTemplate, FuncDefOp originalFunc,
     SymbolTableCollection &symTables, const DenseMap<Attribute, Attribute> &paramNameToConcrete,
-    SmallVectorImpl<CallOp> &copiedSiblingCalls
+    SmallVectorImpl<FuncDefOp> &copiedFuncs, SmallVectorImpl<CallOp> &copiedSiblingCalls
 ) {
   DenseMap<Operation *, FuncDefOp> cloned;
   DenseMap<Operation *, FuncDefOp> cloneSources;
-  SmallVector<FuncDefOp> copiedFuncs {newFunc};
+  FuncDefOp newFunc = originalFunc.clone();
+  copiedFuncs.push_back(newFunc);
   cloned[originalFunc] = newFunc;
   cloneSources[newFunc] = originalFunc;
 
   for (size_t i = 0; i < copiedFuncs.size(); ++i) {
     FuncDefOp current = copiedFuncs[i];
+    if (failed(convertCalleesInPlace(current, paramNameToConcrete))) {
+      return failure();
+    }
     SmallVector<CallOp> sourceCalls = walkCollect<CallOp>(*cloneSources.lookup(current));
     size_t callIndex = 0;
     current.walk([&](CallOp nestedCall) {
@@ -1742,7 +1764,7 @@ static SmallVector<FuncDefOp> copyReferencedTemplateSiblingFuncs(
       if (auto found = cloned.find(sibling); found != cloned.end()) {
         clonedSibling = found->second;
       } else {
-        clonedSibling = cloneFunctionWithConvertedCallees(sibling, paramNameToConcrete);
+        clonedSibling = sibling.clone();
         cloned[sibling] = clonedSibling;
         cloneSources[clonedSibling] = sibling;
         copiedFuncs.push_back(clonedSibling);
@@ -1766,7 +1788,7 @@ static SmallVector<FuncDefOp> copyReferencedTemplateSiblingFuncs(
       copiedSiblingCalls.push_back(nestedCall);
     });
   }
-  return copiedFuncs;
+  return success();
 }
 
 class InstantiateFuncAtCallOp final : public OpRewritePattern<CallOp> {
@@ -2083,7 +2105,7 @@ private:
 
     std::string newFuncName;
     llvm::raw_string_ostream(newFuncName) << templateNameWithAttrs << '_' << callTgt.getSymName();
-    FuncDefOp newFunc = cloneFunctionWithConvertedCallees(callTgt, paramNameToConcrete);
+    FuncDefOp newFunc = callTgt.clone();
     newFunc.setSymName(newFuncName);
     // Insert before the TemplateOp; symbol table may adjust the name to avoid existing symbols.
     symTables.getSymbolTable(parentModule).insert(newFunc, Block::iterator(parentTemplate));
@@ -2092,7 +2114,8 @@ private:
         llvm::dbgs() << "[InstantiateFuncAtCallOp]  created full instantiation function: "
                      << actualNewFuncName << '\n'
     );
-    if (failed(applyBodyConversions(op, newFunc, paramNameToConcrete))) {
+    if (failed(convertCalleesInPlace(newFunc, paramNameToConcrete)) ||
+        failed(applyBodyConversions(op, newFunc, paramNameToConcrete))) {
       LLVM_DEBUG(
           llvm::dbgs() << "[InstantiateFuncAtCallOp]   body conversion failed for "
                        << actualNewFuncName << '\n'
@@ -2142,23 +2165,25 @@ private:
     Block &newTemplateBody = newTemplate.getBodyRegion().front();
 
     // Clone and partially convert the function (concretize only the concrete params).
-    FuncDefOp newFunc = cloneFunctionWithConvertedCallees(callTgt, paramNameToConcrete);
+    SmallVector<FuncDefOp> copiedFuncs;
     SmallVector<CallOp> copiedSiblingCalls;
-    SmallVector<FuncDefOp> copiedFuncs = copyReferencedTemplateSiblingFuncs(
-        parentTemplate, newTemplate, callTgt, newFunc, symTables, paramNameToConcrete,
-        copiedSiblingCalls
-    );
     SmallVector<Diagnostic> expressionDiagnostics;
-    auto copyRes = copyReferencedTemplateExprs(
-        parentTemplate, newTemplateBody, copiedFuncs, paramNameToConcrete, expressionDiagnostics
-    );
-    if (failed(copyRes)) {
+    if (failed(copyReferencedTemplateSiblingFuncs(
+            parentTemplate, newTemplate, callTgt, symTables, paramNameToConcrete, copiedFuncs,
+            copiedSiblingCalls
+        )) ||
+        failed(copyReferencedTemplateExprs(
+            parentTemplate, newTemplateBody, copiedFuncs, paramNameToConcrete, expressionDiagnostics
+        ))) {
       for (FuncDefOp copiedFunc : copiedFuncs) {
         copiedFunc->erase();
       }
       newTemplate->erase();
-      return rewriter.notifyMatchFailure(op, "failure while copying template expressions");
+      return rewriter.notifyMatchFailure(
+          op, "failure while copying template functions or expressions"
+      );
     }
+    FuncDefOp newFunc = copiedFuncs.front();
 
     // Insert before body conversion so nested concrete callees verify from the root module. Use
     // SymbolTable::insert() so both physical symbol names are unique if necessary.

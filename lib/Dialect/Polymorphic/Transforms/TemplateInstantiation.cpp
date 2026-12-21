@@ -62,6 +62,26 @@ static pod::PodType convertPodType(pod::PodType type, const TypeConverter &conve
   return pod::PodType::get(type.getContext(), records);
 }
 
+/// Substitute array dimensions with a checked builder before flattening array-valued elements.
+/// A concrete template value can be valid as a struct argument but invalid as a dimension.
+static ArrayType convertArrayType(
+    ArrayType type, const TypeConverter &converter, Location loc,
+    function_ref<Attribute(Attribute)> convertDim
+) {
+  Type elementType = converter.convertType(type.getElementType());
+  if (!elementType) {
+    return {};
+  }
+  auto dimensions = llvm::map_to_vector(type.getDimensionSizes(), convertDim);
+  if (dimensions != type.getDimensionSizes()) {
+    type = ArrayType::getChecked(loc, type.getElementType(), dimensions);
+  }
+  if (!type || elementType == type.getElementType()) {
+    return type;
+  }
+  return flattenArrayElementType(type, elementType);
+}
+
 namespace {
 
 template <typename Impl, typename Op, typename... HandledAttrs>
@@ -243,11 +263,12 @@ class MappedTypeConverter : public TypeConverter {
 
 public:
   MappedTypeConverter(
-      StructType originalType, StructType newType,
+      StructType originalType, StructDefOp newStruct,
       /// Instantiated values for the parameter names in `originalType`
       const DenseMap<Attribute, Attribute> &paramNameToInstantiatedValue
   )
-      : origTy(originalType), newTy(newType), paramNameToValue(paramNameToInstantiatedValue) {
+      : origTy(originalType), newTy(newStruct.getType()),
+        paramNameToValue(paramNameToInstantiatedValue) {
 
     addConversion([](Type inputTy) { return inputTy; });
 
@@ -280,24 +301,10 @@ public:
       return inputTy;
     });
 
-    addConversion([this](ArrayType inputTy) {
-      // Check for replacement of parameter symbol names with concrete values
-      ArrayRef<Attribute> dimSizes = inputTy.getDimensionSizes();
-      if (!dimSizes.empty()) {
-        SmallVector<Attribute> updated;
-        for (Attribute a : dimSizes) {
-          updated.push_back(convertIfPossible(a));
-        }
-        // Array-valued type arguments add dimensions instead of nesting array elements.
-        ArrayType cloned = inputTy.cloneWith(inputTy.getElementType(), updated);
-        Type elementType = this->convertType(inputTy.getElementType());
-        if (!cloned || !elementType) {
-          return ArrayType {};
-        }
-        return flattenArrayElementType(cloned, elementType);
-      }
-      // Otherwise, return the type unchanged
-      return inputTy;
+    addConversion([this, loc = newStruct.getLoc()](ArrayType inputTy) {
+      return convertArrayType(inputTy, *this, loc, [this](Attribute a) {
+        return convertIfPossible(a);
+      });
     });
 
     addConversion([this](TypeVarType inputTy) -> Type {
@@ -369,7 +376,7 @@ public:
       ReadArrayOp op, OpAdaptor adaptor, ConversionPatternRewriter &rewriter
   ) const override {
     Type newResultTy = getTypeConverter()->convertType(op.getResult().getType());
-    if (!llvm::isa<ArrayType>(newResultTy)) {
+    if (!llvm::isa_and_present<ArrayType>(newResultTy)) {
       return failure();
     }
     replaceOpWithNewOp<ExtractArrayOp>(
@@ -429,7 +436,7 @@ evaluateExpr(TemplateExprOp exprOp, const DenseMap<Attribute, Attribute> &paramN
   // Folding may rewrite operations in place. Evaluate a disposable copy so subsequent
   // specializations and partially instantiated templates retain the original expression.
   OwningOpRef<TemplateExprOp> evaluation(exprOp.clone());
-  TemplateTypeConverter typeConverter(paramNameToConcrete);
+  TemplateTypeConverter typeConverter(paramNameToConcrete, exprOp.getLoc());
   IRRewriter rewriter(exprOp.getContext());
   OperationFolder folder(exprOp.getContext());
   for (Operation &bodyOp : llvm::make_early_inc_range(evaluation->getInitializerRegion().front())) {
@@ -551,7 +558,7 @@ Attribute TemplateTypeConverter::convertIfPossible(Attribute attr) const {
   return it == paramNameToValue.end() ? attr : it->second;
 }
 
-TemplateTypeConverter::TemplateTypeConverter(DenseMap<Attribute, Attribute> bindings)
+TemplateTypeConverter::TemplateTypeConverter(DenseMap<Attribute, Attribute> bindings, Location loc)
     : paramNameToValue(std::move(bindings)) {
   addConversion([](Type t) { return t; });
 
@@ -567,25 +574,10 @@ TemplateTypeConverter::TemplateTypeConverter(DenseMap<Attribute, Attribute> bind
     return inputTy;
   });
 
-  addConversion([this](ArrayType inputTy) {
-    SmallVector<Attribute> updated;
-    bool changed = false;
-    for (Attribute a : inputTy.getDimensionSizes()) {
-      Attribute converted = convertIfPossible(a);
-      updated.push_back(converted);
-      if (converted != a) {
-        changed = true;
-      }
-    }
-    Type newElemTy = this->convertType(inputTy.getElementType());
-    if (!newElemTy) {
-      return ArrayType {};
-    }
-    if (!changed && newElemTy == inputTy.getElementType()) {
-      return inputTy;
-    }
-    ArrayType cloned = inputTy.cloneWith(inputTy.getElementType(), updated);
-    return cloned ? flattenArrayElementType(cloned, newElemTy) : ArrayType {};
+  addConversion([this, loc](ArrayType inputTy) {
+    return convertArrayType(inputTy, *this, loc, [this](Attribute a) {
+      return convertIfPossible(a);
+    });
   });
 
   addConversion([this](StructType inputTy) -> StructType {
@@ -624,6 +616,9 @@ TemplateTypeConverter::TemplateTypeConverter(DenseMap<Attribute, Attribute> bind
 Attribute TemplateTypeConverter::convertAttr(Attribute attr) const {
   if (TypeAttr tyAttr = llvm::dyn_cast<TypeAttr>(attr)) {
     Type convertedTy = convertType(tyAttr.getValue());
+    if (!convertedTy) {
+      return {};
+    }
     if (convertedTy != tyAttr.getValue()) {
       return TypeAttr::get(convertedTy);
     }
@@ -631,21 +626,28 @@ Attribute TemplateTypeConverter::convertAttr(Attribute attr) const {
   return convertIfPossible(attr);
 }
 
-void convertCalleesInPlace(Operation *op, const DenseMap<Attribute, Attribute> &paramNameToValue) {
+LogicalResult
+convertCalleesInPlace(Operation *op, const DenseMap<Attribute, Attribute> &paramNameToValue) {
   std::optional<TemplateTypeConverter> converter;
-  op->walk([&](CallOp callOp) {
+  WalkResult result = op->walk([&](CallOp callOp) {
     callOp.setCalleeAttr(convertCalleeSymRefs(callOp.getCalleeAttr(), paramNameToValue));
     if (auto parameters = callOp.getTemplateParamsAttr()) {
       if (!converter) {
-        converter.emplace(paramNameToValue);
+        converter.emplace(paramNameToValue, op->getLoc());
       }
       SmallVector<Attribute> values;
       for (Attribute parameter : parameters) {
-        values.push_back(converter->convertAttr(parameter));
+        Attribute converted = converter->convertAttr(parameter);
+        if (!converted) {
+          return WalkResult::interrupt();
+        }
+        values.push_back(converted);
       }
       callOp.setTemplateParamsAttr(ArrayAttr::get(callOp.getContext(), values));
     }
+    return WalkResult::advance();
   });
+  return failure(result.wasInterrupted());
 }
 
 /// Evaluate all `TemplateExprOp`s in `templateOp` that can be computed from the currently-known
@@ -687,7 +689,7 @@ LogicalResult substituteStructBody(
     const DenseMap<Attribute, Attribute> &paramNameToConcrete, SmallVector<Diagnostic> &diagnostics
 ) {
   MLIRContext *ctx = newStruct.getContext();
-  MappedTypeConverter tyConv(typeAtDef, newStruct.getType(), paramNameToConcrete);
+  MappedTypeConverter tyConv(typeAtDef, newStruct, paramNameToConcrete);
   ConversionTarget target =
       newConverterDefinedTarget<EmitEqualityOp>(tyConv, ctx, tableOffsetIsntSymbol);
   target.addDynamicallyLegalOp<ConstReadOp>([&paramNameToConcrete](ConstReadOp op) {
@@ -708,7 +710,7 @@ LogicalResult substituteFunctionBody(
     SmallVector<Diagnostic> &delayedDiagnostics
 ) {
   MLIRContext *ctx = newFunc.getContext();
-  TemplateTypeConverter tyConv(paramNameToConcrete);
+  TemplateTypeConverter tyConv(paramNameToConcrete, newFunc.getLoc());
   ConversionTarget target = newConverterDefinedTarget<>(tyConv, ctx, tableOffsetIsntSymbol);
   target.addDynamicallyLegalOp<ConstReadOp>([&tyConv](ConstReadOp p) {
     // Legal if it's not in the map of concrete attribute instantiations
@@ -729,7 +731,7 @@ LogicalResult substituteTemplateExprBody(
     SmallVector<Diagnostic> &delayedDiagnostics
 ) {
   MLIRContext *ctx = expr.getContext();
-  TemplateTypeConverter tyConv(paramNameToConcrete);
+  TemplateTypeConverter tyConv(paramNameToConcrete, expr.getLoc());
   ConversionTarget target = newConverterDefinedTarget<YieldOp>(tyConv, ctx);
   target.addDynamicallyLegalOp<ConstReadOp>([&tyConv](ConstReadOp op) {
     return !tyConv.containsParam(op.getConstNameAttr()) && defaultLegalityCheck(tyConv, op);

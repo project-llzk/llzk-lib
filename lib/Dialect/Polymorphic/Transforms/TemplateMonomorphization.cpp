@@ -534,9 +534,9 @@ class TemplateInstantiationWorklist {
       functionCache[*key] = id;
       functionCloneToId[clone.getOperation()] = id;
       functionEntries.push_back({source, clone, {}, active, false, call.getLoc()});
-      convertCalleesInPlace(clone, bindings);
       SmallVector<Diagnostic> diagnostics;
-      if (failed(substituteFunctionBody(clone, bindings, diagnostics))) {
+      if (failed(convertCalleesInPlace(clone, bindings)) ||
+          failed(substituteFunctionBody(clone, bindings, diagnostics))) {
         return failure();
       }
       if (failed(diagnoseUnresolvedBinding(
@@ -603,7 +603,7 @@ class TemplateInstantiationWorklist {
       return failure();
     }
     auto bindings = std::move(*evaluated);
-    TemplateTypeConverter parameterConverter(bindings);
+    TemplateTypeConverter parameterConverter(bindings, source.getLoc());
     auto reads = source.walk([&bindings, &parameterConverter](ConstReadOp read) -> WalkResult {
       return WalkResult(resolveConstReadBinding(
           read, bindings.lookup(read.getConstNameAttr()),
@@ -621,7 +621,9 @@ class TemplateInstantiationWorklist {
     structCache[key] = id;
     structCloneToId[clone.getOperation()] = id;
     structEntries.push_back({source, clone, {}});
-    convertCalleesInPlace(clone, bindings);
+    if (failed(convertCalleesInPlace(clone, bindings))) {
+      return failure();
+    }
     if (!names || names.empty()) {
       StructType canonicalSelf = source.getType();
       AttrTypeReplacer selfTypes;
