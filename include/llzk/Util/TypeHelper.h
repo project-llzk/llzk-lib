@@ -98,6 +98,9 @@ bool isValidArrayElemType(mlir::Type type);
 /// Checks if the type is a LLZK Array and it also contains a valid LLZK type.
 bool isValidArrayType(mlir::Type type);
 
+/// Return true if `type` is an LLZK array, POD, or struct.
+bool isAggregateType(mlir::Type type);
+
 /// Return `false` if the type contains any of the following:
 /// - `TypeVarType`
 /// - `SymbolRefAttr`
