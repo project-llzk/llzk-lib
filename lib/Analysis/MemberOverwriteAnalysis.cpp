@@ -45,8 +45,8 @@ llvm::raw_ostream &operator<<(llvm::raw_ostream &os, const WriteLattice &lat) {
   return os;
 }
 
-// For every entry (v1, e) and (v2, e), udpate writes[(result, e)] := writes[(v1, e)] /\ writes[(v2,
-// e)]
+// For every entry (v1, e) and (v2, e), update
+// `writes[(result, e)] := writes[(v1, e)] /\ writes[(v2, e)]`
 template <class T>
 void _join_values(Value v1, Value v2, Value result, FuzzySet<std::pair<Value, T>> &writes) {
   SmallVector<std::pair<T, bool>> toInsert;
