@@ -1,0 +1,10 @@
+// RUN: llzk-opt -mlir-disable-threading -verify-diagnostics %s
+
+module attributes {llzk.lang} {
+  poly.template @T {
+    // The nested symbol table checks the read before the sibling expression.
+    builtin.module { %v = poly.read_const @N : index }
+    // expected-error@+1 {{'poly.expr' op expects a non-empty block}}
+    poly.expr @N {}
+  }
+}

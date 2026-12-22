@@ -19,6 +19,7 @@
 #include "llzk/Dialect/Felt/IR/Types.h"
 #include "llzk/Dialect/Function/IR/Ops.h"
 #include "llzk/Dialect/Global/IR/Ops.h"
+#include "llzk/Dialect/POD/IR/Types.h"
 #include "llzk/Dialect/Polymorphic/IR/Ops.h"
 #include "llzk/Dialect/Polymorphic/IR/Types.h"
 #include "llzk/Dialect/Verif/IR/Ops.h"
@@ -591,7 +592,7 @@ LogicalResult verifyTemplateParamValueCompatibility(
     }
     if (!compatible) {
       return origin->emitOpError().append(
-          "instantiation value '", value, "' is not compatible with parameter \"@",
+          "instantiation argument '", value, "' is not compatible with parameter \"@",
           targetParam.getName(), "\" type restriction ", *declaredType
       );
     }
@@ -615,7 +616,7 @@ LogicalResult verifyTemplateParamValueCompatibility(
   }
   if (!compatible) {
     return origin->emitOpError().append(
-        "instantiation value '", value, "' is not compatible with parameter \"@",
+        "instantiation argument '", value, "' is not compatible with parameter \"@",
         targetParam.getName(), "\" type restriction ", *declaredType
     );
   }
@@ -656,7 +657,7 @@ LogicalResult verifyTemplateParamsMatchInferred(
     // that become equal after instantiating an enclosing template, so defer validation.
     if (it != unifications.end() && it->second && !typeParamsUnify({attr}, {it->second})) {
       return origin->emitOpError().append(
-          "template instantiation value '", attr, "' for parameter \"@", paramOp.getName(),
+          "template instantiation argument '", attr, "' for parameter \"@", paramOp.getName(),
           "\" conflicts with value '", it->second, "' inferred from function type signature"
       );
     }
@@ -773,6 +774,13 @@ LogicalResult verifyTypeResolution(SymbolTableCollection &tables, Operation *ori
       return failure();
     }
     return verifyTypeResolution(tables, origin, aTy.getElementType());
+  } else if (auto pTy = llvm::dyn_cast<pod::PodType>(ty)) {
+    for (pod::RecordAttr record : pTy.getRecords()) {
+      if (failed(verifyTypeResolution(tables, origin, record.getType()))) {
+        return failure();
+      }
+    }
+    return success();
   } else if (TypeVarType vTy = llvm::dyn_cast<TypeVarType>(ty)) {
     // Unlike other type parameters, a type variable may only name a parameter
     // of the enclosing template; it cannot resolve to a global.
@@ -781,8 +789,21 @@ LogicalResult verifyTypeResolution(SymbolTableCollection &tables, Operation *ori
       return failure();
     }
     TemplateOp templateOp = *parent;
-    if (templateOp && templateOp.getConstNamed<TemplateParamOp>(vTy.getNameRef())) {
-      return success();
+    if (templateOp) {
+      if (auto param = templateOp.getConstNamed<TemplateParamOp>(vTy.getNameRef())) {
+        // Untyped parameters may still bind a type when their template is instantiated.
+        if (auto restriction = param.getTypeOpt();
+            restriction && !llvm::isa<TypeVarType>(*restriction)) {
+          return origin->emitError()
+              .append(
+                  vTy, " cannot reference parameter \"@", param.getName(),
+                  "\" with type other than ", vTy
+              )
+              .attachNote(param.getLoc())
+              .append("This parameter restriction must be ", vTy, " or omitted.");
+        }
+        return success();
+      }
     }
     return origin->emitError() << "type variable " << vTy
                                << " must reference a parameter of its enclosing " << '\''

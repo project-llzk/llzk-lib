@@ -61,6 +61,28 @@ module attributes {llzk.lang} {
 }
 // -----
 
+// Check the restriction even when the parameter is unused.
+module attributes {llzk.lang} {
+  poly.template @T {
+    // expected-error@+1 {{'poly.param' op type-variable restriction must be '!poly.tvar<@N>', but got '!poly.tvar<@Missing>'}}
+    poly.param @N : !poly.tvar<@Missing>
+  }
+}
+// -----
+
+// A different type parameter in the same template is also invalid here.
+module attributes {llzk.lang} {
+  poly.template @T {
+    poly.param @M : !poly.tvar<@M>
+    // expected-error@+1 {{'poly.param' op type-variable restriction must be '!poly.tvar<@N>', but got '!poly.tvar<@M>'}}
+    poly.param @N : !poly.tvar<@M>
+    function.def @id(%v: !poly.tvar<@N>) -> !poly.tvar<@N> {
+      function.return %v : !poly.tvar<@N>
+    }
+  }
+}
+// -----
+
 module attributes {llzk.lang} {
   poly.template @T {
     poly.expr @P {

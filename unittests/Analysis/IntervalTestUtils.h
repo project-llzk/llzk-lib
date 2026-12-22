@@ -10,8 +10,8 @@
 #pragma once
 
 #include "llzk/Analysis/AnalysisUtil.h"
-#include "llzk/Analysis/ConstraintDependencyGraph.h"
 #include "llzk/Analysis/IntervalAnalysis.h"
+#include "llzk/Analysis/SourceRefAnalysis.h"
 
 #include <mlir/Analysis/DataFlowFramework.h>
 

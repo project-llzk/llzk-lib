@@ -1,0 +1,3 @@
+fixed:
+  - Reject type variables that refer to template parameters restricted to values
+  - Require a type-only template parameter's restriction to use its own name

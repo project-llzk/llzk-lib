@@ -1,0 +1,44 @@
+// RUN: llzk-opt %s --llzk-const-global-propagation --llzk-flatten | FileCheck %s
+
+// Propagate i1 globals so the template receives booleans. Inline true and false
+// in a template argument list would already have been parsed as indices.
+module attributes {llzk.lang} {
+  global.def const @on : i1 = true
+  global.def const @off : i1 = false
+
+  poly.template @T {
+    poly.param @N
+    function.def @asIndex() -> index {
+      %n = poly.read_const @N : index
+      function.return %n : index
+    }
+  }
+
+  function.def @main() -> (index, index, index) {
+    %a = function.call @T::@asIndex<[@on]>() : () -> index
+    %b = function.call @T::@asIndex<[@off]>() : () -> index
+    %c = function.call @T::@asIndex<[-3]>() : () -> index
+    function.return %a, %b, %c : index, index, index
+  }
+}
+
+// CHECK-LABEL: module attributes {llzk.lang} {
+// CHECK-NEXT:    function.def @T_1_asIndex() -> index {
+// CHECK-NEXT:      %[[VAL_0:[0-9a-zA-Z_.-]+]] = arith.constant 1 : index
+// CHECK-NEXT:      function.return %[[VAL_0]] : index
+// CHECK-NEXT:    }
+// CHECK-NEXT:    function.def @T_0_asIndex() -> index {
+// CHECK-NEXT:      %[[VAL_1:[0-9a-zA-Z_.-]+]] = arith.constant 0 : index
+// CHECK-NEXT:      function.return %[[VAL_1]] : index
+// CHECK-NEXT:    }
+// CHECK-NEXT:    function.def @"T_-3_asIndex"() -> index {
+// CHECK-NEXT:      %[[VAL_2:[0-9a-zA-Z_.-]+]] = arith.constant -3 : index
+// CHECK-NEXT:      function.return %[[VAL_2]] : index
+// CHECK-NEXT:    }
+// CHECK-NEXT:    function.def @main() -> (index, index, index) {
+// CHECK-NEXT:      %[[VAL_3:[0-9a-zA-Z_.-]+]] = function.call @T_1_asIndex() : () -> index
+// CHECK-NEXT:      %[[VAL_4:[0-9a-zA-Z_.-]+]] = function.call @T_0_asIndex() : () -> index
+// CHECK-NEXT:      %[[VAL_5:[0-9a-zA-Z_.-]+]] = function.call @"T_-3_asIndex"() : () -> index
+// CHECK-NEXT:      function.return %[[VAL_3]], %[[VAL_4]], %[[VAL_5]] : index, index, index
+// CHECK-NEXT:    }
+// CHECK-NEXT:  }

@@ -1,0 +1,56 @@
+// RUN: llzk-opt %s --llzk-flatten | FileCheck %s
+
+// @N does not appear in @read's signature, so it cannot be inferred
+// from the call's operand or result types. When instantiating @forward
+// with @M = 7, flattening must substitute both the template parameter
+// @M and the evaluated template expression @Next into the nested
+// calls, producing @read<[7]> and @read<[8]>, respectively.
+module attributes {llzk.lang} {
+  poly.template @Inner {
+    poly.param @N : index
+    function.def @read() -> index {
+      %n = poly.read_const @N : index
+      function.return %n : index
+    }
+  }
+
+  poly.template @Outer {
+    poly.param @M : index
+    poly.expr @Next {
+      %m = poly.read_const @M : index
+      %one = arith.constant 1 : index
+      %next = arith.addi %m, %one : index
+      poly.yield %next : index
+    }
+    function.def @forward() -> (index, index) {
+      %a = function.call @Inner::@read<[@M]>() : () -> index
+      %b = function.call @Inner::@read<[@Next]>() : () -> index
+      function.return %a, %b : index, index
+    }
+  }
+
+  function.def @entry() -> (index, index) {
+    %a, %b = function.call @Outer::@forward<[7]>() : () -> (index, index)
+    function.return %a, %b : index, index
+  }
+}
+
+// CHECK-LABEL: module attributes {llzk.lang} {
+// CHECK-NEXT:    function.def @Inner_7_read() -> index {
+// CHECK-NEXT:      %[[VAL_0:[0-9a-zA-Z_.-]+]] = arith.constant 7 : index
+// CHECK-NEXT:      function.return %[[VAL_0]] : index
+// CHECK-NEXT:    }
+// CHECK-NEXT:    function.def @Inner_8_read() -> index {
+// CHECK-NEXT:      %[[VAL_1:[0-9a-zA-Z_.-]+]] = arith.constant 8 : index
+// CHECK-NEXT:      function.return %[[VAL_1]] : index
+// CHECK-NEXT:    }
+// CHECK-NEXT:    function.def @Outer_7_forward() -> (index, index) {
+// CHECK-NEXT:      %[[VAL_2:[0-9a-zA-Z_.-]+]] = function.call @Inner_7_read() : () -> index
+// CHECK-NEXT:      %[[VAL_3:[0-9a-zA-Z_.-]+]] = function.call @Inner_8_read() : () -> index
+// CHECK-NEXT:      function.return %[[VAL_2]], %[[VAL_3]] : index, index
+// CHECK-NEXT:    }
+// CHECK-NEXT:    function.def @entry() -> (index, index) {
+// CHECK-NEXT:      %[[VAL_4:[0-9a-zA-Z_.-]+]]:2 = function.call @Outer_7_forward() : () -> (index, index)
+// CHECK-NEXT:      function.return %[[VAL_4]]#0, %[[VAL_4]]#1 : index, index
+// CHECK-NEXT:    }
+// CHECK-NEXT:  }

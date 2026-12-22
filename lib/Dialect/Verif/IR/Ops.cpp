@@ -9,12 +9,10 @@
 
 #include "llzk/Dialect/Verif/IR/Ops.h"
 
-#include "llzk/Analysis/AnalysisUtil.h"
-#include "llzk/Analysis/ConstraintDependencyGraph.h"
-#include "llzk/Analysis/SourceRef.h"
 #include "llzk/Dialect/LLZK/IR/Ops.h"
 #include "llzk/Dialect/Polymorphic/IR/Ops.h"
 #include "llzk/Dialect/Shared/KnownTargetVerifier.h"
+#include "llzk/Dialect/Struct/IR/Ops.h"
 #include "llzk/Dialect/Verif/Util/ForbiddenPreconditionInfluence.h"
 #include "llzk/Util/BuilderHelper.h"
 #include "llzk/Util/Compare.h"

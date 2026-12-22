@@ -1,0 +1,50 @@
+// RUN: llzk-opt -llzk-full-r1cs-lowering %s | FileCheck --enable-var-scope %s
+// RUN: llzk-opt -llzk-full-r1cs-lowering %s | r1cs-opt -o /dev/null
+
+// Regression test for https://github.com/project-llzk/llzk-lib/issues/975: adding a
+// quadratic value to itself must materialize an auxiliary signal instead of crashing.
+
+module attributes {llzk.lang, llzk.main = !struct.type<@C>} {
+  struct.def @C {
+    struct.member @out : !felt.type<"babybear"> {llzk.pub}
+
+    function.def @compute(
+      %a: !felt.type<"babybear">,
+      %b: !felt.type<"babybear">
+    ) -> !struct.type<@C> {
+      %self = struct.new : !struct.type<@C>
+      %p = felt.mul %a, %b : !felt.type<"babybear">, !felt.type<"babybear">
+      %s = felt.add %p, %p : !felt.type<"babybear">, !felt.type<"babybear">
+      struct.writem %self[@out] = %s : !struct.type<@C>, !felt.type<"babybear">
+      function.return %self : !struct.type<@C>
+    }
+
+    function.def @constrain(
+      %self: !struct.type<@C>,
+      %a: !felt.type<"babybear"> {llzk.pub},
+      %b: !felt.type<"babybear">
+    ) {
+      %out = struct.readm %self[@out] : !struct.type<@C>, !felt.type<"babybear">
+      %p = felt.mul %a, %b : !felt.type<"babybear">, !felt.type<"babybear">
+      %s = felt.add %p, %p : !felt.type<"babybear">, !felt.type<"babybear">
+      constrain.eq %s, %out : !felt.type<"babybear">
+      function.return
+    }
+  }
+}
+
+// CHECK-LABEL: module attributes {llzk.lang = "r1cs"} {
+// CHECK-NEXT:    r1cs.circuit @C inputs (%[[VAL_0:[0-9a-zA-Z_.-]+]]: !r1cs.signal {pub = #r1cs.pub}, %[[VAL_1:[0-9a-zA-Z_.-]+]]: !r1cs.signal) {
+// CHECK-NEXT:      %[[VAL_2:[0-9a-zA-Z_.-]+]] = r1cs.def 1 : !r1cs.signal {pub = #r1cs.pub}
+// CHECK-NEXT:      %[[VAL_3:[0-9a-zA-Z_.-]+]] = r1cs.def 4 : !r1cs.signal
+// CHECK-NEXT:      %[[VAL_4:[0-9a-zA-Z_.-]+]] = r1cs.to_linear %[[VAL_0]] : !r1cs.signal to !r1cs.linear
+// CHECK-NEXT:      %[[VAL_5:[0-9a-zA-Z_.-]+]] = r1cs.to_linear %[[VAL_1]] : !r1cs.signal to !r1cs.linear
+// CHECK-NEXT:      %[[VAL_6:[0-9a-zA-Z_.-]+]] = r1cs.to_linear %[[VAL_3]] : !r1cs.signal to !r1cs.linear
+// CHECK-NEXT:      r1cs.constrain %[[VAL_4]], %[[VAL_5]], %[[VAL_6]] : !r1cs.linear
+// CHECK-NEXT:      %[[VAL_7:[0-9a-zA-Z_.-]+]] = r1cs.to_linear %[[VAL_2]] : !r1cs.signal to !r1cs.linear
+// CHECK-NEXT:      %[[VAL_8:[0-9a-zA-Z_.-]+]] = r1cs.mul_const %[[VAL_6]], -1 : !r1cs.linear
+// CHECK-NEXT:      %[[VAL_9:[0-9a-zA-Z_.-]+]] = r1cs.add %[[VAL_7]], %[[VAL_8]] : !r1cs.linear
+// CHECK-NEXT:      r1cs.constrain %[[VAL_4]], %[[VAL_5]], %[[VAL_9]] : !r1cs.linear
+// CHECK-NEXT:    } {r1cs.input_labels = array<i64: 2, 3>}
+// CHECK-NEXT:  }
+
