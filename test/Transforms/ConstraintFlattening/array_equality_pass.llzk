@@ -1,0 +1,74 @@
+// RUN: llzk-opt %s --llzk-flatten-constraints | FileCheck %s --match-full-lines
+// RUN: llzk-opt %s --llzk-constraint-flattening-r1cs-lowering -o /dev/null
+
+!F = !felt.type<"goldilocks">
+!Row = !array.type<2 x !F>
+!Matrix = !array.type<2,2 x !F>
+module attributes {llzk.lang, llzk.main = !struct.type<@Main>} {
+  struct.def @Main {
+    struct.member @out : !Matrix {llzk.pub}
+    function.def @compute(%input: !Matrix, %x: !F, %y: !F) -> !struct.type<@Main> {
+      %self = struct.new : <@Main>
+      function.return %self : !struct.type<@Main>
+    }
+    function.def @constrain(%self: !struct.type<@Main>, %input: !Matrix, %x: !F, %y: !F) {
+      // The member declaration supplies both dimensions of the dynamic read.
+      %out = struct.readm %self[@out] : <@Main>, !array.type<?,? x !F>
+      constrain.eq %out, %input : !array.type<?,? x !F>, !Matrix {product_source = "matrix"}
+
+      // Reuse the second row's scalar reads and the local array's current bindings.
+      %one = arith.constant 1 : index
+      %row = array.extract %input[%one] : !Matrix
+      %local = array.new %x, %x : !Row
+      array.write %local[%one] = %y : !Row, !F
+      constrain.eq %row, %local : !Row
+
+      // An empty equality has no scalar leaves.
+      %empty = array.new : !array.type<0 x !F>
+      constrain.eq %empty, %empty : !array.type<0 x !F>
+      function.return
+    }
+  }
+}
+
+// CHECK-LABEL:   struct.def @Main {
+// CHECK-NEXT:      struct.member @out : !array.type<2,2 x !felt.type<"goldilocks">> {llzk.pub}
+// CHECK-NEXT:      function.def @compute(%[[ARG:[0-9a-zA-Z_.-]+]]: !array.type<2,2 x !felt.type<"goldilocks">>, %[[A:[0-9a-zA-Z_.-]+]]: !felt.type<"goldilocks">, %[[B:[0-9a-zA-Z_.-]+]]: !felt.type<"goldilocks">) -> !struct.type<@Main> attributes {function.allow_witness} {
+// CHECK-NEXT:        %[[NEW:[0-9a-zA-Z_.-]+]] = struct.new : <@Main>
+// CHECK-NEXT:        function.return %[[NEW]] : !struct.type<@Main>
+// CHECK-NEXT:      }
+// CHECK-NEXT:      function.def @constrain(%[[SELF:[0-9a-zA-Z_.-]+]]: !struct.type<@Main>, %[[INPUT:[0-9a-zA-Z_.-]+]]: !array.type<2,2 x !felt.type<"goldilocks">>, %[[X:[0-9a-zA-Z_.-]+]]: !felt.type<"goldilocks">, %[[Y:[0-9a-zA-Z_.-]+]]: !felt.type<"goldilocks">) attributes {function.allow_constraint} {
+// CHECK-NEXT:        %[[OUT:[0-9a-zA-Z_.-]+]] = struct.readm %[[SELF]][@out] : <@Main>, !array.type<?,? x !felt.type<"goldilocks">>
+// CHECK-NEXT:        %[[OUT00_R:[0-9a-zA-Z_.-]+]] = arith.constant 0 : index
+// CHECK-NEXT:        %[[OUT00_C:[0-9a-zA-Z_.-]+]] = arith.constant 0 : index
+// CHECK-NEXT:        %[[OUT00:[0-9a-zA-Z_.-]+]] = array.read %[[OUT]]{{\[}}%[[OUT00_R]], %[[OUT00_C]]] : <?,? x !felt.type<"goldilocks">>, !felt.type<"goldilocks">
+// CHECK-NEXT:        %[[IN00_R:[0-9a-zA-Z_.-]+]] = arith.constant 0 : index
+// CHECK-NEXT:        %[[IN00_C:[0-9a-zA-Z_.-]+]] = arith.constant 0 : index
+// CHECK-NEXT:        %[[IN00:[0-9a-zA-Z_.-]+]] = array.read %[[INPUT]]{{\[}}%[[IN00_R]], %[[IN00_C]]] : <2,2 x !felt.type<"goldilocks">>, !felt.type<"goldilocks">
+// CHECK-NEXT:        constrain.eq %[[OUT00]], %[[IN00]] : !felt.type<"goldilocks">, !felt.type<"goldilocks"> {product_source = "matrix"}
+// CHECK-NEXT:        %[[OUT01_R:[0-9a-zA-Z_.-]+]] = arith.constant 0 : index
+// CHECK-NEXT:        %[[OUT01_C:[0-9a-zA-Z_.-]+]] = arith.constant 1 : index
+// CHECK-NEXT:        %[[OUT01:[0-9a-zA-Z_.-]+]] = array.read %[[OUT]]{{\[}}%[[OUT01_R]], %[[OUT01_C]]] : <?,? x !felt.type<"goldilocks">>, !felt.type<"goldilocks">
+// CHECK-NEXT:        %[[IN01_R:[0-9a-zA-Z_.-]+]] = arith.constant 0 : index
+// CHECK-NEXT:        %[[IN01_C:[0-9a-zA-Z_.-]+]] = arith.constant 1 : index
+// CHECK-NEXT:        %[[IN01:[0-9a-zA-Z_.-]+]] = array.read %[[INPUT]]{{\[}}%[[IN01_R]], %[[IN01_C]]] : <2,2 x !felt.type<"goldilocks">>, !felt.type<"goldilocks">
+// CHECK-NEXT:        constrain.eq %[[OUT01]], %[[IN01]] : !felt.type<"goldilocks">, !felt.type<"goldilocks"> {product_source = "matrix"}
+// CHECK-NEXT:        %[[OUT10_R:[0-9a-zA-Z_.-]+]] = arith.constant 1 : index
+// CHECK-NEXT:        %[[OUT10_C:[0-9a-zA-Z_.-]+]] = arith.constant 0 : index
+// CHECK-NEXT:        %[[OUT10:[0-9a-zA-Z_.-]+]] = array.read %[[OUT]]{{\[}}%[[OUT10_R]], %[[OUT10_C]]] : <?,? x !felt.type<"goldilocks">>, !felt.type<"goldilocks">
+// CHECK-NEXT:        %[[IN10_R:[0-9a-zA-Z_.-]+]] = arith.constant 1 : index
+// CHECK-NEXT:        %[[IN10_C:[0-9a-zA-Z_.-]+]] = arith.constant 0 : index
+// CHECK-NEXT:        %[[IN10:[0-9a-zA-Z_.-]+]] = array.read %[[INPUT]]{{\[}}%[[IN10_R]], %[[IN10_C]]] : <2,2 x !felt.type<"goldilocks">>, !felt.type<"goldilocks">
+// CHECK-NEXT:        constrain.eq %[[OUT10]], %[[IN10]] : !felt.type<"goldilocks">, !felt.type<"goldilocks"> {product_source = "matrix"}
+// CHECK-NEXT:        %[[OUT11_R:[0-9a-zA-Z_.-]+]] = arith.constant 1 : index
+// CHECK-NEXT:        %[[OUT11_C:[0-9a-zA-Z_.-]+]] = arith.constant 1 : index
+// CHECK-NEXT:        %[[OUT11:[0-9a-zA-Z_.-]+]] = array.read %[[OUT]]{{\[}}%[[OUT11_R]], %[[OUT11_C]]] : <?,? x !felt.type<"goldilocks">>, !felt.type<"goldilocks">
+// CHECK-NEXT:        %[[IN11_R:[0-9a-zA-Z_.-]+]] = arith.constant 1 : index
+// CHECK-NEXT:        %[[IN11_C:[0-9a-zA-Z_.-]+]] = arith.constant 1 : index
+// CHECK-NEXT:        %[[IN11:[0-9a-zA-Z_.-]+]] = array.read %[[INPUT]]{{\[}}%[[IN11_R]], %[[IN11_C]]] : <2,2 x !felt.type<"goldilocks">>, !felt.type<"goldilocks">
+// CHECK-NEXT:        constrain.eq %[[OUT11]], %[[IN11]] : !felt.type<"goldilocks">, !felt.type<"goldilocks"> {product_source = "matrix"}
+// CHECK-NEXT:        constrain.eq %[[IN10]], %[[X]] : !felt.type<"goldilocks">, !felt.type<"goldilocks">
+// CHECK-NEXT:        constrain.eq %[[IN11]], %[[Y]] : !felt.type<"goldilocks">, !felt.type<"goldilocks">
+// CHECK-NEXT:        function.return
+// CHECK-NEXT:      }
+// CHECK-NEXT:    }
