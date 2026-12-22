@@ -36,7 +36,7 @@
 #include <mlir/Interfaces/CallInterfaces.h>
 #include <mlir/Support/WalkResult.h>
 
-#include <llvm/ADT/PostOrderIterator.h>
+#include <llvm/ADT/SCCIterator.h>
 #include <llvm/ADT/STLExtras.h>
 #include <llvm/ADT/StringRef.h>
 
@@ -121,8 +121,7 @@ bool isNondeterministicOp(
     return true;
   }
   if (auto callOp = dyn_cast<function::CallOp>(op)) {
-    // Functions are processed post-order so absent recursion, any callees should already be
-    // correctly marked deterministic/nondeterministic
+    // Callee components have already been processed.
     auto target = callOp.getCalleeTarget(tables);
     if (succeeded(target) && !target->get().hasDeterministicAttr()) {
       reporter("call to nondeterministic function");
@@ -195,13 +194,28 @@ class PassImpl : public llzk::impl::InferDeterminismAttributePassBase<PassImpl> 
     auto &cga = getAnalysis<CallGraphAnalysis>();
     const CallGraph *callGraph = &cga.getCallGraph();
 
-    // Assuming this skips function declarations
-    for (const auto *node : llvm::post_order(callGraph)) {
-      if (node->isExternal()) {
-        continue;
-      }
-      auto callable = node->getCalledFunction();
-      if (auto funcDef = mlir::dyn_cast<function::FuncDefOp>(callable.getOperation())) {
+    // Visit callees before callers
+    for (auto scc = llvm::scc_begin(callGraph); !scc.isAtEnd(); ++scc) {
+      bool recursive = scc.hasCycle();
+      for (const auto *node : *scc) {
+        if (node->isExternal()) {
+          continue;
+        }
+        auto callable = node->getCalledFunction();
+        auto funcDef = mlir::dyn_cast<function::FuncDefOp>(callable.getOperation());
+        if (!funcDef) {
+          // If its not an LLZK function we can't annotate it anyway, so skip
+          continue;
+        }
+        if (recursive) {
+          // Conservatively remove the deterministic attr from any mutually recursive function
+          if (funcDef->removeAttr(function::DeterministicAttr::name)) {
+            funcDef.emitWarning(
+                "removing " + function::DeterministicAttr::name + " from recursive function"
+            );
+          }
+          continue;
+        }
         processCallable(funcDef, solver, tables);
       }
     }

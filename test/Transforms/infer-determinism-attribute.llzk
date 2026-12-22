@@ -247,6 +247,36 @@ module attributes {llzk.lang} {
     function.return %result : !felt.type
   }
 
+  // An old annotation on A must not make B or its caller deterministic.
+  // expected-warning@+1 {{removing function.deterministic from recursive function}}
+  function.def @cycle_a(%base: i1) -> !felt.type attributes {function.deterministic} {
+    %result = scf.if %base -> (!felt.type) {
+      %value = global.read @mutable : !felt.type
+      scf.yield %value : !felt.type
+    } else {
+      %value = function.call @cycle_b(%base) : (i1) -> !felt.type
+      scf.yield %value : !felt.type
+    }
+    function.return %result : !felt.type
+  }
+
+  function.def @cycle_b(%base: i1) -> !felt.type {
+    %result = function.call @cycle_a(%base) : (i1) -> !felt.type
+    function.return %result : !felt.type
+  }
+
+  function.def @cycle_caller(%base: i1) -> !felt.type {
+    %result = function.call @cycle_b(%base) : (i1) -> !felt.type
+    function.return %result : !felt.type
+  }
+
+  // Even a self-call with no other source of nondeterminism is rejected.
+  // expected-warning@+1 {{removing function.deterministic from recursive function}}
+  function.def @self_recursive(%x: !felt.type) -> !felt.type attributes {function.deterministic} {
+    %result = function.call @self_recursive(%x) : (!felt.type) -> !felt.type
+    function.return %result : !felt.type
+  }
+
   // The target is unknown until the template parameter is bound.
   poly.template @Factory {
     poly.param @T
@@ -446,6 +476,14 @@ module attributes {llzk.lang} {
 // CHECK-NEXT:      %[[VAL_43:[0-9a-zA-Z_.-]+]] = felt.add %[[VAL_41]], %[[VAL_42]] : !felt.type, !felt.type
 // CHECK-NEXT:      function.return %[[VAL_43]] : !felt.type
 // CHECK-NEXT:    }
+// CHECK-LABEL:   function.def @cycle_a(
+// CHECK-SAME:                          %[[VAL_0:[0-9a-zA-Z_.-]+]]: i1) -> !felt.type {
+// CHECK-LABEL:   function.def @cycle_b(
+// CHECK-SAME:                          %[[VAL_0:[0-9a-zA-Z_.-]+]]: i1) -> !felt.type {
+// CHECK-LABEL:   function.def @cycle_caller(
+// CHECK-SAME:                               %[[VAL_0:[0-9a-zA-Z_.-]+]]: i1) -> !felt.type {
+// CHECK-LABEL:   function.def @self_recursive(
+// CHECK-SAME:                                 %[[VAL_0:[0-9a-zA-Z_.-]+]]: !felt.type) -> !felt.type {
 // CHECK-LABEL:   poly.template @Factory {
 // CHECK-NEXT:      poly.param @T
 // CHECK-NEXT:      function.def @make() -> !poly.tvar<@T> attributes {function.allow_witness} {
