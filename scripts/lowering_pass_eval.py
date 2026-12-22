@@ -12,7 +12,7 @@
 #   scripts/lowering_pass_eval.py \
 #       --src-dir PATH \
 #       [--dest-dir PATH] \
-#       [--lvl {1,2,3,4,5,6}] \
+#       [--lvl {1,2,3,4,5,6,11}] \
 #       [--llzk-opt-bin PATH] \
 #       [--timeout SECONDS] \
 #       [--error-message-size N] \
@@ -75,7 +75,10 @@ class TaskResult:
 
 def get_pass_args(lvl: int) -> List[str]:
     """Return llzk-opt pass arguments for the selected lowering level."""
+    # Note: Level 11 corresponds to the new `constraint-flattening-r1cs-lowering` pass, which
+    # is distinct from the `llzk-full-r1cs-lowering` pipeline (composed of stages 1-5).
     pass_by_level = {
+        11: ["-llzk-constraint-flattening-r1cs-lowering"],
         6: ["-llzk-full-r1cs-lowering"],
         5: ["-llzk-full-poly-lowering"],
         4: ["-llzk-full-struct-inlining"],
@@ -265,9 +268,9 @@ if __name__ == "__main__":
     parser.add_argument(
         "--lvl",
         type=int,
-        choices=[1, 2, 3, 4, 5, 6],
+        choices=[1, 2, 3, 4, 5, 6, 11],
         default=6,
-        help="Lowering level to run (1=flatten ... 6=full-r1cs-lowering).",
+        help="Lowering level to run (1=flatten ... 6=full-r1cs-lowering) or the new pass 11=constraint-flattening-r1cs-lowering.",
     )
     parser.add_argument(
         "--llzk-opt-bin",
