@@ -1,0 +1,61 @@
+// RUN: llzk-opt --llzk-compute-constrain-to-product %s | FileCheck --enable-var-scope %s
+
+// Both computes match the unconditional constraint, so neither can be aligned.
+module attributes {llzk.lang} {
+  struct.def @B {
+    struct.member @out : !felt.type {llzk.pub}
+    function.def @compute(%x: !felt.type) -> !struct.type<@B> {
+      %self = struct.new : <@B>
+      struct.writem %self[@out] = %x : <@B>, !felt.type
+      function.return %self : !struct.type<@B>
+    }
+    function.def @constrain(%self: !struct.type<@B>, %x: !felt.type) {
+      %out = struct.readm %self[@out] : <@B>, !felt.type
+      constrain.eq %out, %x : !felt.type
+      function.return
+    }
+  }
+  struct.def @Main {
+    struct.member @b1 : !struct.type<@B>
+    struct.member @b2 : !struct.type<@B>
+    function.def @compute(%x: !felt.type, %c: i1) -> !struct.type<@Main> {
+      %self = struct.new : <@Main>
+      %b2 = function.call @B::@compute(%x) : (!felt.type) -> !struct.type<@B>
+      struct.writem %self[@b2] = %b2 : <@Main>, !struct.type<@B>
+      %b1 = function.call @B::@compute(%x) : (!felt.type) -> !struct.type<@B>
+      struct.writem %self[@b1] = %b1 : <@Main>, !struct.type<@B>
+      function.return %self : !struct.type<@Main>
+    }
+    function.def @constrain(%self: !struct.type<@Main>, %x: !felt.type, %c: i1) {
+      %b1 = struct.readm %self[@b1] : <@Main>, !struct.type<@B>
+      function.call @B::@constrain(%b1, %x) : (!struct.type<@B>, !felt.type) -> ()
+      %out = struct.readm %b1[@out] : <@B>, !felt.type
+      constrain.eq %out, %x : !felt.type
+      scf.if %c {
+        %b2 = struct.readm %self[@b2] : <@Main>, !struct.type<@B>
+        function.call @B::@constrain(%b2, %x) : (!struct.type<@B>, !felt.type) -> ()
+      }
+      function.return
+    }
+  }
+}
+
+// CHECK-LABEL:   struct.def @Main {
+// CHECK-NEXT:      struct.member @b1 : !struct.type<@B>
+// CHECK-NEXT:      struct.member @b2 : !struct.type<@B>
+// CHECK-NEXT:      function.def @product(%[[VAL_0:[0-9a-zA-Z_.-]+]]: !felt.type, %[[VAL_1:[0-9a-zA-Z_.-]+]]: i1) -> !struct.type<@Main> attributes {function.allow_constraint, function.allow_witness, llzk.derived} {
+// CHECK-NEXT:        %[[VAL_2:[0-9a-zA-Z_.-]+]] = struct.new : <@Main> {product_source = "compute"}
+// CHECK-NEXT:        %[[VAL_3:[0-9a-zA-Z_.-]+]] = function.call @B::@compute(%[[VAL_0]]) : (!felt.type) -> !struct.type<@B>  {product_source = "compute"}
+// CHECK-NEXT:        struct.writem %[[VAL_2]][@b2] = %[[VAL_3]] : <@Main>, !struct.type<@B> {product_source = "compute"}
+// CHECK-NEXT:        %[[VAL_4:[0-9a-zA-Z_.-]+]] = function.call @B::@compute(%[[VAL_0]]) : (!felt.type) -> !struct.type<@B>  {product_source = "compute"}
+// CHECK-NEXT:        struct.writem %[[VAL_2]][@b1] = %[[VAL_4]] : <@Main>, !struct.type<@B> {product_source = "compute"}
+// CHECK-NEXT:        %[[VAL_5:[0-9a-zA-Z_.-]+]] = struct.readm %[[VAL_2]][@b1] : <@Main>, !struct.type<@B> {product_source = "constrain"}
+// CHECK-NEXT:        function.call @B::@constrain(%[[VAL_5]], %[[VAL_0]]) : (!struct.type<@B>, !felt.type) -> ()  {product_source = "constrain"}
+// CHECK-NEXT:        %[[VAL_6:[0-9a-zA-Z_.-]+]] = struct.readm %[[VAL_5]][@out] : <@B>, !felt.type {product_source = "constrain"}
+// CHECK-NEXT:        constrain.eq %[[VAL_6]], %[[VAL_0]] : !felt.type, !felt.type {product_source = "constrain"}
+// CHECK-NEXT:        scf.if %[[VAL_1]] {
+// CHECK-NEXT:          %[[VAL_7:[0-9a-zA-Z_.-]+]] = struct.readm %[[VAL_2]][@b2] : <@Main>, !struct.type<@B> {product_source = "constrain"}
+// CHECK-NEXT:          function.call @B::@constrain(%[[VAL_7]], %[[VAL_0]]) : (!struct.type<@B>, !felt.type) -> ()  {product_source = "constrain"}
+// CHECK-NEXT:        } {product_source = "constrain"}
+// CHECK-NEXT:        function.return %[[VAL_2]] : !struct.type<@Main>
+// CHECK-NEXT:      }

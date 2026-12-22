@@ -219,10 +219,10 @@ LogicalResult ProductAligner::alignCalls(FuncDefOp product) {
     );
     compute->replaceAllUsesWith(newCall.getResults());
 
-    // Forward each constraint-self use dominated by the product result.
+    // Forwarding can change witness computation if the subcomponent is unsound.
     Value self = constrain.getArgOperands().front();
     Value replacement = newCall.getResult(0);
-    if (self != replacement) {
+    if (assumeSubcomponentSoundness && self != replacement) {
       self.replaceUsesWithIf(replacement, [&](OpOperand &use) {
         return dominance.properlyDominates(replacement, use.getOwner());
       });
@@ -256,13 +256,13 @@ bool isValidRoot(StructDefOp root) {
 
 LogicalResult alignStartingAt(
     component::StructDefOp root, SymbolTableCollection &tables,
-    LightweightSignalEquivalenceAnalysis &equivalence
+    LightweightSignalEquivalenceAnalysis &equivalence, bool assumeSubcomponentSoundness
 ) {
   if (!isValidRoot(root)) {
     return failure();
   }
 
-  ProductAligner aligner {tables, equivalence};
+  ProductAligner aligner {tables, equivalence, assumeSubcomponentSoundness};
   if (!aligner.alignFuncs(root, root.getComputeFuncOp(), root.getConstrainFuncOp())) {
     return failure();
   }
@@ -296,7 +296,7 @@ class PassImpl : public llzk::impl::ComputeConstrainToProductPassBase<PassImpl> 
       return;
     }
 
-    if (failed(alignStartingAt(root, tables, equivalence))) {
+    if (failed(alignStartingAt(root, tables, equivalence, assumeSubcomponentSoundness))) {
       signalPassFailure();
     }
   }

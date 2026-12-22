@@ -1,6 +1,7 @@
-// RUN: llzk-opt --llzk-compute-constrain-to-product %s | FileCheck --enable-var-scope %s
+// RUN: llzk-opt --llzk-compute-constrain-to-product %s | FileCheck --check-prefixes=CHECK,DEFAULT --enable-var-scope %s
+// RUN: llzk-opt --llzk-compute-constrain-to-product=assume-subcomponent-soundness %s | FileCheck --check-prefixes=CHECK,FORWARD --enable-var-scope %s
 
-// Constraint-side child reads must use the aligned product result.
+// Constraint-side reads use the aligned child only when forwarding is enabled.
 module attributes {llzk.lang} {
   struct.def @Child {
     struct.member @value : !felt.type {llzk.pub}
@@ -38,7 +39,8 @@ module attributes {llzk.lang} {
 // CHECK-NEXT:        %[[CHILD:[0-9a-zA-Z_.-]+]] = function.call @Child::@product(%[[X]]) : (!felt.type) -> !struct.type<@Child>
 // CHECK-NEXT:        struct.writem %[[SELF]][@child] = %[[CHILD]] : <@Main>, !struct.type<@Child> {product_source = "compute"}
 // CHECK-NEXT:        %[[READ_CHILD:[0-9a-zA-Z_.-]+]] = struct.readm %[[SELF]][@child] : <@Main>, !struct.type<@Child> {product_source = "constrain"}
-// CHECK-NEXT:        %[[VALUE:[0-9a-zA-Z_.-]+]] = struct.readm %[[CHILD]][@value] : <@Child>, !felt.type {product_source = "constrain"}
+// DEFAULT-NEXT:        %[[VALUE:[0-9a-zA-Z_.-]+]] = struct.readm %[[READ_CHILD]][@value] : <@Child>, !felt.type {product_source = "constrain"}
+// FORWARD-NEXT:        %[[VALUE:[0-9a-zA-Z_.-]+]] = struct.readm %[[CHILD]][@value] : <@Child>, !felt.type {product_source = "constrain"}
 // CHECK-NEXT:        constrain.eq %[[VALUE]], %[[X]] : !felt.type, !felt.type {product_source = "constrain"}
 // CHECK-NEXT:        function.return %[[SELF]] : !struct.type<@Main>
 // CHECK-NEXT:      }
