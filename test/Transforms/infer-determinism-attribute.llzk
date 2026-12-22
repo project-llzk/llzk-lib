@@ -147,6 +147,65 @@ module attributes {llzk.lang} {
     function.return %result : !felt.type
   }
 
+  // Both branches initialize the yielded record.
+  function.def @initialized_yielded_pod(%cond: i1, %x: index, %y: index) -> index {
+    %pod = scf.if %cond -> (!pod.type<[@n: index]>) {
+      %p1 = pod.new { @n = %x } : !pod.type<[@n: index]>
+      scf.yield %p1 : !pod.type<[@n: index]>
+    } else {
+      %p2 = pod.new { @n = %y } : !pod.type<[@n: index]>
+      scf.yield %p2 : !pod.type<[@n: index]>
+    }
+    %result = pod.read %pod[@n] : !pod.type<[@n: index]>, index
+    function.return %result : index
+  }
+
+  // Only the then branch initializes the yielded record.
+  function.def @uninitialized_yielded_pod(%cond: i1, %x: index) -> index {
+    %pod = scf.if %cond -> (!pod.type<[@n: index]>) {
+      %p1 = pod.new { @n = %x } : !pod.type<[@n: index]>
+      scf.yield %p1 : !pod.type<[@n: index]>
+    } else {
+      %p2 = pod.new : !pod.type<[@n: index]>
+      scf.yield %p2 : !pod.type<[@n: index]>
+    }
+    %result = pod.read %pod[@n] : !pod.type<[@n: index]>, index
+    function.return %result : index
+  }
+
+  // Both yielded arrays have element zero initialized.
+  function.def @initialized_yielded_array(%cond: i1, %x: index, %y: index) -> index {
+    %zero = arith.constant 0 : index
+    %array = scf.if %cond -> (!array.type<2 x index>) {
+      %a = array.new : !array.type<2 x index>
+      array.write %a[%zero] = %x : !array.type<2 x index>, index
+      scf.yield %a : !array.type<2 x index>
+    } else {
+      %b = array.new : !array.type<2 x index>
+      array.write %b[%zero] = %y : !array.type<2 x index>, index
+      scf.yield %b : !array.type<2 x index>
+    }
+    %result = array.read %array[%zero] : !array.type<2 x index>, index
+    function.return %result : index
+  }
+
+  // The branches initialize different elements of the yielded arrays.
+  function.def @uninitialized_yielded_array(%cond: i1, %x: index, %y: index) -> index {
+    %zero = arith.constant 0 : index
+    %one = arith.constant 1 : index
+    %array = scf.if %cond -> (!array.type<2 x index>) {
+      %a = array.new : !array.type<2 x index>
+      array.write %a[%zero] = %x : !array.type<2 x index>, index
+      scf.yield %a : !array.type<2 x index>
+    } else {
+      %b = array.new : !array.type<2 x index>
+      array.write %b[%one] = %y : !array.type<2 x index>, index
+      scf.yield %b : !array.type<2 x index>
+    }
+    %result = array.read %array[%zero] : !array.type<2 x index>, index
+    function.return %result : index
+  }
+
   // Reading an element initialized by array.new needs no intervening array.write.
   function.def @read_initializer(%x: !felt.type) -> !felt.type attributes {function.deterministic} {
     %zero = arith.constant 0 : index
@@ -287,6 +346,23 @@ module attributes {llzk.lang} {
     function.return %result : index
   }
 
+  // Both branches yield the same array. Inserting through the result overwrites %dst.
+  // expected-warning@+1 {{removing function.deterministic applied to non-deterministic function}}
+  function.def @insert_through_if_result(%x: index, %cond: i1) -> index attributes {function.deterministic} {
+    %zero = arith.constant 0 : index
+    %row = array.new : !array.type<1 x index>
+    %dst = array.new %x : !array.type<1,1 x index>
+    %alias = scf.if %cond -> (!array.type<1,1 x index>) {
+      scf.yield %dst : !array.type<1,1 x index>
+    } else {
+      scf.yield %dst : !array.type<1,1 x index>
+    }
+    array.insert %alias[%zero] = %row : !array.type<1,1 x index>, !array.type<1 x index>
+    // expected-note@+1 {{possible uninitialized array element read}}
+    %result = array.read %dst[%zero,%zero] : !array.type<1,1 x index>, index
+    function.return %result : index
+  }
+
   // A runtime prefix can overwrite the known row at zero.
   // expected-warning@+1 {{removing function.deterministic applied to non-deterministic function}}
   function.def @may_overlap(%x: index, %i: index) -> index attributes {function.deterministic} {
@@ -318,6 +394,14 @@ module attributes {llzk.lang} {
     %value = function.call @mutable_global_unmarked() : () -> !felt.type
     %result = felt.add %x, %value : !felt.type
     function.return %result : !felt.type
+  }
+
+  // Calling an unmarked external function invalidates the caller's annotation.
+  // expected-warning@+1 {{removing function.deterministic applied to non-deterministic function}}
+  function.def @marked_caller(%x: !felt.type) -> !felt.type attributes {function.deterministic} {
+    // expected-note@+1 {{call to nondeterministic function}}
+    %v = function.call @external_unmarked(%x) : (!felt.type) -> !felt.type
+    function.return %v : !felt.type
   }
 
   // A call to a function inferred to be deterministic preserves determinism.
@@ -465,6 +549,68 @@ module attributes {llzk.lang} {
 // CHECK-SAME:                                          %[[VAL_1:[0-9a-zA-Z_.-]+]]: i1,
 // CHECK-SAME:                                          %[[VAL_2:[0-9a-zA-Z_.-]+]]: !felt.type,
 // CHECK-SAME:                                          %[[VAL_3:[0-9a-zA-Z_.-]+]]: !felt.type) -> !felt.type attributes {function.deterministic} {
+// CHECK-LABEL:   function.def @initialized_yielded_pod(
+// CHECK-SAME:                                          %[[VAL_0:[0-9a-zA-Z_.-]+]]: i1,
+// CHECK-SAME:                                          %[[VAL_1:[0-9a-zA-Z_.-]+]]: index,
+// CHECK-SAME:                                          %[[VAL_2:[0-9a-zA-Z_.-]+]]: index) -> index attributes {function.deterministic} {
+// CHECK-NEXT:      %[[VAL_3:[0-9a-zA-Z_.-]+]] = scf.if %[[VAL_0]] -> (!pod.type<[@n: index]>) {
+// CHECK-NEXT:        %[[VAL_4:[0-9a-zA-Z_.-]+]] = pod.new { @n = %[[VAL_1]] }  : <[@n: index]>
+// CHECK-NEXT:        scf.yield %[[VAL_4]] : !pod.type<[@n: index]>
+// CHECK-NEXT:      } else {
+// CHECK-NEXT:        %[[VAL_5:[0-9a-zA-Z_.-]+]] = pod.new { @n = %[[VAL_2]] }  : <[@n: index]>
+// CHECK-NEXT:        scf.yield %[[VAL_5]] : !pod.type<[@n: index]>
+// CHECK-NEXT:      }
+// CHECK-NEXT:      %[[VAL_6:[0-9a-zA-Z_.-]+]] = pod.read %[[VAL_3]][@n] : <[@n: index]>, index
+// CHECK-NEXT:      function.return %[[VAL_6]] : index
+// CHECK-NEXT:    }
+// CHECK-LABEL:   function.def @uninitialized_yielded_pod(
+// CHECK-SAME:                                            %[[VAL_0:[0-9a-zA-Z_.-]+]]: i1,
+// CHECK-SAME:                                            %[[VAL_1:[0-9a-zA-Z_.-]+]]: index) -> index {
+// CHECK-NEXT:      %[[VAL_2:[0-9a-zA-Z_.-]+]] = scf.if %[[VAL_0]] -> (!pod.type<[@n: index]>) {
+// CHECK-NEXT:        %[[VAL_3:[0-9a-zA-Z_.-]+]] = pod.new { @n = %[[VAL_1]] }  : <[@n: index]>
+// CHECK-NEXT:        scf.yield %[[VAL_3]] : !pod.type<[@n: index]>
+// CHECK-NEXT:      } else {
+// CHECK-NEXT:        %[[VAL_4:[0-9a-zA-Z_.-]+]] = pod.new : <[@n: index]>
+// CHECK-NEXT:        scf.yield %[[VAL_4]] : !pod.type<[@n: index]>
+// CHECK-NEXT:      }
+// CHECK-NEXT:      %[[VAL_5:[0-9a-zA-Z_.-]+]] = pod.read %[[VAL_2]][@n] : <[@n: index]>, index
+// CHECK-NEXT:      function.return %[[VAL_5]] : index
+// CHECK-NEXT:    }
+// CHECK-LABEL:   function.def @initialized_yielded_array(
+// CHECK-SAME:                                            %[[VAL_0:[0-9a-zA-Z_.-]+]]: i1,
+// CHECK-SAME:                                            %[[VAL_1:[0-9a-zA-Z_.-]+]]: index,
+// CHECK-SAME:                                            %[[VAL_2:[0-9a-zA-Z_.-]+]]: index) -> index attributes {function.deterministic} {
+// CHECK-NEXT:      %[[VAL_3:[0-9a-zA-Z_.-]+]] = arith.constant 0 : index
+// CHECK-NEXT:      %[[VAL_4:[0-9a-zA-Z_.-]+]] = scf.if %[[VAL_0]] -> (!array.type<2 x index>) {
+// CHECK-NEXT:        %[[VAL_5:[0-9a-zA-Z_.-]+]] = array.new  : <2 x index>
+// CHECK-NEXT:        array.write %[[VAL_5]]{{\[}}%[[VAL_3]]] = %[[VAL_1]] : <2 x index>, index
+// CHECK-NEXT:        scf.yield %[[VAL_5]] : !array.type<2 x index>
+// CHECK-NEXT:      } else {
+// CHECK-NEXT:        %[[VAL_6:[0-9a-zA-Z_.-]+]] = array.new  : <2 x index>
+// CHECK-NEXT:        array.write %[[VAL_6]]{{\[}}%[[VAL_3]]] = %[[VAL_2]] : <2 x index>, index
+// CHECK-NEXT:        scf.yield %[[VAL_6]] : !array.type<2 x index>
+// CHECK-NEXT:      }
+// CHECK-NEXT:      %[[VAL_7:[0-9a-zA-Z_.-]+]] = array.read %[[VAL_4]]{{\[}}%[[VAL_3]]] : <2 x index>, index
+// CHECK-NEXT:      function.return %[[VAL_7]] : index
+// CHECK-NEXT:    }
+// CHECK-LABEL:   function.def @uninitialized_yielded_array(
+// CHECK-SAME:                                              %[[VAL_0:[0-9a-zA-Z_.-]+]]: i1,
+// CHECK-SAME:                                              %[[VAL_1:[0-9a-zA-Z_.-]+]]: index,
+// CHECK-SAME:                                              %[[VAL_2:[0-9a-zA-Z_.-]+]]: index) -> index {
+// CHECK-NEXT:      %[[VAL_3:[0-9a-zA-Z_.-]+]] = arith.constant 0 : index
+// CHECK-NEXT:      %[[VAL_4:[0-9a-zA-Z_.-]+]] = arith.constant 1 : index
+// CHECK-NEXT:      %[[VAL_5:[0-9a-zA-Z_.-]+]] = scf.if %[[VAL_0]] -> (!array.type<2 x index>) {
+// CHECK-NEXT:        %[[VAL_6:[0-9a-zA-Z_.-]+]] = array.new  : <2 x index>
+// CHECK-NEXT:        array.write %[[VAL_6]]{{\[}}%[[VAL_3]]] = %[[VAL_1]] : <2 x index>, index
+// CHECK-NEXT:        scf.yield %[[VAL_6]] : !array.type<2 x index>
+// CHECK-NEXT:      } else {
+// CHECK-NEXT:        %[[VAL_7:[0-9a-zA-Z_.-]+]] = array.new  : <2 x index>
+// CHECK-NEXT:        array.write %[[VAL_7]]{{\[}}%[[VAL_4]]] = %[[VAL_2]] : <2 x index>, index
+// CHECK-NEXT:        scf.yield %[[VAL_7]] : !array.type<2 x index>
+// CHECK-NEXT:      }
+// CHECK-NEXT:      %[[VAL_8:[0-9a-zA-Z_.-]+]] = array.read %[[VAL_5]]{{\[}}%[[VAL_3]]] : <2 x index>, index
+// CHECK-NEXT:      function.return %[[VAL_8]] : index
+// CHECK-NEXT:    }
 // CHECK-LABEL:   function.def @read_initializer(
 // CHECK-SAME:                                   %[[VAL_0:[0-9a-zA-Z_.-]+]]: !felt.type) -> !felt.type attributes {function.deterministic} {
 // CHECK-NEXT:      %[[VAL_1:[0-9a-zA-Z_.-]+]] = arith.constant 0 : index
@@ -560,6 +706,16 @@ module attributes {llzk.lang} {
 // CHECK-NEXT:      function.return %[[VAL_5]] : index
 // CHECK-NEXT:    }
 
+// CHECK-LABEL:   function.def @insert_through_if_result(
+// CHECK-SAME:                                           %[[VAL_0:[0-9a-zA-Z_.-]+]]: index,
+// CHECK-SAME:                                           %[[VAL_1:[0-9a-zA-Z_.-]+]]: i1) -> index {
+// CHECK-NEXT:      %[[VAL_2:[0-9a-zA-Z_.-]+]] = arith.constant 0 : index
+// CHECK-NEXT:      %[[VAL_3:[0-9a-zA-Z_.-]+]] = array.new  : <1 x index>
+// CHECK-NEXT:      %[[VAL_4:[0-9a-zA-Z_.-]+]] = array.new %[[VAL_0]] : <1,1 x index>
+// CHECK-NEXT:      array.insert %[[VAL_4]]{{\[}}%[[VAL_2]]] = %[[VAL_3]] : <1,1 x index>, <1 x index>
+// CHECK-NEXT:      %[[VAL_5:[0-9a-zA-Z_.-]+]] = array.read %[[VAL_4]]{{\[}}%[[VAL_2]], %[[VAL_2]]] : <1,1 x index>, index
+// CHECK-NEXT:      function.return %[[VAL_5]] : index
+// CHECK-NEXT:    }
 // CHECK-LABEL:   function.def @may_overlap(
 // CHECK-SAME:                              %[[VAL_0:[0-9a-zA-Z_.-]+]]: index,
 // CHECK-SAME:                              %[[VAL_1:[0-9a-zA-Z_.-]+]]: index) -> index {
@@ -587,6 +743,11 @@ module attributes {llzk.lang} {
 // CHECK-NEXT:      %[[VAL_39:[0-9a-zA-Z_.-]+]] = function.call @mutable_global_unmarked() : () -> !felt.type
 // CHECK-NEXT:      %[[VAL_40:[0-9a-zA-Z_.-]+]] = felt.add %[[VAL_38]], %[[VAL_39]] : !felt.type, !felt.type
 // CHECK-NEXT:      function.return %[[VAL_40]] : !felt.type
+// CHECK-NEXT:    }
+// CHECK-LABEL:   function.def @marked_caller(
+// CHECK-SAME:                                %[[VAL_0:[0-9a-zA-Z_.-]+]]: !felt.type) -> !felt.type {
+// CHECK-NEXT:      %[[VAL_1:[0-9a-zA-Z_.-]+]] = function.call @external_unmarked(%[[VAL_0]]) : (!felt.type) -> !felt.type
+// CHECK-NEXT:      function.return %[[VAL_1]] : !felt.type
 // CHECK-NEXT:    }
 // CHECK-NEXT:    function.def @deterministic_call(%[[VAL_41:[0-9a-zA-Z_.-]+]]: !felt.type) -> !felt.type attributes {function.deterministic} {
 // CHECK-NEXT:      %[[VAL_42:[0-9a-zA-Z_.-]+]] = function.call @felt_arithmetic_unmarked(%[[VAL_41]]) : (!felt.type) -> !felt.type

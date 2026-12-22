@@ -34,7 +34,9 @@
 #include <mlir/IR/SymbolTable.h>
 #include <mlir/IR/Value.h>
 #include <mlir/Interfaces/CallInterfaces.h>
+#include <mlir/Pass/PassManager.h>
 #include <mlir/Support/WalkResult.h>
+#include <mlir/Transforms/Passes.h>
 
 #include <llvm/ADT/SCCIterator.h>
 #include <llvm/ADT/STLExtras.h>
@@ -189,6 +191,12 @@ class PassImpl : public llzk::impl::InferDeterminismAttributePassBase<PassImpl> 
   }
 
   void runOnOperation() override {
+    // Fold redundant SSA aliases before tracking writes by exact value identity.
+    mlir::OpPassManager pm(mlir::ModuleOp::getOperationName());
+    pm.addPass(mlir::createCanonicalizerPass());
+    if (failed(runPipeline(pm, getOperation()))) {
+      return signalPassFailure();
+    }
 
     mlir::DataFlowSolver solver;
     llzk::dataflow::loadRequiredAnalyses(solver);

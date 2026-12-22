@@ -193,7 +193,8 @@ public:
   /// Replace the destination slice's write guarantees with those of the source.
   mlir::ChangeResult visit(array::InsertArrayOp insert);
 
-  mlir::ChangeResult visit(mlir::scf::IfOp ifOp);
+  /// Map each yielded operand's initialization facts onto its scf.if result.
+  void mapYieldedWrites(mlir::scf::IfOp ifOp, mlir::scf::YieldOp yield);
 
   void visit(pod::NewPodOp alloc);
   void visit(array::CreateArrayOp alloc);
@@ -222,6 +223,12 @@ public:
   using DenseForwardDataFlowAnalysis::DenseForwardDataFlowAnalysis;
   mlir::LogicalResult
   visitOperation(mlir::Operation *op, const WriteLattice &before, WriteLattice *after) override;
+
+  /// Transfer yielded writes on each scf.if exit before joining incoming paths.
+  void visitRegionBranchControlFlowTransfer(
+      mlir::RegionBranchOpInterface branch, std::optional<unsigned> regionFrom,
+      std::optional<unsigned> regionTo, const WriteLattice &before, WriteLattice *after
+  ) override;
 
   void setToEntryState(WriteLattice *lattice) override { lattice->entry(); }
 };

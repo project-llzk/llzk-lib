@@ -9,10 +9,7 @@
 
 #include "llzk/Util/DynamicAPIntHelper.h"
 
-#include "llzk/Dialect/Felt/IR/Ops.h"
 #include "llzk/Util/Compare.h"
-
-#include <mlir/Dialect/Arith/IR/Arith.h>
 
 #include <llvm/ADT/ArrayRef.h>
 #include <llvm/ADT/SmallString.h>

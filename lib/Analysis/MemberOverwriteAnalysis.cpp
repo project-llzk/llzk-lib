@@ -45,49 +45,34 @@ llvm::raw_ostream &operator<<(llvm::raw_ostream &os, const WriteLattice &lat) {
   return os;
 }
 
-// For every entry (v1, e) and (v2, e), update
-// `writes[(result, e)] := writes[(v1, e)] /\ writes[(v2, e)]`
+/// Replace any previous writes to the result with those of this edge's yielded value.
 template <class T>
-void _join_values(Value v1, Value v2, Value result, FuzzySet<std::pair<Value, T>> &writes) {
-  SmallVector<std::pair<T, bool>> toInsert;
-  writes.forEachPresent([v1, v2, &toInsert, &writes](auto entry) {
-    auto [v, idx] = std::move(entry);
-    if (v == v1) {
-      toInsert.push_back({idx, writes.contains({v2, idx})});
+static void mapYieldedValue(Value source, Value result, FuzzySet<std::pair<Value, T>> &writes) {
+  SmallVector<T> initialized;
+  SmallVector<T> stale;
+  writes.forEachPresent([&](const auto &entry) {
+    const auto &[value, idx] = entry;
+    if (value == source) {
+      initialized.push_back(idx);
     }
-    if (v == v2) {
-      toInsert.push_back({idx, writes.contains({v1, idx})});
+    if (value == result) {
+      stale.push_back(idx);
     }
   });
 
-  for (const auto &[idx, present] : toInsert) {
-    if (present) {
-      writes.insert({result, idx});
-    } else {
-      writes.remove({result, idx});
-    }
+  for (const auto &idx : stale) {
+    writes.remove({result, idx});
+  }
+  for (const auto &idx : initialized) {
+    writes.insert({result, idx});
   }
 }
 
-mlir::ChangeResult WriteLattice::visit(mlir::scf::IfOp ifOp) {
-  if (ifOp->getNumResults() == 0) {
-    return ChangeResult::NoChange;
+void WriteLattice::mapYieldedWrites(scf::IfOp ifOp, scf::YieldOp yield) {
+  for (auto [result, source] : llvm::zip_equal(ifOp.getResults(), yield.getResults())) {
+    mapYieldedValue(source, result, podMustWrites);
+    mapYieldedValue(source, result, arrayMustWrites);
   }
-
-  if (!(ifOp.getThenRegion().hasOneBlock() && ifOp.getElseRegion().hasOneBlock())) {
-    return ChangeResult::NoChange;
-  }
-
-  auto thenYield = cast<scf::YieldOp>(ifOp.getThenRegion().front().getTerminator());
-  auto elseYield = cast<scf::YieldOp>(ifOp.getElseRegion().front().getTerminator());
-
-  for (auto [result, v1, v2] :
-       llvm::zip(ifOp.getResults(), thenYield.getResults(), elseYield.getResults())) {
-    _join_values(v1, v2, result, podMustWrites);
-    _join_values(v1, v2, result, arrayMustWrites);
-  }
-
-  return ChangeResult::Change;
 }
 
 ChangeResult WriteLattice::visit(MemberWriteOp write) {
@@ -332,6 +317,26 @@ bool WriteLattice::checkAllWritten(Value value) const {
 
 void WriteLattice::print(llvm::raw_ostream &os) const { os << *this << '\n'; }
 
+void MemberWriteAnalysis::visitRegionBranchControlFlowTransfer(
+    RegionBranchOpInterface branch, std::optional<unsigned> regionFrom,
+    std::optional<unsigned> regionTo, const WriteLattice &before, WriteLattice *after
+) {
+  auto ifOp = dyn_cast<scf::IfOp>(branch.getOperation());
+  if (!ifOp || !regionFrom || regionTo || ifOp->getNumResults() == 0) {
+    join(after, before);
+    return;
+  }
+
+  auto &region = ifOp->getRegion(*regionFrom);
+  auto yield = cast<scf::YieldOp>(region.front().getTerminator());
+
+  // Preserve branch-local facts until they have been mapped to the common results.
+  WriteLattice incoming(before.getAnchor());
+  (void)incoming.join(before);
+  incoming.mapYieldedWrites(ifOp, yield);
+  join(after, incoming);
+}
+
 LogicalResult MemberWriteAnalysis::visitOperation(
     Operation *op, const WriteLattice &before, WriteLattice *after
 ) {
@@ -339,9 +344,6 @@ LogicalResult MemberWriteAnalysis::visitOperation(
 
   LLVM_DEBUG(llvm::dbgs() << "Visiting operation: " << *op << ": " << before << '\n');
 
-  if (auto ifOp = dyn_cast<scf::IfOp>(op)) {
-    result |= after->visit(ifOp);
-  }
   if (auto write = dyn_cast<MemberWriteOp>(op)) {
     result |= after->visit(write);
   }
