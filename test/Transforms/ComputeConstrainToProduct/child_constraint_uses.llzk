@@ -1,0 +1,44 @@
+// RUN: llzk-opt --llzk-compute-constrain-to-product %s | FileCheck --enable-var-scope %s
+
+// Constraint-side child reads must use the aligned product result.
+module attributes {llzk.lang} {
+  struct.def @Child {
+    struct.member @value : !felt.type {llzk.pub}
+    function.def @compute(%x: !felt.type) -> !struct.type<@Child> {
+      %self = struct.new : <@Child>
+      struct.writem %self[@value] = %x : <@Child>, !felt.type
+      function.return %self : !struct.type<@Child>
+    }
+    function.def @constrain(%self: !struct.type<@Child>, %x: !felt.type) {
+      function.return
+    }
+  }
+  struct.def @Main {
+    struct.member @child : !struct.type<@Child>
+    function.def @compute(%x: !felt.type) -> !struct.type<@Main> {
+      %self = struct.new : <@Main>
+      %child = function.call @Child::@compute(%x) : (!felt.type) -> !struct.type<@Child>
+      struct.writem %self[@child] = %child : <@Main>, !struct.type<@Child>
+      function.return %self : !struct.type<@Main>
+    }
+    function.def @constrain(%self: !struct.type<@Main>, %x: !felt.type) {
+      %child = struct.readm %self[@child] : <@Main>, !struct.type<@Child>
+      function.call @Child::@constrain(%child, %x) : (!struct.type<@Child>, !felt.type) -> ()
+      %value = struct.readm %child[@value] : <@Child>, !felt.type
+      constrain.eq %value, %x : !felt.type
+      function.return
+    }
+  }
+}
+
+// CHECK-LABEL:   struct.def @Main {
+// CHECK-NEXT:      struct.member @child : !struct.type<@Child>
+// CHECK-NEXT:      function.def @product(%[[X:[0-9a-zA-Z_.-]+]]: !felt.type) -> !struct.type<@Main> attributes {function.allow_constraint, function.allow_witness, llzk.derived} {
+// CHECK-NEXT:        %[[SELF:[0-9a-zA-Z_.-]+]] = struct.new : <@Main> {product_source = "compute"}
+// CHECK-NEXT:        %[[CHILD:[0-9a-zA-Z_.-]+]] = function.call @Child::@product(%[[X]]) : (!felt.type) -> !struct.type<@Child>
+// CHECK-NEXT:        struct.writem %[[SELF]][@child] = %[[CHILD]] : <@Main>, !struct.type<@Child> {product_source = "compute"}
+// CHECK-NEXT:        %[[READ_CHILD:[0-9a-zA-Z_.-]+]] = struct.readm %[[SELF]][@child] : <@Main>, !struct.type<@Child> {product_source = "constrain"}
+// CHECK-NEXT:        %[[VALUE:[0-9a-zA-Z_.-]+]] = struct.readm %[[CHILD]][@value] : <@Child>, !felt.type {product_source = "constrain"}
+// CHECK-NEXT:        constrain.eq %[[VALUE]], %[[X]] : !felt.type, !felt.type {product_source = "constrain"}
+// CHECK-NEXT:        function.return %[[SELF]] : !struct.type<@Main>
+// CHECK-NEXT:      }
