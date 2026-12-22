@@ -17,6 +17,7 @@
 #include "llzk/Dialect/POD/IR/Ops.h"
 #include "llzk/Dialect/Polymorphic/IR/Ops.h"
 #include "llzk/Transforms/LoweringUtils.h"
+#include "llzk/Util/TypeHelper.h"
 
 #include <mlir/IR/Block.h>
 #include <mlir/IR/Builders.h>
@@ -43,11 +44,6 @@ using namespace llzk::constrain;
 namespace llzk {
 
 namespace {
-
-/// Whether a value can denote storage used by reconstructed aggregate reads.
-bool isAggregateStorage(Value value) {
-  return isa<array::ArrayType, pod::PodType, StructType>(value.getType());
-}
 
 /// Collects possible storage origins. Views, casts, and aggregate copies are all
 /// conservatively associated with their source. Only entry arguments and known
@@ -84,7 +80,7 @@ bool collectStorageOrigins(Value value, DenseSet<Value> &origins, DenseSet<Value
   bool hasSource = false;
   bool known = true;
   for (Value operand : def->getOperands()) {
-    if (isAggregateStorage(operand)) {
+    if (isAggregateType(operand.getType())) {
       hasSource = true;
       known &= collectStorageOrigins(operand, origins, visited);
     }
@@ -112,7 +108,7 @@ findStorageMutation(Operation *scope, Value storage, DenseSet<Operation *> &acti
 bool callMayMutateStorage(CallOp call, Value storage, DenseSet<Operation *> &activeCallees) {
   SmallVector<unsigned> overlappingArgs;
   for (auto [index, argument] : llvm::enumerate(call.getArgOperands())) {
-    if (isAggregateStorage(argument) && mayShareStorage(argument, storage)) {
+    if (isAggregateType(argument.getType()) && mayShareStorage(argument, storage)) {
       overlappingArgs.push_back(index);
     }
   }
@@ -161,7 +157,7 @@ bool operationMayMutateStorage(Operation *op, Value storage, DenseSet<Operation 
   }
   auto overlapsOperand = [&]() {
     return llvm::any_of(op->getOperands(), [&](Value operand) {
-      return isAggregateStorage(operand) && mayShareStorage(operand, storage);
+      return isAggregateType(operand.getType()) && mayShareStorage(operand, storage);
     });
   };
   auto effects = getEffectsRecursively(op);
@@ -173,7 +169,7 @@ bool operationMayMutateStorage(Operation *op, Value storage, DenseSet<Operation 
       return false;
     }
     if (Value target = effect.getValue()) {
-      return !isAggregateStorage(target) || mayShareStorage(target, storage);
+      return !isAggregateType(target.getType()) || mayShareStorage(target, storage);
     }
     // An unscoped write effect cannot establish which storage it modifies.
     return true;
@@ -208,7 +204,7 @@ Value mapBlockArgumentInCompute(BlockArgument barg, FuncDefOp computeFunc) {
     return computeFunc.getSelfValueFromCompute();
   }
   Value argument = computeFunc.getArgument(barg.getArgNumber() - 1);
-  if (isAggregateStorage(argument) && findStorageMutation(computeFunc, argument)) {
+  if (isAggregateType(argument.getType()) && findStorageMutation(computeFunc, argument)) {
     emitError(
         barg.getLoc()
     ) << "cannot rebuild aggregate argument in compute-side auxiliary expression: "
@@ -254,7 +250,7 @@ Value rebuildExprInCompute(
         break;
       }
       for (Value operand : readOp->getOperands()) {
-        if (isAggregateStorage(operand) && findStorageMutation(&preceding, operand)) {
+        if (isAggregateType(operand.getType()) && findStorageMutation(&preceding, operand)) {
           readOp->emitError(
               "cannot rebuild storage read in compute-side auxiliary expression: "
               "storage may have been mutated; aggregate mutations cannot be replayed"
