@@ -116,6 +116,15 @@ bool isNondeterministicOp(
       return true;
     }
   }
+  if (auto ret = dyn_cast<function::ReturnOp>(op)) {
+    const auto *state = solver.lookupState<WriteLattice>(solver.getProgramPointAfter(ret));
+    for (auto value : ret.getOperands()) {
+      if (!state || !state->checkAllWritten(value)) {
+        reporter("return of a possibly uninitialized value");
+        return true;
+      }
+    }
+  }
   if (isa<llzk::ram::LoadOp>(op)) {
     reporter("RAM load");
     return true;

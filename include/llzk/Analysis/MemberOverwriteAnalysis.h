@@ -209,6 +209,10 @@ public:
 
   /// Whether this array element has been written on every incoming path
   bool checkWritten(mlir::Value array, mlir::ValueRange indices) const;
+
+  /// Whether the must-write sets cover the entire value. Nested aggregate contents
+  /// are not tracked separately from the writes to their enclosing slots.
+  bool checkAllWritten(mlir::Value value) const;
 };
 
 /// Tracks possible overwrites and definite writes per struct SSA value and member, as well as

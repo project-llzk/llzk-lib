@@ -100,6 +100,11 @@ module attributes {llzk.lang} {
     function.return %result : !felt.type
   }
 
+  function.def @return_uninitialized_pod() -> !pod.type<[@n: !felt.type]> {
+    %pod = pod.new : !pod.type<[@n: !felt.type]>
+    function.return %pod : !pod.type<[@n: !felt.type]>
+  }
+
   // An explicit initializer makes this record deterministic without a pod.write.
   function.def @initialized_pod_record() -> !felt.type {
     %one = felt.const 1
@@ -167,6 +172,11 @@ module attributes {llzk.lang} {
     function.return %result : !felt.type
   }
 
+  function.def @return_uninitialized_array() -> !array.type<2 x !felt.type> {
+    %array = array.new : !array.type<2 x !felt.type>
+    function.return %array : !array.type<2 x !felt.type>
+  }
+
   function.def @control_flow_array(%x: !felt.type, %b: i1) -> !felt.type {
     %zero = arith.constant 0 : index
     %array = array.new : !array.type<1 x !felt.type>
@@ -175,6 +185,76 @@ module attributes {llzk.lang} {
     }
     %result = array.read %array[%zero] : !array.type<1 x !felt.type>, !felt.type
     function.return %result : !felt.type
+  }
+
+  // A constructor initializer and a later write together cover both records.
+  function.def @return_initialized_pod(%x: index) -> !pod.type<[@a: index, @b: index]> {
+    %pod = pod.new { @a = %x } : !pod.type<[@a: index, @b: index]>
+    pod.write %pod[@b] = %x : !pod.type<[@a: index, @b: index]>, index
+    function.return %pod : !pod.type<[@a: index, @b: index]>
+  }
+
+  // Every returned value must be initialized, including the second result.
+  // expected-warning@+1 {{removing function.deterministic applied to non-deterministic function}}
+  function.def @return_partial_pod(%x: index) -> (index, !pod.type<[@a: index, @b: index]>) attributes {function.deterministic} {
+    %pod = pod.new { @a = %x } : !pod.type<[@a: index, @b: index]>
+    // expected-note@+1 {{return of a possibly uninitialized value}}
+    function.return %x, %pod : index, !pod.type<[@a: index, @b: index]>
+  }
+
+  function.def @return_initialized_array(%x: index) -> !array.type<2,2 x index> {
+    %array = array.new %x, %x, %x, %x : !array.type<2,2 x index>
+    function.return %array : !array.type<2,2 x index>
+  }
+
+  // The second element is only initialized on one path.
+  function.def @return_partial_array(%x: index, %cond: i1) -> !array.type<2 x index> {
+    %zero = arith.constant 0 : index
+    %one = arith.constant 1 : index
+    %array = array.new : !array.type<2 x index>
+    array.write %array[%zero] = %x : !array.type<2 x index>, index
+    scf.if %cond {
+      array.write %array[%one] = %x : !array.type<2 x index>, index
+    }
+    function.return %array : !array.type<2 x index>
+  }
+
+  // Initializing the source after the copy cannot initialize the POD's snapshot.
+  function.def @return_nested(%x: index) -> !pod.type<[@row: !array.type<1 x index>]> {
+    %zero = arith.constant 0 : index
+    %row = array.new : !array.type<1 x index>
+    %pod = pod.new { @row = %row } : !pod.type<[@row: !array.type<1 x index>]>
+    array.write %row[%zero] = %x : !array.type<1 x index>, index
+    function.return %pod : !pod.type<[@row: !array.type<1 x index>]>
+  }
+
+  // A symbolic index can replace either fully initialized element.
+  function.def @return_overwritten_array(%x: index, %i: index) -> !array.type<2 x !pod.type<[@n: index]>> {
+    %full = pod.new { @n = %x } : !pod.type<[@n: index]>
+    %empty = pod.new : !pod.type<[@n: index]>
+    %array = array.new %full, %full : !array.type<2 x !pod.type<[@n: index]>>
+    array.write %array[%i] = %empty : !array.type<2 x !pod.type<[@n: index]>>, !pod.type<[@n: index]>
+    function.return %array : !array.type<2 x !pod.type<[@n: index]>>
+  }
+
+  // A write to one known index cannot prove full coverage of a dynamic array.
+  function.def @return_dynamic_array(%array: !array.type<? x index>, %x: index) -> !array.type<? x index> {
+    %zero = arith.constant 0 : index
+    array.write %array[%zero] = %x : !array.type<? x index>, index
+    function.return %array : !array.type<? x index>
+  }
+
+  struct.def @IncompleteMember {
+    struct.member @row : !array.type<2 x !felt.type>
+    function.def @compute() -> !struct.type<@IncompleteMember> {
+      %self = struct.new : !struct.type<@IncompleteMember>
+      %row = array.new : !array.type<2 x !felt.type>
+      struct.writem %self[@row] = %row : !struct.type<@IncompleteMember>, !array.type<2 x !felt.type>
+      function.return %self : !struct.type<@IncompleteMember>
+    }
+    function.def @constrain(%self: !struct.type<@IncompleteMember>) {
+      function.return
+    }
   }
 
   // Copy the written suffix and preserve a disjoint slice.
@@ -366,6 +446,10 @@ module attributes {llzk.lang} {
 // CHECK-NEXT:      %[[VAL_2:[0-9a-zA-Z_.-]+]] = pod.read %[[VAL_1]][@uninitialized] : <[@initialized: !felt.type, @uninitialized: !felt.type]>, !felt.type
 // CHECK-NEXT:      function.return %[[VAL_2]] : !felt.type
 // CHECK-NEXT:    }
+// CHECK-LABEL:   function.def @return_uninitialized_pod() -> !pod.type<[@n: !felt.type]> {
+// CHECK-NEXT:      %[[VAL_0:[0-9a-zA-Z_.-]+]] = pod.new : <[@n: !felt.type]>
+// CHECK-NEXT:      function.return %[[VAL_0]] : !pod.type<[@n: !felt.type]>
+// CHECK-NEXT:    }
 // CHECK-LABEL:   function.def @initialized_pod_record() -> !felt.type attributes {function.deterministic} {
 // CHECK-NEXT:      %[[VAL_0:[0-9a-zA-Z_.-]+]] = felt.const  1
 // CHECK-NEXT:      %[[VAL_1:[0-9a-zA-Z_.-]+]] = pod.new { @foo = %[[VAL_0]] }  : <[@foo: !felt.type]>
@@ -405,6 +489,10 @@ module attributes {llzk.lang} {
 // CHECK-NEXT:      %[[VAL_4:[0-9a-zA-Z_.-]+]] = array.read %[[VAL_3]]{{\[}}%[[VAL_2]]] : <2 x !felt.type>, !felt.type
 // CHECK-NEXT:      function.return %[[VAL_4]] : !felt.type
 // CHECK-NEXT:    }
+// CHECK-LABEL:   function.def @return_uninitialized_array() -> !array.type<2 x !felt.type> {
+// CHECK-NEXT:      %[[VAL_0:[0-9a-zA-Z_.-]+]] = array.new  : <2 x !felt.type>
+// CHECK-NEXT:      function.return %[[VAL_0]] : !array.type<2 x !felt.type>
+// CHECK-NEXT:    }
 // CHECK-NEXT:    function.def @control_flow_array(%[[VAL_0:[0-9a-zA-Z_.-]+]]: !felt.type, %[[VAL_1:[0-9a-zA-Z_.-]+]]: i1) -> !felt.type {
 // CHECK-NEXT:      %[[VAL_2:[0-9a-zA-Z_.-]+]] = arith.constant 0 : index
 // CHECK-NEXT:      %[[VAL_3:[0-9a-zA-Z_.-]+]] = array.new  : <1 x !felt.type>
@@ -413,6 +501,35 @@ module attributes {llzk.lang} {
 // CHECK-NEXT:      }
 // CHECK-NEXT:      %[[VAL_4:[0-9a-zA-Z_.-]+]] = array.read %[[VAL_3]]{{\[}}%[[VAL_2]]] : <1 x !felt.type>, !felt.type
 // CHECK-NEXT:      function.return %[[VAL_4]] : !felt.type
+// CHECK-NEXT:    }
+// CHECK-LABEL:   function.def @return_initialized_pod(
+// CHECK-SAME:                                         %[[VAL_0:[0-9a-zA-Z_.-]+]]: index) -> !pod.type<[@a: index, @b: index]> attributes {function.deterministic} {
+// CHECK-LABEL:   function.def @return_partial_pod(
+// CHECK-SAME:                                     %[[VAL_0:[0-9a-zA-Z_.-]+]]: index) -> (index, !pod.type<[@a: index, @b: index]>) {
+// CHECK-LABEL:   function.def @return_initialized_array(
+// CHECK-SAME:                                           %[[VAL_0:[0-9a-zA-Z_.-]+]]: index) -> !array.type<2,2 x index> attributes {function.deterministic} {
+// CHECK-LABEL:   function.def @return_partial_array(
+// CHECK-SAME:                                       %[[VAL_0:[0-9a-zA-Z_.-]+]]: index,
+// CHECK-SAME:                                       %[[VAL_1:[0-9a-zA-Z_.-]+]]: i1) -> !array.type<2 x index> {
+// CHECK-LABEL:   function.def @return_nested(
+// CHECK-SAME:                                %[[VAL_0:[0-9a-zA-Z_.-]+]]: index) -> !pod.type<[@row: !array.type<1 x index>]> {
+// CHECK-LABEL:   function.def @return_overwritten_array(
+// CHECK-SAME:                                           %[[VAL_0:[0-9a-zA-Z_.-]+]]: index,
+// CHECK-SAME:                                           %[[VAL_1:[0-9a-zA-Z_.-]+]]: index) -> !array.type<2 x !pod.type<[@n: index]>> {
+// CHECK-LABEL:   function.def @return_dynamic_array(
+// CHECK-SAME:                                       %[[VAL_0:[0-9a-zA-Z_.-]+]]: !array.type<? x index>,
+// CHECK-SAME:                                       %[[VAL_1:[0-9a-zA-Z_.-]+]]: index) -> !array.type<? x index> {
+// CHECK-LABEL:   struct.def @IncompleteMember {
+// CHECK-NEXT:      struct.member @row : !array.type<2 x !felt.type>
+// CHECK-NEXT:      function.def @compute() -> !struct.type<@IncompleteMember> attributes {function.allow_witness} {
+// CHECK-NEXT:        %[[VAL_0:[0-9a-zA-Z_.-]+]] = struct.new : <@IncompleteMember>
+// CHECK-NEXT:        %[[VAL_1:[0-9a-zA-Z_.-]+]] = array.new  : <2 x !felt.type>
+// CHECK-NEXT:        struct.writem %[[VAL_0]][@row] = %[[VAL_1]] : <@IncompleteMember>, !array.type<2 x !felt.type>
+// CHECK-NEXT:        function.return %[[VAL_0]] : !struct.type<@IncompleteMember>
+// CHECK-NEXT:      }
+// CHECK-NEXT:      function.def @constrain(%[[VAL_2:[0-9a-zA-Z_.-]+]]: !struct.type<@IncompleteMember>) attributes {function.allow_constraint, function.deterministic} {
+// CHECK-NEXT:        function.return
+// CHECK-NEXT:      }
 // CHECK-NEXT:    }
 // CHECK-LABEL:   function.def @copy(
 // CHECK-SAME:                       %[[VAL_0:[0-9a-zA-Z_.-]+]]: index,

@@ -15,12 +15,12 @@ include "llzk/Pass/PassBase.td"
 def InferDeterminismAttributePass : LLZKPass<"infer-determinism-attribute"> {
   let summary = "Infer the function.deterministic function attribute";
   let description = [{
-    Infer and preserve `function.deterministic` on function definitions without
-    non-constant global reads, non-local struct member reads, or RAM loads.
-    Remove existing annotations on functions containing these reads, emitting
-    a warning with a note identifying the offending operation. Unannotated
-    functions containing these reads remain unannotated without warnings.
-    External declarations are left unchanged.
+    Infer and preserve `function.deterministic` when the function has no
+    nondeterministic operations, reads, or calls. Reject recursive functions
+    and require definite writes to every returned record, member, or array
+    element at function exit. The write lattice cannot prove full coverage
+    for dynamic arrays or nested aggregates. Warn when removing an existing
+    annotation. Leave external declarations unchanged.
   }];
 }
 

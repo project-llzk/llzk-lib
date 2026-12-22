@@ -195,6 +195,20 @@ void WriteLattice::visit(pod::NewPodOp alloc) {
   }
 }
 
+/// Advance a concrete index in row-major order, returning false after the last element.
+static bool advanceIndex(SmallVectorImpl<ArrayIndex> &idx, ArrayRef<int64_t> shape) {
+  for (size_t pos = idx.size(); pos > 0;) {
+    --pos;
+    auto &dim = std::get<DynamicAPInt>(idx[pos].index);
+    dim += 1;
+    if (dim < shape[pos]) {
+      return true;
+    }
+    dim = 0;
+  }
+  return false;
+}
+
 void WriteLattice::visit(array::CreateArrayOp alloc) {
   auto initializers = alloc.getElements();
   if (initializers.empty()) {
@@ -203,25 +217,11 @@ void WriteLattice::visit(array::CreateArrayOp alloc) {
 
   auto shape = alloc.getType().getShape();
 
-  auto increment = [&shape](SmallVector<ArrayIndex> &idx) {
-    for (size_t pos = idx.size(); pos > 0;) {
-      --pos;
-      auto &dim = std::get<DynamicAPInt>(idx[pos].index);
-      // Bump the index along the current (last) dimension
-      dim += 1;
-      if (dim < shape[pos]) {
-        break;
-      }
-      // If that causes it to go out of bounds, reset it to zero and move to the previous dim
-      dim = 0;
-    }
-  };
-
   // Add the array initializer list entries
   SmallVector<ArrayIndex> idx(shape.size(), {toDynamicAPInt(0)});
   for (size_t i = 0; i < initializers.size(); i++) {
     arrayMustWrites.insert({alloc.getResult(), idx});
-    increment(idx);
+    advanceIndex(idx, shape);
   }
 }
 
@@ -284,6 +284,50 @@ bool WriteLattice::checkWritten(Value pod, StringRef recordName) const {
 
 bool WriteLattice::checkWritten(mlir::Value array, mlir::ValueRange indices) const {
   return arrayMustWrites.contains({array, getArrayIndices(indices)});
+}
+
+bool WriteLattice::checkAllWritten(Value value) const {
+  // A write to an aggregate slot does not prove that its contents were initialized.
+  auto isAggregate = [](Type type) {
+    return isa<pod::PodType, array::ArrayType, StructType>(type);
+  };
+
+  if (auto type = dyn_cast<pod::PodType>(value.getType())) {
+    return llvm::all_of(type.getRecords(), [&](auto record) {
+      return !isAggregate(record.getType()) && checkWritten(value, record.getName().getValue());
+    });
+  }
+  if (auto type = dyn_cast<array::ArrayType>(value.getType())) {
+    if (!type.hasStaticShape()) {
+      return false;
+    }
+    auto shape = type.getShape();
+    if (llvm::is_contained(shape, 0)) {
+      return true;
+    }
+    if (isAggregate(type.getElementType())) {
+      return false;
+    }
+    // Probe exact indices so symbolic writes cannot be counted as distinct elements.
+    ArrayElement element {value, SmallVector<ArrayIndex>(shape.size(), {toDynamicAPInt(0)})};
+    do {
+      if (!arrayMustWrites.contains(element)) {
+        return false;
+      }
+    } while (advanceIndex(element.second, shape));
+    return true;
+  }
+  if (isa<StructType>(value.getType())) {
+    auto alloc = value.getDefiningOp<CreateStructOp>();
+    if (!alloc) {
+      return false;
+    }
+    auto def = alloc->getParentOfType<StructDefOp>();
+    return llvm::all_of(def.getMemberDefs(), [&](MemberDefOp member) {
+      return !isAggregate(member.getType()) && checkWritten(value, member);
+    });
+  }
+  return true;
 }
 
 void WriteLattice::print(llvm::raw_ostream &os) const { os << *this << '\n'; }
