@@ -246,6 +246,16 @@ module attributes {llzk.lang} {
     %result = felt.add %x, %value : !felt.type
     function.return %result : !felt.type
   }
+
+  // The target is unknown until the template parameter is bound.
+  poly.template @Factory {
+    poly.param @T
+
+    function.def @make() -> !poly.tvar<@T> attributes {function.allow_witness} {
+      %v = function.call @T::@compute() : () -> !poly.tvar<@T>
+      function.return %v : !poly.tvar<@T>
+    }
+  }
 }
 
 // CHECK-LABEL: module attributes {llzk.lang} {
@@ -435,6 +445,13 @@ module attributes {llzk.lang} {
 // CHECK-NEXT:      %[[VAL_42:[0-9a-zA-Z_.-]+]] = function.call @felt_arithmetic_unmarked(%[[VAL_41]]) : (!felt.type) -> !felt.type
 // CHECK-NEXT:      %[[VAL_43:[0-9a-zA-Z_.-]+]] = felt.add %[[VAL_41]], %[[VAL_42]] : !felt.type, !felt.type
 // CHECK-NEXT:      function.return %[[VAL_43]] : !felt.type
+// CHECK-NEXT:    }
+// CHECK-LABEL:   poly.template @Factory {
+// CHECK-NEXT:      poly.param @T
+// CHECK-NEXT:      function.def @make() -> !poly.tvar<@T> attributes {function.allow_witness} {
+// CHECK-NEXT:        %[[VAL_0:[0-9a-zA-Z_.-]+]] = function.call @T::@compute() : () -> !poly.tvar<@T>
+// CHECK-NEXT:        function.return %[[VAL_0]] : !poly.tvar<@T>
+// CHECK-NEXT:      }
 // CHECK-NEXT:    }
 // CHECK-NEXT:  }
 
