@@ -966,7 +966,7 @@ namespace {
 bool calleeIsStructFunctionImpl(
     const char *funcName, SymbolRefAttr callee, llvm::function_ref<StructType()> getType
 ) {
-  if (callee.getLeafReference() == funcName) {
+  if (callee.getLeafReference() == funcName && !callee.getNestedReferences().empty()) {
     if (StructType t = getType()) {
       // If the name ref within the StructType matches the `callee` prefix (i.e., sans the function
       // name itself), then the `callee` target must be within a StructDefOp because validation
