@@ -21,6 +21,10 @@
 
 #include <mlir/IR/AsmState.h>
 
+#include <llvm/ADT/STLExtras.h>
+
+#include <algorithm>
+
 using namespace mlir;
 
 namespace llzk {
@@ -33,6 +37,16 @@ using namespace polymorphic;
 using namespace string;
 
 namespace {
+
+/// Compare storage paths using overlapping selections at each prefix component.
+bool hasOverlappingPathPrefix(
+    llvm::ArrayRef<SourceRefIndex> path, llvm::ArrayRef<SourceRefIndex> prefix
+) {
+  return path.size() >= prefix.size() &&
+         llvm::all_of(llvm::zip(path.take_front(prefix.size()), prefix), [](const auto &indices) {
+    return std::get<0>(indices).overlaps(std::get<1>(indices));
+  });
+}
 
 /// Compare opaque pointers using the standard library's strict total pointer order.
 static inline std::strong_ordering comparePointers(const void *lhs, const void *rhs) {
@@ -104,6 +118,11 @@ SourceRefIndex SourceRefIndex::forArrayDimension(int64_t size) {
 
 bool SourceRefIndex::hasUnboundedUpperBound() const {
   return isIndexRange() && getIndexRange().second == ShapedType::kDynamic;
+}
+
+bool SourceRefIndex::isNonEmptyRange() const {
+  const auto *range = std::get_if<IndexRange>(&index);
+  return range && (hasUnboundedUpperBound() || range->first < range->second);
 }
 
 void SourceRefIndex::print(raw_ostream &os) const {
@@ -188,19 +207,66 @@ bool SourceRefIndex::overlaps(const SourceRefIndex &rhs) const {
     return rhs.overlaps(*this);
   }
   if (isIndexRange() && rhs.isIndexRange()) {
-    auto [lhsLow, lhsHigh] = getIndexRange();
-    auto [rhsLow, rhsHigh] = rhs.getIndexRange();
-    if ((!hasUnboundedUpperBound() && lhsLow >= lhsHigh) ||
-        (!rhs.hasUnboundedUpperBound() && rhsLow >= rhsHigh)) {
+    if (!isNonEmptyRange() || !rhs.isNonEmptyRange()) {
       return false;
     }
+    auto [lhsLow, lhsHigh] = getIndexRange();
+    auto [rhsLow, rhsHigh] = rhs.getIndexRange();
     return (rhs.hasUnboundedUpperBound() || lhsLow < rhsHigh) &&
            (hasUnboundedUpperBound() || rhsLow < lhsHigh);
   }
   return *this == rhs;
 }
 
+std::optional<SourceRefIndex> SourceRefIndex::intersect(const SourceRefIndex &rhs) const {
+  if (!overlaps(rhs)) {
+    return std::nullopt;
+  }
+  if (!isIndexRange()) {
+    return *this;
+  }
+  if (!rhs.isIndexRange()) {
+    return rhs;
+  }
+  auto [low, high] = getIndexRange();
+  auto [rhsLow, rhsHigh] = rhs.getIndexRange();
+  if (hasUnboundedUpperBound() || (!rhs.hasUnboundedUpperBound() && rhsHigh < high)) {
+    high = rhsHigh;
+  }
+  return SourceRefIndex(std::max(low, rhsLow), high);
+}
+
 /* SourceRef */
+
+SourceRef SourceRef::captureComponent() const {
+  ensure(llvm::isa<StructType>(getType()), "only component handles can be captured");
+  SourceRef captured = *this;
+  captured.capturedComponentDepth = path.size();
+  return captured;
+}
+
+bool SourceRef::protectsCapturedComponent(const SourceRef &prefix) const {
+  if (capturedComponentDepth == 0 || prefix.path.size() > capturedComponentDepth ||
+      value != prefix.value || callContext != prefix.callContext) {
+    return false;
+  }
+  return llvm::all_of(
+      llvm::zip(getPath().take_front(prefix.path.size()), prefix.getPath()),
+      [](const auto &indices) { return std::get<0>(indices).overlaps(std::get<1>(indices)); }
+  );
+}
+
+SourceRef SourceRef::inCallContext(Operation *call) const {
+  if (isConstant()) {
+    return *this;
+  }
+  ensure(llvm::isa<CallOpInterface>(call), "call context requires a call operation");
+  SourceRef scoped = *this;
+  auto *repeated = llvm::find(scoped.callContext, call);
+  scoped.callContext.erase(repeated, scoped.callContext.end());
+  scoped.callContext.push_back(call);
+  return scoped;
+}
 
 SourceRef::SortCategory SourceRef::getSortCategory() const {
   if (isBlockArgument()) {
@@ -339,7 +405,6 @@ std::vector<SourceRef> SourceRef::getAllSourceRefs(StructDefOp structDef, FuncDe
 }
 
 std::vector<SourceRef> SourceRef::getAllSourceRefs(StructDefOp structDef, MemberDefOp memberDef) {
-  std::vector<SourceRef> res;
   FuncDefOp constrainFnOp = structDef.getConstrainFuncOp();
   ensure(
       memberDef->getParentOfType<StructDefOp>() == structDef,
@@ -391,7 +456,8 @@ bool SourceRef::isValidPrefix(const SourceRef &prefix) const {
 
   auto pathRef = getPath();
   auto prefixPath = prefix.getPath();
-  if (value != prefix.value || pathRef.size() < prefixPath.size()) {
+  if (value != prefix.value || callContext != prefix.callContext ||
+      pathRef.size() < prefixPath.size()) {
     return false;
   }
   for (size_t i = 0; i < prefixPath.size(); i++) {
@@ -402,36 +468,40 @@ bool SourceRef::isValidPrefix(const SourceRef &prefix) const {
   return true;
 }
 
+bool SourceRef::hasOverlappingPrefix(const SourceRef &prefix) const {
+  return isRooted() && prefix.isRooted() && value == prefix.value &&
+         callContext == prefix.callContext && hasOverlappingPathPrefix(path, prefix.path);
+}
+
+llvm::PointerUnion<Value, Operation *> SourceRef::getOverlapRoot() const {
+  if (isConstant()) {
+    return {};
+  }
+  FuncDefOp selfFunction;
+  if (auto createOp = dyn_cast_if_present<CreateStructOp>(value.getDefiningOp())) {
+    auto func = createOp->getParentOfType<FuncDefOp>();
+    if (func && func.isStructCompute() && func.getSelfValueFromCompute() == value) {
+      selfFunction = func;
+    }
+  } else if (auto arg = getBlockArgument(); succeeded(arg) && arg->getArgNumber() == 0) {
+    auto func = dyn_cast_if_present<FuncDefOp>(arg->getOwner()->getParentOp());
+    if (func && func.isStructConstrain() && func.getSelfValueFromConstrain() == *arg) {
+      selfFunction = func;
+    }
+  }
+  if (selfFunction) {
+    if (auto owner = selfFunction->getParentOfType<StructDefOp>()) {
+      return owner.getOperation();
+    }
+  }
+  return value;
+}
+
 bool SourceRef::overlaps(const SourceRef &rhs) const {
-  auto getSelfStruct = [](const SourceRef &ref) -> StructDefOp {
-    if (auto createOp = dyn_cast_if_present<CreateStructOp>(ref.value.getDefiningOp())) {
-      auto func = createOp->getParentOfType<FuncDefOp>();
-      if (!func || !func.isStructCompute() || func.getSelfValueFromCompute() != ref.value) {
-        return nullptr;
-      }
-      return func->getParentOfType<StructDefOp>();
-    }
-    auto blockArg = ref.getBlockArgument();
-    if (failed(blockArg)) {
-      return nullptr;
-    }
-    auto func = dyn_cast_if_present<FuncDefOp>(blockArg->getOwner()->getParentOp());
-    return func && func.isStructConstrain() && func.getSelfValueFromConstrain() == *blockArg
-               ? func->getParentOfType<StructDefOp>()
-               : nullptr;
-  };
-  bool sameRoot = value == rhs.value;
-  if (!sameRoot) {
-    StructDefOp lhsStruct = getSelfStruct(*this);
-    StructDefOp rhsStruct = getSelfStruct(rhs);
-    sameRoot = lhsStruct && lhsStruct == rhsStruct;
-  }
-  if (isConstant() || rhs.isConstant() || !sameRoot || path.size() != rhs.path.size()) {
-    return false;
-  }
-  return llvm::all_of(llvm::zip(path, rhs.path), [](const auto &indices) {
-    return std::get<0>(indices).overlaps(std::get<1>(indices));
-  });
+  return isRooted() && rhs.isRooted() && callContext == rhs.callContext &&
+         path.size() == rhs.path.size() &&
+         (value == rhs.value || getOverlapRoot() == rhs.getOverlapRoot()) &&
+         hasOverlappingPathPrefix(path, rhs.path);
 }
 
 SourceRef SourceRef::narrowRanges(const SourceRef &rhs) const {
@@ -455,18 +525,34 @@ SourceRef SourceRef::narrowRanges(const SourceRef &rhs) const {
   return result;
 }
 
-FailureOr<SourceRef::Path> SourceRef::getSuffix(const SourceRef &prefix) const {
+std::optional<SourceRef>
+SourceRef::intersectElementwiseIndices(const SourceRef &source, const SourceRef &query) const {
+  auto isArrayIndex = [](const SourceRefIndex &index) {
+    return index.isIndex() || index.isIndexRange();
+  };
+  SourceRef result = *this;
+  auto targetIndices = llvm::make_filter_range(result.path, isArrayIndex);
+  auto sourceIndices = llvm::make_filter_range(source.path, isArrayIndex);
+  auto queryIndices = llvm::make_filter_range(query.path, isArrayIndex);
+  auto selected = queryIndices.begin();
+  for (auto [targetIndex, sourceIndex] : llvm::zip_equal(targetIndices, sourceIndices)) {
+    auto common = targetIndex.intersect(sourceIndex);
+    if (common && selected != queryIndices.end()) {
+      common = common->intersect(*selected++);
+    }
+    if (!common) {
+      return std::nullopt;
+    }
+    targetIndex = std::move(*common);
+  }
+  return result;
+}
+
+FailureOr<ArrayRef<SourceRefIndex>> SourceRef::getSuffix(const SourceRef &prefix) const & {
   if (!isValidPrefix(prefix)) {
     return failure();
   }
-  Path suffix;
-  auto pathRef = getPath();
-  auto prefixPath = prefix.getPath();
-  suffix.reserve(pathRef.size() - prefixPath.size());
-  for (size_t i = prefixPath.size(); i < pathRef.size(); i++) {
-    suffix.push_back(pathRef[i]);
-  }
-  return suffix;
+  return getPath().drop_front(prefix.getPath().size());
 }
 
 FailureOr<SourceRef> SourceRef::translate(const SourceRef &prefix, const SourceRef &other) const {
@@ -478,13 +564,30 @@ FailureOr<SourceRef> SourceRef::translate(const SourceRef &prefix, const SourceR
     return failure();
   }
 
-  SourceRef newSignalUsage = other; // copy
-  if (newSignalUsage.isRooted()) {
-    SourceRef::Path &pathRef = newSignalUsage.getPathMut();
-    pathRef.insert(pathRef.end(), suffix->begin(), suffix->end());
-  }
+  return translateSuffix(*suffix, other);
+}
 
-  return newSignalUsage;
+SourceRef
+SourceRef::translateSuffix(ArrayRef<SourceRefIndex> suffix, const SourceRef &other) const {
+  SourceRef translated = other.withSuffix(suffix);
+  size_t prefixSize = path.size() - suffix.size();
+  if (translated.isRooted() && capturedComponentDepth != 0 &&
+      capturedComponentDepth >= prefixSize) {
+    translated.capturedComponentDepth = std::max(
+        translated.capturedComponentDepth, other.path.size() + capturedComponentDepth - prefixSize
+    );
+  }
+  return translated;
+}
+
+SourceRef SourceRef::withSuffix(llvm::ArrayRef<SourceRefIndex> suffix) const {
+  SourceRef result = *this;
+  if (result.isRooted()) {
+    Path &pathRef = result.getPathMut();
+    pathRef.reserve(pathRef.size() + suffix.size());
+    pathRef.insert(pathRef.end(), suffix.begin(), suffix.end());
+  }
+  return result;
 }
 
 std::vector<SourceRef> getAllChildren(
@@ -610,6 +713,29 @@ static bool shouldPrintNamedCallResult(
 }
 
 void SourceRef::print(raw_ostream &os) const {
+  for (Operation *call : llvm::reverse(callContext)) {
+    // A call's ordinal is stable within its function, including calls without results.
+    size_t ordinal = 0;
+    Operation *scope = call;
+    if (auto function = call->getParentOfType<FuncDefOp>()) {
+      scope = function;
+    }
+    scope->walk([&](Operation *op) {
+      if (op == call) {
+        return WalkResult::interrupt();
+      }
+      ordinal += llvm::isa<CallOpInterface>(op);
+      return WalkResult::advance();
+    });
+    auto callable = llvm::cast<CallOpInterface>(call).getCallableForCallee();
+    os << "<call ";
+    if (auto symbol = llvm::dyn_cast<SymbolRefAttr>(callable)) {
+      os << symbol;
+    } else {
+      llvm::cast<Value>(callable).printAsOperand(os, OpPrintingFlags());
+    }
+    os << " #" << ordinal << ">::";
+  }
   if (isConstantFelt()) {
     os << "<felt.const: " << getConstantIdentityValue() << '>';
   } else if (isConstantIndex()) {
@@ -695,7 +821,9 @@ bool SourceRef::operator==(const SourceRef &rhs) const {
     DynamicAPInt lhsVal = getConstantIdentityValue(), rhsVal = rhs.getConstantIdentityValue();
     return getType() == rhs.getType() && lhsVal == rhsVal;
   }
-  return constant == rhs.constant && value == rhs.value && llvm::equal(getPath(), rhs.getPath());
+  return constant == rhs.constant && value == rhs.value && callContext == rhs.callContext &&
+         capturedComponentDepth == rhs.capturedComponentDepth &&
+         llvm::equal(getPath(), rhs.getPath());
 }
 
 // required for EquivalenceClasses usage
@@ -705,7 +833,19 @@ std::strong_ordering SourceRef::operator<=>(const SourceRef &rhs) const {
   if (auto cmp = lhsCategory <=> rhsCategory; cmp != std::strong_ordering::equal) {
     return cmp;
   }
-  return compareWithinCategory(rhs, lhsCategory);
+  if (auto cmp = compareWithinCategory(rhs, lhsCategory); cmp != std::strong_ordering::equal) {
+    return cmp;
+  }
+  for (auto [lhsCall, rhsCall] : llvm::zip(callContext, rhs.callContext)) {
+    if (auto cmp = comparePointers(lhsCall, rhsCall); cmp != std::strong_ordering::equal) {
+      return cmp;
+    }
+  }
+  if (auto cmp = callContext.size() <=> rhs.callContext.size();
+      cmp != std::strong_ordering::equal) {
+    return cmp;
+  }
+  return capturedComponentDepth <=> rhs.capturedComponentDepth;
 }
 
 size_t SourceRef::Hash::operator()(const SourceRef &val) const {
@@ -719,7 +859,10 @@ size_t SourceRef::Hash::operator()(const SourceRef &val) const {
         "unhandled SourceRef hash case"
     );
 
-    size_t hash = llvm::hash_value(val.getAsOpaquePointer());
+    size_t hash = llvm::hash_combine(val.getAsOpaquePointer(), val.capturedComponentDepth);
+    for (Operation *call : val.callContext) {
+      hash = llvm::hash_combine(hash, call);
+    }
     for (const auto &f : val.getPath()) {
       hash = llvm::hash_combine(hash, f.getHash());
     }

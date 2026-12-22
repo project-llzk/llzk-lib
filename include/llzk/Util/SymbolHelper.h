@@ -285,7 +285,7 @@ mlir::LogicalResult verifyTemplateParamsMatchInferred(
 /// Ensure that the given symbol (that is used as a parameter of the given type) can be resolved.
 /// If `requiredParamType` is provided, any resolved template symbol must have exactly that type.
 mlir::LogicalResult verifyParamOfType(
-    mlir::SymbolTableCollection &tables, mlir::SymbolRefAttr param, mlir::Type structOrArrayType,
+    mlir::SymbolTableCollection &tables, mlir::SymbolRefAttr param, mlir::Type parameterizedType,
     mlir::Operation *origin, std::optional<mlir::Type> requiredParamType = std::nullopt
 );
 
@@ -294,7 +294,7 @@ mlir::LogicalResult verifyParamOfType(
 /// must have exactly that type.
 mlir::LogicalResult verifyParamsOfType(
     mlir::SymbolTableCollection &tables, mlir::ArrayRef<mlir::Attribute> tyParams,
-    mlir::Type structOrArrayType, mlir::Operation *origin,
+    mlir::Type parameterizedType, mlir::Operation *origin,
     std::optional<mlir::Type> requiredParamType = std::nullopt
 );
 

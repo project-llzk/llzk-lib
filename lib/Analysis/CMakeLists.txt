@@ -5,8 +5,8 @@ file(GLOB LLZKAnalysis_SOURCES "*.cpp")
 target_sources(LLZKAnalysis PRIVATE ${LLZKAnalysis_SOURCES})
 target_link_libraries(
   LLZKAnalysis PUBLIC LLZKDialectHeaders ${LLZK_DEP_DIALECT_LIBS} MLIRAnalysis
-                      MLIRIR MLIRPass MLIRParser MLIRTransformUtils MLIRSCFTransforms
-                      LLVMHeaders MLIRHeaders
+                      MLIRControlFlowDialect MLIRIR MLIRPass MLIRParser
+                      MLIRTransformUtils MLIRSCFTransforms LLVMHeaders MLIRHeaders
                       LLZKUtil LLZKDialect)
 llzk_target_add_mlir_link_settings(LLZKAnalysis)
 

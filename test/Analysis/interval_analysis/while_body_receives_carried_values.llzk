@@ -1,0 +1,37 @@
+// RUN: llzk-opt -llzk-print-interval-analysis="field=babybear print-ssa-intervals print-unreduced-intervals" %s -o /dev/null 2>&1 | FileCheck %s --match-full-lines --implicit-check-not=error:
+
+// The condition forwards the counter and the value in reverse order. Only the counter
+// can grow without bound. The array initialized from the value retains both 9 and 7.
+module attributes {llzk.lang} {
+  struct.def @WhileBodyReceivesCarriedValues {
+    function.def @product(%limit: !felt.type) -> !struct.type<@WhileBodyReceivesCarriedValues> {
+      %self = struct.new : !struct.type<@WhileBodyReceivesCarriedValues>
+      %indexZero = arith.constant 0 : index
+      %zero = felt.const 0
+      %one = felt.const 1
+      %seven = felt.const 7
+      %nine = felt.const 9
+
+      %result:2 = scf.while (%value = %nine, %count = %one) : (!felt.type, !felt.type) -> (!felt.type, !felt.type) {
+        %continue = bool.cmp ne(%count, %limit)
+        scf.condition(%continue) %count, %value : !felt.type, !felt.type
+      } do {
+      ^bb0(%i: !felt.type, %current: !felt.type):
+        %item = array.new %current : !array.type<1 x !felt.type>
+        %stored = array.read %item[%indexZero] : !array.type<1 x !felt.type>, !felt.type
+        // Adding zero exposes the two body arguments in the SSA interval report.
+        %observedCount = felt.add %i, %zero
+        %observedValue = felt.add %current, %zero
+        %next = felt.add %i, %one
+        scf.yield %seven, %next : !felt.type, !felt.type
+      }
+
+      function.return %self : !struct.type<@WhileBodyReceivesCarriedValues>
+    }
+  }
+}
+
+// CHECK-LABEL: @WhileBodyReceivesCarriedValues SSAIntervals {
+// CHECK:          %[[STORED:[0-9a-zA-Z_.-]+]] [array.read] in TypeA:[ 7, 9 ] ( unreduced: Unreduced:[ 7, 9 ] )
+// CHECK-NEXT:          %[[COUNT:[0-9a-zA-Z_.-]+]] [felt.add] in Entire{{( \( unreduced: .* \))?}}
+// CHECK-NEXT:          %[[VALUE:[0-9a-zA-Z_.-]+]] [felt.add] in TypeA:[ 7, 9 ] ( unreduced: Unreduced:[ 7, 9 ] )

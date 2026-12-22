@@ -11,6 +11,10 @@
 
 #include <mlir/Analysis/DataFlowFramework.h>
 
+namespace mlir::scf {
+class WhileOp;
+} // namespace mlir::scf
+
 namespace llzk::dataflow {
 
 /// @brief Loads analyses required to initialize the Executable and PredecessorState
@@ -38,5 +42,12 @@ mlir::LogicalResult loadAndRunRequiredAnalyses(mlir::DataFlowSolver &solver, mli
 /// the solver's dead-code analysis state. Operations without a containing block
 /// or without a known executable state are treated as live.
 bool isOperationLive(mlir::DataFlowSolver &solver, mlir::Operation *op);
+
+/// Return whether enclosing SCF control flow can skip this operation within its function.
+/// Storage analyses use this to retain prior contents across a conditional write.
+bool isInMaybeSkippedScfRegion(mlir::Operation *op);
+
+/// Return the condition tested on entry, tracing a directly forwarded before argument to its init.
+mlir::Value getInitialWhileCondition(mlir::scf::WhileOp loop);
 
 } // namespace llzk::dataflow

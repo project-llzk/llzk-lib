@@ -203,6 +203,8 @@ def FlatteningPass : LLZKPass<"llzk-flatten"> {
     - Instantiate the main struct, when one is specified.
     - Instantiate parameterized structs and free functions when concrete
       template arguments are available at use sites.
+    - Substitute known parameters and folded template expressions in explicit
+      arguments to nested calls. Preserve unresolved arguments for later instantiation.
     - Replace instantiated `poly.read_const` uses, symbolic member table
       offsets, wildcard array reads/writes, and callees rooted at concrete
       template parameters inside cloned bodies.

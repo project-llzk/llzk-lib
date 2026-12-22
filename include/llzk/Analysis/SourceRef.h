@@ -26,11 +26,15 @@
 #include <mlir/Pass/AnalysisManager.h>
 
 #include <llvm/ADT/ArrayRef.h>
+#include <llvm/ADT/DenseMapInfo.h>
 #include <llvm/ADT/DynamicAPInt.h>
 #include <llvm/ADT/EquivalenceClasses.h>
+#include <llvm/ADT/PointerUnion.h>
+#include <llvm/ADT/SmallVector.h>
 #include <llvm/ADT/TypeSwitch.h>
 
 #include <compare>
+#include <optional>
 #include <unordered_set>
 #include <variant>
 #include <vector>
@@ -41,9 +45,9 @@ namespace llzk {
 /// definition, and for arrays, this is an element index.
 /// Effectively a wrapper around a std::variant with extra utility methods.
 class SourceRefIndex {
+public:
   using IndexRange = std::pair<llvm::DynamicAPInt, llvm::DynamicAPInt>;
 
-public:
   explicit SourceRefIndex(component::MemberDefOp f) : index(f) {}
   explicit SourceRefIndex(SymbolLookupResult<component::MemberDefOp> f) : index(f) {}
   explicit SourceRefIndex(mlir::StringAttr recordName) : index(recordName) {}
@@ -59,6 +63,9 @@ public:
 
   /// Whether this range has no finite upper bound.
   bool hasUnboundedUpperBound() const;
+
+  /// Whether this component is a half-open index range containing at least one index.
+  bool isNonEmptyRange() const;
 
   bool isMember() const {
     return std::holds_alternative<SymbolLookupResult<component::MemberDefOp>>(index) ||
@@ -109,6 +116,9 @@ public:
   /// Return true when these path components select any common storage.
   /// Index ranges are half-open.
   bool overlaps(const SourceRefIndex &rhs) const;
+
+  /// Return the common selection, or no value when the selections are disjoint.
+  std::optional<SourceRefIndex> intersect(const SourceRefIndex &rhs) const;
 
   std::strong_ordering operator<=>(const SourceRefIndex &rhs) const;
 
@@ -241,6 +251,28 @@ public:
 
   mlir::Type getType() const;
 
+  /// Freeze the component currently denoted by this path independently of its mutable slot.
+  /// Root SSA handles already have stable identities and are returned unchanged.
+  SourceRef captureComponent() const;
+
+  /// Return the underlying storage path for call-entry binding or structural summaries.
+  SourceRef withoutComponentCapture() const {
+    SourceRef copy = *this;
+    copy.capturedComponentDepth = 0;
+    return copy;
+  }
+
+  /// Whether replacing this possibly ranged prefix would retarget a captured component.
+  bool protectsCapturedComponent(const SourceRef &prefix) const;
+
+  /// Return this origin in a particular invocation, retaining its type and path.
+  /// Constants remain shared. Repeated call sites truncate recursive contexts so
+  /// recursive summaries have a finite set of identities.
+  SourceRef inCallContext(mlir::Operation *call) const;
+
+  /// Calls enclosing this origin, ordered from the innermost to the outermost.
+  llvm::ArrayRef<mlir::Operation *> getCallContext() const { return callContext; }
+
   bool isConstantFelt() const {
     return isConstant() && llvm::isa_and_present<felt::FeltConstantOp>(value.getDefiningOp());
   }
@@ -267,6 +299,7 @@ public:
   bool isRooted() const { return !constant; }
 
   bool isBlockArgument() const { return isRooted() && llvm::isa<mlir::BlockArgument>(value); }
+  /// Original IR root; a call context further qualifies this reference's identity.
   mlir::FailureOr<mlir::Value> getRoot() const {
     if (isRooted()) {
       return value;
@@ -341,6 +374,14 @@ public:
   /// @brief Returns true iff `prefix` is a valid prefix of this reference.
   bool isValidPrefix(const SourceRef &prefix) const;
 
+  /// Return whether `prefix` overlaps the beginning of this reference's path.
+  /// Roots must be identical; compute/constrain self references remain distinct.
+  bool hasOverlappingPrefix(const SourceRef &prefix) const;
+
+  /// The root used for storage overlap, shared by the compute and constrain self of one struct.
+  /// A constant has no storage root.
+  llvm::PointerUnion<mlir::Value, mlir::Operation *> getOverlapRoot() const;
+
   /// Return true when both references select overlapping storage at the same path depth.
   bool overlaps(const SourceRef &rhs) const;
 
@@ -353,11 +394,18 @@ public:
   /// `%self.out[2].values[5]`.
   SourceRef narrowRanges(const SourceRef &rhs) const;
 
-  /// @brief If `prefix` is a valid prefix of this reference, return the suffix that
-  /// remains after removing the prefix. I.e., `this` = `prefix` + `suffix`
-  /// @param prefix
-  /// @return the suffix
-  mlir::FailureOr<std::vector<SourceRefIndex>> getSuffix(const SourceRef &prefix) const;
+  /// Project a query across an elementwise edge from source to this target. Corresponding
+  /// array dimensions must intersect at both endpoints and, when present, in the query.
+  std::optional<SourceRef>
+  intersectElementwiseIndices(const SourceRef &source, const SourceRef &query) const;
+
+  /// @brief If `prefix` is a valid prefix of this reference, return a view of the suffix that
+  /// remains after removing the prefix. I.e., `this` = `prefix` + `suffix`.
+  ///
+  /// The returned view is valid while this reference is alive and unmodified.
+  mlir::FailureOr<llvm::ArrayRef<SourceRefIndex>> getSuffix(const SourceRef &prefix) const &;
+  mlir::FailureOr<llvm::ArrayRef<SourceRefIndex>>
+  getSuffix(const SourceRef &prefix) const && = delete;
 
   /// @brief Create a new reference with prefix replaced with other iff prefix is a valid prefix for
   /// this reference. If this reference is a felt.const, the translation will always succeed and
@@ -367,6 +415,13 @@ public:
   /// @return
   mlir::FailureOr<SourceRef> translate(const SourceRef &prefix, const SourceRef &other) const;
 
+  /// Translate a previously checked suffix onto `other`, preserving captured-component boundaries.
+  /// The suffix must come from a successful getSuffix() call on this unmodified reference.
+  SourceRef translateSuffix(llvm::ArrayRef<SourceRefIndex> suffix, const SourceRef &other) const;
+
+  /// Append a path to a rooted reference. Constants continue to identify the same dependency.
+  SourceRef withSuffix(llvm::ArrayRef<SourceRefIndex> suffix) const;
+
   /// @brief Create a new reference that is the immediate prefix of this reference if possible.
   mlir::FailureOr<SourceRef> getParentPrefix() const {
     if (!isRooted() || getPath().empty()) {
@@ -374,6 +429,17 @@ public:
     }
     auto copy = *this;
     copy.getPathMut().pop_back();
+    if (copy.capturedComponentDepth > copy.path.size()) {
+      copy.capturedComponentDepth = 0;
+      auto ancestor = copy;
+      while (!ancestor.path.empty()) {
+        if (llvm::isa<component::StructType>(ancestor.getType())) {
+          copy.capturedComponentDepth = ancestor.path.size();
+          break;
+        }
+        ancestor.path.pop_back();
+      }
+    }
     return copy;
   }
 
@@ -424,8 +490,25 @@ public:
   friend struct llvm::DenseMapInfo<SourceRef>;
 
 private:
+  /// SSA value backing the reference: a root block argument or operation result,
+  /// or the result of a constant operation when `constant` is true.
   mlir::Value value;
+
+  /// Member, POD-record, and array selections applied to `value`, from root to leaf.
+  /// Empty for constants and references to the entire root value.
   Path path;
+
+  /// Depth of the innermost captured component. Replacing its slot or an ancestor slot must
+  /// not retarget this reference; accesses to members below this boundary remain observable.
+  /// Zero denotes an ordinary storage path or an immutable root SSA handle.
+  size_t capturedComponentDepth = 0;
+
+  /// Enclosing call sites, ordered from innermost to outermost, that qualify the
+  /// root's identity. Empty for constants; repeated sites are truncated by inCallContext().
+  llvm::SmallVector<mlir::Operation *, 0> callContext;
+
+  /// Whether `value` represents a felt, index, or template constant rather than a root.
+  /// Constant references have no path or call context.
   bool constant;
 };
 

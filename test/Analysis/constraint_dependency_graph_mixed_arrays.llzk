@@ -1,0 +1,119 @@
+// RUN: llzk-opt -split-input-file -llzk-print-constraint-dependency-graphs %s -o /dev/null 2>&1 | FileCheck %s --check-prefixes=CHECK,INTER --match-full-lines --implicit-check-not=error:
+// RUN: llzk-opt -split-input-file -llzk-print-constraint-dependency-graphs="intraprocedural" %s -o /dev/null 2>&1 | FileCheck %s --check-prefixes=CHECK,INTRA --match-full-lines --implicit-check-not=error:
+
+!Array = !array.type<2 x !felt.type>
+module attributes {llzk.lang} {
+  struct.def @DirectRead {
+    function.def @compute(%rooted: !Array, %first: !felt.type, %second: !felt.type,
+        %flag: i1, %expected: !felt.type) -> !struct.type<@DirectRead> {
+      %self = struct.new : !struct.type<@DirectRead>
+      function.return %self : !struct.type<@DirectRead>
+    }
+
+    function.def @constrain(%self: !struct.type<@DirectRead>, %rooted: !Array, %first: !felt.type, %second: !felt.type,
+        %flag: i1, %expected: !felt.type) {
+      %mixed = scf.if %flag -> (!Array) {
+        %initialized = array.new %first, %second : !Array
+        scf.yield %initialized : !Array
+      } else {
+        scf.yield %rooted : !Array
+      }
+      %one = arith.constant 1 : index
+      %value = array.read %mixed[%one] : !Array, !felt.type
+      constrain.eq %value, %expected : !felt.type
+      function.return
+    }
+  }
+}
+
+// CHECK-LABEL: @DirectRead ConstraintDependencyGraph {
+// CHECK-NEXT:      { %arg1[1], %arg3, %arg5 }
+// CHECK-NEXT:  }
+
+// -----
+
+!Array = !array.type<2 x !felt.type>
+module attributes {llzk.lang} {
+  function.def @readSecond(%array: !Array) -> !felt.type {
+    %one = arith.constant 1 : index
+    %value = array.read %array[%one] : !Array, !felt.type
+    function.return %value : !felt.type
+  }
+
+  struct.def @HelperRead {
+    function.def @compute(%rooted: !Array, %first: !felt.type, %second: !felt.type,
+        %flag: i1, %expected: !felt.type) -> !struct.type<@HelperRead> {
+      %self = struct.new : !struct.type<@HelperRead>
+      function.return %self : !struct.type<@HelperRead>
+    }
+
+    function.def @constrain(%self: !struct.type<@HelperRead>, %rooted: !Array, %first: !felt.type, %second: !felt.type,
+        %flag: i1, %expected: !felt.type) {
+      %mixed = scf.if %flag -> (!Array) {
+        scf.yield %rooted : !Array
+      } else {
+        %initialized = array.new %first, %second : !Array
+        scf.yield %initialized : !Array
+      }
+      %value = function.call @readSecond(%mixed) : (!Array) -> !felt.type
+      constrain.eq %value, %expected : !felt.type
+      function.return
+    }
+  }
+}
+
+// CHECK-LABEL: @HelperRead ConstraintDependencyGraph {
+// CHECK-NEXT:      { %arg1[1], %arg3, %arg5 }
+// CHECK-NEXT:  }
+
+// -----
+
+!Item = !pod.type<[@value: !felt.type]>
+!Items = !array.type<2 x !Item>
+module attributes {llzk.lang} {
+  struct.def @Child {
+    function.def @compute(%items: !Items, %expected: !felt.type) -> !struct.type<@Child> {
+      %self = struct.new : !struct.type<@Child>
+      function.return %self : !struct.type<@Child>
+    }
+
+    function.def @constrain(%self: !struct.type<@Child>, %items: !Items, %expected: !felt.type) {
+      %one = arith.constant 1 : index
+      %item = array.read %items[%one] : !Items, !Item
+      %value = pod.read %item[@value] : !Item, !felt.type
+      constrain.eq %value, %expected : !felt.type
+      function.return
+    }
+  }
+
+  struct.def @Parent {
+    struct.member @child : !struct.type<@Child>
+
+    function.def @compute(%rooted: !Items, %first: !Item, %second: !Item,
+        %flag: i1, %expected: !felt.type) -> !struct.type<@Parent> {
+      %self = struct.new : !struct.type<@Parent>
+      function.return %self : !struct.type<@Parent>
+    }
+
+    function.def @constrain(%self: !struct.type<@Parent>, %rooted: !Items, %first: !Item, %second: !Item,
+        %flag: i1, %expected: !felt.type) {
+      %mixed = scf.if %flag -> (!Items) {
+        %initialized = array.new %first, %second : !Items
+        scf.yield %initialized : !Items
+      } else {
+        scf.yield %rooted : !Items
+      }
+      %child = struct.readm %self[@child] : !struct.type<@Parent>, !struct.type<@Child>
+      function.call @Child::@constrain(%child, %mixed, %expected) : (!struct.type<@Child>, !Items, !felt.type) -> ()
+      function.return
+    }
+  }
+}
+
+// CHECK-LABEL: @Child ConstraintDependencyGraph {
+// CHECK-NEXT:      { %arg1[1].value, %arg2 }
+// CHECK-NEXT:  }
+// INTER-LABEL: @Parent ConstraintDependencyGraph {
+// INTER-NEXT:      { %arg1[1].value, %arg3.value, %arg5 }
+// INTER-NEXT:  }
+// INTRA-LABEL: @Parent ConstraintDependencyGraph { }

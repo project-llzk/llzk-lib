@@ -1,0 +1,64 @@
+// RUN: llzk-opt -verify-diagnostics -llzk-print-interval-analysis="field=babybear print-ssa-intervals" %s -o /dev/null 2>&1 | FileCheck %s --match-full-lines
+
+!M = !array.type<2,1 x !felt.type>
+!R = !array.type<1 x !felt.type>
+module attributes {llzk.lang} {
+  struct.def @ForwardedArrayInsert {
+    function.def @product(%condition: i1) -> !struct.type<@ForwardedArrayInsert> {
+      %self = struct.new : !struct.type<@ForwardedArrayInsert>
+      %zero = arith.constant 0 : index
+      %one = arith.constant 1 : index
+      %five = felt.const 5
+      %seven = felt.const 7
+      %nine = felt.const 9
+      %matrix = array.new %five, %seven : !M
+      %row = array.new %nine : !R
+
+      // Both insert operands are forwarded. The result and original matrix share the write.
+      %dst, %src = scf.execute_region -> (!M, !R) {
+        scf.yield %matrix, %row : !M, !R
+      }
+      array.insert %dst[%zero] = %src : !M, !R
+      %throughResult = array.read %dst[%zero, %zero] : !M, !felt.type
+      %throughOriginal = array.read %matrix[%zero, %zero] : !M, !felt.type
+      %disjoint = array.read %dst[%one, %zero] : !M, !felt.type
+
+      // A shared exit can forward either allocation. The unselected one keeps its prior value.
+      %other = array.new %seven, %seven : !M
+      %empty = array.new : !M
+      %selected = scf.execute_region -> !M {
+        // expected-warning @+1 {{unhandled operation, analysis may be incomplete}}
+        cf.cond_br %condition, ^exit(%other : !M), ^exit(%empty : !M)
+      ^exit(%arg: !M):
+        scf.yield %arg : !M
+      }
+      array.insert %selected[%zero] = %src : !M, !R
+      %maybeWritten = array.read %other[%zero, %zero] : !M, !felt.type
+      %maybeUnknown = array.read %empty[%zero, %zero] : !M, !felt.type
+      %throughSelection = array.read %selected[%zero, %zero] : !M, !felt.type
+
+      // A backedge can carry a view of the block argument whose roots are being resolved.
+      %cycled = scf.execute_region -> !M {
+        // expected-warning @+1 {{unhandled operation, analysis may be incomplete}}
+        cf.br ^loop(%empty : !M)
+      ^loop(%current: !M):
+        %view = array.extract %current[] : !M
+        // expected-warning @+1 {{unhandled operation, analysis may be incomplete}}
+        cf.cond_br %condition, ^loop(%view : !M), ^done
+      ^done:
+        scf.yield %current : !M
+      }
+      %unwritten = array.read %cycled[%one, %zero] : !M, !felt.type
+      function.return %self : !struct.type<@ForwardedArrayInsert>
+    }
+  }
+}
+
+// CHECK-LABEL: @ForwardedArrayInsert SSAIntervals {
+// CHECK:          %[[VAL_6:[0-9a-zA-Z_.-]+]] [array.read] in TypeA:[ 5, 9 ]
+// CHECK-NEXT:          %[[VAL_7:[0-9a-zA-Z_.-]+]] [array.read] in TypeA:[ 5, 9 ]
+// CHECK-NEXT:          %[[VAL_8:[0-9a-zA-Z_.-]+]] [array.read] in Degenerate(7)
+// CHECK-NEXT:          %[[VAL_9:[0-9a-zA-Z_.-]+]] [array.read] in TypeA:[ 7, 9 ]
+// CHECK-NEXT:          %[[VAL_10:[0-9a-zA-Z_.-]+]] [array.read] in Entire
+// CHECK-NEXT:          %[[VAL_11:[0-9a-zA-Z_.-]+]] [array.read] in TypeA:[ 7, 9 ]
+// CHECK-NEXT:          %[[VAL_12:[0-9a-zA-Z_.-]+]] [array.read] in Entire

@@ -14,10 +14,10 @@ module attributes {llzk.lang, llzk.main = !struct.type<@Caller::@Main<[7]>>} {
     }
   }
   poly.template @Caller {
-    // expected-note@+1 {{parameter declared here}}
+    // expected-note@+1 {{This parameter restriction must be '!poly.tvar<@Value>' or omitted.}}
     poly.param @Value : index
     struct.def @Main {
-      // expected-error@+1 {{type variable '!poly.tvar<@Value>' cannot reference parameter "@Value" with value type 'index'}}
+      // expected-error@+1 {{'!poly.tvar<@Value>' cannot reference parameter "@Value" with type other than '!poly.tvar<@Value>'}}
       struct.member @child : !struct.type<@Target::@Child<[!poly.tvar<@Value>]>>
       function.def @compute() -> !struct.type<@Caller::@Main<[@Value]>> {
         %self = struct.new : !struct.type<@Caller::@Main<[@Value]>>
@@ -46,10 +46,10 @@ module attributes {llzk.lang, llzk.main = !struct.type<@Caller::@Main<[#felt<con
     }
   }
   poly.template @Caller {
-    // expected-note@+1 {{parameter declared here}}
+    // expected-note@+1 {{This parameter restriction must be '!poly.tvar<@Value>' or omitted.}}
     poly.param @Value : !felt.type<"babybear">
     struct.def @Main {
-      // expected-error@+1 {{type variable '!poly.tvar<@Value>' cannot reference parameter "@Value" with value type '!felt.type<"babybear">'}}
+      // expected-error@+1 {{'!poly.tvar<@Value>' cannot reference parameter "@Value" with type other than '!poly.tvar<@Value>'}}
       struct.member @child : !struct.type<@Target::@Child<[!pod.type<[@value: !poly.tvar<@Value>]>]>>
       function.def @compute() -> !struct.type<@Caller::@Main<[@Value]>> {
         %self = struct.new : !struct.type<@Caller::@Main<[@Value]>>

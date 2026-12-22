@@ -54,12 +54,26 @@ def FuncDefOp
     external references must use function arguments (which are passed by value)
     or reference external members or globals by symbol name.
 
+    Array and POD arguments have independent mutable storage, recursively copying
+    their array/POD contents. Writing an element or record in the callee does not
+    modify the caller's aggregate. Returned arrays and PODs likewise have
+    independent storage, even when returning an argument or an array slice.
+    `struct.type` values are identity-bearing component handles: copying a handle,
+    including one inside an array or POD, preserves the referenced component's
+    identity. Writes to that component's members remain visible through every
+    copy of the handle.
+
     Functions appearing within a `struct.def` have specific semantics and must
     be named `compute`, `constrain`, or `product`. Functions appearing at the
     module level (i.e. not within a `struct.def`) have no name restrictions and
     their body may be elided to denote an external function declaration.
 
     Modules and `struct.def` ops are not allowed to be nested within functions.
+
+    Functions may carry the unit attribute `function.deterministic` to promise
+    that repeated calls with the same arguments return the same results. This
+    also applies to external declarations and struct functions. The attribute
+    does not imply absence of side effects.
 
     Function arguments may carry an optional `function.arg_name` attribute to
     preserve the source-level argument name independently from the printed SSA
@@ -155,6 +169,12 @@ def FuncDefOp
     /// asserts that the attributes of the current function and dest are
     /// compatible.
     void cloneInto(FuncDefOp dest, ::mlir::IRMapping &mapper);
+
+    /// Return `true` iff the function has the `function.deterministic` annotation.
+    bool hasDeterministicAttr();
+
+    /// Add or remove the `function.deterministic` unit attribute.
+    void setDeterministicAttr(bool newValue = true);
 
     /// Return `true` iff the function def has the `allow_constraint` attribute.
     inline bool hasAllowConstraintAttr() {

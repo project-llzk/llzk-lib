@@ -9,26 +9,30 @@
 
 #include "llzk/Analysis/ConstraintDependencyGraph.h"
 
+#include "llzk/Analysis/AnalysisUtil.h"
+#include "llzk/Analysis/SourceRefAnalysis.h"
 #include "llzk/Analysis/SourceRefLattice.h"
 #include "llzk/Dialect/Array/IR/Ops.h"
+#include "llzk/Dialect/Array/Util/ArrayTypeHelper.h"
 #include "llzk/Dialect/Constrain/IR/Ops.h"
 #include "llzk/Dialect/Function/IR/Ops.h"
 #include "llzk/Dialect/POD/IR/Ops.h"
-#include "llzk/Util/Hash.h"
+#include "llzk/Dialect/Struct/IR/Ops.h"
+#include "llzk/Util/Compare.h"
+#include "llzk/Util/ErrorHelper.h"
 #include "llzk/Util/SymbolHelper.h"
-#include "llzk/Util/TypeHelper.h"
 
-#include <mlir/Analysis/DataFlow/DeadCodeAnalysis.h>
-#include <mlir/Analysis/DataFlow/DenseAnalysis.h>
+#include <mlir/Dialect/Utils/IndexingUtils.h>
 #include <mlir/IR/Value.h>
 
 #include <llvm/ADT/STLExtras.h>
-#include <llvm/Support/Debug.h>
+#include <llvm/ADT/SetVector.h>
+#include <llvm/ADT/SmallBitVector.h>
+#include <llvm/Support/raw_ostream.h>
 
-#include <numeric>
-#include <unordered_set>
-
-#define DEBUG_TYPE "llzk-cdg"
+#include <map>
+#include <set>
+#include <unordered_map>
 
 using namespace mlir;
 
@@ -40,292 +44,406 @@ using namespace constrain;
 using namespace function;
 using namespace pod;
 
-/* SourceRefAnalysis */
+namespace {
 
-const SourceRefAnalysis::Lattice *SourceRefAnalysis::getLattice(DataFlowSolver &solver, Value val) {
-  return solver.lookupState<Lattice>(val);
+/// Return whether an operation executes in its function's entry block.
+/// Liveness alone does not make operations in other blocks or nested regions unconditional.
+static bool isInFunctionEntryBlock(Operation *op) {
+  auto fn = llvm::dyn_cast<FuncDefOp>(op->getParentOp());
+  return fn && op->getBlock() == &fn.getBody().front();
 }
 
-SourceRefLatticeValue SourceRefAnalysis::getValueState(DataFlowSolver &solver, Value val) {
-  if (const auto *state = getLattice(solver, val)) {
-    return state->getValue();
+/// Return the aggregate selected by a storage read.
+static Value getReadBase(Value value) {
+  if (auto read = value.getDefiningOp<MemberReadOp>()) {
+    return read.getComponent();
   }
-  return SourceRefLattice::getDefaultValue(val);
+  if (auto read = value.getDefiningOp<ReadArrayOp>()) {
+    return read.getArrRef();
+  }
+  if (auto read = value.getDefiningOp<ReadPodOp>()) {
+    return read.getPodRef();
+  }
+  return {};
 }
 
-mlir::FailureOr<SourceRefLatticeValue>
-SourceRefAnalysis::getWriteTargetState(DataFlowSolver &solver, Operation *op) {
-  llvm::SmallDenseMap<Value, SourceRefLatticeValue, 4> operandVals;
-  for (Value operand : op->getOperands()) {
-    operandVals[operand] = getValueState(solver, operand);
+/// A concrete storage reference can identify an aggregate or one of its subobjects.
+static bool isExactStorageReference(const SourceRef &ref) {
+  return ref.isRooted() && llvm::none_of(ref.getPath(), [](const SourceRefIndex &index) {
+    return index.isIndexRange();
+  });
+}
+
+/// A call operand preserves identity when its reads select the source from its own SSA root.
+static bool preservesSourceIdentity(Value operand, const SourceRefLatticeValue &state) {
+  if (!state.isSingleValue() || !isExactStorageReference(state.getSingleValue())) {
+    return false;
+  }
+  while (Value base = getReadBase(operand)) {
+    operand = base;
+  }
+  return operand == *state.getSingleValue().getRoot();
+}
+
+/// Extract array selections in the dimension order used by SourceRef::narrowRanges.
+static SmallVector<SourceRefIndex> getReferenceArrayIndices(const SourceRef &ref) {
+  SmallVector<SourceRefIndex> indices;
+  llvm::copy_if(ref.getPath(), std::back_inserter(indices), [](const SourceRefIndex &index) {
+    return index.isIndex() || index.isIndexRange();
+  });
+  return indices;
+}
+
+static bool hasIndexRange(const SourceRef &ref) {
+  return llvm::any_of(ref.getPath(), [](const SourceRefIndex &i) { return i.isIndexRange(); });
+}
+
+/// Match a descendant's prefix by overlap, allowing concrete indices inside queried ranges.
+static bool hasOverlappingPrefix(const SourceRef &candidate, const SourceRef &prefix) {
+  auto ancestor = FailureOr<SourceRef>(candidate);
+  while (succeeded(ancestor) && ancestor->getPath().size() > prefix.getPath().size()) {
+    ancestor = ancestor->getParentPrefix();
+  }
+  return succeeded(ancestor) && ancestor->overlaps(prefix);
+}
+
+/// Whether every location selected by inner is part of outer, including nested subobjects.
+static bool containsSelection(const SourceRef &outer, const SourceRef &inner) {
+  if (!hasOverlappingPrefix(inner, outer)) {
+    return false;
   }
 
-  SymbolTableCollection tables;
-  if (auto memberRefOp = llvm::dyn_cast<MemberRefOpInterface>(op)) {
-    if (!memberRefOp.isRead()) {
-      auto memberOpRes = memberRefOp.getMemberDefOp(tables);
-      ensure(succeeded(memberOpRes), "could not find member write");
-      auto componentIt = operandVals.find(memberRefOp.getComponent());
-      ensure(componentIt != operandVals.end(), "missing component lattice for member write");
-      auto memberValsRes = componentIt->second.referenceMember(memberOpRes.value());
-      ensure(succeeded(memberValsRes), "could not create SourceRef child for member write");
-      return memberValsRes->first;
+  // A matching member or concrete index is fully contained. For a ranged component,
+  // an overlap only proves containment if it covers the entire inner range.
+  return llvm::all_of(llvm::zip(outer.getPath(), inner.getPath()), [](const auto &indices) {
+    const auto &[outerIndex, innerIndex] = indices;
+    if (!innerIndex.isIndexRange()) {
+      return true;
+    }
+    auto [low, high] = innerIndex.getIndexRange();
+    if (!innerIndex.hasUnboundedUpperBound() && high == low + 1) {
+      return true;
+    }
+    return outerIndex.intersect(innerIndex) == innerIndex;
+  });
+}
+
+/// Uses that observe an array's contents or shape directly.
+static bool isReadOnlyArrayUse(Operation *user) {
+  return isa<ReadArrayOp, ArrayLengthOp, EmitEqualityOp, EmitContainmentOp>(user);
+}
+
+/// Extracts and calls copy their array operands.
+static bool keepsArrayInitializers(Operation *user) {
+  return isReadOnlyArrayUse(user) || isa<ExtractArrayOp, CallOp>(user);
+}
+
+/// Return the read-only initializer elements selected by an array or a constant-index extract.
+static ValueRange getReadOnlyArrayInitializers(TypedValue<ArrayType> operand) {
+  auto selectedType = operand.getType();
+  if (!selectedType.hasStaticShape()) {
+    return {};
+  }
+  int64_t offset = 0;
+  while (auto extract = operand.getDefiningOp<ExtractArrayOp>()) {
+    auto access = llvm::cast<ArrayAccessOpInterface>(extract.getOperation());
+    auto prefix = access.indexOperandsToAttributeArray();
+    if (!prefix || !llvm::all_of(operand.getUsers(), keepsArrayInitializers)) {
+      return {};
+    }
+    auto strides = mlir::computeStrides(access.getArrRefType().getShape());
+    for (auto [index, stride] : llvm::zip(prefix.getAsRange<IntegerAttr>(), strides)) {
+      offset += index.getInt() * stride;
+    }
+    operand = extract.getArrRef();
+  }
+  auto array = operand.getDefiningOp<CreateArrayOp>();
+  if (!array || array.getElements().empty() ||
+      !llvm::all_of(operand.getUsers(), keepsArrayInitializers)) {
+    return {};
+  }
+  return array.getElements().slice(
+      checkedCast<size_t>(offset), checkedCast<size_t>(selectedType.getNumElements())
+  );
+}
+
+/// Resolve a constant index or an array initialized entirely with the candidate literal.
+static Value getReadOnlyInitializer(ReadArrayOp read, Value literal) {
+  auto array = read.getArrRef();
+  auto elements = getReadOnlyArrayInitializers(array);
+  if (elements.empty()) {
+    return {};
+  }
+  auto indices = llvm::to_vector(read.getIndices());
+  auto index = ArrayIndexGen::from(array.getType()).linearize(ArrayRef<Value>(indices));
+  if (index) {
+    return elements[checkedCast<size_t>(*index)];
+  }
+  if (literal && elements.front() == literal && llvm::all_equal(elements)) {
+    return literal;
+  }
+  return {};
+}
+
+/// Return the literal or storage location named by an operand. A calculation may have a
+/// single source too (for example x + x), so trace only direct reads back to that source.
+static std::optional<SourceRef> getDirectReference(DataFlowSolver &solver, Value value) {
+  auto state = SourceRefAnalysis::getValueState(solver, value);
+  if (!state.isSingleValue()) {
+    return std::nullopt;
+  }
+  const SourceRef &ref = state.getSingleValue();
+  Value root = ref.isConstant() ? *ref.getConstant() : *ref.getRoot();
+  while (value != root) {
+    auto *read = value.getDefiningOp();
+    if (auto arrayRead = llvm::dyn_cast_if_present<ReadArrayOp>(read)) {
+      if (Value initializer =
+              getReadOnlyInitializer(arrayRead, ref.isConstantInt() ? root : Value())) {
+        value = initializer;
+        continue;
+      }
+    }
+    if (!llvm::isa_and_present<MemberReadOp, ReadPodOp, ReadArrayOp, ExtractArrayOp>(read)) {
+      return std::nullopt;
+    }
+    value = read->getOperand(0);
+  }
+  return ref;
+}
+
+/// Prove correspondence only for single-source reads of the same SSA indices. Matching ranges
+/// alone do not prove correspondence: independent loop variables can have identical bounds.
+static bool haveCorrespondingArrayIndices(Operation *emitOp, DataFlowSolver &solver) {
+  if (!llvm::isa<EmitEqualityOp>(emitOp) || emitOp->getNumOperands() != 2) {
+    return false;
+  }
+  auto lhs = emitOp->getOperand(0).getDefiningOp<ReadArrayOp>();
+  auto rhs = emitOp->getOperand(1).getDefiningOp<ReadArrayOp>();
+  if (!lhs || !rhs || !llvm::equal(lhs.getIndices(), rhs.getIndices())) {
+    return false;
+  }
+  for (ReadArrayOp read : {lhs, rhs}) {
+    auto value = SourceRefAnalysis::getValueState(solver, read.getResult());
+    if (!value.isSingleValue()) {
+      return false;
+    }
+    auto indices = getArrayAccessIndices(read, [&solver](Value index) {
+      return SourceRefAnalysis::getValueState(solver, index).getConstantValue();
+    }, getStaticLoopIndexRange);
+    if (!llvm::equal(indices, getReferenceArrayIndices(value.getSingleValue()))) {
+      return false;
     }
   }
+  return true;
+}
 
-  if (auto podAccessOp = llvm::dyn_cast<PodAccessOpInterface>(op)) {
-    if (!podAccessOp.isRead()) {
-      auto podIt = operandVals.find(podAccessOp.getPodRef());
-      ensure(podIt != operandVals.end(), "missing pod lattice for pod write");
-      auto podValsRes = podIt->second.referencePodRecord(podAccessOp.getRecordNameAttr());
-      ensure(succeeded(podValsRes), "could not create SourceRef child for pod write");
-      return podValsRes->first;
+/// A path through child-internal signals, with the endpoint selections it connects.
+struct DependencyPath {
+  SourceRef source, target;
+  bool elementwise;
+
+  auto operator<=>(const DependencyPath &) const = default;
+
+  /// Append an edge whose source overlaps the current target. Only a proven elementwise
+  /// relationship can carry the selection across either side of the join.
+  std::optional<DependencyPath>
+  extend(const SourceRef &nextSource, const SourceRef &nextTarget, bool nextElementwise) const {
+    auto to = nextElementwise ? nextTarget.intersectElementwiseIndices(nextSource, target)
+                              : std::optional(nextTarget);
+    if (!to) {
+      return std::nullopt;
     }
+    auto from = elementwise
+                    ? source.intersectElementwiseIndices(target, nextElementwise ? *to : nextSource)
+                    : std::optional(source);
+    if (!from) {
+      return std::nullopt;
+    }
+    if (elementwise && nextElementwise) {
+      // The surviving source indices are a subset of the target indices. Apply its tighter bound.
+      to = to->intersectElementwiseIndices(nextSource, *from);
+    }
+    return DependencyPath {std::move(*from), std::move(*to), elementwise && nextElementwise};
   }
+};
 
-  if (auto arrayAccessOp = llvm::dyn_cast<ArrayAccessOpInterface>(op)) {
-    if (llvm::isa<WriteArrayOp, InsertArrayOp>(arrayAccessOp)) {
-      auto array = arrayAccessOp.getArrRef();
-      auto it = operandVals.find(array);
-      ensure(it != operandVals.end(), "improperly constructed operandVals map");
-      const auto &currVals = it->second;
+} // namespace
 
-      std::vector<SourceRefIndex> indices;
-      for (auto [i, idxOperand] : llvm::enumerate(arrayAccessOp.getIndices())) {
-        auto idxIt = operandVals.find(idxOperand);
-        ensure(idxIt != operandVals.end(), "improperly constructed operandVals map");
-        const auto &idxVals = idxIt->second;
+//===----------------------------------------------------------------------===//
+// ConstraintDependencyGraph
+//===----------------------------------------------------------------------===//
 
-        auto constantIndex = idxVals.getConstantValue();
-        if (succeeded(constantIndex)) {
-          indices.emplace_back(*constantIndex);
-        } else {
-          ArrayType arrayType = array.getType();
-          assert(i <= std::numeric_limits<unsigned>::max() && "index too large");
-          indices.push_back(
-              SourceRefIndex::forArrayDimension(arrayType.getDimSize(static_cast<unsigned>(i)))
-          );
+/// Index paths by storage root and successive members or array selections. Concrete array
+/// coordinates are ordered so a slice visits only the concrete children in its interval.
+struct ConstraintDependencyGraph::QuerySourceIndex {
+  struct Node {
+    struct RangeEntry {
+      const SourceRefIndex *range;
+      const Node *child;
+      const SourceRefIndex *maxEnd;
+    };
+    SmallVector<SourceRef, 1> sources;
+    std::map<llvm::DynamicAPInt, Node> elements;
+    std::unordered_map<SourceRefIndex, Node, SourceRefIndex::Hash> fieldsAndRanges;
+    SmallVector<RangeEntry, 0> ranges;
+
+    /// Each middle entry records the furthest upper bound in its subtree.
+    static const SourceRefIndex &indexRanges(MutableArrayRef<RangeEntry> subtree) {
+      size_t middle = subtree.size() / 2;
+      auto &entry = subtree[middle];
+      entry.maxEnd = entry.range;
+      for (auto branch : {subtree.take_front(middle), subtree.drop_front(middle + 1)}) {
+        if (branch.empty()) {
+          continue;
+        }
+        const SourceRefIndex &other = indexRanges(branch);
+        if (!entry.maxEnd->hasUnboundedUpperBound() &&
+            (other.hasUnboundedUpperBound() ||
+             entry.maxEnd->getIndexRange().second < other.getIndexRange().second)) {
+          entry.maxEnd = &other;
         }
       }
-
-      auto newValsRes = currVals.extract(indices);
-      ensure(succeeded(newValsRes), "could not create SourceRef child for array access");
-      auto [newVals, _] = *newValsRes;
-      if (llvm::isa<WriteArrayOp>(arrayAccessOp)) {
-        ensure(newVals.isScalar(), "array write must produce a scalar value");
-      }
-      return newVals;
+      return *entry.maxEnd;
     }
-  }
 
-  return mlir::failure();
-}
+    void finalize() {
+      for (auto &[_, child] : elements) {
+        child.finalize();
+      }
+      for (auto &[index, child] : fieldsAndRanges) {
+        child.finalize();
+        if (fieldsAndRanges.size() > 1 && index.isNonEmptyRange()) {
+          ranges.push_back({&index, &child, nullptr});
+        }
+      }
+      if (!ranges.empty()) {
+        llvm::sort(ranges, [](const RangeEntry &lhs, const RangeEntry &rhs) {
+          return lhs.range->getIndexRange().first < rhs.range->getIndexRange().first;
+        });
+        indexRanges(ranges);
+      }
+    }
 
-void SourceRefAnalysis::setToEntryState(Lattice *lattice) {
-  if (Value value = lattice->getAnchor()) {
-    if (auto arg = llvm::dyn_cast<BlockArgument>(value)) {
-      Operation *parent = arg.getOwner()->getParentOp();
-      if (llvm::isa_and_present<RegionBranchOpInterface>(parent) &&
-          llvm::isa<ArrayType, StructType, PodType>(value.getType())) {
-        // Region-branch arguments are aliases of their incoming aggregate storage. Giving them a
-        // fresh root would make loop-carried writes unstable and would discard that identity.
-        (void)lattice->setValue(SourceRefLatticeValue());
+    /// Prune subtrees ending before the selection or starting beyond it.
+    static void visitRanges(
+        ArrayRef<RangeEntry> subtree, const SourceRefIndex &query, const llvm::DynamicAPInt &low,
+        llvm::function_ref<void(const Node &)> visitChild
+    ) {
+      if (subtree.empty()) {
         return;
       }
+      size_t middle = subtree.size() / 2;
+      const auto &entry = subtree[middle];
+      const auto first = subtree.front().range->getIndexRange().first;
+      if ((!entry.maxEnd->hasUnboundedUpperBound() &&
+           entry.maxEnd->getIndexRange().second <= low) ||
+          (query.isIndex()
+               ? first > low
+               : !query.hasUnboundedUpperBound() && first >= query.getIndexRange().second)) {
+        return;
+      }
+      if (entry.range->overlaps(query)) {
+        visitChild(*entry.child);
+      }
+      visitRanges(subtree.take_front(middle), query, low, visitChild);
+      visitRanges(subtree.drop_front(middle + 1), query, low, visitChild);
     }
-    (void)lattice->setValue(SourceRefLattice::getDefaultValue(value));
+
+    void visit(
+        ArrayRef<SourceRefIndex> path, bool includeDescendants,
+        llvm::function_ref<void(const SourceRef &)> fn
+    ) const {
+      if (path.empty()) {
+        llvm::for_each(sources, fn);
+        if (includeDescendants) {
+          for (const auto &[_, child] : elements) {
+            child.visit({}, true, fn);
+          }
+          for (const auto &[_, child] : fieldsAndRanges) {
+            child.visit({}, true, fn);
+          }
+        }
+        return;
+      }
+
+      const auto &index = path.front();
+      auto visitChild = [&](const Node &child) {
+        child.visit(path.drop_front(), includeDescendants, fn);
+      };
+      if (!index.isIndex() && !index.isIndexRange()) {
+        if (auto it = fieldsAndRanges.find(index); it != fieldsAndRanges.end()) {
+          visitChild(it->second);
+        }
+        return;
+      }
+      if (index.isIndex()) {
+        if (auto it = elements.find(index.getIndex()); it != elements.end()) {
+          visitChild(it->second);
+        }
+      } else {
+        if (!index.isNonEmptyRange()) {
+          return;
+        }
+        auto [low, high] = index.getIndexRange();
+        for (auto it = elements.lower_bound(low);
+             it != elements.end() && (index.hasUnboundedUpperBound() || it->first < high); ++it) {
+          visitChild(it->second);
+        }
+      }
+      if (fieldsAndRanges.size() == 1) {
+        const auto &[candidate, child] = *fieldsAndRanges.begin();
+        if (candidate.overlaps(index)) {
+          visitChild(child);
+        }
+      } else if (!ranges.empty()) {
+        visitRanges(
+            ranges, index, index.isIndex() ? index.getIndex() : index.getIndexRange().first,
+            visitChild
+        );
+      }
+    }
+  };
+  DenseMap<llvm::PointerUnion<Value, Operation *>, Node> roots;
+
+  void insert(const SourceRef &source) {
+    Node *node = &roots[source.getOverlapRoot()];
+    for (const SourceRefIndex &index : source.getPath()) {
+      node = index.isIndex() ? &node->elements[index.getIndex()] : &node->fieldsAndRanges[index];
+    }
+    node->sources.push_back(source);
   }
+};
+
+void ConstraintDependencyGraph::buildQueryIndex() {
+  finalizeDependencyGroups();
+  auto index = std::make_shared<QuerySourceIndex>();
+  for (const auto &[source, _] : dependencyEdges) {
+    index->insert(source);
+  }
+  for (const auto &[source, constants] : constantSets) {
+    if (!constants.empty() && !dependencyEdges.contains(source)) {
+      index->insert(source);
+    }
+  }
+  for (auto &[_, root] : index->roots) {
+    root.finalize();
+  }
+  queryIndex = std::move(index);
 }
 
-LogicalResult SourceRefAnalysis::visitOperation(
-    Operation *op, ArrayRef<const Lattice *> operands, ArrayRef<Lattice *> results
-) {
-  LLVM_DEBUG(llvm::dbgs() << "SourceRefAnalysis::visitOperation: " << *op << '\n');
-
-  DenseMap<Value, const Lattice *> operandVals;
-  for (auto [operand, lattice] : llvm::zip(op->getOperands(), operands)) {
-    operandVals[operand] = lattice;
-  }
-
-  if (auto memberRefOp = llvm::dyn_cast<MemberRefOpInterface>(op)) {
-    auto memberOpRes = memberRefOp.getMemberDefOp(tables);
-    ensure(succeeded(memberOpRes), "could not find member read");
-    auto memberValsRes =
-        operandVals.at(memberRefOp.getComponent())->getValue().referenceMember(memberOpRes.value());
-    ensure(succeeded(memberValsRes), "could not create SourceRef child for member reference");
-    if (memberRefOp.isRead()) {
-      auto [memberVals, _] = *memberValsRes;
-      propagateIfChanged(results.front(), results.front()->setValue(memberVals));
-    }
-    return success();
-  }
-
-  if (auto podAccessOp = llvm::dyn_cast<PodAccessOpInterface>(op)) {
-    auto podValsRes = operandVals.at(podAccessOp.getPodRef())
-                          ->getValue()
-                          .referencePodRecord(podAccessOp.getRecordNameAttr());
-    ensure(succeeded(podValsRes), "could not create SourceRef child for pod reference");
-    if (podAccessOp.isRead()) {
-      auto [podVals, _] = *podValsRes;
-      propagateIfChanged(results.front(), results.front()->setValue(podVals));
-    }
-    return success();
-  }
-
-  if (auto arrayAccessOp = llvm::dyn_cast<ArrayAccessOpInterface>(op)) {
-    if (!results.empty()) {
-      auto newVals = arraySubdivisionOpUpdate(arrayAccessOp, operandVals);
-      propagateIfChanged(results.front(), results.front()->setValue(newVals));
-    }
-    return success();
-  }
-
-  if (auto createArray = llvm::dyn_cast<CreateArrayOp>(op)) {
-    auto createArrayRes = createArray.getResult();
-    const auto &elements = createArray.getElements();
-    if (elements.empty()) {
-      propagateIfChanged(
-          results.front(),
-          results.front()->setValue(SourceRef(llvm::cast<OpResult>(createArrayRes)))
-      );
-      return success();
-    }
-
-    SourceRefLatticeValue newArrayVal(createArray.getType().getShape());
-    for (auto [i, element] : llvm::enumerate(elements)) {
-      (void)newArrayVal.getElemFlatIdx(i).setValue(operandVals.at(element)->getValue());
-    }
-    propagateIfChanged(results.front(), results.front()->setValue(newArrayVal));
-    return success();
-  }
-
-  if (auto newPod = llvm::dyn_cast<NewPodOp>(op)) {
-    auto newPodValue = SourceRefLattice::getDefaultValue(newPod.getResult());
-    propagateIfChanged(results.front(), results.front()->setValue(newPodValue));
-    return success();
-  }
-
-  if (auto structNewOp = llvm::dyn_cast<CreateStructOp>(op)) {
-    auto newStructValue = SourceRefLattice::getDefaultValue(structNewOp.getResult());
-    propagateIfChanged(results.front(), results.front()->setValue(newStructValue));
-    return success();
-  }
-
-  auto updated = fallbackOpUpdate(op, operandVals, results);
-  for (Lattice *result : results) {
-    propagateIfChanged(result, updated);
-  }
-  return success();
-}
-
-void SourceRefAnalysis::visitExternalCall(
-    CallOpInterface call, ArrayRef<const Lattice *> operandLattices,
-    ArrayRef<Lattice *> resultLattices
-) {
-  auto callable = dyn_cast_if_present<CallableOpInterface>(call.resolveCallable());
-  if (!callable || !callable.getCallableRegion()) {
-    // Call is truly external
-    for (auto [result, lattice] : llvm::zip(call->getResults(), resultLattices)) {
-      auto resultRef = SourceRefLattice::getSourceRef(result);
-      ensure(succeeded(resultRef), "could not create external call SourceRef");
-      propagateIfChanged(lattice, lattice->setValue(*resultRef));
-    }
-    return;
-  }
-  if (resultLattices.empty()) {
-    // `verif.include` and other no-result call-like ops still need to be
-    // treated as valid callable edges, but there are no results to
-    // translate back to the caller.
-    return;
-  }
-  // Call is to a defined function with a body, but it's treated as external so we
-  // can translate the results based on the arguments.
-  auto funcOpRes = resolveCallable<FuncDefOp>(tables, call);
-  ensure(succeeded(funcOpRes), "could not lookup called function");
-  auto funcOp = funcOpRes->get();
-
-  const auto *predecessors = getOrCreateFor<mlir::dataflow::PredecessorState>(
-      getProgramPointAfter(call), getProgramPointAfter(call)
-  );
-  // If not all return sites are known, then conservatively assume we can't
-  // reason about the data-flow.
-  if (!predecessors->allPredecessorsKnown()) {
-    setAllToEntryStates(resultLattices);
-    return;
-  }
-  const auto returnSites = predecessors->getKnownPredecessors();
-
-  std::unordered_map<SourceRef, SourceRefLatticeValue, SourceRef::Hash> translation;
-  for (auto [arg, lattice] : llvm::zip_equal(funcOp.getArguments(), operandLattices)) {
-    translation[SourceRef(arg)] = lattice->getValue();
-  }
-
-  for (auto [result, resultLattice] : llvm::zip(call->getResults(), resultLattices)) {
-    SourceRefLatticeValue combined;
-    unsigned resultNum = result.getResultNumber();
-    for (Operation *returnSite : returnSites) {
-      auto retVal = static_cast<const Lattice *>(getLatticeElementFor(
-                                                     getProgramPointAfter(call.getOperation()),
-                                                     returnSite->getOperand(resultNum)
-                                                 ))
-                        ->getValue();
-      auto [translatedVal, _] = retVal.translate(translation);
-      (void)combined.update(translatedVal);
-    }
-    propagateIfChanged(resultLattice, resultLattice->setValue(combined));
+void ConstraintDependencyGraph::forEachQuerySource(
+    const SourceRef &selection, bool includeDescendants,
+    llvm::function_ref<void(const SourceRef &)> visit
+) const {
+  assert(queryIndex && "constraint queries require a finalized graph");
+  if (auto it = queryIndex->roots.find(selection.getOverlapRoot()); it != queryIndex->roots.end()) {
+    it->second.visit(selection.getPath(), includeDescendants, [&](const SourceRef &candidate) {
+      if (candidate.getCallContext() == selection.getCallContext()) {
+        visit(candidate);
+      }
+    });
   }
 }
-
-ChangeResult SourceRefAnalysis::fallbackOpUpdate(
-    Operation *op, const OperandValues &operandVals, ArrayRef<Lattice *> results
-) {
-  auto updated = ChangeResult::NoChange;
-  for (auto [res, lattice] : llvm::zip(op->getResults(), results)) {
-    auto cur = SourceRefLattice::getDefaultValue(res);
-    for (const auto &[_, opVal] : operandVals) {
-      (void)cur.update(opVal->getValue());
-    }
-    updated |= lattice->setValue(cur);
-  }
-  return updated;
-}
-
-SourceRefLatticeValue SourceRefAnalysis::arraySubdivisionOpUpdate(
-    ArrayAccessOpInterface arrayAccessOp, const OperandValues &operandVals
-) {
-  auto array = arrayAccessOp.getArrRef();
-  auto it = operandVals.find(array);
-  ensure(it != operandVals.end(), "improperly constructed operandVals map");
-  const auto &currVals = it->second->getValue();
-
-  std::vector<SourceRefIndex> indices;
-  for (auto [i, idxOperand] : llvm::enumerate(arrayAccessOp.getIndices())) {
-    auto idxIt = operandVals.find(idxOperand);
-    ensure(idxIt != operandVals.end(), "improperly constructed operandVals map");
-    const auto &idxVals = idxIt->second->getValue();
-
-    auto constantIndex = idxVals.getConstantValue();
-    if (succeeded(constantIndex)) {
-      indices.emplace_back(*constantIndex);
-    } else {
-      ArrayType arrayType = array.getType();
-      assert(i <= std::numeric_limits<unsigned>::max() && "index too large");
-      indices.push_back(
-          SourceRefIndex::forArrayDimension(arrayType.getDimSize(static_cast<unsigned>(i)))
-      );
-    }
-  }
-
-  auto newValsRes = currVals.extract(indices);
-  ensure(succeeded(newValsRes), "could not create SourceRef child for array access");
-  auto [newVals, _] = *newValsRes;
-  if (llvm::isa<ReadArrayOp, WriteArrayOp>(arrayAccessOp)) {
-    ensure(newVals.isScalar(), "array read/write must produce a scalar value");
-  }
-  return newVals;
-}
-
-/* ConstraintDependencyGraph */
 
 FailureOr<ConstraintDependencyGraph> ConstraintDependencyGraph::compute(
     ModuleOp m, StructDefOp s, DataFlowSolver &solver, AnalysisManager &am,
@@ -333,8 +451,9 @@ FailureOr<ConstraintDependencyGraph> ConstraintDependencyGraph::compute(
 ) {
   ConstraintDependencyGraph cdg(m, s, ctx);
   if (cdg.computeConstraints(solver, am).failed()) {
-    return mlir::failure();
+    return failure();
   }
+  cdg.buildQueryIndex();
   return cdg;
 }
 
@@ -384,14 +503,13 @@ void ConstraintDependencyGraph::print(llvm::raw_ostream &os) const {
   os << "}\n";
 }
 
-mlir::LogicalResult ConstraintDependencyGraph::computeConstraints(
-    mlir::DataFlowSolver &solver, mlir::AnalysisManager &am
-) {
+LogicalResult
+ConstraintDependencyGraph::computeConstraints(DataFlowSolver &solver, AnalysisManager &am) {
   // Fetch the constrain function. This is a required feature for all LLZK structs.
   FuncDefOp constrainFnOp = structDef.getConstrainFuncOp();
   ensure(
       constrainFnOp,
-      "malformed struct " + mlir::Twine(structDef.getName()) + " must define a constrain function"
+      "malformed struct " + Twine(structDef.getName()) + " must define a constrain function"
   );
 
   /**
@@ -437,12 +555,13 @@ mlir::LogicalResult ConstraintDependencyGraph::computeConstraints(
    * the call. We just need to see what constraints are generated here, and
    * add them to the transitive closures.
    */
-  auto fnCallWalker = [this, &solver, &am](CallOp fnCall) mutable {
+  SymbolTableCollection tables;
+  auto fnCallWalker = [this, &solver, &am, &tables](CallOp fnCall) mutable {
     if (!dataflow::isOperationLive(solver, fnCall.getOperation())) {
       return;
     }
     auto res = resolveCallable<FuncDefOp>(tables, fnCall);
-    ensure(mlir::succeeded(res), "could not resolve constrain call");
+    ensure(succeeded(res), "could not resolve constrain call");
 
     auto fn = res->get();
     if (!fn.isStructConstrain()) {
@@ -450,21 +569,24 @@ mlir::LogicalResult ConstraintDependencyGraph::computeConstraints(
     }
     // Nested
     auto calledStruct = fn.getOperation()->getParentOfType<StructDefOp>();
-    SourceRefRemappings translations;
+    SourceRefRemappings translations, identities;
 
     // Map fn parameters to args in the call op
     for (auto [arg, operand] : llvm::zip_equal(fn.getArguments(), fnCall.getArgOperands())) {
       translations.emplace_back(SourceRef(arg), SourceRefAnalysis::getValueState(solver, operand));
+      if (preservesSourceIdentity(operand, translations.back().second)) {
+        identities.push_back(translations.back());
+      }
     }
     auto &childAnalysis =
         am.getChildAnalysis<ConstraintDependencyGraphStructAnalysis>(calledStruct);
     if (!childAnalysis.constructed(ctx)) {
       ensure(
-          mlir::succeeded(childAnalysis.runAnalysis(solver, am, {.runIntraprocedural = false})),
+          succeeded(childAnalysis.runAnalysis(solver, am, {.runIntraprocedural = false})),
           "could not construct CDG for child struct"
       );
     }
-    auto translatedCDG = childAnalysis.getResult(ctx).translate(translations);
+    auto translatedCDG = childAnalysis.getResult(ctx).translate(translations, identities);
     // Update the refMap with the translation
     const auto &translatedRef2Val = translatedCDG.getRef2Val();
     ref2Val.insert(translatedRef2Val.begin(), translatedRef2Val.end());
@@ -481,6 +603,23 @@ mlir::LogicalResult ConstraintDependencyGraph::computeConstraints(
         signalSets.unionSets(leader, member);
       }
     }
+    for (const auto &[source, targets] : translatedCDG.dependencyEdges) {
+      for (const auto &[target, elementwise] : targets.pairs) {
+        addDependencyEdge(source, target, elementwise);
+      }
+    }
+    for (const auto &group : translatedCDG.dependencyGroups) {
+      addDependencyGroup(group);
+    }
+    if (isInFunctionEntryBlock(fnCall)) {
+      for (const auto *entry : translatedCDG.directAliases) {
+        if (entry->isLeader()) {
+          for (const SourceRef &member : translatedCDG.directAliases.members(*entry)) {
+            directAliases.unionSets(entry->getData(), member);
+          }
+        }
+      }
+    }
     // And update the constant sets
     for (auto &[ref, constSet] : translatedCDG.constantSets) {
       constantSets[ref].insert(constSet.begin(), constSet.end());
@@ -490,13 +629,61 @@ mlir::LogicalResult ConstraintDependencyGraph::computeConstraints(
     constrainFnOp.walk(fnCallWalker);
   }
 
-  return mlir::success();
+  return success();
 }
 
-void ConstraintDependencyGraph::walkConstrainOp(
-    mlir::DataFlowSolver &solver, mlir::Operation *emitOp
+void ConstraintDependencyGraph::addDependencyEdge(
+    const SourceRef &source, const SourceRef &target, bool elementwise
 ) {
-  std::vector<SourceRef> signalUsages, constUsages;
+  auto [it, inserted] = dependencyEdges[source].pairs.try_emplace(target, elementwise);
+  if (!inserted) {
+    it->second &= elementwise;
+  }
+}
+
+void ConstraintDependencyGraph::addDependencyGroup(ArrayRef<SourceRef> signals, bool elementwise) {
+  if (signals.size() < 2) {
+    return;
+  }
+  if (signals.size() == 2) {
+    addDependencyEdge(signals[0], signals[1], elementwise);
+    addDependencyEdge(signals[1], signals[0], elementwise);
+    return;
+  }
+  assert(!elementwise && "only a pair of single-source reads can prove corresponding indices");
+  unsigned id = dependencyGroups.size();
+  dependencyGroups.emplace_back(signals);
+  for (const SourceRef &signal : signals) {
+    dependencyEdges[signal].groups.push_back(id);
+  }
+}
+
+void ConstraintDependencyGraph::finalizeDependencyGroups() {
+  if (dependencyGroups.empty()) {
+    return;
+  }
+  for (auto &[source, targets] : dependencyEdges) {
+    if (targets.groups.empty()) {
+      continue;
+    }
+    for (auto &[target, elementwise] : targets.pairs) {
+      if (!elementwise) {
+        continue;
+      }
+      if (auto it = dependencyEdges.find(target); it != dependencyEdges.end()) {
+        const auto &otherGroups = it->second.groups;
+        // IDs are appended in increasing order as constraints are recorded.
+        elementwise = !llvm::any_of(targets.groups, [&](unsigned id) {
+          return llvm::binary_search(otherGroups, id);
+        });
+      }
+    }
+  }
+}
+
+void ConstraintDependencyGraph::walkConstrainOp(mlir::DataFlowSolver &solver, Operation *emitOp) {
+  llvm::SmallSetVector<SourceRef, 4> signalUsages;
+  SmallVector<SourceRef> constUsages;
 
   for (auto operand : emitOp->getOperands()) {
     auto latticeVal = SourceRefAnalysis::getValueState(solver, operand);
@@ -504,62 +691,51 @@ void ConstraintDependencyGraph::walkConstrainOp(
       if (ref.isConstant()) {
         constUsages.push_back(ref);
       } else {
-        signalUsages.push_back(ref);
+        signalUsages.insert(ref);
       }
+    }
+  }
+
+  if (auto eq = llvm::dyn_cast<EmitEqualityOp>(emitOp); eq && isInFunctionEntryBlock(emitOp)) {
+    auto lhs = getDirectReference(solver, eq.getLhs());
+    auto rhs = getDirectReference(solver, eq.getRhs());
+    if (lhs && rhs && isExactStorageReference(*lhs) && isExactStorageReference(*rhs) &&
+        llvm::all_of(eq->getOperands(), [](Value operand) {
+      return llvm::isa<BlockArgument>(operand) || getReadBase(operand);
+    })) {
+      directAliases.unionSets(*lhs, *rhs);
     }
   }
 
   // Compute a transitive closure over the signals.
   if (!signalUsages.empty()) {
+    addDependencyGroup(signalUsages.getArrayRef(), haveCorrespondingArrayIndices(emitOp, solver));
     auto leader = signalSets.getOrInsertLeaderValue(signalUsages.front());
     for (const SourceRef &signal : llvm::drop_begin(signalUsages)) {
       signalSets.unionSets(leader, signal);
     }
   }
   // Also update constant references for each value.
-  for (auto &sig : signalUsages) {
-    constantSets[sig].insert(constUsages.begin(), constUsages.end());
+  if (!constUsages.empty()) {
+    for (const SourceRef &sig : signalUsages) {
+      constantSets[sig].insert(constUsages.begin(), constUsages.end());
+    }
   }
 }
 
-ConstraintDependencyGraph
-ConstraintDependencyGraph::translate(SourceRefRemappings translation) const {
+ConstraintDependencyGraph ConstraintDependencyGraph::translate(
+    const SourceRefRemappings &translation, const SourceRefRemappings &identityTranslations
+) const {
   ConstraintDependencyGraph res(mod, structDef, ctx);
-  auto translate =
-      [&translation](const SourceRef &elem) -> mlir::FailureOr<std::vector<SourceRef>> {
-    std::vector<SourceRef> refs;
-    for (auto &[prefix, vals] : translation) {
-      if (!elem.isValidPrefix(prefix)) {
-        continue;
-      }
-
-      if (vals.isArray()) {
-        // Try to index into the array
-        auto suffix = elem.getSuffix(prefix);
-        ensure(
-            mlir::succeeded(suffix), "failure is nonsensical, we already checked for valid prefix"
-        );
-
-        auto resolvedValsRes = vals.extract(suffix.value());
-        ensure(succeeded(resolvedValsRes), "could not create SourceRef child while resolving refs");
-        auto [resolvedVals, _] = *resolvedValsRes;
-        auto folded = resolvedVals.foldToScalar();
-        refs.insert(refs.end(), folded.begin(), folded.end());
-      } else {
-        for (const auto &replacement : vals.getScalarValue()) {
-          auto translated = elem.translate(prefix, replacement);
-          if (mlir::succeeded(translated)) {
-            refs.push_back(translated.value());
-          }
-        }
-      }
+  // Within one call site, every occurrence of a child reference has the same translation.
+  std::unordered_map<SourceRef, SourceRefSet, SourceRef::Hash> translatedRefs;
+  auto getTranslatedRefs = [&](const SourceRef &ref) -> const SourceRefSet & {
+    auto [it, inserted] = translatedRefs.try_emplace(ref);
+    if (inserted) {
+      it->second = translateRef(ref, translation);
     }
-    if (refs.empty()) {
-      return mlir::failure();
-    }
-    return refs;
+    return it->second;
   };
-
   for (const auto *entry : signalSets) {
     if (!entry->isLeader()) {
       continue;
@@ -567,11 +743,11 @@ ConstraintDependencyGraph::translate(SourceRefRemappings translation) const {
     // translate everything in this set first
     std::vector<SourceRef> translatedSignals, translatedConsts;
     for (const SourceRef &member : signalSets.members(*entry)) {
-      auto translated = translate(member);
-      if (mlir::failed(translated)) {
+      const auto &translated = getTranslatedRefs(member);
+      if (translated.empty()) {
         continue;
       }
-      for (const auto &ref : *translated) {
+      for (const auto &ref : translated) {
         if (ref.isConstant()) {
           translatedConsts.push_back(ref);
         } else {
@@ -598,65 +774,417 @@ ConstraintDependencyGraph::translate(SourceRefRemappings translation) const {
     }
 
     // And update the constant references
-    for (auto &ref : translatedSignals) {
-      res.constantSets[ref].insert(translatedConsts.begin(), translatedConsts.end());
+    if (!translatedConsts.empty()) {
+      for (auto &ref : translatedSignals) {
+        res.constantSets[ref].insert(translatedConsts.begin(), translatedConsts.end());
+      }
+    }
+  }
+
+  // Keep the caller-visible members of a wide constraint in one group. Follow unmapped and
+  // constant-valued members separately for paths to other constraints. One-to-many mappings
+  // require individual edges to keep alternatives of the same operand distinct.
+  llvm::SmallBitVector projectedGroups(dependencyGroups.size());
+  SmallVector<SmallVector<SourceRef, 0>> groupBridges(dependencyGroups.size());
+  for (const auto &[id, members] : llvm::enumerate(dependencyGroups)) {
+    llvm::SmallSetVector<SourceRef, 4> mappedSignals;
+    bool canProject = true;
+    for (const SourceRef &member : members) {
+      const auto &mapped = getTranslatedRefs(member);
+      if (mapped.size() > 1) {
+        canProject = false;
+        break;
+      }
+      if (mapped.empty() || mapped.begin()->isConstant()) {
+        groupBridges[id].push_back(member);
+      } else {
+        mappedSignals.insert(*mapped.begin());
+      }
+    }
+    if (canProject) {
+      res.addDependencyGroup(mappedSignals.getArrayRef());
+      projectedGroups.set(id);
+    }
+  }
+
+  auto visitTargets = [&](const SourceRef &source, const DependencyTargets &targets,
+                          auto &&groupTargets, auto &&visit) {
+    for (const auto &[target, elementwise] : targets.pairs) {
+      visit(target, elementwise);
+    }
+    for (unsigned id : targets.groups) {
+      for (const SourceRef &target : groupTargets(id)) {
+        if (source != target) {
+          visit(target, false);
+        }
+      }
+    }
+  };
+
+  auto initialGroupTargets = [&](unsigned id) -> ArrayRef<SourceRef> {
+    // The projected group already connects its visible members. Only bridges need traversal.
+    return projectedGroups.test(id) ? ArrayRef<SourceRef>(groupBridges[id]) : dependencyGroups[id];
+  };
+  auto hasSignal = [](const SourceRefSet &refs) {
+    return llvm::any_of(refs, [](const SourceRef &ref) { return !ref.isConstant(); });
+  };
+  // Several child paths can reach the same internal selection. Their next edge sources
+  // depend only on that selection. Edge narrowing and group traversal depend on the path.
+  using EdgeEntry = decltype(dependencyEdges)::value_type;
+  using EdgeMatches = SmallVector<const EdgeEntry *, 1>;
+  std::unordered_map<SourceRef, EdgeMatches, SourceRef::Hash> internalEdges;
+  // Overlapping ranges can produce quadratically many matches. Keep at most one
+  // cached match per graph source on average, and reuse scratch space for the rest.
+  size_t remainingMatches = dependencyEdges.size();
+  EdgeMatches scratch;
+  auto getInternalEdges = [&](const SourceRef &selection) -> ArrayRef<const EdgeEntry *> {
+    if (auto it = internalEdges.find(selection); it != internalEdges.end()) {
+      return it->second;
+    }
+    scratch.clear();
+    forEachQuerySource(selection, /*includeDescendants=*/false, [&](const SourceRef &candidate) {
+      if (auto edge = dependencyEdges.find(candidate); edge != dependencyEdges.end()) {
+        scratch.push_back(&*edge);
+      }
+    });
+    if (scratch.size() > remainingMatches) {
+      return scratch;
+    }
+    remainingMatches -= scratch.size();
+    return internalEdges.try_emplace(selection, std::move(scratch)).first->second;
+  };
+  // Contract vertices without a caller signal using their original identities in the child.
+  for (const auto &[source, targets] : dependencyEdges) {
+    if (targets.pairs.empty() && llvm::all_of(targets.groups, [&](unsigned id) {
+      return initialGroupTargets(id).empty();
+    })) {
+      continue;
+    }
+    const auto &translatedSources = getTranslatedRefs(source);
+    if (!hasSignal(translatedSources)) {
+      continue;
+    }
+    std::set<DependencyPath> visitedInternal;
+    SmallVector<DependencyPath> pending;
+    visitTargets(
+        source, targets, initialGroupTargets, [&](const SourceRef &target, bool elementwise) {
+      pending.push_back({source, target, elementwise});
+    }
+    );
+    while (!pending.empty()) {
+      auto path = pending.pop_back_val();
+      if (path.source == path.target) {
+        // Returning to one child operand does not connect alternatives in its caller mapping.
+        continue;
+      }
+      const auto &translatedTargets = getTranslatedRefs(path.target);
+      if (!hasSignal(translatedTargets)) {
+        if (!visitedInternal.insert(path).second) {
+          continue;
+        }
+        auto remainingGroupTargets = [&](unsigned id) -> ArrayRef<SourceRef> {
+          if (projectedGroups.test(id) && !path.elementwise && path.source == source &&
+              llvm::binary_search(targets.groups, id)) {
+            // The initial visit reached all bridges of this projected group.
+            return {};
+          }
+          return dependencyGroups[id];
+        };
+        for (const auto *edge : getInternalEdges(path.target)) {
+          const auto &[nextSource, nextTargets] = *edge;
+          visitTargets(
+              nextSource, nextTargets, remainingGroupTargets,
+              [&](const SourceRef &nextTarget, bool nextElementwise) {
+            if (auto next = path.extend(nextSource, nextTarget, nextElementwise)) {
+              pending.push_back(std::move(*next));
+            }
+          }
+          );
+        }
+        if (translatedTargets.empty()) {
+          continue;
+        }
+      }
+      const auto &sources =
+          path.source == source ? translatedSources : getTranslatedRefs(path.source);
+      for (const SourceRef &translatedSource : sources) {
+        if (translatedSource.isConstant()) {
+          continue;
+        }
+        for (const SourceRef &translatedTarget : translatedTargets) {
+          if (translatedTarget.isConstant()) {
+            auto [it, inserted] = res.constantSets.try_emplace(translatedSource);
+            if (inserted) {
+              // A narrowed source may be new. Keep its constants visible to later translations.
+              res.signalSets.insert(translatedSource);
+            }
+            it->second.insert(translatedTarget);
+          } else if (translatedSource != translatedTarget) {
+            // Prefix translation may add or remove array dimensions. Preserve the proof
+            // only when both endpoints retain their original array selections.
+            res.addDependencyEdge(
+                translatedSource, translatedTarget,
+                path.elementwise &&
+                    getReferenceArrayIndices(path.source) ==
+                        getReferenceArrayIndices(translatedSource) &&
+                    getReferenceArrayIndices(path.target) ==
+                        getReferenceArrayIndices(translatedTarget)
+            );
+          }
+        }
+      }
+    }
+  }
+
+  for (const auto *leaderIt : directAliases) {
+    if (!leaderIt->isLeader()) {
+      continue;
+    }
+    std::vector<SourceRef> translatedAliases;
+    for (auto memberIt = directAliases.member_begin(*leaderIt);
+         memberIt != directAliases.member_end(); ++memberIt) {
+      auto translated = translateRef(*memberIt, identityTranslations);
+      if (translated.size() != 1) {
+        continue;
+      }
+      const SourceRef &alias = *translated.begin();
+      if (isExactStorageReference(alias)) {
+        translatedAliases.push_back(alias);
+      }
+    }
+    if (translatedAliases.empty()) {
+      continue;
+    }
+    const SourceRef &leader = translatedAliases.front();
+    res.directAliases.insert(leader);
+    for (const SourceRef &alias : llvm::drop_begin(translatedAliases)) {
+      res.directAliases.unionSets(leader, alias);
     }
   }
 
   // Translate ref2Val as well
   for (const auto &[ref, vals] : ref2Val) {
-    auto translationRes = translate(ref);
-    if (succeeded(translationRes)) {
-      for (const auto &translatedRef : *translationRes) {
-        res.ref2Val[translatedRef].insert(vals.begin(), vals.end());
-      }
+    for (const auto &translatedRef : getTranslatedRefs(ref)) {
+      res.ref2Val[translatedRef].insert(vals.begin(), vals.end());
     }
   }
 
+  res.buildQueryIndex();
   return res;
 }
 
 SourceRefSet ConstraintDependencyGraph::getConstrainingValues(const SourceRef &ref) const {
   SourceRefSet res;
-  auto currRef = mlir::FailureOr<SourceRef>(ref);
-  while (mlir::succeeded(currRef)) {
-    // A dynamic access is represented by a half-open range. Match every concrete element and
-    // range that overlaps the queried path, as well as exact references.
-    for (const auto *candidate : signalSets) {
-      const SourceRef &candidateRef = candidate->getData();
-      if (!candidateRef.overlaps(*currRef)) {
-        continue;
-      }
-      for (const SourceRef &member : signalSets.members(candidateRef)) {
-        if (!member.overlaps(ref)) {
-          res.insert(member);
+  SourceRefSet visited = {ref};
+  // Remember the first group member until a different source reaches its reverse edge.
+  DenseMap<unsigned, const SourceRef *> expandedGroups;
+  SmallVector<SourceRef> worklist = {ref};
+
+  auto visitTarget = [&](const SourceRef &target, const SourceRef &selectedTarget) {
+    if (visited.insert(selectedTarget).second) {
+      worklist.push_back(selectedTarget);
+    }
+    if (!containsSelection(ref, selectedTarget) && !containsSelection(selectedTarget, ref)) {
+      res.insert(selectedTarget);
+    }
+    if (auto it = constantSets.find(target); it != constantSets.end()) {
+      res.insert(it->second.begin(), it->second.end());
+    }
+  };
+
+  // Overlapping aggregate ranges can bridge otherwise distinct equivalence sets. Follow those
+  // bridges transitively so that, for example, `out[2] == child.out[2]` and a child constraint on
+  // `child.out[0:N]` connect `out[2]` to the child's inputs.
+  while (!worklist.empty()) {
+    const SourceRef selection = worklist.pop_back_val();
+    const bool includeDescendants = llvm::isa<ArrayType, StructType, PodType>(selection.getType());
+    auto currRef = FailureOr<SourceRef>(selection);
+    while (succeeded(currRef)) {
+      // Visiting a parent for its constraints does not select its other descendants.
+      // Keep parents out of visited so a later edge can still select the whole aggregate.
+      const bool expandDescendants = includeDescendants && *currRef == selection;
+
+      forEachQuerySource(*currRef, expandDescendants, [&](const SourceRef &source) {
+        if (auto constIt = constantSets.find(source); constIt != constantSets.end()) {
+          res.insert(constIt->second.begin(), constIt->second.end());
+        }
+        auto it = dependencyEdges.find(source);
+        if (it == dependencyEdges.end()) {
+          return;
+        }
+        for (const auto &[target, elementwise] : it->second.pairs) {
+          if (!elementwise) {
+            visitTarget(target, target);
+          } else if (auto narrowed = target.intersectElementwiseIndices(source, *currRef)) {
+            visitTarget(target, *narrowed);
+          }
+        }
+        for (unsigned group : it->second.groups) {
+          auto [first, inserted] = expandedGroups.try_emplace(group, &source);
+          if (inserted) {
+            for (const SourceRef &target : dependencyGroups[group]) {
+              if (target != source) {
+                visitTarget(target, target);
+              }
+            }
+          } else if (first->second && first->second != &source) {
+            visitTarget(*first->second, *first->second);
+            first->second = nullptr;
+          }
+        }
+      });
+      // Constraints on a parent also constrain aggregate-valued and scalar descendants.
+      currRef = currRef->getParentPrefix();
+    }
+  }
+
+  auto root = ref.getRoot();
+  StructDefOp queriedStruct =
+      succeeded(root) ? root->getParentRegion()->getParentOfType<StructDefOp>() : nullptr;
+  auto rankAlias = [queriedStruct](const SourceRef &candidate) {
+    if (candidate.isBlockArgument() && *candidate.getInputNum() > 0) {
+      auto candidateRoot = candidate.getRoot();
+      auto candidateStruct = succeeded(candidateRoot)
+                                 ? candidateRoot->getParentRegion()->getParentOfType<StructDefOp>()
+                                 : nullptr;
+      return candidateStruct == queriedStruct ? 0 : 1;
+    }
+    if (candidate.isCreateStructOp()) {
+      return 2;
+    }
+    if (candidate.isBlockArgument()) {
+      return 3;
+    }
+    return 4;
+  };
+  // Rank each reached alias class once, using the query's struct to prefer its inputs.
+  DenseMap<const SourceRef *, const SourceRef *> preferredAliases;
+  auto getPreferredAlias = [&](const SourceRef &candidate) -> const SourceRef * {
+    auto leader = directAliases.findLeader(candidate);
+    if (leader == directAliases.member_end()) {
+      return nullptr;
+    }
+    auto [it, inserted] = preferredAliases.try_emplace(&*leader, &*leader);
+    if (inserted) {
+      const SourceRef *preferred = &*leader;
+      int bestRank = rankAlias(*preferred);
+      for (auto member = leader; member != directAliases.member_end(); ++member) {
+        int rank = rankAlias(*member);
+        if (rank < bestRank || (rank == bestRank && *member < *preferred)) {
+          preferred = &*member;
+          bestRank = rank;
         }
       }
-      auto constIt = constantSets.find(candidateRef);
-      if (constIt != constantSets.end()) {
-        res.insert(constIt->second.begin(), constIt->second.end());
+      it->second = preferred;
+    }
+    return it->second;
+  };
+
+  // Keep the external dependency when its preferred alias belongs to the query or contains it.
+  auto isExternalAlias = [&ref](const SourceRef &alias) {
+    return !alias.overlaps(ref) && !containsSelection(ref, alias) && !containsSelection(alias, ref);
+  };
+  SourceRefSet normalized;
+  for (const SourceRef &resultRef : res) {
+    // Logical inputs remain distinct dependencies even when constrained equal to each other.
+    if (resultRef.isBlockArgument() && *resultRef.getInputNum() > 0) {
+      normalized.insert(resultRef);
+      continue;
+    }
+    const SourceRef *preferred = getPreferredAlias(resultRef);
+    if (!preferred) {
+      normalized.insert(resultRef);
+    } else if (isExternalAlias(*preferred)) {
+      normalized.insert(*preferred);
+    } else if (isExternalAlias(resultRef)) {
+      normalized.insert(resultRef);
+    }
+  }
+
+  auto isStrictRangeSubset = [](const SourceRef &candidate, const SourceRef &other) {
+    if (candidate.getCallContext() != other.getCallContext() ||
+        candidate.getPath().size() != other.getPath().size()) {
+      return false;
+    }
+
+    bool isStrict = false;
+    for (auto [candidateIndex, otherIndex] : llvm::zip(candidate.getPath(), other.getPath())) {
+      if (candidateIndex == otherIndex) {
+        continue;
+      }
+      if (!candidateIndex.isIndexRange() || !otherIndex.isIndexRange()) {
+        return false;
+      }
+      auto [candidateLower, candidateUpper] = candidateIndex.getIndexRange();
+      auto [otherLower, otherUpper] = otherIndex.getIndexRange();
+      const bool exceedsUpperBound =
+          !otherIndex.hasUnboundedUpperBound() &&
+          (candidateIndex.hasUnboundedUpperBound() || candidateUpper > otherUpper);
+      if (candidateLower < otherLower || exceedsUpperBound) {
+        return false;
+      }
+      isStrict = true;
+    }
+    return isStrict;
+  };
+  // A strict subset requires two ranges on the same root. Concrete results need no comparison.
+  DenseMap<Value, SmallVector<const SourceRef *, 1>> rangesByRoot;
+  for (const SourceRef &candidate : normalized) {
+    if (candidate.isRooted() && hasIndexRange(candidate)) {
+      rangesByRoot[*candidate.getRoot()].push_back(&candidate);
+    }
+  }
+  SmallVector<SourceRef> redundant;
+  for (const auto &[_, ranges] : rangesByRoot) {
+    for (const SourceRef *candidate : ranges) {
+      if (llvm::any_of(ranges, [&](const SourceRef *other) {
+        return isStrictRangeSubset(*candidate, *other);
+      })) {
+        redundant.push_back(*candidate);
       }
     }
-    // Go to parent
-    currRef = currRef->getParentPrefix();
   }
-  return res;
+  for (const SourceRef &candidate : redundant) {
+    normalized.erase(candidate);
+  }
+  return normalized;
 }
 
-/* ConstraintDependencyGraphStructAnalysis */
+//===----------------------------------------------------------------------===//
+// ConstraintDependencyGraphModuleAnalysis
+//===----------------------------------------------------------------------===//
 
-mlir::LogicalResult ConstraintDependencyGraphStructAnalysis::runAnalysis(
-    mlir::DataFlowSolver &solver, mlir::AnalysisManager &moduleAnalysisManager,
-    const CDGAnalysisContext &ctx
+LogicalResult ConstraintDependencyGraphModuleAnalysis::validateInput(ModuleOp module) const {
+  if (failed(SourceRefAnalysis::validateInput(module))) {
+    return failure();
+  }
+  auto result = module.walk([](Operation *op) -> WalkResult {
+    if (op->getName().getDialectNamespace() == "cf") {
+      return op->emitOpError(
+          "constraint dependency graph analysis requires SCF control flow; "
+          "operations from the 'cf' dialect are unsupported"
+      );
+    }
+    return WalkResult::advance();
+  });
+  return failure(result.wasInterrupted());
+}
+
+//===----------------------------------------------------------------------===//
+// ConstraintDependencyGraphStructAnalysis
+//===----------------------------------------------------------------------===//
+
+LogicalResult ConstraintDependencyGraphStructAnalysis::runAnalysis(
+    DataFlowSolver &solver, AnalysisManager &moduleAnalysisManager, const CDGAnalysisContext &ctx
 ) {
   auto result = ConstraintDependencyGraph::compute(
       getModule(), getStruct(), solver, moduleAnalysisManager, ctx
   );
-  if (mlir::failed(result)) {
-    return mlir::failure();
+  if (failed(result)) {
+    return failure();
   }
   setResult(ctx, std::move(*result));
-  return mlir::success();
+  return success();
 }
 
 } // namespace llzk

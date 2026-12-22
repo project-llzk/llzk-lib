@@ -1,4 +1,4 @@
-// RUN: llzk-opt -split-input-file -llzk-print-interval-analysis %s 2>&1 | FileCheck %s
+// RUN: llzk-opt -split-input-file -llzk-print-interval-analysis %s -o /dev/null 2>&1 | FileCheck %s
 
 module attributes {llzk.lang} {
   struct.def @ConstantConstraint {

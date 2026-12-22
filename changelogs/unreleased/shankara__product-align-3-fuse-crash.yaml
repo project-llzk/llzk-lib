@@ -1,0 +1,2 @@
+fixed:
+  - Fix a crash in `llzk-fuse-product-control-flow` when a call to a child's `@product` is located between two matching loops.

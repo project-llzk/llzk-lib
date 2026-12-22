@@ -1,0 +1,48 @@
+// RUN: llzk-opt -llzk-print-interval-analysis="field=babybear print-ssa-intervals print-unreduced-intervals" %s -o /dev/null 2>&1 | FileCheck %s --match-full-lines --implicit-check-not=error:
+
+// Only element zero is initialized. Selecting from either array at an unknown index
+// must publish the unwritten alternative when the selected POD is copied.
+!P = !pod.type<[@value: !felt.type]>
+!W = !pod.type<[@child: !P]>
+module attributes {llzk.lang} {
+  struct.def @RangedAggregateCopyDefaults {
+    function.def @product(%array: !array.type<2 x !P>, %dynamic: !array.type<? x !P>, %i: index) -> !struct.type<@RangedAggregateCopyDefaults> {
+      %self = struct.new : !struct.type<@RangedAggregateCopyDefaults>
+      %zero = arith.constant 0 : index
+      %seven = felt.const 7
+      %first = array.read %array[%zero] : !array.type<2 x !P>, !P
+      %dynamicFirst = array.read %dynamic[%zero] : !array.type<? x !P>, !P
+      pod.write %first[@value] = %seven : !P, !felt.type
+      pod.write %dynamicFirst[@value] = %seven : !P, !felt.type
+      %partial = array.read %array[%i] : !array.type<2 x !P>, !P
+      %unbounded = array.read %dynamic[%i] : !array.type<? x !P>, !P
+      %partialCopy = pod.new { @child = %partial } : !W
+      %unboundedCopy = pod.new { @child = %unbounded } : !W
+
+      // Preinitialize both destinations so skipping an unknown publication leaves an observable 11.
+      %eleven = felt.const 11
+      %initialChild = pod.new { @value = %eleven } : !P
+      %boundedDest = pod.new { @child = %initialChild } : !W
+      %unboundedDest = pod.new { @child = %initialChild } : !W
+
+      %boundedChild = pod.read %partialCopy[@child] : !W, !P
+      %boundedValue = pod.read %boundedChild[@value] : !P, !felt.type
+      pod.write %boundedDest[@child] = %boundedChild : !W, !P
+      %boundedDestChild = pod.read %boundedDest[@child] : !W, !P
+      %boundedDestValue = pod.read %boundedDestChild[@value] : !P, !felt.type
+
+      %unboundedChild = pod.read %unboundedCopy[@child] : !W, !P
+      %unboundedValue = pod.read %unboundedChild[@value] : !P, !felt.type
+      pod.write %unboundedDest[@child] = %unboundedChild : !W, !P
+      %unboundedDestChild = pod.read %unboundedDest[@child] : !W, !P
+      %unboundedDestValue = pod.read %unboundedDestChild[@value] : !P, !felt.type
+      function.return %self : !struct.type<@RangedAggregateCopyDefaults>
+    }
+  }
+}
+
+// CHECK-LABEL: @RangedAggregateCopyDefaults SSAIntervals {
+// CHECK:          %[[BOUNDED:[0-9a-zA-Z_.-]+]] [pod.read] in Entire ( unreduced: Unreduced:[ 0, 2013265920 ] )
+// CHECK-NEXT:          %[[BOUNDED_DEST:[0-9a-zA-Z_.-]+]] [pod.read] in Entire ( unreduced: Unreduced:[ 0, 2013265920 ] )
+// CHECK-NEXT:          %[[UNBOUNDED:[0-9a-zA-Z_.-]+]] [pod.read] in Entire ( unreduced: Unreduced:[ 0, 2013265920 ] )
+// CHECK-NEXT:          %[[UNBOUNDED_DEST:[0-9a-zA-Z_.-]+]] [pod.read] in Entire ( unreduced: Unreduced:[ 0, 2013265920 ] )

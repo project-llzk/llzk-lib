@@ -161,6 +161,7 @@
               shellHook = ''
                 # needed to get accurate compile_commands.json
                 export CXXFLAGS="$NIX_CFLAGS_COMPILE"
+                export CFLAGS="$NIX_CFLAGS_COMPILE"
 
                 # Add binary dir to PATH for convenience
                 export PATH="$PWD"/build/bin:"$PATH"

@@ -1,0 +1,33 @@
+// RUN: llzk-opt -llzk-print-interval-analysis="field=babybear print-ssa-intervals" %s -o /dev/null 2>&1 | FileCheck %s --match-full-lines --implicit-check-not=error:
+
+// The default arm leaves the member unconstrained. Only the case-local read must equal 9.
+!Box = !struct.type<@SwitchRead>
+module attributes {llzk.lang} {
+  struct.def @SwitchRead {
+    struct.member @value : !felt.type {llzk.pub}
+    function.def @compute(%selector: index) -> !Box {
+      %self = struct.new : !Box
+      function.return %self : !Box
+    }
+    function.def @constrain(%self: !Box, %selector: index) {
+      %outer = struct.readm %self[@value] : !Box, !felt.type
+      scf.index_switch %selector
+      case 0 {
+        %inner = struct.readm %self[@value] : !Box, !felt.type
+        %nine = felt.const 9
+        %check = bool.cmp eq(%inner, %nine)
+        bool.assert %check
+        scf.yield
+      }
+      default { scf.yield }
+      function.return
+    }
+  }
+}
+
+// CHECK-LABEL: @SwitchRead StructIntervals {
+// CHECK-NEXT:      %self.value in Entire
+
+// CHECK-LABEL: @SwitchRead SSAIntervals {
+// CHECK:           %{{[0-9a-zA-Z_.-]+}} [struct.readm] in Entire
+// CHECK-NEXT:      %{{[0-9a-zA-Z_.-]+}} [struct.readm] in Degenerate(9)
