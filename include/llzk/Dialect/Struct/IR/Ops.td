@@ -155,6 +155,10 @@ def LLZK_StructDefOp
     /// Gets the FuncDefOp that defines the product function in this structure, if present, or `nullptr` otherwise.
     ::llzk::function::FuncDefOp getProductFuncOp();
 
+    /// Gets the FuncDefOp that defines the witness generation (i.e. compute or product) function in this structure,
+    /// if present, or `nullptr` otherwise.
+    ::llzk::function::FuncDefOp getWitnessGenFuncOp();
+
     /// Returns `true` iff this structure defines compute and constrain functions.
     bool hasComputeConstrain();
 
