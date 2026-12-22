@@ -210,26 +210,26 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:aa5eb518383c9c81204830c96f319d820" id="r_aa5eb518383c9c81204830c96f319d820"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#aa5eb518383c9c81204830c96f319d820">print</a> (::mlir::OpAsmPrinter &amp;_odsPrinter)</td></tr>
 <tr class="memitem:a8034dd675e6ac66b71fbe02910ea02ab" id="r_a8034dd675e6ac66b71fbe02910ea02ab"><td class="memItemLeft">bool&#160;</td><td class="memItemRight"><a class="el" href="#a8034dd675e6ac66b71fbe02910ea02ab">calleeIsCompute</a> ()</td></tr>
 <tr class="memdesc:a8034dd675e6ac66b71fbe02910ea02ab"><td class="mdescLeft">&#160;</td><td class="mdescRight">Return <span class="tt">true</span> iff the callee function name is <span class="tt"><a class="el" href="namespacellzk.html#a078ca0039bbcd069858d9c9141c015d0" title="Symbol name for the witness generation (and resp.">FUNC_NAME_COMPUTE</a></span> (this does not check if the callee function is located within a <a class="el" href="classllzk_1_1component_1_1StructDefOp.html">StructDefOp</a>).  <br /></td></tr>
+<tr class="memitem:a413e1d4eb5a62953b86e59bfddf4de75" id="r_a413e1d4eb5a62953b86e59bfddf4de75"><td class="memItemLeft">bool&#160;</td><td class="memItemRight"><a class="el" href="#a413e1d4eb5a62953b86e59bfddf4de75">calleeIsConstrain</a> ()</td></tr>
+<tr class="memdesc:a413e1d4eb5a62953b86e59bfddf4de75"><td class="mdescLeft">&#160;</td><td class="mdescRight">Return <span class="tt">true</span> iff the callee function name is <span class="tt"><a class="el" href="namespacellzk.html#a353b99dc283d18cdecb549edcb8d096f">FUNC_NAME_CONSTRAIN</a></span> (this does not check if the callee function is located within a <a class="el" href="classllzk_1_1component_1_1StructDefOp.html">StructDefOp</a>).  <br /></td></tr>
 <tr class="memitem:a4ccdea0c39d6bb7e47aeeff2b7c377b7" id="r_a4ccdea0c39d6bb7e47aeeff2b7c377b7"><td class="memItemLeft">bool&#160;</td><td class="memItemRight"><a class="el" href="#a4ccdea0c39d6bb7e47aeeff2b7c377b7">calleeIsProduct</a> ()</td></tr>
 <tr class="memdesc:a4ccdea0c39d6bb7e47aeeff2b7c377b7"><td class="mdescLeft">&#160;</td><td class="mdescRight">Return <span class="tt">true</span> iff the callee function name is <span class="tt"><a class="el" href="namespacellzk.html#a5da07f5e9e63bb1a19430087a83082a8">FUNC_NAME_PRODUCT</a></span> (this does not check if the callee function is located within a <a class="el" href="classllzk_1_1component_1_1StructDefOp.html">StructDefOp</a>).  <br /></td></tr>
 <tr class="memitem:a05145e02179c2adcd1a7a600fb52a905" id="r_a05145e02179c2adcd1a7a600fb52a905"><td class="memItemLeft">bool&#160;</td><td class="memItemRight"><a class="el" href="#a05145e02179c2adcd1a7a600fb52a905">calleeContainsWitnessGen</a> ()</td></tr>
 <tr class="memdesc:a05145e02179c2adcd1a7a600fb52a905"><td class="mdescLeft">&#160;</td><td class="mdescRight">Return <span class="tt">true</span> iff the callee function can contain witness generation code (this does not check if the callee function is located within a <a class="el" href="classllzk_1_1component_1_1StructDefOp.html">StructDefOp</a>).  <br /></td></tr>
-<tr class="memitem:a413e1d4eb5a62953b86e59bfddf4de75" id="r_a413e1d4eb5a62953b86e59bfddf4de75"><td class="memItemLeft">bool&#160;</td><td class="memItemRight"><a class="el" href="#a413e1d4eb5a62953b86e59bfddf4de75">calleeIsConstrain</a> ()</td></tr>
-<tr class="memdesc:a413e1d4eb5a62953b86e59bfddf4de75"><td class="mdescLeft">&#160;</td><td class="mdescRight">Return <span class="tt">true</span> iff the callee function name is <span class="tt"><a class="el" href="namespacellzk.html#a353b99dc283d18cdecb549edcb8d096f">FUNC_NAME_CONSTRAIN</a></span> (this does not check if the callee function is located within a <a class="el" href="classllzk_1_1component_1_1StructDefOp.html">StructDefOp</a>).  <br /></td></tr>
 <tr class="memitem:a3d5497b458dab3daed12a8caec656159" id="r_a3d5497b458dab3daed12a8caec656159"><td class="memItemLeft">bool&#160;</td><td class="memItemRight"><a class="el" href="#a3d5497b458dab3daed12a8caec656159">calleeIsStructCompute</a> ()</td></tr>
 <tr class="memdesc:a3d5497b458dab3daed12a8caec656159"><td class="mdescLeft">&#160;</td><td class="mdescRight">Return <span class="tt">true</span> iff the callee function name is <span class="tt"><a class="el" href="namespacellzk.html#a078ca0039bbcd069858d9c9141c015d0" title="Symbol name for the witness generation (and resp.">FUNC_NAME_COMPUTE</a></span> within a <a class="el" href="classllzk_1_1component_1_1StructDefOp.html">StructDefOp</a>.  <br /></td></tr>
-<tr class="memitem:a7c91a8030f8b4728a8916fbafb6aadee" id="r_a7c91a8030f8b4728a8916fbafb6aadee"><td class="memItemLeft">bool&#160;</td><td class="memItemRight"><a class="el" href="#a7c91a8030f8b4728a8916fbafb6aadee">calleeIsStructProduct</a> ()</td></tr>
-<tr class="memdesc:a7c91a8030f8b4728a8916fbafb6aadee"><td class="mdescLeft">&#160;</td><td class="mdescRight">Return <span class="tt">true</span> iff the callee function name is <span class="tt"><a class="el" href="namespacellzk.html#a5da07f5e9e63bb1a19430087a83082a8">FUNC_NAME_PRODUCT</a></span> within a <a class="el" href="classllzk_1_1component_1_1StructDefOp.html">StructDefOp</a>.  <br /></td></tr>
 <tr class="memitem:a0ebb0aaf38174e75e358f4c30bbc3249" id="r_a0ebb0aaf38174e75e358f4c30bbc3249"><td class="memItemLeft">bool&#160;</td><td class="memItemRight"><a class="el" href="#a0ebb0aaf38174e75e358f4c30bbc3249">calleeIsStructConstrain</a> ()</td></tr>
 <tr class="memdesc:a0ebb0aaf38174e75e358f4c30bbc3249"><td class="mdescLeft">&#160;</td><td class="mdescRight">Return <span class="tt">true</span> iff the callee function name is <span class="tt"><a class="el" href="namespacellzk.html#a353b99dc283d18cdecb549edcb8d096f">FUNC_NAME_CONSTRAIN</a></span> within a <a class="el" href="classllzk_1_1component_1_1StructDefOp.html">StructDefOp</a>.  <br /></td></tr>
+<tr class="memitem:a7c91a8030f8b4728a8916fbafb6aadee" id="r_a7c91a8030f8b4728a8916fbafb6aadee"><td class="memItemLeft">bool&#160;</td><td class="memItemRight"><a class="el" href="#a7c91a8030f8b4728a8916fbafb6aadee">calleeIsStructProduct</a> ()</td></tr>
+<tr class="memdesc:a7c91a8030f8b4728a8916fbafb6aadee"><td class="mdescLeft">&#160;</td><td class="mdescRight">Return <span class="tt">true</span> iff the callee function name is <span class="tt"><a class="el" href="namespacellzk.html#a5da07f5e9e63bb1a19430087a83082a8">FUNC_NAME_PRODUCT</a></span> within a <a class="el" href="classllzk_1_1component_1_1StructDefOp.html">StructDefOp</a>.  <br /></td></tr>
 <tr class="memitem:a2f0f026857d3c1ec23279bca2f596ab8" id="r_a2f0f026857d3c1ec23279bca2f596ab8"><td class="memItemLeft">bool&#160;</td><td class="memItemRight"><a class="el" href="#a2f0f026857d3c1ec23279bca2f596ab8">calleeIsInStruct</a> ()</td></tr>
 <tr class="memdesc:a2f0f026857d3c1ec23279bca2f596ab8"><td class="mdescLeft">&#160;</td><td class="mdescRight">Return <span class="tt">true</span> iff the callee function is within a <a class="el" href="classllzk_1_1component_1_1StructDefOp.html">StructDefOp</a>.  <br /></td></tr>
 <tr class="memitem:ae6d849f736448db91b1ede97a28f4050" id="r_ae6d849f736448db91b1ede97a28f4050"><td class="memItemLeft">::mlir::Value&#160;</td><td class="memItemRight"><a class="el" href="#ae6d849f736448db91b1ede97a28f4050">getSelfValueFromCompute</a> ()</td></tr>
 <tr class="memdesc:ae6d849f736448db91b1ede97a28f4050"><td class="mdescLeft">&#160;</td><td class="mdescRight">Return the "self" value (i.e.  <br /></td></tr>
-<tr class="memitem:a23d36c7616eb637634aec0e33c684a3a" id="r_a23d36c7616eb637634aec0e33c684a3a"><td class="memItemLeft">::mlir::Value&#160;</td><td class="memItemRight"><a class="el" href="#a23d36c7616eb637634aec0e33c684a3a">getSelfValueFromProduct</a> ()</td></tr>
-<tr class="memdesc:a23d36c7616eb637634aec0e33c684a3a"><td class="mdescLeft">&#160;</td><td class="mdescRight">Return the "self" value (i.e.  <br /></td></tr>
 <tr class="memitem:a9801985b71e443073c9c1b6e2be33bb4" id="r_a9801985b71e443073c9c1b6e2be33bb4"><td class="memItemLeft">::mlir::Value&#160;</td><td class="memItemRight"><a class="el" href="#a9801985b71e443073c9c1b6e2be33bb4">getSelfValueFromConstrain</a> ()</td></tr>
 <tr class="memdesc:a9801985b71e443073c9c1b6e2be33bb4"><td class="mdescLeft">&#160;</td><td class="mdescRight">Return the "self" value (i.e.  <br /></td></tr>
+<tr class="memitem:a23d36c7616eb637634aec0e33c684a3a" id="r_a23d36c7616eb637634aec0e33c684a3a"><td class="memItemLeft">::mlir::Value&#160;</td><td class="memItemRight"><a class="el" href="#a23d36c7616eb637634aec0e33c684a3a">getSelfValueFromProduct</a> ()</td></tr>
+<tr class="memdesc:a23d36c7616eb637634aec0e33c684a3a"><td class="mdescLeft">&#160;</td><td class="mdescRight">Return the "self" value (i.e.  <br /></td></tr>
 <tr class="memitem:af459db514098e5cbdaa007b6516d959c" id="r_af459db514098e5cbdaa007b6516d959c"><td class="memItemLeft">::mlir::FailureOr&lt;<a class="el" href="classllzk_1_1SymbolLookupResult.html">::llzk::SymbolLookupResult</a>&lt;<a class="el" href="classllzk_1_1function_1_1FuncDefOp.html">::llzk::function::FuncDefOp</a> &gt; &gt;&#160;</td><td class="memItemRight"><a class="el" href="#af459db514098e5cbdaa007b6516d959c">getCalleeTarget</a> (::mlir::SymbolTableCollection &amp;tables)</td></tr>
 <tr class="memdesc:af459db514098e5cbdaa007b6516d959c"><td class="mdescLeft">&#160;</td><td class="mdescRight">Resolve and return the target <a class="el" href="classllzk_1_1function_1_1FuncDefOp.html">FuncDefOp</a> for this <a class="el" href="classllzk_1_1function_1_1CallOp.html">CallOp</a>.  <br /></td></tr>
 <tr class="memitem:a210fcbb413ed98d45c2271bc111da7d5" id="r_a210fcbb413ed98d45c2271bc111da7d5"><td class="memItemLeft"><a class="el" href="classllzk_1_1component_1_1StructType.html">::llzk::component::StructType</a>&#160;</td><td class="memItemRight"><a class="el" href="#a210fcbb413ed98d45c2271bc111da7d5">getSingleResultTypeOfCompute</a> ()</td></tr>
@@ -705,7 +705,7 @@ template&lt;typename RangeT&gt; </div>
 
 <p>Return <span class="tt">true</span> iff the callee function can contain witness generation code (this does not check if the callee function is located within a <a class="el" href="classllzk_1_1component_1_1StructDefOp.html">StructDefOp</a>). </p>
 
-<p class="definition">Definition at line <a class="el" href="Function_2IR_2Ops_8h_8inc_source.html#l00602">602</a> of file <a class="el" href="Function_2IR_2Ops_8h_8inc_source.html">Ops.h.inc</a>.</p>
+<p class="definition">Definition at line <a class="el" href="Function_2IR_2Ops_8h_8inc_source.html#l00608">608</a> of file <a class="el" href="Function_2IR_2Ops_8h_8inc_source.html">Ops.h.inc</a>.</p>
 
 </div>
 </div>
@@ -763,7 +763,7 @@ template&lt;typename RangeT&gt; </div>
 
 <p>Return <span class="tt">true</span> iff the callee function name is <span class="tt"><a class="el" href="namespacellzk.html#a353b99dc283d18cdecb549edcb8d096f">FUNC_NAME_CONSTRAIN</a></span> (this does not check if the callee function is located within a <a class="el" href="classllzk_1_1component_1_1StructDefOp.html">StructDefOp</a>). </p>
 
-<p class="definition">Definition at line <a class="el" href="Function_2IR_2Ops_8h_8inc_source.html#l00608">608</a> of file <a class="el" href="Function_2IR_2Ops_8h_8inc_source.html">Ops.h.inc</a>.</p>
+<p class="definition">Definition at line <a class="el" href="Function_2IR_2Ops_8h_8inc_source.html#l00596">596</a> of file <a class="el" href="Function_2IR_2Ops_8h_8inc_source.html">Ops.h.inc</a>.</p>
 
 </div>
 </div>
@@ -792,7 +792,7 @@ template&lt;typename RangeT&gt; </div>
 
 <p>Return <span class="tt">true</span> iff the callee function is within a <a class="el" href="classllzk_1_1component_1_1StructDefOp.html">StructDefOp</a>. </p>
 
-<p class="definition">Definition at line <a class="el" href="Function_2IR_2Ops_8h_8inc_source.html#l00620">620</a> of file <a class="el" href="Function_2IR_2Ops_8h_8inc_source.html">Ops.h.inc</a>.</p>
+<p class="definition">Definition at line <a class="el" href="Function_2IR_2Ops_8h_8inc_source.html#l00622">622</a> of file <a class="el" href="Function_2IR_2Ops_8h_8inc_source.html">Ops.h.inc</a>.</p>
 
 </div>
 </div>
@@ -821,7 +821,7 @@ template&lt;typename RangeT&gt; </div>
 
 <p>Return <span class="tt">true</span> iff the callee function name is <span class="tt"><a class="el" href="namespacellzk.html#a5da07f5e9e63bb1a19430087a83082a8">FUNC_NAME_PRODUCT</a></span> (this does not check if the callee function is located within a <a class="el" href="classllzk_1_1component_1_1StructDefOp.html">StructDefOp</a>). </p>
 
-<p class="definition">Definition at line <a class="el" href="Function_2IR_2Ops_8h_8inc_source.html#l00596">596</a> of file <a class="el" href="Function_2IR_2Ops_8h_8inc_source.html">Ops.h.inc</a>.</p>
+<p class="definition">Definition at line <a class="el" href="Function_2IR_2Ops_8h_8inc_source.html#l00602">602</a> of file <a class="el" href="Function_2IR_2Ops_8h_8inc_source.html">Ops.h.inc</a>.</p>
 
 </div>
 </div>
