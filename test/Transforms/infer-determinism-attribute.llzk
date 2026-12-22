@@ -142,6 +142,14 @@ module attributes {llzk.lang} {
     function.return %result : !felt.type
   }
 
+  // Reading an element initialized by array.new needs no intervening array.write.
+  function.def @read_initializer(%x: !felt.type) -> !felt.type attributes {function.deterministic} {
+    %zero = arith.constant 0 : index
+    %a = array.new %x : !array.type<1 x !felt.type>
+    %v = array.read %a[%zero] : !array.type<1 x !felt.type>, !felt.type
+    function.return %v : !felt.type
+  }
+
   function.def @initialized_array_element(%x: !felt.type) -> !felt.type {
     %zero = arith.constant 0 : index
     %array = array.new : !array.type<2 x !felt.type>
@@ -278,6 +286,13 @@ module attributes {llzk.lang} {
 // CHECK-SAME:                                          %[[VAL_1:[0-9a-zA-Z_.-]+]]: i1,
 // CHECK-SAME:                                          %[[VAL_2:[0-9a-zA-Z_.-]+]]: !felt.type,
 // CHECK-SAME:                                          %[[VAL_3:[0-9a-zA-Z_.-]+]]: !felt.type) -> !felt.type attributes {function.deterministic} {
+// CHECK-LABEL:   function.def @read_initializer(
+// CHECK-SAME:                                   %[[VAL_0:[0-9a-zA-Z_.-]+]]: !felt.type) -> !felt.type attributes {function.deterministic} {
+// CHECK-NEXT:      %[[VAL_1:[0-9a-zA-Z_.-]+]] = arith.constant 0 : index
+// CHECK-NEXT:      %[[VAL_2:[0-9a-zA-Z_.-]+]] = array.new %[[VAL_0]] : <1 x !felt.type>
+// CHECK-NEXT:      %[[VAL_3:[0-9a-zA-Z_.-]+]] = array.read %[[VAL_2]]{{\[}}%[[VAL_1]]] : <1 x !felt.type>, !felt.type
+// CHECK-NEXT:      function.return %[[VAL_3]] : !felt.type
+// CHECK-NEXT:    }
 // CHECK-LABEL:   function.def @initialized_array_element(
 // CHECK-SAME:                                            %[[VAL_0:[0-9a-zA-Z_.-]+]]: !felt.type) -> !felt.type attributes {function.deterministic} {
 // CHECK-NEXT:      %[[VAL_1:[0-9a-zA-Z_.-]+]] = arith.constant 0 : index

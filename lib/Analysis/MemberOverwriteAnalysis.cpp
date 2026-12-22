@@ -17,6 +17,7 @@
 #include "llzk/Dialect/Shared/ConstantValue.h"
 #include "llzk/Dialect/Shared/OpHelpers.h"
 #include "llzk/Dialect/Struct/IR/Ops.h"
+#include "llzk/Util/DynamicAPIntHelper.h"
 
 #include <mlir/Analysis/DataFlowFramework.h>
 #include <mlir/Dialect/Arith/IR/Arith.h>
@@ -194,6 +195,36 @@ void WriteLattice::visit(pod::NewPodOp alloc) {
   }
 }
 
+void WriteLattice::visit(array::CreateArrayOp alloc) {
+  auto initializers = alloc.getElements();
+  if (initializers.empty()) {
+    return;
+  }
+
+  auto shape = alloc.getType().getShape();
+
+  auto increment = [&shape](SmallVector<ArrayIndex> &idx) {
+    for (size_t pos = idx.size(); pos > 0;) {
+      --pos;
+      auto &dim = std::get<DynamicAPInt>(idx[pos].index);
+      // Bump the index along the current (last) dimension
+      dim += 1;
+      if (dim < shape[pos]) {
+        break;
+      }
+      // If that causes it to go out of bounds, reset it to zero and move to the previous dim
+      dim = 0;
+    }
+  };
+
+  // Add the array initializer list entries
+  SmallVector<ArrayIndex> idx(shape.size(), {toDynamicAPInt(0)});
+  for (size_t i = 0; i < initializers.size(); i++) {
+    arrayMustWrites.insert({alloc.getResult(), idx});
+    increment(idx);
+  }
+}
+
 ChangeResult WriteLattice::join(const AbstractDenseLattice &other) {
   const auto *rhs = dynamic_cast<const WriteLattice *>(&other);
   ensure(rhs, "cannot join incomparable lattices");
@@ -281,6 +312,10 @@ LogicalResult MemberWriteAnalysis::visitOperation(
   }
   if (auto podAlloc = dyn_cast<pod::NewPodOp>(op)) {
     after->visit(podAlloc);
+    result = ChangeResult::Change;
+  }
+  if (auto arrayAlloc = dyn_cast<array::CreateArrayOp>(op)) {
+    after->visit(arrayAlloc);
     result = ChangeResult::Change;
   }
 
