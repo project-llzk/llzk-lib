@@ -471,7 +471,7 @@ SymbolRefAttr FuncDefOp::getFullyQualifiedName(bool requireParent) {
 
 namespace {
 
-static Value getSelfValueFromWitnessGen(FuncDefOp funcDefOp, Twine name) {
+static Value getSelfValueFromWitnessGenImpl(FuncDefOp funcDefOp, Twine name) {
   // Get the single block of the function body
   Region &body = funcDefOp.getBody();
   ensure(!body.empty(), name + "() function body must not be empty");
@@ -492,12 +492,22 @@ static Value getSelfValueFromWitnessGen(FuncDefOp funcDefOp, Twine name) {
 
 Value FuncDefOp::getSelfValueFromCompute() {
   assert(nameIsCompute()); // skip inStruct check to allow dangling functions
-  return getSelfValueFromWitnessGen(*this, "compute");
+  return getSelfValueFromWitnessGenImpl(*this, "compute");
 }
 
 Value FuncDefOp::getSelfValueFromProduct() {
   assert(nameIsProduct()); // skip inStruct check to allow dangling functions
-  return getSelfValueFromWitnessGen(*this, "product");
+  return getSelfValueFromWitnessGenImpl(*this, "product");
+}
+
+Value FuncDefOp::getSelfValueFromWitnessGen() {
+  if (nameIsCompute()) { // skip inStruct check to allow dangling functions
+    return getSelfValueFromWitnessGenImpl(*this, "compute");
+  }
+  if (nameIsProduct()) { // skip inStruct check to allow dangling functions
+    return getSelfValueFromWitnessGenImpl(*this, "product");
+  }
+  llvm_unreachable("expected a witness generation function");
 }
 
 Value FuncDefOp::getSelfValueFromConstrain() {
@@ -988,7 +998,7 @@ bool CallOp::calleeIsStructCompute() {
 
 bool CallOp::calleeIsStructProduct() {
   return calleeIsStructFunctionImpl(FUNC_NAME_PRODUCT, getCallee(), [this]() {
-    return this->getSingleResultTypeOfWitnessGen();
+    return this->getSingleResultTypeOfProduct();
   });
 }
 
@@ -1013,13 +1023,16 @@ Value CallOp::getSelfValueFromConstrain() {
   return getArgOperands().front();
 }
 
+Value CallOp::getSelfValueFromWitnessGen() {
+  assert(calleeContainsStructWitnessGen());
+  return getResults().front();
+}
+
 Value CallOp::getSelfValue() {
   if (calleeIsStructConstrain()) {
     return getSelfValueFromConstrain();
-  } else if (calleeIsStructCompute()) {
-    return getSelfValueFromCompute();
-  } else if (calleeIsStructProduct()) {
-    return getSelfValueFromProduct();
+  } else if (calleeContainsStructWitnessGen()) {
+    return getSelfValueFromWitnessGen();
   } else {
     return nullptr;
   }
@@ -1034,6 +1047,11 @@ FailureOr<SymbolLookupResult<FuncDefOp>> CallOp::getCalleeTarget(SymbolTableColl
 
 StructType CallOp::getSingleResultTypeOfCompute() {
   assert(calleeIsCompute() && "violated implementation pre-condition");
+  return getIfSingleton<StructType>(getResultTypes());
+}
+
+StructType CallOp::getSingleResultTypeOfProduct() {
+  assert(calleeIsProduct() && "violated implementation pre-condition");
   return getIfSingleton<StructType>(getResultTypes());
 }
 
