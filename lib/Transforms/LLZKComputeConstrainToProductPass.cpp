@@ -171,12 +171,14 @@ LogicalResult ProductAligner::alignCalls(FuncDefOp product) {
   // when nothing was erased.
   for (const auto *it = computeCalls.begin(); it != computeCalls.end();) {
     CallOp compute = *it;
-    // If there is exactly one @compute that matches a given @constrain, we can align them
     auto matches = llvm::filter_to_vector(constrainCalls, [&](CallOp constrain) {
       return doCallsMatch(compute, constrain);
     });
 
-    if (matches.size() == 1) {
+    // Only remove mutually unique pairs, so traversal order cannot resolve an ambiguity.
+    if (matches.size() == 1 && llvm::none_of(computeCalls, [&](CallOp other) {
+      return other != compute && doCallsMatch(other, matches.front());
+    })) {
       alignedCalls.insert({compute, matches[0]});
       it = computeCalls.erase(it);
       constrainCalls.remove(matches[0]);
