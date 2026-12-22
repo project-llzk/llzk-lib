@@ -177,6 +177,61 @@ module attributes {llzk.lang} {
     function.return %result : !felt.type
   }
 
+  // Copy the written suffix and preserve a disjoint slice.
+  function.def @copy(%x: index, %i: index) -> index attributes {function.deterministic} {
+    %zero = arith.constant 0 : index
+    %one = arith.constant 1 : index
+    %row = array.new : !array.type<2 x index>
+    %dst = array.new : !array.type<2,2,2 x index>
+    array.write %row[%i] = %x : !array.type<2 x index>, index
+    array.write %dst[%zero,%zero,%zero] = %x : !array.type<2,2,2 x index>, index
+    array.insert %dst[%zero,%one] = %row : !array.type<2,2,2 x index>, !array.type<2 x index>
+    %a = array.read %dst[%zero,%one,%i] : !array.type<2,2,2 x index>, index
+    %b = array.read %dst[%zero,%zero,%zero] : !array.type<2,2,2 x index>, index
+    %sum = arith.addi %a, %b : index
+    function.return %sum : index
+  }
+
+  // A missing source write replaces an earlier destination write.
+  // expected-warning@+1 {{removing function.deterministic applied to non-deterministic function}}
+  function.def @overwrite(%x: index) -> index attributes {function.deterministic} {
+    %zero = arith.constant 0 : index
+    %one = arith.constant 1 : index
+    %row = array.new : !array.type<2 x index>
+    %dst = array.new : !array.type<2,2 x index>
+    array.write %row[%zero] = %x : !array.type<2 x index>, index
+    array.write %dst[%zero,%one] = %x : !array.type<2,2 x index>, index
+    array.insert %dst[%zero] = %row : !array.type<2,2 x index>, !array.type<2 x index>
+    // expected-note@+1 {{possible uninitialized array element read}}
+    %result = array.read %dst[%zero,%one] : !array.type<2,2 x index>, index
+    function.return %result : index
+  }
+
+  // A runtime prefix can overwrite the known row at zero.
+  // expected-warning@+1 {{removing function.deterministic applied to non-deterministic function}}
+  function.def @may_overlap(%x: index, %i: index) -> index attributes {function.deterministic} {
+    %zero = arith.constant 0 : index
+    %row = array.new : !array.type<2 x index>
+    %dst = array.new : !array.type<2,2 x index>
+    array.write %dst[%zero,%zero] = %x : !array.type<2,2 x index>, index
+    array.insert %dst[%i] = %row : !array.type<2,2 x index>, !array.type<2 x index>
+    // expected-note@+1 {{possible uninitialized array element read}}
+    %result = array.read %dst[%zero,%zero] : !array.type<2,2 x index>, index
+    function.return %result : index
+  }
+
+  // A dynamically shaped source invalidates the selected slice.
+  // expected-warning@+1 {{removing function.deterministic applied to non-deterministic function}}
+  function.def @dynamic(%row: !array.type<? x index>, %dst: !array.type<2,? x index>, %x: index) -> index attributes {function.deterministic} {
+    %zero = arith.constant 0 : index
+    array.write %row[%zero] = %x : !array.type<? x index>, index
+    array.write %dst[%zero,%zero] = %x : !array.type<2,? x index>, index
+    array.insert %dst[%zero] = %row : !array.type<2,? x index>, !array.type<? x index>
+    // expected-note@+1 {{possible uninitialized array element read}}
+    %result = array.read %dst[%zero,%zero] : !array.type<2,? x index>, index
+    function.return %result : index
+  }
+
   // Otherwise deterministic arithmetic does not make a call to a nondeterministic
   // function deterministic.
   function.def @nondeterministic_call(%x: !felt.type) -> !felt.type {
@@ -318,6 +373,58 @@ module attributes {llzk.lang} {
 // CHECK-NEXT:      }
 // CHECK-NEXT:      %[[VAL_4:[0-9a-zA-Z_.-]+]] = array.read %[[VAL_3]]{{\[}}%[[VAL_2]]] : <1 x !felt.type>, !felt.type
 // CHECK-NEXT:      function.return %[[VAL_4]] : !felt.type
+// CHECK-NEXT:    }
+// CHECK-LABEL:   function.def @copy(
+// CHECK-SAME:                       %[[VAL_0:[0-9a-zA-Z_.-]+]]: index,
+// CHECK-SAME:                       %[[VAL_1:[0-9a-zA-Z_.-]+]]: index) -> index attributes {function.deterministic} {
+// CHECK-NEXT:      %[[VAL_2:[0-9a-zA-Z_.-]+]] = arith.constant 0 : index
+// CHECK-NEXT:      %[[VAL_3:[0-9a-zA-Z_.-]+]] = arith.constant 1 : index
+// CHECK-NEXT:      %[[VAL_4:[0-9a-zA-Z_.-]+]] = array.new  : <2 x index>
+// CHECK-NEXT:      %[[VAL_5:[0-9a-zA-Z_.-]+]] = array.new  : <2,2,2 x index>
+// CHECK-NEXT:      array.write %[[VAL_4]]{{\[}}%[[VAL_1]]] = %[[VAL_0]] : <2 x index>, index
+// CHECK-NEXT:      array.write %[[VAL_5]]{{\[}}%[[VAL_2]], %[[VAL_2]], %[[VAL_2]]] = %[[VAL_0]] : <2,2,2 x index>, index
+// CHECK-NEXT:      array.insert %[[VAL_5]]{{\[}}%[[VAL_2]], %[[VAL_3]]] = %[[VAL_4]] : <2,2,2 x index>, <2 x index>
+// CHECK-NEXT:      %[[VAL_6:[0-9a-zA-Z_.-]+]] = array.read %[[VAL_5]]{{\[}}%[[VAL_2]], %[[VAL_3]], %[[VAL_1]]] : <2,2,2 x index>, index
+// CHECK-NEXT:      %[[VAL_7:[0-9a-zA-Z_.-]+]] = array.read %[[VAL_5]]{{\[}}%[[VAL_2]], %[[VAL_2]], %[[VAL_2]]] : <2,2,2 x index>, index
+// CHECK-NEXT:      %[[VAL_8:[0-9a-zA-Z_.-]+]] = arith.addi %[[VAL_6]], %[[VAL_7]] : index
+// CHECK-NEXT:      function.return %[[VAL_8]] : index
+// CHECK-NEXT:    }
+
+// CHECK-LABEL:   function.def @overwrite(
+// CHECK-SAME:                            %[[VAL_0:[0-9a-zA-Z_.-]+]]: index) -> index {
+// CHECK-NEXT:      %[[VAL_1:[0-9a-zA-Z_.-]+]] = arith.constant 0 : index
+// CHECK-NEXT:      %[[VAL_2:[0-9a-zA-Z_.-]+]] = arith.constant 1 : index
+// CHECK-NEXT:      %[[VAL_3:[0-9a-zA-Z_.-]+]] = array.new  : <2 x index>
+// CHECK-NEXT:      %[[VAL_4:[0-9a-zA-Z_.-]+]] = array.new  : <2,2 x index>
+// CHECK-NEXT:      array.write %[[VAL_3]]{{\[}}%[[VAL_1]]] = %[[VAL_0]] : <2 x index>, index
+// CHECK-NEXT:      array.write %[[VAL_4]]{{\[}}%[[VAL_1]], %[[VAL_2]]] = %[[VAL_0]] : <2,2 x index>, index
+// CHECK-NEXT:      array.insert %[[VAL_4]]{{\[}}%[[VAL_1]]] = %[[VAL_3]] : <2,2 x index>, <2 x index>
+// CHECK-NEXT:      %[[VAL_5:[0-9a-zA-Z_.-]+]] = array.read %[[VAL_4]]{{\[}}%[[VAL_1]], %[[VAL_2]]] : <2,2 x index>, index
+// CHECK-NEXT:      function.return %[[VAL_5]] : index
+// CHECK-NEXT:    }
+
+// CHECK-LABEL:   function.def @may_overlap(
+// CHECK-SAME:                              %[[VAL_0:[0-9a-zA-Z_.-]+]]: index,
+// CHECK-SAME:                              %[[VAL_1:[0-9a-zA-Z_.-]+]]: index) -> index {
+// CHECK-NEXT:      %[[VAL_2:[0-9a-zA-Z_.-]+]] = arith.constant 0 : index
+// CHECK-NEXT:      %[[VAL_3:[0-9a-zA-Z_.-]+]] = array.new  : <2 x index>
+// CHECK-NEXT:      %[[VAL_4:[0-9a-zA-Z_.-]+]] = array.new  : <2,2 x index>
+// CHECK-NEXT:      array.write %[[VAL_4]]{{\[}}%[[VAL_2]], %[[VAL_2]]] = %[[VAL_0]] : <2,2 x index>, index
+// CHECK-NEXT:      array.insert %[[VAL_4]]{{\[}}%[[VAL_1]]] = %[[VAL_3]] : <2,2 x index>, <2 x index>
+// CHECK-NEXT:      %[[VAL_5:[0-9a-zA-Z_.-]+]] = array.read %[[VAL_4]]{{\[}}%[[VAL_2]], %[[VAL_2]]] : <2,2 x index>, index
+// CHECK-NEXT:      function.return %[[VAL_5]] : index
+// CHECK-NEXT:    }
+
+// CHECK-LABEL:   function.def @dynamic(
+// CHECK-SAME:                          %[[VAL_0:[0-9a-zA-Z_.-]+]]: !array.type<? x index>,
+// CHECK-SAME:                          %[[VAL_1:[0-9a-zA-Z_.-]+]]: !array.type<2,? x index>,
+// CHECK-SAME:                          %[[VAL_2:[0-9a-zA-Z_.-]+]]: index) -> index {
+// CHECK-NEXT:      %[[VAL_3:[0-9a-zA-Z_.-]+]] = arith.constant 0 : index
+// CHECK-NEXT:      array.write %[[VAL_0]]{{\[}}%[[VAL_3]]] = %[[VAL_2]] : <? x index>, index
+// CHECK-NEXT:      array.write %[[VAL_1]]{{\[}}%[[VAL_3]], %[[VAL_3]]] = %[[VAL_2]] : <2,? x index>, index
+// CHECK-NEXT:      array.insert %[[VAL_1]]{{\[}}%[[VAL_3]]] = %[[VAL_0]] : <2,? x index>, <? x index>
+// CHECK-NEXT:      %[[VAL_4:[0-9a-zA-Z_.-]+]] = array.read %[[VAL_1]]{{\[}}%[[VAL_3]], %[[VAL_3]]] : <2,? x index>, index
+// CHECK-NEXT:      function.return %[[VAL_4]] : index
 // CHECK-NEXT:    }
 // CHECK-NEXT:    function.def @nondeterministic_call(%[[VAL_38:[0-9a-zA-Z_.-]+]]: !felt.type) -> !felt.type {
 // CHECK-NEXT:      %[[VAL_39:[0-9a-zA-Z_.-]+]] = function.call @mutable_global_unmarked() : () -> !felt.type
