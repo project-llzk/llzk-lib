@@ -179,10 +179,14 @@ LogicalResult ProductAligner::alignCalls(FuncDefOp product) {
       return doCallsMatch(compute, constrain);
     });
 
+    // Require a mutually unique match so traversal order cannot resolve an ambiguity.
     // Keep all constraints on a shared self together. Aligning them independently
     // would impose them on different product results.
     if (matches.size() == 1 &&
-        constrainSelfCounts.lookup(matches.front().getArgOperands().front()) == 1) {
+        constrainSelfCounts.lookup(matches.front().getArgOperands().front()) == 1 &&
+        llvm::none_of(computeCalls, [&](CallOp other) {
+      return other != compute && doCallsMatch(other, matches.front());
+    })) {
       alignedCalls.insert({compute, matches[0]});
       it = computeCalls.erase(it);
       constrainCalls.remove(matches[0]);
