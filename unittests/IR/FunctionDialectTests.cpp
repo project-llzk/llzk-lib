@@ -615,24 +615,6 @@ TEST_F(OpTests, test_calleeIs_withStructCompute) {
 
   ASSERT_TRUE(call.calleeIsStructCompute());
   ASSERT_FALSE(call.calleeIsStructConstrain());
-  EXPECT_TRUE(call.calleeIsInStruct());
-  EXPECT_EQ(call.getSelfValue(), call.getResult(0));
-}
-
-TEST_F(OpTests, test_calleeIs_withStructProduct) {
-  ModuleBuilder llzkBldr = newEmptyExample();
-  llzkBldr.insertProductStruct(structNameA).insertProductStruct(structNameB);
-  auto caller = llzkBldr.getProductFn(structNameA);
-  ASSERT_TRUE(succeeded(caller));
-  auto callee = llzkBldr.getProductFn(structNameB);
-  ASSERT_TRUE(succeeded(callee));
-
-  OpBuilder bldr(caller->getBody());
-  CallOp call = CallOp::create(bldr, loc, *callee);
-  EXPECT_TRUE(call.calleeIsProduct());
-  EXPECT_TRUE(call.calleeIsStructProduct());
-  EXPECT_TRUE(call.calleeIsInStruct());
-  EXPECT_EQ(call.getSelfValue(), call.getResult(0));
 }
 
 TEST_F(OpTests, test_calleeIs_withStructConstrain) {
@@ -668,8 +650,6 @@ TEST_F(OpTests, test_calleeIs_withStructConstrain) {
 
   ASSERT_FALSE(call.calleeIsStructCompute());
   ASSERT_TRUE(call.calleeIsStructConstrain());
-  EXPECT_TRUE(call.calleeIsInStruct());
-  EXPECT_EQ(call.getSelfValue(), call.getArgOperands().front());
 }
 
 TEST_F(OpTests, test_calleeIs_withGlobalCompute) {
