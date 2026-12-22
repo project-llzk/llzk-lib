@@ -27,6 +27,7 @@
 #include <mlir/Transforms/Inliner.h>
 #include <mlir/Transforms/InliningUtils.h>
 
+#include <llvm/ADT/DenseMap.h>
 #include <llvm/Support/Debug.h>
 
 #include <memory>
@@ -118,11 +119,13 @@ FuncDefOp ProductAligner::alignFuncs(StructDefOp root, FuncDefOp compute, FuncDe
 LogicalResult ProductAligner::alignCalls(FuncDefOp product) {
   // Gather up all the remaining calls to @compute and @constrain
   llvm::SetVector<CallOp> computeCalls, constrainCalls;
+  llvm::DenseMap<Value, unsigned> constrainSelfCounts;
   product.walk([&](CallOp callOp) {
     if (callOp.calleeIsStructCompute()) {
       computeCalls.insert(callOp);
     } else if (callOp.calleeIsStructConstrain()) {
       constrainCalls.insert(callOp);
+      ++constrainSelfCounts[callOp.getArgOperands().front()];
     }
   });
 
@@ -162,12 +165,14 @@ LogicalResult ProductAligner::alignCalls(FuncDefOp product) {
   // when nothing was erased.
   for (const auto *it = computeCalls.begin(); it != computeCalls.end();) {
     CallOp compute = *it;
-    // If there is exactly one @compute that matches a given @constrain, we can align them
     auto matches = llvm::filter_to_vector(constrainCalls, [&](CallOp constrain) {
       return doCallsMatch(compute, constrain);
     });
 
-    if (matches.size() == 1) {
+    // Keep all constraints on a shared self together. Aligning them independently
+    // would impose them on different product results.
+    if (matches.size() == 1 &&
+        constrainSelfCounts.lookup(matches.front().getArgOperands().front()) == 1) {
       alignedCalls.insert({compute, matches[0]});
       it = computeCalls.erase(it);
       constrainCalls.remove(matches[0]);
