@@ -23,6 +23,7 @@
 #include "llzk/Util/SymbolHelper.h"
 
 #include <mlir/IR/Builders.h>
+#include <mlir/IR/Dominance.h>
 #include <mlir/IR/SymbolTable.h>
 #include <mlir/Transforms/Inliner.h>
 #include <mlir/Transforms/InliningUtils.h>
@@ -193,6 +194,7 @@ LogicalResult ProductAligner::alignCalls(FuncDefOp product) {
         .report();
   }
 
+  DominanceInfo dominance(product);
   for (auto [compute, constrain] : alignedCalls) {
     // If @A::@compute matches @A::@constrain, recursively align the functions in @A...
     auto calleeTgt = compute.getCalleeTarget(tables);
@@ -217,9 +219,14 @@ LogicalResult ProductAligner::alignCalls(FuncDefOp product) {
     );
     compute->replaceAllUsesWith(newCall.getResults());
 
-    // Now that we've aligned `%a_w = @A::@compute(...)` with `@A::@constrain(%a_c, ...)`,
-    // just replace all uses of `%a_c` with the result of `@A::@product` to make LLEQ happy
-    constrain.getArgOperands().front().replaceAllUsesWith(newCall.getResult(0));
+    // Forward each constraint-self use dominated by the product result.
+    Value self = constrain.getArgOperands().front();
+    Value replacement = newCall.getResult(0);
+    if (self != replacement) {
+      self.replaceUsesWithIf(replacement, [&](OpOperand &use) {
+        return dominance.properlyDominates(replacement, use.getOwner());
+      });
+    }
 
     compute->erase();
     constrain->erase();
