@@ -116,3 +116,32 @@ module attributes {llzk.lang} {
   }
 }
 // CHECK: llzk-flatten failed while instantiating functions in templates
+// -----
+
+// A nested call's type argument must reject a felt dimension during both full and partial instantiation.
+!F = !felt.type<"bn128">
+module attributes {llzk.lang} {
+  poly.template @Inner {
+    poly.param @U : !poly.tvar<@U>
+    function.def @f() {
+      function.return
+    }
+  }
+  poly.template @Outer {
+    poly.param @Size : !F
+    poly.param @T : !poly.tvar<@T>
+    // expected-error@+1 {{Array dimension must be one of ['builtin.integer', 'builtin.symbol_ref', 'builtin.affine_map'] but found 'felt.const'}}
+    function.def @f() {
+      function.call @Inner::@f<[!array.type<@Size x !F>]>() : () -> ()
+      function.return
+    }
+  }
+  function.def @main() {
+    // expected-error@+1 {{failure while creating instantiated function "Outer_f<3:5:bn128>_i_f"}}
+    function.call @Outer::@f<[#felt<const 3 : !F>, index]>() : () -> ()
+    // expected-error@+1 {{failure while copying template functions or expressions}}
+    function.call @Outer::@f<[#felt<const 3 : !F>, ?]>() : () -> ()
+    function.return
+  }
+}
+// CHECK: llzk-flatten failed while instantiating functions in templates
