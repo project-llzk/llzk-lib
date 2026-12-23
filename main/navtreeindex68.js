@@ -1,5 +1,7 @@
 var NAVTREEINDEX68 =
 {
+"dialects.html#attributes-13":[7,6,0,2,0],
+"dialects.html#attributes-14":[7,7,0,0,0],
 "dialects.html#attributes-15":[7,8,1],
 "dialects.html#attributes-16":[7,9,0,0,0],
 "dialects.html#attributes-17":[7,9,0,1,0],
@@ -247,7 +249,5 @@ var NAVTREEINDEX68 =
 "dir_1c8a2835c281e03f797d0c9fdebdeaa8.html":[14,0,4,0,0],
 "dir_1e5b4eebdaf2bb2c3355e29510ce7a58.html":[14,0,0,0,0,2,6],
 "dir_201ec3d51a04f58de47a1ea978b99cd0.html":[14,0,2,0,2,2,1],
-"dir_207a151d30dc6e082def58f9c31218d5.html":[14,0,0,0,0,3],
-"dir_2148bc142ca0808e18c26f0611e99d79.html":[14,0,2,0,2,4],
-"dir_21552e93769c0cfe1662f9cbaf5bc6dc.html":[14,0,2,0,2,2]
+"dir_207a151d30dc6e082def58f9c31218d5.html":[14,0,0,0,0,3]
 };

@@ -144,7 +144,8 @@ Collaboration diagram for llzk::ProductAligner:</div>
 <table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-pub-methods" class="groupheader"><a id="pub-methods" name="pub-methods"></a>
 Public Member Functions</h2></td></tr>
-<tr class="memitem:ab29d9cc2549a57577de7017923ef9a02" id="r_ab29d9cc2549a57577de7017923ef9a02"><td class="memItemLeft">&#160;</td><td class="memItemRight"><a class="el" href="#ab29d9cc2549a57577de7017923ef9a02">ProductAligner</a> (mlir::SymbolTableCollection &amp;_tables, <a class="el" href="classllzk_1_1LightweightSignalEquivalenceAnalysis.html">LightweightSignalEquivalenceAnalysis</a> &amp;_equivalence)</td></tr>
+<tr class="memitem:ad3bc3692137645f88d21bd28b5215e7b" id="r_ad3bc3692137645f88d21bd28b5215e7b"><td class="memItemLeft">&#160;</td><td class="memItemRight"><a class="el" href="#ad3bc3692137645f88d21bd28b5215e7b">ProductAligner</a> (mlir::SymbolTableCollection &amp;_tables, <a class="el" href="classllzk_1_1LightweightSignalEquivalenceAnalysis.html">LightweightSignalEquivalenceAnalysis</a> &amp;_equivalence, bool _assumeSubcomponentSoundness=false)</td></tr>
+<tr class="memdesc:ad3bc3692137645f88d21bd28b5215e7b"><td class="mdescLeft">&#160;</td><td class="mdescRight">Assuming sound subcomponents enables forwarding product results to dominated uses of the matched constraint self in both halves of the product.  <br /></td></tr>
 <tr class="memitem:ad960cda887b75125f6a32d7e69348961" id="r_ad960cda887b75125f6a32d7e69348961"><td class="memItemLeft">mlir::LogicalResult&#160;</td><td class="memItemRight"><a class="el" href="#ad960cda887b75125f6a32d7e69348961">alignCalls</a> (<a class="el" href="classllzk_1_1function_1_1FuncDefOp.html">function::FuncDefOp</a> product)</td></tr>
 <tr class="memitem:aa5d6889335c1c5370f173be3d1e5b7a8" id="r_aa5d6889335c1c5370f173be3d1e5b7a8"><td class="memItemLeft"><a class="el" href="classllzk_1_1function_1_1FuncDefOp.html">function::FuncDefOp</a>&#160;</td><td class="memItemRight"><a class="el" href="#aa5d6889335c1c5370f173be3d1e5b7a8">alignFuncs</a> (<a class="el" href="classllzk_1_1component_1_1StructDefOp.html">component::StructDefOp</a> root, <a class="el" href="classllzk_1_1function_1_1FuncDefOp.html">function::FuncDefOp</a> compute, <a class="el" href="classllzk_1_1function_1_1FuncDefOp.html">function::FuncDefOp</a> constrain)</td></tr>
 </table><table class="memberdecls">
@@ -156,8 +157,8 @@ Public Attributes</h2></td></tr>
 <div class="textblock">
 <p class="definition">Definition at line <a class="el" href="LLZKComputeConstrainToProductPass_8h_source.html#l00022">22</a> of file <a class="el" href="LLZKComputeConstrainToProductPass_8h_source.html">LLZKComputeConstrainToProductPass.h</a>.</p>
 </div><a name="doc-constructors" id="doc-constructors"></a><h2 id="header-doc-constructors" class="groupheader">Constructor &amp; Destructor Documentation</h2>
-<a id="ab29d9cc2549a57577de7017923ef9a02" name="ab29d9cc2549a57577de7017923ef9a02"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ab29d9cc2549a57577de7017923ef9a02">&#9670;&#160;</a></span>ProductAligner()</h2>
+<a id="ad3bc3692137645f88d21bd28b5215e7b" name="ad3bc3692137645f88d21bd28b5215e7b"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ad3bc3692137645f88d21bd28b5215e7b">&#9670;&#160;</a></span>ProductAligner()</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -173,7 +174,12 @@ Public Attributes</h2></td></tr>
         <tr>
           <td class="paramkey"></td>
           <td></td>
-          <td class="paramtype"><a class="el" href="classllzk_1_1LightweightSignalEquivalenceAnalysis.html">LightweightSignalEquivalenceAnalysis</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>_equivalence</em></span>&#160;)</td>
+          <td class="paramtype"><a class="el" href="classllzk_1_1LightweightSignalEquivalenceAnalysis.html">LightweightSignalEquivalenceAnalysis</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>_equivalence</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">bool</td>          <td class="paramname"><span class="paramname"><em>_assumeSubcomponentSoundness</em></span><span class="paramdefsep"> = </span><span class="paramdefval">false</span>&#160;)</td>
         </tr>
       </table>
   </td>
@@ -183,7 +189,9 @@ Public Attributes</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="LLZKComputeConstrainToProductPass_8h_source.html#l00028">28</a> of file <a class="el" href="LLZKComputeConstrainToProductPass_8h_source.html">LLZKComputeConstrainToProductPass.h</a>.</p>
+<p>Assuming sound subcomponents enables forwarding product results to dominated uses of the matched constraint self in both halves of the product. </p>
+
+<p class="definition">Definition at line <a class="el" href="LLZKComputeConstrainToProductPass_8h_source.html#l00031">31</a> of file <a class="el" href="LLZKComputeConstrainToProductPass_8h_source.html">LLZKComputeConstrainToProductPass.h</a>.</p>
 
 </div>
 </div>
@@ -203,7 +211,7 @@ Public Attributes</h2></td></tr>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="LLZKComputeConstrainToProductPass_8cpp_source.html#l00119">119</a> of file <a class="el" href="LLZKComputeConstrainToProductPass_8cpp_source.html">LLZKComputeConstrainToProductPass.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="LLZKComputeConstrainToProductPass_8cpp_source.html#l00121">121</a> of file <a class="el" href="LLZKComputeConstrainToProductPass_8cpp_source.html">LLZKComputeConstrainToProductPass.cpp</a>.</p>
 
 </div>
 </div>
@@ -231,7 +239,7 @@ Public Attributes</h2></td></tr>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="LLZKComputeConstrainToProductPass_8cpp_source.html#l00048">48</a> of file <a class="el" href="LLZKComputeConstrainToProductPass_8cpp_source.html">LLZKComputeConstrainToProductPass.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="LLZKComputeConstrainToProductPass_8cpp_source.html#l00049">49</a> of file <a class="el" href="LLZKComputeConstrainToProductPass_8cpp_source.html">LLZKComputeConstrainToProductPass.cpp</a>.</p>
 
 </div>
 </div>
@@ -248,7 +256,7 @@ Public Attributes</h2></td></tr>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="LLZKComputeConstrainToProductPass_8h_source.html#l00027">27</a> of file <a class="el" href="LLZKComputeConstrainToProductPass_8h_source.html">LLZKComputeConstrainToProductPass.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="LLZKComputeConstrainToProductPass_8h_source.html#l00028">28</a> of file <a class="el" href="LLZKComputeConstrainToProductPass_8h_source.html">LLZKComputeConstrainToProductPass.h</a>.</p>
 
 </div>
 </div>

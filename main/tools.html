@@ -561,7 +561,8 @@ Transformation Passes</h3>
 <p>Replace separate <span class="tt">@compute</span> and <span class="tt">@constrain</span> functions in a struct with a single <span class="tt">@product</span> function</p>
 <h5 class="doxsection"><a class="anchor" id="options-7"></a>
 Options</h5>
-<div class="fragment"><div class="line">-root-struct : Root struct at which to start alignment (default to `@Main`)</div>
+<div class="fragment"><div class="line">-root-struct                   : Root struct at which to start alignment (default to `@Main`)</div>
+<div class="line">-assume-subcomponent-soundness : Assume sound subcomponents and forward aligned product results to dominated uses of constraint self in both compute and constrain</div>
 </div><!-- fragment --><h4 class="doxsection"><a class="anchor" id="autotoc_md-llzk-duplicate-op-elim"></a>
 <span class="tt">-llzk-duplicate-op-elim</span></h4>
 <p><em>Remove redundant operations</em></p>

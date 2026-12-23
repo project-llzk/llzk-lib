@@ -1,5 +1,7 @@
 var NAVTREEINDEX76 =
 {
+"structGenerator.html#aa2b1a3ac5a465fd6830c634d272ed5ce":[13,0,51,2],
+"structGenerator.html#aa3c3e91aeba9774a16210e0fa830c3a7":[13,0,51,6],
 "structGenerator.html#ad9b54767b8cd53036111dc204939ceb4":[13,0,51,9],
 "structGenerator.html#ae08ac0d490ed19be36ac349a90eae656":[13,0,51,8],
 "structGlobalDefOpBuildFuncHelper.html":[13,0,53],
@@ -247,7 +249,5 @@ var NAVTREEINDEX76 =
 "structllvm_1_1DOTGraphTraits_3_01const_01llzk_1_1SymbolUseGraphNode_01_5_01_4.html":[13,0,0,15],
 "structllvm_1_1DOTGraphTraits_3_01const_01llzk_1_1SymbolUseGraphNode_01_5_01_4.html#a022c38bf546981c2bfe2490ff7a9d513":[11,0,2,15,2],
 "structllvm_1_1DOTGraphTraits_3_01const_01llzk_1_1SymbolUseGraphNode_01_5_01_4.html#a022c38bf546981c2bfe2490ff7a9d513":[13,0,0,15,2],
-"structllvm_1_1DOTGraphTraits_3_01const_01llzk_1_1SymbolUseGraphNode_01_5_01_4.html#a4cfa0218a30c7f70618ad40af5f020c9":[11,0,2,15,1],
-"structllvm_1_1DOTGraphTraits_3_01const_01llzk_1_1SymbolUseGraphNode_01_5_01_4.html#a4cfa0218a30c7f70618ad40af5f020c9":[13,0,0,15,1],
-"structllvm_1_1DOTGraphTraits_3_01const_01llzk_1_1SymbolUseGraphNode_01_5_01_4.html#aff998d0c011ed5871e8ae0c2f9d0de19":[11,0,2,15,0]
+"structllvm_1_1DOTGraphTraits_3_01const_01llzk_1_1SymbolUseGraphNode_01_5_01_4.html#a4cfa0218a30c7f70618ad40af5f020c9":[11,0,2,15,1]
 };

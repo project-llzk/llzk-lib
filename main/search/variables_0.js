@@ -13,8 +13,9 @@ var searchData=
   ['array_10',['array',['../structLlzkAffineMapOperandsBuilder.html#afbfd4188e7558cd34bc8e13b2d83ed95',1,'LlzkAffineMapOperandsBuilder']]],
   ['arrayindices_11',['arrayIndices',['../structllzk_1_1polymorphic_1_1detail_1_1StructSpecializationRequest.html#a590e2863b61a7078127d453ec36a71dc',1,'llzk::polymorphic::detail::StructSpecializationRequest']]],
   ['arraytoscalar_12',['arrayToScalar',['../structllzk_1_1FullStructInliningConfig.html#adeb6a685d8acfa947c2dac99f77bb645',1,'llzk::FullStructInliningConfig::arrayToScalar'],['../structllzk_1_1FullStructInliningOptions.html#a7b16e082368060e4043e1973301fc1ca',1,'llzk::FullStructInliningOptions::arrayToScalar']]],
-  ['attr_13',['attr',['../structLlzkAffineMapOperandsBuilder.html#aa20af17d678412a8e35c9fb94f735ea1',1,'LlzkAffineMapOperandsBuilder']]],
-  ['attrnamecapitalized_14',['attrNameCapitalized',['../structOpGeneratorData.html#a5a45f365e33738373d4dac57e1ea0f27',1,'OpGeneratorData']]],
-  ['authorship_15',['authorship',['../LICENSE_8txt.html#a01482e4c790aa80c326201cd7e068a30',1,'LICENSE.txt']]],
-  ['auxmembername_16',['auxMemberName',['../structllzk_1_1AuxAssignment.html#adae92182960900a1d91ded438aeedee0',1,'llzk::AuxAssignment']]]
+  ['assumesubcomponentsoundness_13',['assumeSubcomponentSoundness',['../classllzk_1_1impl_1_1ComputeConstrainToProductPassBase.html#a7dd86fb1e9eac2e64d8a7963163169f7',1,'llzk::impl::ComputeConstrainToProductPassBase::assumeSubcomponentSoundness'],['../structllzk_1_1ComputeConstrainToProductPassOptions.html#ae7c086e9dce787b34eb9da0a3e71483f',1,'llzk::ComputeConstrainToProductPassOptions::assumeSubcomponentSoundness']]],
+  ['attr_14',['attr',['../structLlzkAffineMapOperandsBuilder.html#aa20af17d678412a8e35c9fb94f735ea1',1,'LlzkAffineMapOperandsBuilder']]],
+  ['attrnamecapitalized_15',['attrNameCapitalized',['../structOpGeneratorData.html#a5a45f365e33738373d4dac57e1ea0f27',1,'OpGeneratorData']]],
+  ['authorship_16',['authorship',['../LICENSE_8txt.html#a01482e4c790aa80c326201cd7e068a30',1,'LICENSE.txt']]],
+  ['auxmembername_17',['auxMemberName',['../structllzk_1_1AuxAssignment.html#adae92182960900a1d91ded438aeedee0',1,'llzk::AuxAssignment']]]
 ];

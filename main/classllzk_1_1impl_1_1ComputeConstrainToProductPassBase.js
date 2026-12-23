@@ -15,5 +15,6 @@ var classllzk_1_1impl_1_1ComputeConstrainToProductPassBase =
     [ "operator=", "classllzk_1_1impl_1_1ComputeConstrainToProductPassBase.html#a275676b2b7d0b243de554168c7a7b336", null ],
     [ "createComputeConstrainToProductPass", "classllzk_1_1impl_1_1ComputeConstrainToProductPassBase.html#ad73251238b30d0ce575c9ea433715a66", null ],
     [ "createComputeConstrainToProductPass", "classllzk_1_1impl_1_1ComputeConstrainToProductPassBase.html#a85908608d1ec2f434836a5c7970f0499", null ],
+    [ "assumeSubcomponentSoundness", "classllzk_1_1impl_1_1ComputeConstrainToProductPassBase.html#a7dd86fb1e9eac2e64d8a7963163169f7", null ],
     [ "rootStruct", "classllzk_1_1impl_1_1ComputeConstrainToProductPassBase.html#ad9cf2ca4b684bea3b0da120f2b319eb9", null ]
 ];
