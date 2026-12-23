@@ -439,6 +439,32 @@ class ConstraintElaborator {
     return success();
   }
 
+  /// Traverse matching static felt arrays in row-major order. Clone the original
+  /// equality at each leaf to preserve its location and attributes.
+  LogicalResult emitArrayEquality(constrain::EmitEqualityOp op, AccessPath lhs, AccessPath rhs) {
+    if (auto type = dyn_cast<array::ArrayType>(lhs.type)) {
+      for (int64_t i = 0; i < type.getShape().front(); ++i) {
+        if (failed(emitArrayEquality(op, bindings.element(lhs, i), bindings.element(rhs, i)))) {
+          return failure();
+        }
+      }
+      return success();
+    }
+    auto left = load(lhs, op);
+    if (failed(left)) {
+      return failure();
+    }
+    auto right = load(rhs, op);
+    if (failed(right)) {
+      return failure();
+    }
+    IRMapping mapping;
+    mapping.map(op.getLhs(), *left);
+    mapping.map(op.getRhs(), *right);
+    builder.clone(*op, mapping);
+    return success();
+  }
+
   /// Emit explicitly supported constraints, or evaluate temporary integer facts.
   LogicalResult emit(Operation &op, Environment &frame) {
     if (auto assertion = dyn_cast<boolean::AssertOp>(op)) {
@@ -446,9 +472,24 @@ class ConstraintElaborator {
       return condition && *condition ? success()
                                      : constraintError(&op, "assertion must be statically true");
     }
-    bool equality = isa<constrain::EmitEqualityOp>(op);
-    if (equality && !isa<felt::FeltType>(op.getOperand(0).getType())) {
-      return constraintError(&op, "equality constraints require scalar felt operands");
+    auto equality = dyn_cast<constrain::EmitEqualityOp>(op);
+    if (equality && !isa<felt::FeltType>(equality.getLhs().getType())) {
+      // Member reads and call arguments can have more precise shapes in the frame.
+      auto lhs = frame.lookup(equality.getLhs());
+      auto rhs = frame.lookup(equality.getRhs());
+      const auto *left = std::get_if<AccessPath>(&lhs);
+      const auto *right = std::get_if<AccessPath>(&rhs);
+      auto type = left ? dyn_cast<array::ArrayType>(left->type) : array::ArrayType();
+      if (!type || !isa<felt::FeltType>(type.getElementType())) {
+        return constraintError(&op, "equality constraints require felts or arrays of felts");
+      }
+      if (!right || left->type != right->type) {
+        return constraintError(&op, "array equality requires matching types");
+      }
+      if (!type.hasStaticShape()) {
+        return constraintError(&op, "array equality requires a static shape");
+      }
+      return emitArrayEquality(equality, *left, *right);
     }
     bool structural = isIntegerExpression(op) || isa<cast::FeltToIndexOp>(op);
     if (!(equality || structural || isFieldExpression(op) || isa<cast::IntToFeltOp>(op))) {
