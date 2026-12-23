@@ -921,6 +921,16 @@ private:
 
 } // namespace
 
+/// A call through a template parameter has no concrete target until instantiation.
+static bool hasParameterizedCallee(CallOp call) {
+  auto callee = call.getCalleeAttr();
+  if (callee.getNestedReferences().size() != 1) {
+    return false;
+  }
+  auto parent = getParentOfType<TemplateOp>(call);
+  return parent && parent.hasConstNamed<TemplateParamOp>(callee.getRootReference());
+}
+
 LogicalResult CallOp::verifySymbolUses(SymbolTableCollection &symbolTables) {
   // First, verify symbol resolution in all input and output types.
   if (failed(verifyTypeResolution(symbolTables, *this, getTypeSignature()))) {
@@ -935,20 +945,16 @@ LogicalResult CallOp::verifySymbolUses(SymbolTableCollection &symbolTables) {
 
   // If the callee references a parameter of the template where this call appears, perform
   // the subset of checks that can be done even though the target is unknown.
-  if (calleeAttr.getNestedReferences().size() == 1) {
-    if (TemplateOp parent = getParentOfType<TemplateOp>(*this)) {
-      if (parent.hasConstNamed<TemplateParamOp>(calleeAttr.getRootReference())) {
-        FunctionKind tgtKind = fnNameToKind(calleeAttr.getLeafReference().getValue());
-        if (tgtKind != FunctionKind::Free) {
-          return UnknownTargetVerifier(this, tgtKind, calleeAttr).verify();
-        }
-        return this->emitError("expected parameterized callee to target a struct function")
-            .append(
-                " (i.e. \"@", FUNC_NAME_PRODUCT, "\", \"@", FUNC_NAME_COMPUTE, "\", or \"@",
-                FUNC_NAME_CONSTRAIN, "\")"
-            );
-      }
+  if (hasParameterizedCallee(*this)) {
+    FunctionKind tgtKind = fnNameToKind(calleeAttr.getLeafReference().getValue());
+    if (tgtKind != FunctionKind::Free) {
+      return UnknownTargetVerifier(this, tgtKind, calleeAttr).verify();
     }
+    return this->emitError("expected parameterized callee to target a struct function")
+        .append(
+            " (i.e. \"@", FUNC_NAME_PRODUCT, "\", \"@", FUNC_NAME_COMPUTE, "\", or \"@",
+            FUNC_NAME_CONSTRAIN, "\")"
+        );
   }
 
   // Otherwise, callee must be specified via full path from the root module. Perform the full set of
@@ -1026,6 +1032,9 @@ Value CallOp::getSelfValue() {
 }
 
 FailureOr<SymbolLookupResult<FuncDefOp>> CallOp::getCalleeTarget(SymbolTableCollection &tables) {
+  if (hasParameterizedCallee(*this)) {
+    return failure();
+  }
   Operation *thisOp = this->getOperation();
   auto root = getRootModule(thisOp);
   assert(succeeded(root));
@@ -1051,6 +1060,9 @@ void CallOp::setCalleeFromCallable(CallInterfaceCallable callee) {
 }
 
 Operation *CallOp::resolveCallableInTable(SymbolTableCollection *symbolTable) {
+  if (hasParameterizedCallee(*this)) {
+    return nullptr;
+  }
   FailureOr<SymbolLookupResult<FuncDefOp>> res =
       llzk::resolveCallable<FuncDefOp>(*symbolTable, *this);
   if (failed(res) || res->isManaged()) {

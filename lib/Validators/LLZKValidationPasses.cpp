@@ -44,9 +44,17 @@ class PassImpl : public llzk::impl::MemberWriteValidatorPassBase<PassImpl> {
       return;
     }
     const auto &[overwrites, written] = *result;
+    auto func = structDef.getComputeFuncOp();
+    if (!func) {
+      func = structDef.getProductFuncOp();
+    }
+    mlir::Value self;
+    if (!func.getBody().empty()) {
+      self = func.nameIsCompute() ? func.getSelfValueFromCompute() : func.getSelfValueFromProduct();
+    }
 
     for (auto member : structDef.getMemberDefs()) {
-      if (!written.contains(member.getSymName())) {
+      if (!written.contains({self, member.getSymName()})) {
         member->emitWarning("member may not be written to").report();
       }
     }

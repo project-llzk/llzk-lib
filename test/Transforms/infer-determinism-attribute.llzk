@@ -1,0 +1,888 @@
+// RUN: llzk-opt %s --infer-determinism-attribute --verify-diagnostics | FileCheck %s
+
+// Verify inference, preservation, and removal of function.deterministic.
+// Unannotated non-deterministic functions must not produce diagnostics.
+module attributes {llzk.lang} {
+  global.def const @constant : !felt.type = 7
+  global.def @mutable : !felt.type
+  // Local struct reads and constant globals are repeatable.
+  struct.def @LocalUnmarked {
+    struct.member @value : !felt.type {llzk.pub}
+    function.def @compute(%x: !felt.type) -> !struct.type<@LocalUnmarked> {
+      %self = struct.new : !struct.type<@LocalUnmarked>
+      struct.writem %self[@value] = %x : !struct.type<@LocalUnmarked>, !felt.type
+      %local = struct.readm %self[@value] : !struct.type<@LocalUnmarked>, !felt.type
+      %constant = global.read const @constant : !felt.type
+      %result = felt.add %local, %constant : !felt.type
+      struct.writem %self[@value] = %result : !struct.type<@LocalUnmarked>, !felt.type
+      function.return %self : !struct.type<@LocalUnmarked>
+    }
+    function.def @constrain(%self: !struct.type<@LocalUnmarked>, %x: !felt.type) {
+      function.return
+    }
+  }
+
+  // Local struct reads and constant globals are repeatable.
+  struct.def @LocalMarked {
+    struct.member @value : !felt.type {llzk.pub}
+    function.def @compute(%x: !felt.type) -> !struct.type<@LocalMarked> attributes {function.deterministic} {
+      %self = struct.new : !struct.type<@LocalMarked>
+      struct.writem %self[@value] = %x : !struct.type<@LocalMarked>, !felt.type
+      %local = struct.readm %self[@value] : !struct.type<@LocalMarked>, !felt.type
+      %constant = global.read const @constant : !felt.type
+      %result = felt.add %local, %constant : !felt.type
+      struct.writem %self[@value] = %result : !struct.type<@LocalMarked>, !felt.type
+      function.return %self : !struct.type<@LocalMarked>
+    }
+    function.def @constrain(%self: !struct.type<@LocalMarked>, %x: !felt.type) {
+      function.return
+    }
+  }
+
+  function.def private @external_unmarked(!felt.type) -> !felt.type
+  function.def private @external_marked(!felt.type) -> !felt.type attributes {function.deterministic}
+
+  function.def @felt_arithmetic_unmarked(%x: !felt.type) -> !felt.type {
+    %one = felt.const 1
+    %sum = felt.add %x, %one : !felt.type
+    %result = felt.mul %sum, %x : !felt.type
+    function.return %result : !felt.type
+  }
+
+  function.def @felt_arithmetic_marked(%x: !felt.type) -> !felt.type attributes {function.deterministic} {
+    %one = felt.const 1
+    %sum = felt.add %x, %one : !felt.type
+    %result = felt.mul %sum, %x : !felt.type
+    function.return %result : !felt.type
+  }
+
+  function.def @mutable_global_unmarked() -> !felt.type {
+    %result = global.read @mutable : !felt.type
+    function.return %result : !felt.type
+  }
+
+  // expected-warning@+1 {{removing function.deterministic applied to non-deterministic function}}
+  function.def @mutable_global_marked() -> !felt.type attributes {function.deterministic} {
+    // expected-note@+1 {{non-constant global read}}
+    %result = global.read @mutable : !felt.type
+    function.return %result : !felt.type
+  }
+
+  function.def @non_self_read_unmarked(%other: !struct.type<@LocalUnmarked>) -> !felt.type {
+    %result = struct.readm %other[@value] : !struct.type<@LocalUnmarked>, !felt.type
+    function.return %result : !felt.type
+  }
+
+  // expected-warning@+1 {{removing function.deterministic applied to non-deterministic function}}
+  function.def @non_self_read_marked(%other: !struct.type<@LocalUnmarked>) -> !felt.type attributes {function.deterministic} {
+    // expected-note@+1 {{non-self struct member read}}
+    %result = struct.readm %other[@value] : !struct.type<@LocalUnmarked>, !felt.type
+    function.return %result : !felt.type
+  }
+
+  function.def @ram_load_unmarked(%address: index) -> !felt.type attributes {function.allow_witness} {
+    %result = ram.load %address : !felt.type
+    function.return %result : !felt.type
+  }
+
+  // expected-warning@+1 {{removing function.deterministic applied to non-deterministic function}}
+  function.def @ram_load_marked(%address: index) -> !felt.type attributes {function.allow_witness, function.deterministic} {
+    // expected-note@+1 {{RAM load}}
+    %result = ram.load %address : !felt.type
+    function.return %result : !felt.type
+  }
+
+  // Writing another record does not initialize the record being read.
+  function.def @uninitialized_pod_record(%x: !felt.type) -> !felt.type {
+    %p = pod.new : !pod.type<[@initialized: !felt.type, @uninitialized: !felt.type]>
+    pod.write %p[@initialized] = %x : !pod.type<[@initialized: !felt.type, @uninitialized: !felt.type]>, !felt.type
+    %result = pod.read %p[@uninitialized] : !pod.type<[@initialized: !felt.type, @uninitialized: !felt.type]>, !felt.type
+    function.return %result : !felt.type
+  }
+
+  function.def @return_uninitialized_pod() -> !pod.type<[@n: !felt.type]> {
+    %pod = pod.new : !pod.type<[@n: !felt.type]>
+    function.return %pod : !pod.type<[@n: !felt.type]>
+  }
+
+  // An explicit initializer makes this record deterministic without a pod.write.
+  function.def @initialized_pod_record() -> !felt.type {
+    %one = felt.const 1
+    %pod = pod.new { @foo = %one } : !pod.type<[@foo: !felt.type]>
+    %result = pod.read %pod[@foo] : !pod.type<[@foo: !felt.type]>, !felt.type
+    function.return %result : !felt.type
+  }
+
+  // A write in only one branch cannot guarantee initialization.
+  function.def @conditional_pod_write(%cond: i1, %x: !felt.type) -> !felt.type {
+    %pod = pod.new : !pod.type<[@n: !felt.type]>
+    scf.if %cond {
+      pod.write %pod[@n] = %x : !pod.type<[@n: !felt.type]>, !felt.type
+    }
+    %result = pod.read %pod[@n] : !pod.type<[@n: !felt.type]>, !felt.type
+    function.return %result : !felt.type
+  }
+
+  // Both arms initialize the record before the read.
+  function.def @both_branches_pod_write(%cond: i1, %x: !felt.type, %y: !felt.type) -> !felt.type {
+    %pod = pod.new : !pod.type<[@n: !felt.type]>
+    scf.if %cond {
+      pod.write %pod[@n] = %x : !pod.type<[@n: !felt.type]>, !felt.type
+    } else {
+      pod.write %pod[@n] = %y : !pod.type<[@n: !felt.type]>, !felt.type
+    }
+    %result = pod.read %pod[@n] : !pod.type<[@n: !felt.type]>, !felt.type
+    function.return %result : !felt.type
+  }
+
+  // Even fully initialized PODs can alias through a yield.
+  function.def @initialized_yielded_pod(%cond: i1, %x: index, %y: index) -> index {
+    %pod = scf.if %cond -> (!pod.type<[@n: index]>) {
+      %p1 = pod.new { @n = %x } : !pod.type<[@n: index]>
+      scf.yield %p1 : !pod.type<[@n: index]>
+    } else {
+      %p2 = pod.new { @n = %y } : !pod.type<[@n: index]>
+      scf.yield %p2 : !pod.type<[@n: index]>
+    }
+    %result = pod.read %pod[@n] : !pod.type<[@n: index]>, index
+    function.return %result : index
+  }
+
+  // Only the then branch initializes the yielded record.
+  function.def @uninitialized_yielded_pod(%cond: i1, %x: index) -> index {
+    %pod = scf.if %cond -> (!pod.type<[@n: index]>) {
+      %p1 = pod.new { @n = %x } : !pod.type<[@n: index]>
+      scf.yield %p1 : !pod.type<[@n: index]>
+    } else {
+      %p2 = pod.new : !pod.type<[@n: index]>
+      scf.yield %p2 : !pod.type<[@n: index]>
+    }
+    %result = pod.read %pod[@n] : !pod.type<[@n: index]>, index
+    function.return %result : index
+  }
+
+  // Yielding arrays is conservative even when both have element zero initialized.
+  function.def @initialized_yielded_array(%cond: i1, %x: index, %y: index) -> index {
+    %zero = arith.constant 0 : index
+    %array = scf.if %cond -> (!array.type<2 x index>) {
+      %a = array.new : !array.type<2 x index>
+      array.write %a[%zero] = %x : !array.type<2 x index>, index
+      scf.yield %a : !array.type<2 x index>
+    } else {
+      %b = array.new : !array.type<2 x index>
+      array.write %b[%zero] = %y : !array.type<2 x index>, index
+      scf.yield %b : !array.type<2 x index>
+    }
+    %result = array.read %array[%zero] : !array.type<2 x index>, index
+    function.return %result : index
+  }
+
+  // The branches initialize different elements of the yielded arrays.
+  function.def @uninitialized_yielded_array(%cond: i1, %x: index, %y: index) -> index {
+    %zero = arith.constant 0 : index
+    %one = arith.constant 1 : index
+    %array = scf.if %cond -> (!array.type<2 x index>) {
+      %a = array.new : !array.type<2 x index>
+      array.write %a[%zero] = %x : !array.type<2 x index>, index
+      scf.yield %a : !array.type<2 x index>
+    } else {
+      %b = array.new : !array.type<2 x index>
+      array.write %b[%one] = %y : !array.type<2 x index>, index
+      scf.yield %b : !array.type<2 x index>
+    }
+    %result = array.read %array[%zero] : !array.type<2 x index>, index
+    function.return %result : index
+  }
+
+  // Reading an element initialized by array.new needs no intervening array.write.
+  function.def @read_initializer(%x: !felt.type) -> !felt.type attributes {function.deterministic} {
+    %zero = arith.constant 0 : index
+    %a = array.new %x : !array.type<1 x !felt.type>
+    %v = array.read %a[%zero] : !array.type<1 x !felt.type>, !felt.type
+    function.return %v : !felt.type
+  }
+
+  function.def @initialized_array_element(%x: !felt.type) -> !felt.type {
+    %zero = arith.constant 0 : index
+    %array = array.new : !array.type<2 x !felt.type>
+    array.write %array[%zero] = %x : !array.type<2 x !felt.type>, !felt.type
+    %result = array.read %array[%zero] : !array.type<2 x !felt.type>, !felt.type
+    function.return %result : !felt.type
+  }
+
+  function.def @uninitialized_array_element(%x: !felt.type) -> !felt.type {
+    %zero = arith.constant 0 : index
+    %one = arith.constant 1 : index
+    %array = array.new : !array.type<2 x !felt.type>
+    array.write %array[%zero] = %x : !array.type<2 x !felt.type>, !felt.type
+    %result = array.read %array[%one] : !array.type<2 x !felt.type>, !felt.type
+    function.return %result : !felt.type
+  }
+
+  function.def @return_uninitialized_array() -> !array.type<2 x !felt.type> {
+    %array = array.new : !array.type<2 x !felt.type>
+    function.return %array : !array.type<2 x !felt.type>
+  }
+
+  function.def @control_flow_array(%x: !felt.type, %b: i1) -> !felt.type {
+    %zero = arith.constant 0 : index
+    %array = array.new : !array.type<1 x !felt.type>
+    scf.if %b {
+      array.write %array[%zero] = %x : !array.type<1 x !felt.type>, !felt.type
+    }
+    %result = array.read %array[%zero] : !array.type<1 x !felt.type>, !felt.type
+    function.return %result : !felt.type
+  }
+
+  // A constructor initializer and a later write together cover both records.
+  function.def @return_initialized_pod(%x: index) -> !pod.type<[@a: index, @b: index]> {
+    %pod = pod.new { @a = %x } : !pod.type<[@a: index, @b: index]>
+    pod.write %pod[@b] = %x : !pod.type<[@a: index, @b: index]>, index
+    function.return %pod : !pod.type<[@a: index, @b: index]>
+  }
+
+  // Every returned value must be initialized, including the second result.
+  // expected-warning@+1 {{removing function.deterministic applied to non-deterministic function}}
+  function.def @return_partial_pod(%x: index) -> (index, !pod.type<[@a: index, @b: index]>) attributes {function.deterministic} {
+    %pod = pod.new { @a = %x } : !pod.type<[@a: index, @b: index]>
+    // expected-note@+1 {{return of a possibly uninitialized value}}
+    function.return %x, %pod : index, !pod.type<[@a: index, @b: index]>
+  }
+
+  function.def @return_initialized_array(%x: index) -> !array.type<2,2 x index> {
+    %array = array.new %x, %x, %x, %x : !array.type<2,2 x index>
+    function.return %array : !array.type<2,2 x index>
+  }
+
+  // The second element is only initialized on one path.
+  function.def @return_partial_array(%x: index, %cond: i1) -> !array.type<2 x index> {
+    %zero = arith.constant 0 : index
+    %one = arith.constant 1 : index
+    %array = array.new : !array.type<2 x index>
+    array.write %array[%zero] = %x : !array.type<2 x index>, index
+    scf.if %cond {
+      array.write %array[%one] = %x : !array.type<2 x index>, index
+    }
+    function.return %array : !array.type<2 x index>
+  }
+
+  // Initializing the source after the copy cannot initialize the POD's snapshot.
+  function.def @return_nested(%x: index) -> !pod.type<[@row: !array.type<1 x index>]> {
+    %zero = arith.constant 0 : index
+    %row = array.new : !array.type<1 x index>
+    %pod = pod.new { @row = %row } : !pod.type<[@row: !array.type<1 x index>]>
+    array.write %row[%zero] = %x : !array.type<1 x index>, index
+    function.return %pod : !pod.type<[@row: !array.type<1 x index>]>
+  }
+
+  // A symbolic index can replace either fully initialized element.
+  function.def @return_overwritten_array(%x: index, %i: index) -> !array.type<2 x !pod.type<[@n: index]>> {
+    %full = pod.new { @n = %x } : !pod.type<[@n: index]>
+    %empty = pod.new : !pod.type<[@n: index]>
+    %array = array.new %full, %full : !array.type<2 x !pod.type<[@n: index]>>
+    array.write %array[%i] = %empty : !array.type<2 x !pod.type<[@n: index]>>, !pod.type<[@n: index]>
+    function.return %array : !array.type<2 x !pod.type<[@n: index]>>
+  }
+
+  // A write to one known index cannot prove full coverage of a dynamic array.
+  function.def @return_dynamic_array(%array: !array.type<? x index>, %x: index) -> !array.type<? x index> {
+    %zero = arith.constant 0 : index
+    array.write %array[%zero] = %x : !array.type<? x index>, index
+    function.return %array : !array.type<? x index>
+  }
+
+  struct.def @IncompleteMember {
+    struct.member @row : !array.type<2 x !felt.type>
+    function.def @compute() -> !struct.type<@IncompleteMember> {
+      %self = struct.new : !struct.type<@IncompleteMember>
+      %row = array.new : !array.type<2 x !felt.type>
+      struct.writem %self[@row] = %row : !struct.type<@IncompleteMember>, !array.type<2 x !felt.type>
+      function.return %self : !struct.type<@IncompleteMember>
+    }
+    function.def @constrain(%self: !struct.type<@IncompleteMember>) {
+      function.return
+    }
+  }
+
+  // Copy the written suffix and preserve a disjoint slice.
+  function.def @copy(%x: index, %i: index) -> index attributes {function.deterministic} {
+    %zero = arith.constant 0 : index
+    %one = arith.constant 1 : index
+    %row = array.new : !array.type<2 x index>
+    %dst = array.new : !array.type<2,2,2 x index>
+    array.write %row[%i] = %x : !array.type<2 x index>, index
+    array.write %dst[%zero,%zero,%zero] = %x : !array.type<2,2,2 x index>, index
+    array.insert %dst[%zero,%one] = %row : !array.type<2,2,2 x index>, !array.type<2 x index>
+    %a = array.read %dst[%zero,%one,%i] : !array.type<2,2,2 x index>, index
+    %b = array.read %dst[%zero,%zero,%zero] : !array.type<2,2,2 x index>, index
+    %sum = arith.addi %a, %b : index
+    function.return %sum : index
+  }
+
+  // A missing source write replaces an earlier destination write.
+  // expected-warning@+1 {{removing function.deterministic applied to non-deterministic function}}
+  function.def @overwrite(%x: index) -> index attributes {function.deterministic} {
+    %zero = arith.constant 0 : index
+    %one = arith.constant 1 : index
+    %row = array.new : !array.type<2 x index>
+    %dst = array.new : !array.type<2,2 x index>
+    array.write %row[%zero] = %x : !array.type<2 x index>, index
+    array.write %dst[%zero,%one] = %x : !array.type<2,2 x index>, index
+    array.insert %dst[%zero] = %row : !array.type<2,2 x index>, !array.type<2 x index>
+    // expected-note@+1 {{possible uninitialized array element read}}
+    %result = array.read %dst[%zero,%one] : !array.type<2,2 x index>, index
+    function.return %result : index
+  }
+
+  // Both branches yield the same array. Inserting through the result overwrites %dst.
+  // expected-warning@+1 {{removing function.deterministic applied to non-deterministic function}}
+  function.def @insert_through_if_result(%x: index, %cond: i1) -> index attributes {function.deterministic} {
+    %zero = arith.constant 0 : index
+    %row = array.new : !array.type<1 x index>
+    %dst = array.new %x : !array.type<1,1 x index>
+    // expected-note@+1 {{control flow may alias mutable aggregate storage}}
+    %alias = scf.if %cond -> (!array.type<1,1 x index>) {
+      scf.yield %dst : !array.type<1,1 x index>
+    } else {
+      scf.yield %dst : !array.type<1,1 x index>
+    }
+    array.insert %alias[%zero] = %row : !array.type<1,1 x index>, !array.type<1 x index>
+    %result = array.read %dst[%zero,%zero] : !array.type<1,1 x index>, index
+    function.return %result : index
+  }
+
+  // The selected array may alias %dst even when the branches yield distinct arrays.
+  // expected-warning@+1 {{removing function.deterministic applied to non-deterministic function}}
+  function.def @insert_through_selected_array(%x: index, %y: index, %cond: i1) -> index attributes {function.deterministic} {
+    %zero = arith.constant 0 : index
+    %row = array.new : !array.type<1 x index>
+    %dst = array.new %x : !array.type<1,1 x index>
+    %other = array.new %y : !array.type<1,1 x index>
+    // expected-note@+1 {{control flow may alias mutable aggregate storage}}
+    %alias = scf.if %cond -> (!array.type<1,1 x index>) {
+      scf.yield %dst : !array.type<1,1 x index>
+    } else {
+      scf.yield %other : !array.type<1,1 x index>
+    }
+    array.insert %alias[%zero] = %row : !array.type<1,1 x index>, !array.type<1 x index>
+    %result = array.read %dst[%zero,%zero] : !array.type<1,1 x index>, index
+    function.return %result : index
+  }
+
+  // Canonicalization can turn an array-valued scf.if into arith.select.
+  // expected-warning@+1 {{removing function.deterministic applied to non-deterministic function}}
+  function.def @select_array(%cond: i1, %x: index, %y: index) -> index attributes {function.deterministic} {
+    %a = array.new %x : !array.type<1 x index>
+    %b = array.new %y : !array.type<1 x index>
+    // expected-note@+1 {{control flow may alias mutable aggregate storage}}
+    %alias = arith.select %cond, %a, %b : !array.type<1 x index>
+    %zero = arith.constant 0 : index
+    array.write %alias[%zero] = %y : !array.type<1 x index>, index
+    %result = array.read %a[%zero] : !array.type<1 x index>, index
+    function.return %result : index
+  }
+
+  // An array can enter a loop even when the loop only returns a scalar.
+  // expected-warning@+1 {{removing function.deterministic applied to non-deterministic function}}
+  function.def @loop_carried_array(%x: index) -> index attributes {function.deterministic} {
+    %array = array.new %x : !array.type<1 x index>
+    %false = arith.constant false
+    // expected-note@+1 {{control flow may alias mutable aggregate storage}}
+    %result = scf.while (%carried = %array) : (!array.type<1 x index>) -> index {
+      scf.condition(%false) %x : index
+    } do {
+    ^bb0(%next: index):
+      scf.yield %array : !array.type<1 x index>
+    }
+    function.return %result : index
+  }
+
+  // Scalar control flow does not forward mutable storage.
+  function.def @scalar_if(%cond: i1, %x: index, %y: index) -> index {
+    %result = scf.if %cond -> (index) {
+      scf.yield %x : index
+    } else {
+      scf.yield %y : index
+    }
+    function.return %result : index
+  }
+
+  // A runtime prefix can overwrite the known row at zero.
+  // expected-warning@+1 {{removing function.deterministic applied to non-deterministic function}}
+  function.def @may_overlap(%x: index, %i: index) -> index attributes {function.deterministic} {
+    %zero = arith.constant 0 : index
+    %row = array.new : !array.type<2 x index>
+    %dst = array.new : !array.type<2,2 x index>
+    array.write %dst[%zero,%zero] = %x : !array.type<2,2 x index>, index
+    array.insert %dst[%i] = %row : !array.type<2,2 x index>, !array.type<2 x index>
+    // expected-note@+1 {{possible uninitialized array element read}}
+    %result = array.read %dst[%zero,%zero] : !array.type<2,2 x index>, index
+    function.return %result : index
+  }
+
+  // A dynamically shaped source invalidates the selected slice.
+  // expected-warning@+1 {{removing function.deterministic applied to non-deterministic function}}
+  function.def @dynamic(%row: !array.type<? x index>, %dst: !array.type<2,? x index>, %x: index) -> index attributes {function.deterministic} {
+    %zero = arith.constant 0 : index
+    array.write %row[%zero] = %x : !array.type<? x index>, index
+    array.write %dst[%zero,%zero] = %x : !array.type<2,? x index>, index
+    array.insert %dst[%zero] = %row : !array.type<2,? x index>, !array.type<? x index>
+    // expected-note@+1 {{possible uninitialized array element read}}
+    %result = array.read %dst[%zero,%zero] : !array.type<2,? x index>, index
+    function.return %result : index
+  }
+
+  // Otherwise deterministic arithmetic does not make a call to a nondeterministic
+  // function deterministic.
+  function.def @nondeterministic_call(%x: !felt.type) -> !felt.type {
+    %value = function.call @mutable_global_unmarked() : () -> !felt.type
+    %result = felt.add %x, %value : !felt.type
+    function.return %result : !felt.type
+  }
+
+  // Calling an unmarked external function invalidates the caller's annotation.
+  // expected-warning@+1 {{removing function.deterministic applied to non-deterministic function}}
+  function.def @marked_caller(%x: !felt.type) -> !felt.type attributes {function.deterministic} {
+    // expected-note@+1 {{call to nondeterministic function}}
+    %v = function.call @external_unmarked(%x) : (!felt.type) -> !felt.type
+    function.return %v : !felt.type
+  }
+
+  // A call to a function inferred to be deterministic preserves determinism.
+  function.def @deterministic_call(%x: !felt.type) -> !felt.type {
+    %value = function.call @felt_arithmetic_unmarked(%x) : (!felt.type) -> !felt.type
+    %result = felt.add %x, %value : !felt.type
+    function.return %result : !felt.type
+  }
+
+  // An old annotation on A must not make B or its caller deterministic.
+  // expected-warning@+1 {{removing function.deterministic from recursive function}}
+  function.def @cycle_a(%base: i1) -> !felt.type attributes {function.deterministic} {
+    %result = scf.if %base -> (!felt.type) {
+      %value = global.read @mutable : !felt.type
+      scf.yield %value : !felt.type
+    } else {
+      %value = function.call @cycle_b(%base) : (i1) -> !felt.type
+      scf.yield %value : !felt.type
+    }
+    function.return %result : !felt.type
+  }
+
+  function.def @cycle_b(%base: i1) -> !felt.type {
+    %result = function.call @cycle_a(%base) : (i1) -> !felt.type
+    function.return %result : !felt.type
+  }
+
+  function.def @cycle_caller(%base: i1) -> !felt.type {
+    %result = function.call @cycle_b(%base) : (i1) -> !felt.type
+    function.return %result : !felt.type
+  }
+
+  // Even a self-call with no other source of nondeterminism is rejected.
+  // expected-warning@+1 {{removing function.deterministic from recursive function}}
+  function.def @self_recursive(%x: !felt.type) -> !felt.type attributes {function.deterministic} {
+    %result = function.call @self_recursive(%x) : (!felt.type) -> !felt.type
+    function.return %result : !felt.type
+  }
+
+  // The target is unknown until the template parameter is bound.
+  poly.template @Factory {
+    poly.param @T
+
+    function.def @make() -> !poly.tvar<@T> attributes {function.allow_witness} {
+      %v = function.call @T::@compute() : () -> !poly.tvar<@T>
+      function.return %v : !poly.tvar<@T>
+    }
+  }
+}
+
+// CHECK-LABEL: module attributes {llzk.lang} {
+// CHECK-NEXT:    global.def const @constant : !felt.type =  7
+// CHECK-NEXT:    global.def @mutable : !felt.type
+// CHECK-NEXT:    struct.def @LocalUnmarked {
+// CHECK-NEXT:      struct.member @value : !felt.type {llzk.pub}
+// CHECK-NEXT:      function.def @compute(%[[VAL_0:[0-9a-zA-Z_.-]+]]: !felt.type) -> !struct.type<@LocalUnmarked> attributes {function.allow_witness, function.deterministic} {
+// CHECK-NEXT:        %[[VAL_1:[0-9a-zA-Z_.-]+]] = struct.new : <@LocalUnmarked>
+// CHECK-NEXT:        struct.writem %[[VAL_1]][@value] = %[[VAL_0]] : <@LocalUnmarked>, !felt.type
+// CHECK-NEXT:        %[[VAL_2:[0-9a-zA-Z_.-]+]] = struct.readm %[[VAL_1]][@value] : <@LocalUnmarked>, !felt.type
+// CHECK-NEXT:        %[[VAL_3:[0-9a-zA-Z_.-]+]] = global.read const @constant : !felt.type
+// CHECK-NEXT:        %[[VAL_4:[0-9a-zA-Z_.-]+]] = felt.add %[[VAL_2]], %[[VAL_3]] : !felt.type, !felt.type
+// CHECK-NEXT:        struct.writem %[[VAL_1]][@value] = %[[VAL_4]] : <@LocalUnmarked>, !felt.type
+// CHECK-NEXT:        function.return %[[VAL_1]] : !struct.type<@LocalUnmarked>
+// CHECK-NEXT:      }
+// CHECK-NEXT:      function.def @constrain(%[[VAL_5:[0-9a-zA-Z_.-]+]]: !struct.type<@LocalUnmarked>, %[[VAL_6:[0-9a-zA-Z_.-]+]]: !felt.type) attributes {function.allow_constraint, function.deterministic} {
+// CHECK-NEXT:        function.return
+// CHECK-NEXT:      }
+// CHECK-NEXT:    }
+// CHECK-NEXT:    struct.def @LocalMarked {
+// CHECK-NEXT:      struct.member @value : !felt.type {llzk.pub}
+// CHECK-NEXT:      function.def @compute(%[[VAL_7:[0-9a-zA-Z_.-]+]]: !felt.type) -> !struct.type<@LocalMarked> attributes {function.allow_witness, function.deterministic} {
+// CHECK-NEXT:        %[[VAL_8:[0-9a-zA-Z_.-]+]] = struct.new : <@LocalMarked>
+// CHECK-NEXT:        struct.writem %[[VAL_8]][@value] = %[[VAL_7]] : <@LocalMarked>, !felt.type
+// CHECK-NEXT:        %[[VAL_9:[0-9a-zA-Z_.-]+]] = struct.readm %[[VAL_8]][@value] : <@LocalMarked>, !felt.type
+// CHECK-NEXT:        %[[VAL_10:[0-9a-zA-Z_.-]+]] = global.read const @constant : !felt.type
+// CHECK-NEXT:        %[[VAL_11:[0-9a-zA-Z_.-]+]] = felt.add %[[VAL_9]], %[[VAL_10]] : !felt.type, !felt.type
+// CHECK-NEXT:        struct.writem %[[VAL_8]][@value] = %[[VAL_11]] : <@LocalMarked>, !felt.type
+// CHECK-NEXT:        function.return %[[VAL_8]] : !struct.type<@LocalMarked>
+// CHECK-NEXT:      }
+// CHECK-NEXT:      function.def @constrain(%[[VAL_12:[0-9a-zA-Z_.-]+]]: !struct.type<@LocalMarked>, %[[VAL_13:[0-9a-zA-Z_.-]+]]: !felt.type) attributes {function.allow_constraint, function.deterministic} {
+// CHECK-NEXT:        function.return
+// CHECK-NEXT:      }
+// CHECK-NEXT:    }
+// CHECK-NEXT:    function.def private @external_unmarked(!felt.type) -> !felt.type
+// CHECK-NEXT:    function.def private @external_marked(!felt.type) -> !felt.type attributes {function.deterministic}
+// CHECK-NEXT:    function.def @felt_arithmetic_unmarked(%[[VAL_14:[0-9a-zA-Z_.-]+]]: !felt.type) -> !felt.type attributes {function.deterministic} {
+// CHECK-NEXT:      %[[VAL_15:[0-9a-zA-Z_.-]+]] = felt.const  1
+// CHECK-NEXT:      %[[VAL_16:[0-9a-zA-Z_.-]+]] = felt.add %[[VAL_14]], %[[VAL_15]] : !felt.type, !felt.type
+// CHECK-NEXT:      %[[VAL_17:[0-9a-zA-Z_.-]+]] = felt.mul %[[VAL_16]], %[[VAL_14]] : !felt.type, !felt.type
+// CHECK-NEXT:      function.return %[[VAL_17]] : !felt.type
+// CHECK-NEXT:    }
+// CHECK-NEXT:    function.def @felt_arithmetic_marked(%[[VAL_18:[0-9a-zA-Z_.-]+]]: !felt.type) -> !felt.type attributes {function.deterministic} {
+// CHECK-NEXT:      %[[VAL_19:[0-9a-zA-Z_.-]+]] = felt.const  1
+// CHECK-NEXT:      %[[VAL_20:[0-9a-zA-Z_.-]+]] = felt.add %[[VAL_18]], %[[VAL_19]] : !felt.type, !felt.type
+// CHECK-NEXT:      %[[VAL_21:[0-9a-zA-Z_.-]+]] = felt.mul %[[VAL_20]], %[[VAL_18]] : !felt.type, !felt.type
+// CHECK-NEXT:      function.return %[[VAL_21]] : !felt.type
+// CHECK-NEXT:    }
+// CHECK-NEXT:    function.def @mutable_global_unmarked() -> !felt.type {
+// CHECK-NEXT:      %[[VAL_22:[0-9a-zA-Z_.-]+]] = global.read @mutable : !felt.type
+// CHECK-NEXT:      function.return %[[VAL_22]] : !felt.type
+// CHECK-NEXT:    }
+// CHECK-NEXT:    function.def @mutable_global_marked() -> !felt.type {
+// CHECK-NEXT:      %[[VAL_23:[0-9a-zA-Z_.-]+]] = global.read @mutable : !felt.type
+// CHECK-NEXT:      function.return %[[VAL_23]] : !felt.type
+// CHECK-NEXT:    }
+// CHECK-NEXT:    function.def @non_self_read_unmarked(%[[VAL_24:[0-9a-zA-Z_.-]+]]: !struct.type<@LocalUnmarked>) -> !felt.type {
+// CHECK-NEXT:      %[[VAL_25:[0-9a-zA-Z_.-]+]] = struct.readm %[[VAL_24]][@value] : <@LocalUnmarked>, !felt.type
+// CHECK-NEXT:      function.return %[[VAL_25]] : !felt.type
+// CHECK-NEXT:    }
+// CHECK-NEXT:    function.def @non_self_read_marked(%[[VAL_26:[0-9a-zA-Z_.-]+]]: !struct.type<@LocalUnmarked>) -> !felt.type {
+// CHECK-NEXT:      %[[VAL_27:[0-9a-zA-Z_.-]+]] = struct.readm %[[VAL_26]][@value] : <@LocalUnmarked>, !felt.type
+// CHECK-NEXT:      function.return %[[VAL_27]] : !felt.type
+// CHECK-NEXT:    }
+// CHECK-NEXT:    function.def @ram_load_unmarked(%[[VAL_28:[0-9a-zA-Z_.-]+]]: index) -> !felt.type attributes {function.allow_witness} {
+// CHECK-NEXT:      %[[VAL_29:[0-9a-zA-Z_.-]+]] = ram.load %[[VAL_28]] : !felt.type
+// CHECK-NEXT:      function.return %[[VAL_29]] : !felt.type
+// CHECK-NEXT:    }
+// CHECK-NEXT:    function.def @ram_load_marked(%[[VAL_30:[0-9a-zA-Z_.-]+]]: index) -> !felt.type attributes {function.allow_witness} {
+// CHECK-NEXT:      %[[VAL_31:[0-9a-zA-Z_.-]+]] = ram.load %[[VAL_30]] : !felt.type
+// CHECK-NEXT:      function.return %[[VAL_31]] : !felt.type
+// CHECK-NEXT:    }
+// CHECK-LABEL:   function.def @uninitialized_pod_record(
+// CHECK-SAME:                                           %[[VAL_0:[0-9a-zA-Z_.-]+]]: !felt.type) -> !felt.type {
+// CHECK-NEXT:      %[[VAL_1:[0-9a-zA-Z_.-]+]] = pod.new : <[@initialized: !felt.type, @uninitialized: !felt.type]>
+// CHECK-NEXT:      pod.write %[[VAL_1]][@initialized] = %[[VAL_0]] : <[@initialized: !felt.type, @uninitialized: !felt.type]>, !felt.type
+// CHECK-NEXT:      %[[VAL_2:[0-9a-zA-Z_.-]+]] = pod.read %[[VAL_1]][@uninitialized] : <[@initialized: !felt.type, @uninitialized: !felt.type]>, !felt.type
+// CHECK-NEXT:      function.return %[[VAL_2]] : !felt.type
+// CHECK-NEXT:    }
+// CHECK-LABEL:   function.def @return_uninitialized_pod() -> !pod.type<[@n: !felt.type]> {
+// CHECK-NEXT:      %[[VAL_0:[0-9a-zA-Z_.-]+]] = pod.new : <[@n: !felt.type]>
+// CHECK-NEXT:      function.return %[[VAL_0]] : !pod.type<[@n: !felt.type]>
+// CHECK-NEXT:    }
+// CHECK-LABEL:   function.def @initialized_pod_record() -> !felt.type attributes {function.deterministic} {
+// CHECK-NEXT:      %[[VAL_0:[0-9a-zA-Z_.-]+]] = felt.const  1
+// CHECK-NEXT:      %[[VAL_1:[0-9a-zA-Z_.-]+]] = pod.new { @foo = %[[VAL_0]] }  : <[@foo: !felt.type]>
+// CHECK-NEXT:      %[[VAL_2:[0-9a-zA-Z_.-]+]] = pod.read %[[VAL_1]][@foo] : <[@foo: !felt.type]>, !felt.type
+// CHECK-NEXT:      function.return %[[VAL_2]] : !felt.type
+// CHECK-NEXT:    }
+// CHECK-LABEL:   function.def @conditional_pod_write(
+// CHECK-SAME:                                        %[[VAL_0:[0-9a-zA-Z_.-]+]]: i1,
+// CHECK-SAME:                                        %[[VAL_1:[0-9a-zA-Z_.-]+]]: !felt.type) -> !felt.type {
+// CHECK-NEXT:      %[[VAL_2:[0-9a-zA-Z_.-]+]] = pod.new : <[@n: !felt.type]>
+// CHECK-NEXT:      scf.if %[[VAL_0]] {
+// CHECK-NEXT:        pod.write %[[VAL_2]][@n] = %[[VAL_1]] : <[@n: !felt.type]>, !felt.type
+// CHECK-NEXT:      }
+// CHECK-NEXT:      %[[VAL_3:[0-9a-zA-Z_.-]+]] = pod.read %[[VAL_2]][@n] : <[@n: !felt.type]>, !felt.type
+// CHECK-NEXT:      function.return %[[VAL_3]] : !felt.type
+// CHECK-NEXT:    }
+// CHECK-LABEL:   function.def @both_branches_pod_write(
+// CHECK-SAME:                                          %[[VAL_0:[0-9a-zA-Z_.-]+]]: i1,
+// CHECK-SAME:                                          %[[VAL_1:[0-9a-zA-Z_.-]+]]: !felt.type,
+// CHECK-SAME:                                          %[[VAL_2:[0-9a-zA-Z_.-]+]]: !felt.type) -> !felt.type attributes {function.deterministic} {
+// CHECK-NEXT:      %[[VAL_3:[0-9a-zA-Z_.-]+]] = pod.new : <[@n: !felt.type]>
+// CHECK-NEXT:      scf.if %[[VAL_0]] {
+// CHECK-NEXT:        pod.write %[[VAL_3]][@n] = %[[VAL_1]] : <[@n: !felt.type]>, !felt.type
+// CHECK-NEXT:      } else {
+// CHECK-NEXT:        pod.write %[[VAL_3]][@n] = %[[VAL_2]] : <[@n: !felt.type]>, !felt.type
+// CHECK-NEXT:      }
+// CHECK-NEXT:      %[[VAL_4:[0-9a-zA-Z_.-]+]] = pod.read %[[VAL_3]][@n] : <[@n: !felt.type]>, !felt.type
+// CHECK-NEXT:      function.return %[[VAL_4]] : !felt.type
+// CHECK-NEXT:    }
+// CHECK-LABEL:   function.def @initialized_yielded_pod(
+// CHECK-SAME:                                          %[[VAL_0:[0-9a-zA-Z_.-]+]]: i1,
+// CHECK-SAME:                                          %[[VAL_1:[0-9a-zA-Z_.-]+]]: index,
+// CHECK-SAME:                                          %[[VAL_2:[0-9a-zA-Z_.-]+]]: index) -> index {
+// CHECK-NEXT:      %[[VAL_3:[0-9a-zA-Z_.-]+]] = scf.if %[[VAL_0]] -> (!pod.type<[@n: index]>) {
+// CHECK-NEXT:        %[[VAL_4:[0-9a-zA-Z_.-]+]] = pod.new { @n = %[[VAL_1]] }  : <[@n: index]>
+// CHECK-NEXT:        scf.yield %[[VAL_4]] : !pod.type<[@n: index]>
+// CHECK-NEXT:      } else {
+// CHECK-NEXT:        %[[VAL_5:[0-9a-zA-Z_.-]+]] = pod.new { @n = %[[VAL_2]] }  : <[@n: index]>
+// CHECK-NEXT:        scf.yield %[[VAL_5]] : !pod.type<[@n: index]>
+// CHECK-NEXT:      }
+// CHECK-NEXT:      %[[VAL_6:[0-9a-zA-Z_.-]+]] = pod.read %[[VAL_3]][@n] : <[@n: index]>, index
+// CHECK-NEXT:      function.return %[[VAL_6]] : index
+// CHECK-NEXT:    }
+// CHECK-LABEL:   function.def @uninitialized_yielded_pod(
+// CHECK-SAME:                                            %[[VAL_0:[0-9a-zA-Z_.-]+]]: i1,
+// CHECK-SAME:                                            %[[VAL_1:[0-9a-zA-Z_.-]+]]: index) -> index {
+// CHECK-NEXT:      %[[VAL_2:[0-9a-zA-Z_.-]+]] = scf.if %[[VAL_0]] -> (!pod.type<[@n: index]>) {
+// CHECK-NEXT:        %[[VAL_3:[0-9a-zA-Z_.-]+]] = pod.new { @n = %[[VAL_1]] }  : <[@n: index]>
+// CHECK-NEXT:        scf.yield %[[VAL_3]] : !pod.type<[@n: index]>
+// CHECK-NEXT:      } else {
+// CHECK-NEXT:        %[[VAL_4:[0-9a-zA-Z_.-]+]] = pod.new : <[@n: index]>
+// CHECK-NEXT:        scf.yield %[[VAL_4]] : !pod.type<[@n: index]>
+// CHECK-NEXT:      }
+// CHECK-NEXT:      %[[VAL_5:[0-9a-zA-Z_.-]+]] = pod.read %[[VAL_2]][@n] : <[@n: index]>, index
+// CHECK-NEXT:      function.return %[[VAL_5]] : index
+// CHECK-NEXT:    }
+// CHECK-LABEL:   function.def @initialized_yielded_array(
+// CHECK-SAME:                                            %[[VAL_0:[0-9a-zA-Z_.-]+]]: i1,
+// CHECK-SAME:                                            %[[VAL_1:[0-9a-zA-Z_.-]+]]: index,
+// CHECK-SAME:                                            %[[VAL_2:[0-9a-zA-Z_.-]+]]: index) -> index {
+// CHECK-NEXT:      %[[VAL_3:[0-9a-zA-Z_.-]+]] = arith.constant 0 : index
+// CHECK-NEXT:      %[[VAL_4:[0-9a-zA-Z_.-]+]] = scf.if %[[VAL_0]] -> (!array.type<2 x index>) {
+// CHECK-NEXT:        %[[VAL_5:[0-9a-zA-Z_.-]+]] = array.new  : <2 x index>
+// CHECK-NEXT:        array.write %[[VAL_5]]{{\[}}%[[VAL_3]]] = %[[VAL_1]] : <2 x index>, index
+// CHECK-NEXT:        scf.yield %[[VAL_5]] : !array.type<2 x index>
+// CHECK-NEXT:      } else {
+// CHECK-NEXT:        %[[VAL_6:[0-9a-zA-Z_.-]+]] = array.new  : <2 x index>
+// CHECK-NEXT:        array.write %[[VAL_6]]{{\[}}%[[VAL_3]]] = %[[VAL_2]] : <2 x index>, index
+// CHECK-NEXT:        scf.yield %[[VAL_6]] : !array.type<2 x index>
+// CHECK-NEXT:      }
+// CHECK-NEXT:      %[[VAL_7:[0-9a-zA-Z_.-]+]] = array.read %[[VAL_4]]{{\[}}%[[VAL_3]]] : <2 x index>, index
+// CHECK-NEXT:      function.return %[[VAL_7]] : index
+// CHECK-NEXT:    }
+// CHECK-LABEL:   function.def @uninitialized_yielded_array(
+// CHECK-SAME:                                              %[[VAL_0:[0-9a-zA-Z_.-]+]]: i1,
+// CHECK-SAME:                                              %[[VAL_1:[0-9a-zA-Z_.-]+]]: index,
+// CHECK-SAME:                                              %[[VAL_2:[0-9a-zA-Z_.-]+]]: index) -> index {
+// CHECK-NEXT:      %[[VAL_3:[0-9a-zA-Z_.-]+]] = arith.constant 0 : index
+// CHECK-NEXT:      %[[VAL_4:[0-9a-zA-Z_.-]+]] = arith.constant 1 : index
+// CHECK-NEXT:      %[[VAL_5:[0-9a-zA-Z_.-]+]] = scf.if %[[VAL_0]] -> (!array.type<2 x index>) {
+// CHECK-NEXT:        %[[VAL_6:[0-9a-zA-Z_.-]+]] = array.new  : <2 x index>
+// CHECK-NEXT:        array.write %[[VAL_6]]{{\[}}%[[VAL_3]]] = %[[VAL_1]] : <2 x index>, index
+// CHECK-NEXT:        scf.yield %[[VAL_6]] : !array.type<2 x index>
+// CHECK-NEXT:      } else {
+// CHECK-NEXT:        %[[VAL_7:[0-9a-zA-Z_.-]+]] = array.new  : <2 x index>
+// CHECK-NEXT:        array.write %[[VAL_7]]{{\[}}%[[VAL_4]]] = %[[VAL_2]] : <2 x index>, index
+// CHECK-NEXT:        scf.yield %[[VAL_7]] : !array.type<2 x index>
+// CHECK-NEXT:      }
+// CHECK-NEXT:      %[[VAL_8:[0-9a-zA-Z_.-]+]] = array.read %[[VAL_5]]{{\[}}%[[VAL_3]]] : <2 x index>, index
+// CHECK-NEXT:      function.return %[[VAL_8]] : index
+// CHECK-NEXT:    }
+// CHECK-LABEL:   function.def @read_initializer(
+// CHECK-SAME:                                   %[[VAL_0:[0-9a-zA-Z_.-]+]]: !felt.type) -> !felt.type attributes {function.deterministic} {
+// CHECK-NEXT:      %[[VAL_1:[0-9a-zA-Z_.-]+]] = arith.constant 0 : index
+// CHECK-NEXT:      %[[VAL_2:[0-9a-zA-Z_.-]+]] = array.new %[[VAL_0]] : <1 x !felt.type>
+// CHECK-NEXT:      %[[VAL_3:[0-9a-zA-Z_.-]+]] = array.read %[[VAL_2]]{{\[}}%[[VAL_1]]] : <1 x !felt.type>, !felt.type
+// CHECK-NEXT:      function.return %[[VAL_3]] : !felt.type
+// CHECK-NEXT:    }
+// CHECK-LABEL:   function.def @initialized_array_element(
+// CHECK-SAME:                                            %[[VAL_0:[0-9a-zA-Z_.-]+]]: !felt.type) -> !felt.type attributes {function.deterministic} {
+// CHECK-NEXT:      %[[VAL_1:[0-9a-zA-Z_.-]+]] = arith.constant 0 : index
+// CHECK-NEXT:      %[[VAL_2:[0-9a-zA-Z_.-]+]] = array.new  : <2 x !felt.type>
+// CHECK-NEXT:      array.write %[[VAL_2]]{{\[}}%[[VAL_1]]] = %[[VAL_0]] : <2 x !felt.type>, !felt.type
+// CHECK-NEXT:      %[[VAL_3:[0-9a-zA-Z_.-]+]] = array.read %[[VAL_2]]{{\[}}%[[VAL_1]]] : <2 x !felt.type>, !felt.type
+// CHECK-NEXT:      function.return %[[VAL_3]] : !felt.type
+// CHECK-NEXT:    }
+// CHECK-LABEL:   function.def @uninitialized_array_element(
+// CHECK-SAME:                                              %[[VAL_0:[0-9a-zA-Z_.-]+]]: !felt.type) -> !felt.type {
+// CHECK-NEXT:      %[[VAL_1:[0-9a-zA-Z_.-]+]] = arith.constant 0 : index
+// CHECK-NEXT:      %[[VAL_2:[0-9a-zA-Z_.-]+]] = arith.constant 1 : index
+// CHECK-NEXT:      %[[VAL_3:[0-9a-zA-Z_.-]+]] = array.new  : <2 x !felt.type>
+// CHECK-NEXT:      array.write %[[VAL_3]]{{\[}}%[[VAL_1]]] = %[[VAL_0]] : <2 x !felt.type>, !felt.type
+// CHECK-NEXT:      %[[VAL_4:[0-9a-zA-Z_.-]+]] = array.read %[[VAL_3]]{{\[}}%[[VAL_2]]] : <2 x !felt.type>, !felt.type
+// CHECK-NEXT:      function.return %[[VAL_4]] : !felt.type
+// CHECK-NEXT:    }
+// CHECK-LABEL:   function.def @return_uninitialized_array() -> !array.type<2 x !felt.type> {
+// CHECK-NEXT:      %[[VAL_0:[0-9a-zA-Z_.-]+]] = array.new  : <2 x !felt.type>
+// CHECK-NEXT:      function.return %[[VAL_0]] : !array.type<2 x !felt.type>
+// CHECK-NEXT:    }
+// CHECK-NEXT:    function.def @control_flow_array(%[[VAL_0:[0-9a-zA-Z_.-]+]]: !felt.type, %[[VAL_1:[0-9a-zA-Z_.-]+]]: i1) -> !felt.type {
+// CHECK-NEXT:      %[[VAL_2:[0-9a-zA-Z_.-]+]] = arith.constant 0 : index
+// CHECK-NEXT:      %[[VAL_3:[0-9a-zA-Z_.-]+]] = array.new  : <1 x !felt.type>
+// CHECK-NEXT:      scf.if %[[VAL_1]] {
+// CHECK-NEXT:        array.write %[[VAL_3]]{{\[}}%[[VAL_2]]] = %[[VAL_0]] : <1 x !felt.type>, !felt.type
+// CHECK-NEXT:      }
+// CHECK-NEXT:      %[[VAL_4:[0-9a-zA-Z_.-]+]] = array.read %[[VAL_3]]{{\[}}%[[VAL_2]]] : <1 x !felt.type>, !felt.type
+// CHECK-NEXT:      function.return %[[VAL_4]] : !felt.type
+// CHECK-NEXT:    }
+// CHECK-LABEL:   function.def @return_initialized_pod(
+// CHECK-SAME:                                         %[[VAL_0:[0-9a-zA-Z_.-]+]]: index) -> !pod.type<[@a: index, @b: index]> attributes {function.deterministic} {
+// CHECK-LABEL:   function.def @return_partial_pod(
+// CHECK-SAME:                                     %[[VAL_0:[0-9a-zA-Z_.-]+]]: index) -> (index, !pod.type<[@a: index, @b: index]>) {
+// CHECK-LABEL:   function.def @return_initialized_array(
+// CHECK-SAME:                                           %[[VAL_0:[0-9a-zA-Z_.-]+]]: index) -> !array.type<2,2 x index> attributes {function.deterministic} {
+// CHECK-LABEL:   function.def @return_partial_array(
+// CHECK-SAME:                                       %[[VAL_0:[0-9a-zA-Z_.-]+]]: index,
+// CHECK-SAME:                                       %[[VAL_1:[0-9a-zA-Z_.-]+]]: i1) -> !array.type<2 x index> {
+// CHECK-LABEL:   function.def @return_nested(
+// CHECK-SAME:                                %[[VAL_0:[0-9a-zA-Z_.-]+]]: index) -> !pod.type<[@row: !array.type<1 x index>]> {
+// CHECK-LABEL:   function.def @return_overwritten_array(
+// CHECK-SAME:                                           %[[VAL_0:[0-9a-zA-Z_.-]+]]: index,
+// CHECK-SAME:                                           %[[VAL_1:[0-9a-zA-Z_.-]+]]: index) -> !array.type<2 x !pod.type<[@n: index]>> {
+// CHECK-LABEL:   function.def @return_dynamic_array(
+// CHECK-SAME:                                       %[[VAL_0:[0-9a-zA-Z_.-]+]]: !array.type<? x index>,
+// CHECK-SAME:                                       %[[VAL_1:[0-9a-zA-Z_.-]+]]: index) -> !array.type<? x index> {
+// CHECK-LABEL:   struct.def @IncompleteMember {
+// CHECK-NEXT:      struct.member @row : !array.type<2 x !felt.type>
+// CHECK-NEXT:      function.def @compute() -> !struct.type<@IncompleteMember> attributes {function.allow_witness} {
+// CHECK-NEXT:        %[[VAL_0:[0-9a-zA-Z_.-]+]] = struct.new : <@IncompleteMember>
+// CHECK-NEXT:        %[[VAL_1:[0-9a-zA-Z_.-]+]] = array.new  : <2 x !felt.type>
+// CHECK-NEXT:        struct.writem %[[VAL_0]][@row] = %[[VAL_1]] : <@IncompleteMember>, !array.type<2 x !felt.type>
+// CHECK-NEXT:        function.return %[[VAL_0]] : !struct.type<@IncompleteMember>
+// CHECK-NEXT:      }
+// CHECK-NEXT:      function.def @constrain(%[[VAL_2:[0-9a-zA-Z_.-]+]]: !struct.type<@IncompleteMember>) attributes {function.allow_constraint, function.deterministic} {
+// CHECK-NEXT:        function.return
+// CHECK-NEXT:      }
+// CHECK-NEXT:    }
+// CHECK-LABEL:   function.def @copy(
+// CHECK-SAME:                       %[[VAL_0:[0-9a-zA-Z_.-]+]]: index,
+// CHECK-SAME:                       %[[VAL_1:[0-9a-zA-Z_.-]+]]: index) -> index attributes {function.deterministic} {
+// CHECK-NEXT:      %[[VAL_2:[0-9a-zA-Z_.-]+]] = arith.constant 0 : index
+// CHECK-NEXT:      %[[VAL_3:[0-9a-zA-Z_.-]+]] = arith.constant 1 : index
+// CHECK-NEXT:      %[[VAL_4:[0-9a-zA-Z_.-]+]] = array.new  : <2 x index>
+// CHECK-NEXT:      %[[VAL_5:[0-9a-zA-Z_.-]+]] = array.new  : <2,2,2 x index>
+// CHECK-NEXT:      array.write %[[VAL_4]]{{\[}}%[[VAL_1]]] = %[[VAL_0]] : <2 x index>, index
+// CHECK-NEXT:      array.write %[[VAL_5]]{{\[}}%[[VAL_2]], %[[VAL_2]], %[[VAL_2]]] = %[[VAL_0]] : <2,2,2 x index>, index
+// CHECK-NEXT:      array.insert %[[VAL_5]]{{\[}}%[[VAL_2]], %[[VAL_3]]] = %[[VAL_4]] : <2,2,2 x index>, <2 x index>
+// CHECK-NEXT:      %[[VAL_6:[0-9a-zA-Z_.-]+]] = array.read %[[VAL_5]]{{\[}}%[[VAL_2]], %[[VAL_3]], %[[VAL_1]]] : <2,2,2 x index>, index
+// CHECK-NEXT:      %[[VAL_7:[0-9a-zA-Z_.-]+]] = array.read %[[VAL_5]]{{\[}}%[[VAL_2]], %[[VAL_2]], %[[VAL_2]]] : <2,2,2 x index>, index
+// CHECK-NEXT:      %[[VAL_8:[0-9a-zA-Z_.-]+]] = arith.addi %[[VAL_6]], %[[VAL_7]] : index
+// CHECK-NEXT:      function.return %[[VAL_8]] : index
+// CHECK-NEXT:    }
+
+// CHECK-LABEL:   function.def @overwrite(
+// CHECK-SAME:                            %[[VAL_0:[0-9a-zA-Z_.-]+]]: index) -> index {
+// CHECK-NEXT:      %[[VAL_1:[0-9a-zA-Z_.-]+]] = arith.constant 0 : index
+// CHECK-NEXT:      %[[VAL_2:[0-9a-zA-Z_.-]+]] = arith.constant 1 : index
+// CHECK-NEXT:      %[[VAL_3:[0-9a-zA-Z_.-]+]] = array.new  : <2 x index>
+// CHECK-NEXT:      %[[VAL_4:[0-9a-zA-Z_.-]+]] = array.new  : <2,2 x index>
+// CHECK-NEXT:      array.write %[[VAL_3]]{{\[}}%[[VAL_1]]] = %[[VAL_0]] : <2 x index>, index
+// CHECK-NEXT:      array.write %[[VAL_4]]{{\[}}%[[VAL_1]], %[[VAL_2]]] = %[[VAL_0]] : <2,2 x index>, index
+// CHECK-NEXT:      array.insert %[[VAL_4]]{{\[}}%[[VAL_1]]] = %[[VAL_3]] : <2,2 x index>, <2 x index>
+// CHECK-NEXT:      %[[VAL_5:[0-9a-zA-Z_.-]+]] = array.read %[[VAL_4]]{{\[}}%[[VAL_1]], %[[VAL_2]]] : <2,2 x index>, index
+// CHECK-NEXT:      function.return %[[VAL_5]] : index
+// CHECK-NEXT:    }
+
+// CHECK-LABEL:   function.def @insert_through_if_result(
+// CHECK-SAME:                                           %[[VAL_0:[0-9a-zA-Z_.-]+]]: index,
+// CHECK-SAME:                                           %[[VAL_1:[0-9a-zA-Z_.-]+]]: i1) -> index {
+// CHECK-NEXT:      %[[VAL_2:[0-9a-zA-Z_.-]+]] = arith.constant 0 : index
+// CHECK-NEXT:      %[[VAL_3:[0-9a-zA-Z_.-]+]] = array.new  : <1 x index>
+// CHECK-NEXT:      %[[VAL_4:[0-9a-zA-Z_.-]+]] = array.new %[[VAL_0]] : <1,1 x index>
+// CHECK-NEXT:      %[[VAL_5:[0-9a-zA-Z_.-]+]] = scf.if %[[VAL_1]] -> (!array.type<1,1 x index>) {
+// CHECK-NEXT:        scf.yield %[[VAL_4]] : !array.type<1,1 x index>
+// CHECK-NEXT:      } else {
+// CHECK-NEXT:        scf.yield %[[VAL_4]] : !array.type<1,1 x index>
+// CHECK-NEXT:      }
+// CHECK-NEXT:      array.insert %[[VAL_5]]{{\[}}%[[VAL_2]]] = %[[VAL_3]] : <1,1 x index>, <1 x index>
+// CHECK-NEXT:      %[[VAL_6:[0-9a-zA-Z_.-]+]] = array.read %[[VAL_4]]{{\[}}%[[VAL_2]], %[[VAL_2]]] : <1,1 x index>, index
+// CHECK-NEXT:      function.return %[[VAL_6]] : index
+// CHECK-NEXT:    }
+// CHECK-LABEL:   function.def @insert_through_selected_array(
+// CHECK-SAME:                                                %[[VAL_0:[0-9a-zA-Z_.-]+]]: index,
+// CHECK-SAME:                                                %[[VAL_1:[0-9a-zA-Z_.-]+]]: index,
+// CHECK-SAME:                                                %[[VAL_2:[0-9a-zA-Z_.-]+]]: i1) -> index {
+// CHECK-NEXT:      %[[VAL_3:[0-9a-zA-Z_.-]+]] = arith.constant 0 : index
+// CHECK-NEXT:      %[[VAL_4:[0-9a-zA-Z_.-]+]] = array.new  : <1 x index>
+// CHECK-NEXT:      %[[VAL_5:[0-9a-zA-Z_.-]+]] = array.new %[[VAL_0]] : <1,1 x index>
+// CHECK-NEXT:      %[[VAL_6:[0-9a-zA-Z_.-]+]] = array.new %[[VAL_1]] : <1,1 x index>
+// CHECK-NEXT:      %[[VAL_7:[0-9a-zA-Z_.-]+]] = scf.if %[[VAL_2]] -> (!array.type<1,1 x index>) {
+// CHECK-NEXT:        scf.yield %[[VAL_5]] : !array.type<1,1 x index>
+// CHECK-NEXT:      } else {
+// CHECK-NEXT:        scf.yield %[[VAL_6]] : !array.type<1,1 x index>
+// CHECK-NEXT:      }
+// CHECK-NEXT:      array.insert %[[VAL_7]]{{\[}}%[[VAL_3]]] = %[[VAL_4]] : <1,1 x index>, <1 x index>
+// CHECK-NEXT:      %[[VAL_8:[0-9a-zA-Z_.-]+]] = array.read %[[VAL_5]]{{\[}}%[[VAL_3]], %[[VAL_3]]] : <1,1 x index>, index
+// CHECK-NEXT:      function.return %[[VAL_8]] : index
+// CHECK-NEXT:    }
+// CHECK-LABEL:   function.def @select_array(
+// CHECK-SAME:                               %[[VAL_0:[0-9a-zA-Z_.-]+]]: i1,
+// CHECK-SAME:                               %[[VAL_1:[0-9a-zA-Z_.-]+]]: index,
+// CHECK-SAME:                               %[[VAL_2:[0-9a-zA-Z_.-]+]]: index) -> index {
+// CHECK-NEXT:      %[[VAL_3:[0-9a-zA-Z_.-]+]] = array.new %[[VAL_1]] : <1 x index>
+// CHECK-NEXT:      %[[VAL_4:[0-9a-zA-Z_.-]+]] = array.new %[[VAL_2]] : <1 x index>
+// CHECK-NEXT:      %[[VAL_5:[0-9a-zA-Z_.-]+]] = arith.select %[[VAL_0]], %[[VAL_3]], %[[VAL_4]] : !array.type<1 x index>
+// CHECK-NEXT:      %[[VAL_6:[0-9a-zA-Z_.-]+]] = arith.constant 0 : index
+// CHECK-NEXT:      array.write %[[VAL_5]]{{\[}}%[[VAL_6]]] = %[[VAL_2]] : <1 x index>, index
+// CHECK-NEXT:      %[[VAL_7:[0-9a-zA-Z_.-]+]] = array.read %[[VAL_3]]{{\[}}%[[VAL_6]]] : <1 x index>, index
+// CHECK-NEXT:      function.return %[[VAL_7]] : index
+// CHECK-NEXT:    }
+// CHECK-LABEL:   function.def @loop_carried_array(
+// CHECK-SAME:                                     %[[VAL_0:[0-9a-zA-Z_.-]+]]: index) -> index {
+// CHECK-NEXT:      %[[VAL_1:[0-9a-zA-Z_.-]+]] = array.new %[[VAL_0]] : <1 x index>
+// CHECK-NEXT:      %[[VAL_2:[0-9a-zA-Z_.-]+]] = arith.constant false
+// CHECK-NEXT:      %[[VAL_3:[0-9a-zA-Z_.-]+]] = scf.while (%[[VAL_4:[0-9a-zA-Z_.-]+]] = %[[VAL_1]]) : (!array.type<1 x index>) -> index {
+// CHECK-NEXT:        scf.condition(%[[VAL_2]]) %[[VAL_0]] : index
+// CHECK-NEXT:      } do {
+// CHECK-NEXT:      ^bb0(%[[VAL_5:[0-9a-zA-Z_.-]+]]: index):
+// CHECK-NEXT:        scf.yield %[[VAL_1]] : !array.type<1 x index>
+// CHECK-NEXT:      }
+// CHECK-NEXT:      function.return %[[VAL_3]] : index
+// CHECK-NEXT:    }
+// CHECK-LABEL:   function.def @scalar_if(
+// CHECK-SAME:                            %[[VAL_0:[0-9a-zA-Z_.-]+]]: i1,
+// CHECK-SAME:                            %[[VAL_1:[0-9a-zA-Z_.-]+]]: index,
+// CHECK-SAME:                            %[[VAL_2:[0-9a-zA-Z_.-]+]]: index) -> index attributes {function.deterministic} {
+// CHECK-NEXT:      %[[VAL_3:[0-9a-zA-Z_.-]+]] = scf.if %[[VAL_0]] -> (index) {
+// CHECK-NEXT:        scf.yield %[[VAL_1]] : index
+// CHECK-NEXT:      } else {
+// CHECK-NEXT:        scf.yield %[[VAL_2]] : index
+// CHECK-NEXT:      }
+// CHECK-NEXT:      function.return %[[VAL_3]] : index
+// CHECK-NEXT:    }
+// CHECK-LABEL:   function.def @may_overlap(
+// CHECK-SAME:                              %[[VAL_0:[0-9a-zA-Z_.-]+]]: index,
+// CHECK-SAME:                              %[[VAL_1:[0-9a-zA-Z_.-]+]]: index) -> index {
+// CHECK-NEXT:      %[[VAL_2:[0-9a-zA-Z_.-]+]] = arith.constant 0 : index
+// CHECK-NEXT:      %[[VAL_3:[0-9a-zA-Z_.-]+]] = array.new  : <2 x index>
+// CHECK-NEXT:      %[[VAL_4:[0-9a-zA-Z_.-]+]] = array.new  : <2,2 x index>
+// CHECK-NEXT:      array.write %[[VAL_4]]{{\[}}%[[VAL_2]], %[[VAL_2]]] = %[[VAL_0]] : <2,2 x index>, index
+// CHECK-NEXT:      array.insert %[[VAL_4]]{{\[}}%[[VAL_1]]] = %[[VAL_3]] : <2,2 x index>, <2 x index>
+// CHECK-NEXT:      %[[VAL_5:[0-9a-zA-Z_.-]+]] = array.read %[[VAL_4]]{{\[}}%[[VAL_2]], %[[VAL_2]]] : <2,2 x index>, index
+// CHECK-NEXT:      function.return %[[VAL_5]] : index
+// CHECK-NEXT:    }
+
+// CHECK-LABEL:   function.def @dynamic(
+// CHECK-SAME:                          %[[VAL_0:[0-9a-zA-Z_.-]+]]: !array.type<? x index>,
+// CHECK-SAME:                          %[[VAL_1:[0-9a-zA-Z_.-]+]]: !array.type<2,? x index>,
+// CHECK-SAME:                          %[[VAL_2:[0-9a-zA-Z_.-]+]]: index) -> index {
+// CHECK-NEXT:      %[[VAL_3:[0-9a-zA-Z_.-]+]] = arith.constant 0 : index
+// CHECK-NEXT:      array.write %[[VAL_0]]{{\[}}%[[VAL_3]]] = %[[VAL_2]] : <? x index>, index
+// CHECK-NEXT:      array.write %[[VAL_1]]{{\[}}%[[VAL_3]], %[[VAL_3]]] = %[[VAL_2]] : <2,? x index>, index
+// CHECK-NEXT:      array.insert %[[VAL_1]]{{\[}}%[[VAL_3]]] = %[[VAL_0]] : <2,? x index>, <? x index>
+// CHECK-NEXT:      %[[VAL_4:[0-9a-zA-Z_.-]+]] = array.read %[[VAL_1]]{{\[}}%[[VAL_3]], %[[VAL_3]]] : <2,? x index>, index
+// CHECK-NEXT:      function.return %[[VAL_4]] : index
+// CHECK-NEXT:    }
+// CHECK-NEXT:    function.def @nondeterministic_call(%[[VAL_38:[0-9a-zA-Z_.-]+]]: !felt.type) -> !felt.type {
+// CHECK-NEXT:      %[[VAL_39:[0-9a-zA-Z_.-]+]] = function.call @mutable_global_unmarked() : () -> !felt.type
+// CHECK-NEXT:      %[[VAL_40:[0-9a-zA-Z_.-]+]] = felt.add %[[VAL_38]], %[[VAL_39]] : !felt.type, !felt.type
+// CHECK-NEXT:      function.return %[[VAL_40]] : !felt.type
+// CHECK-NEXT:    }
+// CHECK-LABEL:   function.def @marked_caller(
+// CHECK-SAME:                                %[[VAL_0:[0-9a-zA-Z_.-]+]]: !felt.type) -> !felt.type {
+// CHECK-NEXT:      %[[VAL_1:[0-9a-zA-Z_.-]+]] = function.call @external_unmarked(%[[VAL_0]]) : (!felt.type) -> !felt.type
+// CHECK-NEXT:      function.return %[[VAL_1]] : !felt.type
+// CHECK-NEXT:    }
+// CHECK-NEXT:    function.def @deterministic_call(%[[VAL_41:[0-9a-zA-Z_.-]+]]: !felt.type) -> !felt.type attributes {function.deterministic} {
+// CHECK-NEXT:      %[[VAL_42:[0-9a-zA-Z_.-]+]] = function.call @felt_arithmetic_unmarked(%[[VAL_41]]) : (!felt.type) -> !felt.type
+// CHECK-NEXT:      %[[VAL_43:[0-9a-zA-Z_.-]+]] = felt.add %[[VAL_41]], %[[VAL_42]] : !felt.type, !felt.type
+// CHECK-NEXT:      function.return %[[VAL_43]] : !felt.type
+// CHECK-NEXT:    }
+// CHECK-LABEL:   function.def @cycle_a(
+// CHECK-SAME:                          %[[VAL_0:[0-9a-zA-Z_.-]+]]: i1) -> !felt.type {
+// CHECK-LABEL:   function.def @cycle_b(
+// CHECK-SAME:                          %[[VAL_0:[0-9a-zA-Z_.-]+]]: i1) -> !felt.type {
+// CHECK-LABEL:   function.def @cycle_caller(
+// CHECK-SAME:                               %[[VAL_0:[0-9a-zA-Z_.-]+]]: i1) -> !felt.type {
+// CHECK-LABEL:   function.def @self_recursive(
+// CHECK-SAME:                                 %[[VAL_0:[0-9a-zA-Z_.-]+]]: !felt.type) -> !felt.type {
+// CHECK-LABEL:   poly.template @Factory {
+// CHECK-NEXT:      poly.param @T
+// CHECK-NEXT:      function.def @make() -> !poly.tvar<@T> attributes {function.allow_witness} {
+// CHECK-NEXT:        %[[VAL_0:[0-9a-zA-Z_.-]+]] = function.call @T::@compute() : () -> !poly.tvar<@T>
+// CHECK-NEXT:        function.return %[[VAL_0]] : !poly.tvar<@T>
+// CHECK-NEXT:      }
+// CHECK-NEXT:    }
+// CHECK-NEXT:  }
+
