@@ -17,6 +17,7 @@
 #include "llzk/Dialect/Struct/IR/Ops.h"
 #include "llzk/Util/ErrorHelper.h"
 #include "llzk/Util/SymbolHelper.h"
+#include "llzk/Util/TypeHelper.h"
 
 #include <mlir/Analysis/DataFlow/DeadCodeAnalysis.h>
 #include <mlir/Interfaces/ControlFlowInterfaces.h>
@@ -109,7 +110,7 @@ void SourceRefAnalysis::setToEntryState(Lattice *lattice) {
     if (auto arg = llvm::dyn_cast<BlockArgument>(value)) {
       Operation *parent = arg.getOwner()->getParentOp();
       if (llvm::isa_and_present<RegionBranchOpInterface>(parent) &&
-          llvm::isa<ArrayType, StructType, PodType>(value.getType())) {
+          isAggregateType(value.getType())) {
         // Region-branch arguments are aliases of their incoming aggregate storage. Giving them a
         // fresh root would make loop-carried writes unstable and would discard that identity.
         (void)lattice->setValue(SourceRefLatticeValue());

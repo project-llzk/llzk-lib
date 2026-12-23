@@ -21,6 +21,7 @@
 #include "llzk/Util/Compare.h"
 #include "llzk/Util/ErrorHelper.h"
 #include "llzk/Util/SymbolHelper.h"
+#include "llzk/Util/TypeHelper.h"
 
 #include <mlir/Dialect/Utils/IndexingUtils.h>
 #include <mlir/IR/Value.h>
@@ -997,7 +998,7 @@ SourceRefSet ConstraintDependencyGraph::getConstrainingValues(const SourceRef &r
   // `child.out[0:N]` connect `out[2]` to the child's inputs.
   while (!worklist.empty()) {
     const SourceRef selection = worklist.pop_back_val();
-    const bool includeDescendants = llvm::isa<ArrayType, StructType, PodType>(selection.getType());
+    const bool includeDescendants = isAggregateType(selection.getType());
     auto currRef = FailureOr<SourceRef>(selection);
     while (succeeded(currRef)) {
       // Visiting a parent for its constraints does not select its other descendants.
