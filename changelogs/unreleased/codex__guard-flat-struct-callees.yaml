@@ -1,0 +1,2 @@
+fixed:
+  - Fix a crash when classifying calls to free functions named `compute`, `product`, or `constrain` that take or return a struct

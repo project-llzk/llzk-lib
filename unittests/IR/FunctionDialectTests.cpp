@@ -702,6 +702,43 @@ TEST_F(OpTests, test_calleeIs_withGlobalConstrain) {
   ASSERT_FALSE(call.calleeIsStructConstrain());
 }
 
+TEST_F(OpTests, test_calleeIs_withGlobalStructTypes) {
+  ModuleBuilder llzkBldr = newEmptyExample();
+  llzkBldr.insertFullStruct("S");
+  auto structS = llzkBldr.getStruct("S");
+  ASSERT_TRUE(succeeded(structS));
+
+  OpBuilder bldr(mod->getBodyRegion());
+  auto producerType = bldr.getFunctionType({}, {structS->getType()});
+  auto consumerType = bldr.getFunctionType({structS->getType()}, {});
+  auto compute = FuncDefOp::create(bldr, loc, "compute", producerType);
+  auto product = FuncDefOp::create(bldr, loc, "product", producerType);
+  auto constrain = FuncDefOp::create(bldr, loc, "constrain", consumerType);
+  auto entry = FuncDefOp::create(bldr, loc, "entry", bldr.getFunctionType({}, {}));
+  bldr.setInsertionPointToStart(entry.addEntryBlock());
+
+  CallOp computeCall = CallOp::create(bldr, loc, compute);
+  ASSERT_TRUE(verify(computeCall, true));
+  EXPECT_TRUE(computeCall.calleeIsCompute());
+  EXPECT_FALSE(computeCall.calleeIsStructCompute());
+  EXPECT_FALSE(computeCall.calleeIsInStruct());
+  EXPECT_FALSE(computeCall.getSelfValue());
+
+  CallOp productCall = CallOp::create(bldr, loc, product);
+  ASSERT_TRUE(verify(productCall, true));
+  EXPECT_TRUE(productCall.calleeIsProduct());
+  EXPECT_FALSE(productCall.calleeIsStructProduct());
+  EXPECT_FALSE(productCall.calleeIsInStruct());
+  EXPECT_FALSE(productCall.getSelfValue());
+
+  CallOp constrainCall = CallOp::create(bldr, loc, constrain, productCall.getResults());
+  ASSERT_TRUE(verify(constrainCall, true));
+  EXPECT_TRUE(constrainCall.calleeIsConstrain());
+  EXPECT_FALSE(constrainCall.calleeIsStructConstrain());
+  EXPECT_FALSE(constrainCall.calleeIsInStruct());
+  EXPECT_FALSE(constrainCall.getSelfValue());
+}
+
 //===------------------------------------------------------------------===//
 // FuncDefOp function.arg_name attribute tests
 //===------------------------------------------------------------------===//
