@@ -27,6 +27,7 @@
 #include "llzk/Transforms/LLZKTransformationPasses.h"
 
 #include <mlir/Analysis/DataFlowFramework.h>
+#include <mlir/Dialect/Arith/IR/Arith.h>
 #include <mlir/Dialect/Func/IR/FuncOps.h>
 #include <mlir/IR/Attributes.h>
 #include <mlir/IR/BuiltinAttributes.h>
@@ -34,9 +35,8 @@
 #include <mlir/IR/SymbolTable.h>
 #include <mlir/IR/Value.h>
 #include <mlir/Interfaces/CallInterfaces.h>
-#include <mlir/Pass/PassManager.h>
+#include <mlir/Interfaces/ControlFlowInterfaces.h>
 #include <mlir/Support/WalkResult.h>
-#include <mlir/Transforms/Passes.h>
 
 #include <llvm/ADT/SCCIterator.h>
 #include <llvm/ADT/STLExtras.h>
@@ -83,10 +83,41 @@ bool isLocalRead(component::MemberReadOp read) {
   return false;
 }
 
+/// Control flow can forward mutable storage under a new SSA name. The write
+/// lattice tracks exact SSA values and cannot invalidate all aliases on mutation.
+bool forwardsAggregateStorage(mlir::Operation *op) {
+  auto isAggregate = [](mlir::Type type) {
+    return isa<array::ArrayType, pod::PodType, component::StructType>(type);
+  };
+  if (isa<mlir::arith::SelectOp>(op)) {
+    return isAggregate(op->getResult(0).getType());
+  }
+  if (!isa<mlir::RegionBranchOpInterface, mlir::BranchOpInterface>(op)) {
+    return false;
+  }
+  // Loop-carried storage can enter a region even when the final result is scalar.
+  if (llvm::any_of(op->getOperandTypes(), isAggregate) ||
+      llvm::any_of(op->getResultTypes(), isAggregate)) {
+    return true;
+  }
+  for (auto &region : op->getRegions()) {
+    for (auto &block : region) {
+      if (llvm::any_of(block.getArgumentTypes(), isAggregate)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 bool isNondeterministicOp(
     mlir::Operation *op, llvm::function_ref<void(llvm::StringRef)> reporter,
     mlir::DataFlowSolver &solver, mlir::SymbolTableCollection &tables
 ) {
+  if (forwardsAggregateStorage(op)) {
+    reporter("control flow may alias mutable aggregate storage");
+    return true;
+  }
   if (auto nondet = dyn_cast<NonDetOp>(op)) {
     reporter("nondeterministic op");
     return true;
@@ -191,13 +222,6 @@ class PassImpl : public llzk::impl::InferDeterminismAttributePassBase<PassImpl> 
   }
 
   void runOnOperation() override {
-    // Fold redundant SSA aliases before tracking writes by exact value identity.
-    mlir::OpPassManager pm(mlir::ModuleOp::getOperationName());
-    pm.addPass(mlir::createCanonicalizerPass());
-    if (failed(runPipeline(pm, getOperation()))) {
-      return signalPassFailure();
-    }
-
     mlir::DataFlowSolver solver;
     llzk::dataflow::loadRequiredAnalyses(solver);
 

@@ -45,36 +45,6 @@ llvm::raw_ostream &operator<<(llvm::raw_ostream &os, const WriteLattice &lat) {
   return os;
 }
 
-/// Replace any previous writes to the result with those of this edge's yielded value.
-template <class T>
-static void mapYieldedValue(Value source, Value result, FuzzySet<std::pair<Value, T>> &writes) {
-  SmallVector<T> initialized;
-  SmallVector<T> stale;
-  writes.forEachPresent([&](const auto &entry) {
-    const auto &[value, idx] = entry;
-    if (value == source) {
-      initialized.push_back(idx);
-    }
-    if (value == result) {
-      stale.push_back(idx);
-    }
-  });
-
-  for (const auto &idx : stale) {
-    writes.remove({result, idx});
-  }
-  for (const auto &idx : initialized) {
-    writes.insert({result, idx});
-  }
-}
-
-void WriteLattice::mapYieldedWrites(scf::IfOp ifOp, scf::YieldOp yield) {
-  for (auto [result, source] : llvm::zip_equal(ifOp.getResults(), yield.getResults())) {
-    mapYieldedValue(source, result, podMustWrites);
-    mapYieldedValue(source, result, arrayMustWrites);
-  }
-}
-
 ChangeResult WriteLattice::visit(MemberWriteOp write) {
   StructMember name {write.getComponent(), write.getMemberName()};
 
@@ -316,26 +286,6 @@ bool WriteLattice::checkAllWritten(Value value) const {
 }
 
 void WriteLattice::print(llvm::raw_ostream &os) const { os << *this << '\n'; }
-
-void MemberWriteAnalysis::visitRegionBranchControlFlowTransfer(
-    RegionBranchOpInterface branch, std::optional<unsigned> regionFrom,
-    std::optional<unsigned> regionTo, const WriteLattice &before, WriteLattice *after
-) {
-  auto ifOp = dyn_cast<scf::IfOp>(branch.getOperation());
-  if (!ifOp || !regionFrom || regionTo || ifOp->getNumResults() == 0) {
-    join(after, before);
-    return;
-  }
-
-  auto &region = ifOp->getRegion(*regionFrom);
-  auto yield = cast<scf::YieldOp>(region.front().getTerminator());
-
-  // Preserve branch-local facts until they have been mapped to the common results.
-  WriteLattice incoming(before.getAnchor());
-  (void)incoming.join(before);
-  incoming.mapYieldedWrites(ifOp, yield);
-  join(after, incoming);
-}
 
 LogicalResult MemberWriteAnalysis::visitOperation(
     Operation *op, const WriteLattice &before, WriteLattice *after
