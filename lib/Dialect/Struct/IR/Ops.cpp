@@ -475,6 +475,8 @@ FuncDefOp StructDefOp::getProductFuncOp() {
   return llvm::dyn_cast_if_present<FuncDefOp>(lookupSymbol(FUNC_NAME_PRODUCT));
 }
 
+bool StructDefOp::hasComputeConstrain() { return getComputeFuncOp() && getConstrainFuncOp(); }
+
 bool StructDefOp::isMainComponent() {
   FailureOr<StructType> mainTypeOpt = getMainInstanceType(this->getOperation());
   if (succeeded(mainTypeOpt)) {

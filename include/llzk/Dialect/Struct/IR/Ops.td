@@ -156,7 +156,7 @@ def LLZK_StructDefOp
     ::llzk::function::FuncDefOp getProductFuncOp();
 
     /// Returns `true` iff this structure defines compute and constrain functions.
-    bool hasComputeConstrain() { return lookupSymbol(FUNC_NAME_COMPUTE) != nullptr && lookupSymbol(FUNC_NAME_CONSTRAIN) != nullptr; }
+    bool hasComputeConstrain();
 
     /// Generate header string, in the same format as the assemblyFormat.
     ::std::string getHeaderString();
