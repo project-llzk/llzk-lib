@@ -128,10 +128,16 @@ def ComputeConstrainToProductPass
   let summary = "Replace separate `@compute` and `@constrain` functions in a "
                 "struct with a single `@product` function";
   let description = summary;
-  let options = [Option<"rootStruct", "root-struct", "std::string",
-                        /* default */ "\"Main\"",
-                        "Root struct at which to start alignment "
-                        "(default to `@Main`)">];
+  let options =
+      [Option<"rootStruct", "root-struct", "std::string",
+              /* default */ "\"Main\"",
+              "Root struct at which to start alignment "
+              "(default to `@Main`)">,
+       Option<"assumeSubcomponentSoundness", "assume-subcomponent-soundness",
+              "bool", "false",
+              "Assume sound subcomponents and forward aligned product results "
+              "to dominated uses of constraint self in both compute and "
+              "constrain">];
 }
 
 def FuseProductControlFlowPass : LLZKPass<"llzk-fuse-product-control-flow"> {

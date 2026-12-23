@@ -23,6 +23,7 @@
 #include "llzk/Util/SymbolHelper.h"
 
 #include <mlir/IR/Builders.h>
+#include <mlir/IR/Dominance.h>
 #include <mlir/IR/SymbolTable.h>
 #include <mlir/Transforms/Inliner.h>
 #include <mlir/Transforms/InliningUtils.h>
@@ -103,6 +104,7 @@ FuncDefOp ProductAligner::alignFuncs(StructDefOp root, FuncDefOp compute, FuncDe
     root->emitError().append("failed to inline ", FUNC_NAME_CONSTRAIN).report();
     return nullptr;
   }
+
   computeCall->erase();
   constrainCall->erase();
 
@@ -131,8 +133,8 @@ LogicalResult ProductAligner::alignCalls(FuncDefOp product) {
 
   llvm::SetVector<std::pair<CallOp, CallOp>> alignedCalls;
 
-  // A @compute matches a @constrain if they belong to the same struct and all their input signals
-  // are pairwise equivalent
+  // A @compute matches a @constrain if they belong to the same struct, same region and all their
+  // input signals are pairwise equivalent
   auto doCallsMatch = [&](CallOp compute, CallOp constrain) -> bool {
     LLVM_DEBUG({
       llvm::outs() << "Asking for equivalence between calls\n"
@@ -146,6 +148,14 @@ LogicalResult ProductAligner::alignCalls(FuncDefOp product) {
     if (computeStruct != constrainStruct) {
       return false;
     }
+
+    // This is a bit conservative because e.g. the calls might belong to separate `scf.if`'s guarded
+    // by the same condition and therefore still be alignable. But in that case, we expect the
+    // `scf.if`s to be aligned into a single region first.
+    if (compute->getParentRegion() != constrain->getParentRegion()) {
+      return false;
+    }
+
     // Count only `ArgOperands` to avoid counting affine-map instantiation operands.
     auto computeArgs = compute.getArgOperands();
     auto constrainArgs = constrain.getArgOperands();
@@ -169,10 +179,14 @@ LogicalResult ProductAligner::alignCalls(FuncDefOp product) {
       return doCallsMatch(compute, constrain);
     });
 
+    // Require a mutually unique match so traversal order cannot resolve an ambiguity.
     // Keep all constraints on a shared self together. Aligning them independently
     // would impose them on different product results.
     if (matches.size() == 1 &&
-        constrainSelfCounts.lookup(matches.front().getArgOperands().front()) == 1) {
+        constrainSelfCounts.lookup(matches.front().getArgOperands().front()) == 1 &&
+        llvm::none_of(computeCalls, [&](CallOp other) {
+      return other != compute && doCallsMatch(other, matches.front());
+    })) {
       alignedCalls.insert({compute, matches[0]});
       it = computeCalls.erase(it);
       constrainCalls.remove(matches[0]);
@@ -187,6 +201,7 @@ LogicalResult ProductAligner::alignCalls(FuncDefOp product) {
         .report();
   }
 
+  DominanceInfo dominance(product);
   for (auto [compute, constrain] : alignedCalls) {
     // If @A::@compute matches @A::@constrain, recursively align the functions in @A...
     auto calleeTgt = compute.getCalleeTarget(tables);
@@ -210,6 +225,16 @@ LogicalResult ProductAligner::alignCalls(FuncDefOp product) {
         compute.getArgOperands()
     );
     compute->replaceAllUsesWith(newCall.getResults());
+
+    // Forwarding can change witness computation if the subcomponent is unsound.
+    Value self = constrain.getArgOperands().front();
+    Value replacement = newCall.getResult(0);
+    if (assumeSubcomponentSoundness && self != replacement) {
+      self.replaceUsesWithIf(replacement, [&](OpOperand &use) {
+        return dominance.properlyDominates(replacement, use.getOwner());
+      });
+    }
+
     compute->erase();
     constrain->erase();
   }
@@ -238,13 +263,13 @@ bool isValidRoot(StructDefOp root) {
 
 LogicalResult alignStartingAt(
     component::StructDefOp root, SymbolTableCollection &tables,
-    LightweightSignalEquivalenceAnalysis &equivalence
+    LightweightSignalEquivalenceAnalysis &equivalence, bool assumeSubcomponentSoundness
 ) {
   if (!isValidRoot(root)) {
     return failure();
   }
 
-  ProductAligner aligner {tables, equivalence};
+  ProductAligner aligner {tables, equivalence, assumeSubcomponentSoundness};
   if (!aligner.alignFuncs(root, root.getComputeFuncOp(), root.getConstrainFuncOp())) {
     return failure();
   }
@@ -278,7 +303,7 @@ class PassImpl : public llzk::impl::ComputeConstrainToProductPassBase<PassImpl> 
       return;
     }
 
-    if (failed(alignStartingAt(root, tables, equivalence))) {
+    if (failed(alignStartingAt(root, tables, equivalence, assumeSubcomponentSoundness))) {
       signalPassFailure();
     }
   }
