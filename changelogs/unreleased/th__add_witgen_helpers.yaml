@@ -1,0 +1,10 @@
+added:
+  - "`FuncDefOp::containsStructWitnessGen()` and `CallOp::calleeContainsStructWitnessGen()` identify a struct's witness generation functions (`compute` and `product`) and calls to them."
+  - "`FuncDefOp::getSelfValueFromWitnessGen()` and `CallOp::getSelfValueFromWitnessGen()` retrieve the `self` value returned by `compute` or `product`."
+  - "`CallOp::getSingleResultTypeOfProduct()` returns the result type of a `product` call with a single struct result."
+  - "`StructDefOp::getWitnessGenFuncOp()` returns `compute` or `product` if either exists, else `nullptr`."
+  - CAPI:
+    - "`llzkFunction_FuncDefOpContainsStructWitnessGen` and `llzkFunction_CallOpCalleeContainsStructWitnessGen`"
+    - "`llzkFunction_FuncDefOpGetSelfValueFromWitnessGen` and `llzkFunction_CallOpGetSelfValueFromWitnessGen`"
+    - "`llzkFunction_CallOpGetSingleResultTypeOfProduct`"
+    - "`llzkStruct_StructDefOpGetWitnessGenFuncOp`"

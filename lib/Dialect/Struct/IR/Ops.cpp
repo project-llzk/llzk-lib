@@ -475,6 +475,16 @@ FuncDefOp StructDefOp::getProductFuncOp() {
   return llvm::dyn_cast_if_present<FuncDefOp>(lookupSymbol(FUNC_NAME_PRODUCT));
 }
 
+FuncDefOp StructDefOp::getWitnessGenFuncOp() {
+  if (auto computeOp = getComputeFuncOp()) {
+    return computeOp;
+  }
+  if (auto productOp = getProductFuncOp()) {
+    return productOp;
+  }
+  return nullptr;
+}
+
 bool StructDefOp::hasComputeConstrain() { return getComputeFuncOp() && getConstrainFuncOp(); }
 
 bool StructDefOp::isMainComponent() {
