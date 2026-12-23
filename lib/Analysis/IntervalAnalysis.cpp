@@ -875,14 +875,19 @@ bool IntervalDataFlowAnalysis::canTakeSuccessor(Operation *terminator, unsigned 
 
 namespace {
 
-/// Whether an execute region forwards this aggregate argument or single-block array result.
-bool isForwardedExecuteAggregate(Value value) {
-  if (auto arg = llvm::dyn_cast<BlockArgument>(value)) {
-    return llvm::isa<ArrayType, StructType, pod::PodType>(arg.getType()) &&
-           llvm::isa<scf::ExecuteRegionOp>(arg.getOwner()->getParentOp());
+/// Return the region branch forwarding this aggregate argument or array result.
+RegionBranchOpInterface getAggregateForwarder(Value value) {
+  auto arg = llvm::dyn_cast<BlockArgument>(value);
+  Operation *op = arg ? arg.getOwner()->getParentOp() : value.getDefiningOp();
+  if (llvm::isa_and_present<scf::ExecuteRegionOp>(op) &&
+      (llvm::isa<ArrayType>(value.getType()) ||
+       (arg && llvm::isa<StructType, pod::PodType>(value.getType())))) {
+    return llvm::cast<RegionBranchOpInterface>(op);
   }
-  return llvm::isa<ArrayType>(value.getType()) &&
-         llvm::isa_and_present<scf::ExecuteRegionOp>(value.getDefiningOp());
+  if (llvm::isa<ArrayType>(value.getType()) && llvm::isa_and_present<scf::WhileOp>(op)) {
+    return llvm::cast<RegionBranchOpInterface>(op);
+  }
+  return {};
 }
 
 /// A fresh allocation yielded from the body needs a result-level summary across iterations.
@@ -904,7 +909,8 @@ scf::ForOp getFreshAggregateLoop(Value value) {
 Operation *
 getAggregateCopyObservation(Value sourceValue, const SourceRef &source, Operation *copySite) {
   auto root = source.getRoot();
-  bool observesCopySite = llvm::isa<InsertArrayOp>(copySite) ||
+  bool observesCopySite = llvm::isa<InsertArrayOp, scf::ConditionOp>(copySite) ||
+                          sourceValue.getDefiningOp<scf::WhileOp>() ||
                           (succeeded(root) && getFreshAggregateLoop(*root)) ||
                           hasConditionalResultRoot(source);
   return getArrayObservation(sourceValue, source, observesCopySite ? copySite : nullptr);
@@ -1520,6 +1526,29 @@ SourceRefSet IntervalDataFlowAnalysis::getForwardedAggregateRoots(
       }
       return WalkContinuation::advanceTo(incoming);
     }
+    if (auto forwarder = getAggregateForwarder(value)) {
+      auto arg = llvm::dyn_cast<BlockArgument>(value);
+      // The condition forwards arrays to the body and results. The before region
+      // instead receives the initial operands and the live yield backedge.
+      RegionSuccessor successor =
+          arg ? RegionSuccessor(arg.getParentRegion()) : RegionSuccessor(forwarder.getOperation());
+      ValueRange inputs = forwarder.getSuccessorInputs(successor);
+      auto index = llvm::find(inputs, value) - inputs.begin();
+      SmallVector<RegionBranchPoint> predecessors;
+      forwarder.getPredecessors(successor, predecessors);
+      SmallVector<Value> incoming;
+      for (RegionBranchPoint predecessor : predecessors) {
+        if (predecessor.isParent()) {
+          incoming.push_back(forwarder.getEntrySuccessorOperands(successor)[index]);
+        } else if (
+            auto term = predecessor.getTerminatorPredecessorOrNull();
+            dataflow::isOperationLive(_dataflowSolver, term)
+        ) {
+          incoming.push_back(term.getSuccessorOperands(successor)[index]);
+        }
+      }
+      return WalkContinuation::advanceTo(incoming);
+    }
     if (throughExtract && value.getDefiningOp<ExtractArrayOp>()) {
       *throughExtract = true;
     }
@@ -1546,7 +1575,7 @@ SourceRefLatticeValue IntervalDataFlowAnalysis::getSourceRefState(Value val, boo
     // analysis has only propagated one branch's storage identity so far.
     return SourceRefLatticeValue(SourceRef(llvm::cast<OpResult>(val)));
   }
-  if (isForwardedExecuteAggregate(val)) {
+  if (getAggregateForwarder(val)) {
     return SourceRefLatticeValue(getForwardedAggregateRoots(val, observeResult));
   }
   // Components copy handles, so constraints must retain their original storage identity.
@@ -1737,6 +1766,35 @@ ExpressionValue IntervalDataFlowAnalysis::getRefValue(
   return hasRangedSelection(ref) ? unwritten.withExpression(selectionSymbol) : unwritten;
 }
 
+/// A while body whose continuation flag is yielded false cannot repeat. An
+/// enclosing loop or CFG backedge could still execute the same read again.
+static bool isSinglePassWhileRead(Operation *read) {
+  if (!llvm::isa_and_present<ReadArrayOp>(read)) {
+    return false;
+  }
+  auto loop = dyn_cast<scf::WhileOp>(read->getParentOp());
+  if (!loop || read->getBlock() != loop.getAfterBody()) {
+    return false;
+  }
+  auto flag = dyn_cast<BlockArgument>(loop.getConditionOp().getCondition());
+  if (!flag || flag.getOwner() != loop.getBeforeBody() ||
+      !matchPattern(loop.getYieldOp().getOperand(flag.getArgNumber()), m_Zero())) {
+    return false;
+  }
+  for (Operation *op = loop; op->getParentOp(); op = op->getParentOp()) {
+    if (!op->getParentRegion()->hasOneBlock()) {
+      return false;
+    }
+    if (isa<FuncDefOp>(op->getParentOp())) {
+      return true;
+    }
+    if (!isa<scf::IfOp, scf::IndexSwitchOp, scf::ExecuteRegionOp>(op->getParentOp())) {
+      return false;
+    }
+  }
+  return false;
+}
+
 std::optional<ExpressionValue> IntervalDataFlowAnalysis::getStoredRefValue(
     const SourceRef &ref, llvm::SMTExprRef selectionSymbol, Operation *readSite,
     bool *mayBeUnwritten
@@ -1748,6 +1806,7 @@ std::optional<ExpressionValue> IntervalDataFlowAnalysis::getStoredRefValue(
     auto pods = getSelectedAggregateValues(read.getPodRef());
     readPod = pods.size() == 1 ? pods.front() : read.getPodRef();
   }
+  Operation *singleRead = isSinglePassWhileRead(readSite) ? readSite : nullptr;
   auto getStoredValue = [&](const SourceRef &writtenRef,
                             const ExpressionValue &writtenVal) -> std::optional<ExpressionValue> {
     const auto &contributions = writeContributions.at(writtenRef);
@@ -1804,7 +1863,7 @@ std::optional<ExpressionValue> IntervalDataFlowAnalysis::getStoredRefValue(
           )
       );
     }
-    return writtenVal;
+    return singleRead ? combineWrites(writtenRef, singleRead) : writtenVal;
   };
   const bool rangedSelection = hasRangedSelection(ref);
   llvm::ArrayRef<SourceRef> candidates;
@@ -1877,7 +1936,9 @@ std::optional<ExpressionValue> IntervalDataFlowAnalysis::getStoredRefValue(
       }
     } else {
       for (const auto &[writer, contribution] : writeContributions.at(writtenRef)) {
-        joinWrite(contribution.value);
+        if (!singleRead || !dominance.properlyDominates(singleRead, writer)) {
+          joinWrite(contribution.value);
+        }
       }
     }
   }
@@ -2130,12 +2191,13 @@ void IntervalDataFlowAnalysis::visitArrayInsert(InsertArrayOp insert) {
   if (!unknownTarget && getFreshAggregateLoop(array)) {
     mergedTarget.emplace(llvm::cast<OpResult>(array));
   }
-  if (hasConditionalAggregateYields(array.getDefiningOp())) {
-    // Reads and aggregate copies observe the merged result. An insert also mutates the
-    // selected allocation, so retain the prior value of each alternative it can miss.
+  if (hasConditionalAggregateYields(array.getDefiningOp()) || array.getDefiningOp<scf::WhileOp>()) {
+    // An insert can miss an alternative allocation or the parent of a copied row,
+    // even if every path forwards the same extract.
     mergedTarget.emplace(llvm::cast<OpResult>(array));
-    auto aliases = getForwardedAggregateRoots(array, /*observeResult=*/false);
-    ambiguousTarget = aliases.size() != 1;
+    bool throughExtract = false;
+    auto aliases = getForwardedAggregateRoots(array, /*observeResult=*/false, &throughExtract);
+    ambiguousTarget = throughExtract || aliases.size() != 1;
     arrays.insert(aliases.begin(), aliases.end());
   }
   const auto indices = getArrayAccessIndices(insert);
@@ -2200,11 +2262,78 @@ ExpressionValue IntervalDataFlowAnalysis::joinStoredValues(
   );
 }
 
+ExpressionValue
+IntervalDataFlowAnalysis::combineWrites(const SourceRef &ref, Operation *singleRead) {
+  auto visible = llvm::make_filter_range(writeContributions.at(ref), [&](const auto &entry) {
+    return !singleRead || !dominance.properlyDominates(singleRead, entry.first);
+  });
+  // Keep the no-write alternative unless some visible write is guaranteed.
+  std::optional<ExpressionValue> combined;
+  if (llvm::all_of(visible, [](const auto &entry) { return entry.second.mayBeSkipped; })) {
+    combined = getUnwrittenValue(ref);
+  }
+  for (const auto &[writer, contribution] : visible) {
+    combined = combined ? joinStoredValues(ref, *combined, contribution.value) : contribution.value;
+  }
+  return *combined;
+}
+
 void IntervalDataFlowAnalysis::recordRefWrite(
     const SourceRef &writtenRef, const ExpressionValue &writeVal, Operation *writeSite,
     bool mayBeSkipped
 ) {
   updateRefWrite(writtenRef, &writeVal, writeSite, mayBeSkipped);
+}
+
+/// Detect growth even when the reduced interval has already covered the field.
+static bool expandsWriteBounds(const ExpressionValue &before, const ExpressionValue &after) {
+  const auto &oldBounds = before.getInterval();
+  const auto &newBounds = after.getInterval();
+  if (newBounds != oldBounds && newBounds.intersect(oldBounds) != newBounds) {
+    return true;
+  }
+  return before.hasUnreducedInterval() && after.hasUnreducedInterval() &&
+         before.getUnreducedInterval().doUnion(after.getUnreducedInterval()) !=
+             before.getUnreducedInterval();
+}
+
+bool IntervalDataFlowAnalysis::mayDependOnOwnWrite(WriteArrayOp write) {
+  if (acyclicArrayWrites.contains(write)) {
+    return false;
+  }
+  // Follow scalar SSA backwards, crossing storage at the writers that
+  // rescheduled each read. An opaque input can hide a recurrence.
+  auto dependencies = walkSlice(write.getRvalue(), [&](Value value) {
+    Operation *producer = value.getDefiningOp();
+    if (!producer) {
+      return isa<FuncDefOp>(value.getParentRegion()->getParentOp()) ? WalkContinuation::skip()
+                                                                    : WalkContinuation::interrupt();
+    }
+    if (isConstOp(producer) || isArithmeticOp(producer) || isa<arith::SelectOp>(producer)) {
+      return WalkContinuation::advanceTo(producer->getOperands());
+    }
+    if (!isa<ReadArrayOp>(producer)) {
+      return WalkContinuation::interrupt();
+    }
+    auto writers = arrayReadWriters.find(producer);
+    if (writers == arrayReadWriters.end()) {
+      return WalkContinuation::skip();
+    }
+    SmallVector<Value> inputs;
+    for (Operation *site : writers->second) {
+      auto store = dyn_cast<WriteArrayOp>(site);
+      if (!store || store == write) {
+        return WalkContinuation::interrupt();
+      }
+      inputs.push_back(store.getRvalue());
+    }
+    return WalkContinuation::advanceTo(inputs);
+  });
+  if (dependencies.wasInterrupted()) {
+    return true;
+  }
+  acyclicArrayWrites.insert(write);
+  return false;
 }
 
 void IntervalDataFlowAnalysis::updateRefWrite(
@@ -2217,29 +2346,40 @@ void IntervalDataFlowAnalysis::updateRefWrite(
   // Most leaves have one publisher. Avoid the default map's large first-insertion allocation.
   auto [groupIt, newRef] = writeContributions.try_emplace(writtenRef, 1);
   auto &contributions = groupIt->second;
+  bool revisingWrite = false;
   if (writeVal) {
     auto [it, inserted] =
         contributions.try_emplace(writeSite, WriteContribution {*writeVal, mayBeSkipped});
     if (!inserted) {
-      if (it->second.value == *writeVal && it->second.mayBeSkipped == mayBeSkipped) {
+      auto &prior = it->second;
+      using Growth = WriteContribution::Growth;
+      if (prior.mayBeSkipped == mayBeSkipped &&
+          (prior.growth == Growth::Widened || prior.value == *writeVal)) {
         return;
       }
-      it->second = {*writeVal, mayBeSkipped};
+      revisingWrite = true;
+      // A recurrence can take one solver visit per field element. An acyclic
+      // chain can also expand repeatedly as its inputs arrive, then stabilize.
+      if (auto store = dyn_cast<WriteArrayOp>(writeSite);
+          store && prior.growth != Growth::Widened &&
+          store->getParentOfType<LoopLikeOpInterface>() &&
+          expandsWriteBounds(prior.value, *writeVal)) {
+        if (prior.growth == Growth::Initial) {
+          prior.growth = Growth::Expanded;
+        } else if (mayDependOnOwnWrite(store)) {
+          prior.growth = Growth::Widened;
+        }
+      }
+      prior.mayBeSkipped = mayBeSkipped;
+      // An unbounded recurrence need not fit in the field before reduction.
+      prior.value = prior.growth == Growth::Widened
+                        ? getUnwrittenValue(writtenRef).dropUnreducedInterval()
+                        : *writeVal;
     }
   } else if (!contributions.erase(writeSite) && !newRef) {
     return;
   }
 
-  // A prior publication is not another possible write. Recompute from current contributions,
-  // retaining the no-write alternative only while every contribution may be skipped.
-  std::optional<ExpressionValue> combined;
-  if (llvm::all_of(contributions, [](const auto &entry) { return entry.second.mayBeSkipped; })) {
-    combined = getUnwrittenValue(writtenRef);
-  }
-  for (const auto &[writer, contribution] : contributions) {
-    combined =
-        combined ? joinStoredValues(writtenRef, *combined, contribution.value) : contribution.value;
-  }
   if (newRef) {
     if (auto root = writtenRef.getRoot(); succeeded(root)) {
       writesByRoot[*root].push_back(writtenRef);
@@ -2250,7 +2390,7 @@ void IntervalDataFlowAnalysis::updateRefWrite(
       group.ranged.push_back(writtenRef);
     }
   }
-  writeResults[writtenRef] = *combined;
+  writeResults[writtenRef] = combineWrites(writtenRef);
   // Ranged reads can observe actual writes independently of a no-write default that
   // leaves the combined interval unchanged.
   // Several changed leaves can notify the same copy or read before it is visited.
@@ -2259,6 +2399,12 @@ void IntervalDataFlowAnalysis::updateRefWrite(
     if (writtenRef.getPath().size() == source.getPath().size() &&
         writtenRef.hasOverlappingPrefix(source)) {
       for (Operation *reader : storageReaders.at(source)) {
+        // A cycle can sustain growth only if each writer changes after its
+        // first publication. Record those edges after resolving aliases and ranges.
+        if (revisingWrite && isa<ReadArrayOp>(reader) &&
+            arrayReadWriters[reader].insert(writeSite).second) {
+          acyclicArrayWrites.clear();
+        }
         enqueueStorageConsumer(reader);
       }
     }
@@ -3054,12 +3200,12 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
       recordRefWrite(*arrayRef, writeVal, op, maySkipWrite);
     }
 
-    // The merged result received the write above. Live yields determine which backing
+    // The SSA result received the write above. Live transfers determine which backing
     // allocations also receive it, and whether a particular allocation can be missed.
     Value array = writeArr.getArrRef();
     bool throughExtract = static_cast<bool>(array.getDefiningOp<ExtractArrayOp>());
     SourceRefLatticeValue arrayVals =
-        hasConditionalAggregateYields(array.getDefiningOp())
+        hasConditionalAggregateYields(array.getDefiningOp()) || array.getDefiningOp<scf::WhileOp>()
             ? SourceRefLatticeValue(
                   getForwardedAggregateRoots(array, /*observeResult=*/false, &throughExtract)
               )
@@ -3181,19 +3327,28 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
       expr = boolToFelt(smtSolver, expr, field.get().bitWidth());
     }
     propagateIfChanged(results[0], results[0]->setValue(expr));
-  } else if (auto yieldOp = dyn_cast<scf::YieldOp>(op)) {
+  } else if (isa<scf::YieldOp, scf::ConditionOp>(op)) {
     Operation *parent = op->getParentOp();
-    ensure(parent, "yield operation must have parent operation");
+    OperandRange forwarded = op->getOperands();
+    if (auto condition = dyn_cast<scf::ConditionOp>(op)) {
+      forwarded = condition.getArgs();
+    } else if (isa<scf::WhileOp>(parent)) {
+      // A while yield feeds the next iteration. Only scf.condition forwards loop results,
+      // which can have a different arity and order from the backedge operands.
+      return success();
+    }
+    auto forwardedVals = ArrayRef(operandVals).take_back(forwarded.size());
+    const bool loopResult = isa<LoopLikeOpInterface>(parent);
 
     // Bind scalar yielded values to the corresponding parent results.
-    for (unsigned idx = 0; idx < yieldOp.getResults().size(); ++idx) {
+    for (unsigned idx = 0; idx < forwarded.size(); ++idx) {
       Value parentRes = parent->getResult(idx);
       Lattice *resLattice = getLatticeElement(parentRes);
       // Merge with the existing value, if present (e.g., another branch)
       // has possible value that must be merged.
       ExpressionValue exprVal = resLattice->getValue().getScalarValue();
-      ExpressionValue newResVal = operandVals[idx].getScalarValue();
-      if (auto loopOp = llvm::dyn_cast<LoopLikeOpInterface>(parent)) {
+      ExpressionValue newResVal = forwardedVals[idx].getScalarValue();
+      if (loopResult) {
         // We overapproximate for loops because we aren't going to try to track trip count.
         newResVal = ExpressionValue(getOrCreateSymbol(parentRes), Interval::Entire(field.get()));
       }
@@ -3213,21 +3368,22 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
     }
 
     if (hasConditionalAggregateYields(parent)) {
-      recordConditionalAggregateYields(yieldOp);
+      recordConditionalAggregateYields(op);
       return success();
     }
 
     // Aggregate intervals are tracked in `writeResults`, so remap writes
     // rooted at each yielded aggregate onto the corresponding result.
-    for (unsigned idx = 0; idx < yieldOp.getNumOperands(); ++idx) {
+    for (unsigned idx = 0; idx < forwarded.size(); ++idx) {
       Value parentRes = parent->getResult(idx);
       if (!llvm::isa<ArrayType, StructType, pod::PodType>(parentRes.getType())) {
         continue;
       }
 
-      SmallVector<Value, 2> sources {yieldOp.getOperand(idx)};
-      auto loop = getFreshAggregateLoop(parentRes);
-      if (loop) {
+      SmallVector<Value, 2> sources {forwarded[idx]};
+      // Only a fresh scf.for result needs an explicit zero-trip alternative.
+      // scf.while already exposes entry and backedge through the condition.
+      if (auto loop = getFreshAggregateLoop(parentRes)) {
         auto trips = loop.getStaticTripCount();
         if (trips && trips->isZero()) {
           continue;
@@ -3251,7 +3407,7 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
         for (const SourceRef &ref : refs.getScalarValue()) {
           ++alternatives;
           for (const auto &[translatedRef, translatedVal] : getAggregateWrites(
-                   ref, resultRef, source, op, loop ? &possiblyUnwritten : nullptr
+                   ref, resultRef, source, op, loopResult ? &possiblyUnwritten : nullptr
                )) {
             auto [it, inserted] = remappedWrites.try_emplace(translatedRef, translatedVal, 1);
             if (inserted) {
@@ -3266,10 +3422,10 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
       for (auto &[translatedRef, leaf] : remappedWrites) {
         auto &[value, count] = leaf;
         const bool mayBeUnwritten =
-            loop && (count != alternatives || possiblyUnwritten.contains(translatedRef));
+            loopResult && (count != alternatives || possiblyUnwritten.contains(translatedRef));
         // The loop materializes its result before its users; distinct branch yields retain
         // their own publications, even when they share a parent result.
-        recordRefWrite(translatedRef, value, loop ? parent : op, mayBeUnwritten);
+        recordRefWrite(translatedRef, value, loopResult ? parent : op, mayBeUnwritten);
       }
     }
   } else if (
