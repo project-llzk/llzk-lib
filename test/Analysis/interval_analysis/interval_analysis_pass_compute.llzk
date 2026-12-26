@@ -1,4 +1,4 @@
-// RUN: llzk-opt -split-input-file -llzk-print-interval-analysis="field=babybear print-compute-intervals propagate-input-constraints" %s 2>&1 | FileCheck %s
+// RUN: llzk-opt -split-input-file -llzk-print-interval-analysis="field=babybear print-compute-intervals propagate-input-constraints" %s -o /dev/null 2>&1 | FileCheck %s
 
 module attributes {llzk.lang} {
   struct.def @BoolAnd {
@@ -947,7 +947,7 @@ module attributes {llzk.lang} {
 // CHECK-NEXT:     %arg0 in TypeA:[ 10, 11 ]
 // CHECK-NEXT:     %arg1 in TypeA:[ 20, 22 ]
 // CHECK-NEXT:     %self.cond in Degenerate(1)
-// CHECK-NEXT:     %self.value in TypeA:[ 10, 12 ]
+// CHECK-NEXT:     %self.value in TypeA:[ 10, 11 ]
 // CHECK-NEXT: }
 
 // -----

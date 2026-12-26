@@ -1,0 +1,35 @@
+// RUN: llzk-opt -llzk-print-interval-analysis="field=babybear print-ssa-intervals print-unreduced-intervals" %s -o /dev/null 2>&1 | FileCheck %s --match-full-lines --implicit-check-not=error:
+
+// Both branches yield the same fresh loop result. Its cell is still unwritten at
+// the conditional, and the subsequent direct write initializes it.
+!A = !array.type<1 x !felt.type>
+module attributes {llzk.lang} {
+  struct.def @ConditionalFreshLoopResult {
+    function.def @product(%choice: i1) -> !struct.type<@ConditionalFreshLoopResult> {
+      %self = struct.new : !struct.type<@ConditionalFreshLoopResult>
+      %zero = arith.constant 0 : index
+      %one = arith.constant 1 : index
+      %nine = felt.const 9
+      %init = array.new : !A
+      %loop = scf.for %i = %zero to %one step %one iter_args(%carry = %init) -> (!A) {
+        %fresh = array.new : !A
+        scf.yield %fresh : !A
+      }
+
+      %selected = scf.if %choice -> (!A) {
+        scf.yield %loop : !A
+      } else {
+        scf.yield %loop : !A
+      }
+
+      %before = array.read %selected[%zero] : !A, !felt.type
+      array.write %loop[%zero] = %nine : !A, !felt.type
+      %after = array.read %loop[%zero] : !A, !felt.type
+      function.return %self : !struct.type<@ConditionalFreshLoopResult>
+    }
+  }
+}
+
+// CHECK-LABEL: @ConditionalFreshLoopResult SSAIntervals {
+// CHECK:           %{{[0-9a-zA-Z_.-]+}} [array.read] in Entire ( unreduced: Unreduced:[ 0, 2013265920 ] )
+// CHECK-NEXT:      %{{[0-9a-zA-Z_.-]+}} [array.read] in Degenerate(9) ( unreduced: Unreduced:[ 9, 9 ] )

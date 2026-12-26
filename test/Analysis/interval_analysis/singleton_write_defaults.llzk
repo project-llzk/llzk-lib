@@ -4,7 +4,10 @@
 // multidimensional accesses. Earlier reads retain their defaults.
 module attributes {llzk.lang} {
   struct.def @SingletonArrayWrites {
-    function.def @product(%array: !array.type<1 x !felt.type>, %matrix: !array.type<1,1 x !felt.type>, %condition: i1, %i: index, %j: index) -> !struct.type<@SingletonArrayWrites> {
+    function.def @product(
+        %array: !array.type<1 x !felt.type>, %matrix: !array.type<1,1 x !felt.type>,
+        %condition: i1, %i: index, %j: index)
+        -> !struct.type<@SingletonArrayWrites> {
       %self = struct.new : !struct.type<@SingletonArrayWrites>
       %seven = felt.const 7
       %nine = felt.const 9
@@ -22,6 +25,7 @@ module attributes {llzk.lang} {
 }
 
 // CHECK-LABEL: @SingletonArrayWrites StructIntervals { }
+
 // CHECK-LABEL: @SingletonArrayWrites SSAIntervals {
 // CHECK-NEXT:      product {
 // CHECK-NEXT:          %[[VAL_0:[0-9a-zA-Z_.-]+]] in Entire
@@ -42,7 +46,8 @@ module attributes {llzk.lang} {
 !W = !pod.type<[@value: !felt.type, @child: !P]>
 module attributes {llzk.lang} {
   struct.def @SingletonAggregateWrites {
-    function.def @product(%pods: !array.type<1 x !W>, %i: index) -> !struct.type<@SingletonAggregateWrites> {
+    function.def @product(%pods: !array.type<1 x !W>, %i: index)
+        -> !struct.type<@SingletonAggregateWrites> {
       %self = struct.new : !struct.type<@SingletonAggregateWrites>
       %nine = felt.const 9
       %replacement = pod.new { @value = %nine } : !P
@@ -58,6 +63,7 @@ module attributes {llzk.lang} {
 }
 
 // CHECK-LABEL: @SingletonAggregateWrites StructIntervals { }
+
 // CHECK-LABEL: @SingletonAggregateWrites SSAIntervals {
 // CHECK-NEXT:      product {
 // CHECK-NEXT:          %[[VAL_0:[0-9a-zA-Z_.-]+]] in Entire ( unreduced: Unreduced:[ 0, 2013265920 ] )
@@ -73,7 +79,12 @@ module attributes {llzk.lang} {
 // Finite multi-element and unbounded ranges must also keep their no-write alternatives.
 module attributes {llzk.lang} {
   struct.def @AmbiguousTargetsKeepDefaults {
-    function.def @product(%array: !array.type<2 x !felt.type>, %unbounded: !array.type<? x !felt.type>, %matrix: !array.type<1,2 x !felt.type>, %left: !array.type<1 x !felt.type>, %right: !array.type<1 x !felt.type>, %condition: i1, %chooseLeft: i1, %i: index, %j: index) -> !struct.type<@AmbiguousTargetsKeepDefaults> {
+    function.def @product(
+        %array: !array.type<2 x !felt.type>, %unbounded: !array.type<? x !felt.type>,
+        %matrix: !array.type<1,2 x !felt.type>, %left: !array.type<1 x !felt.type>,
+        %right: !array.type<1 x !felt.type>,
+        %condition: i1, %chooseLeft: i1, %i: index, %j: index)
+        -> !struct.type<@AmbiguousTargetsKeepDefaults> {
       %self = struct.new : !struct.type<@AmbiguousTargetsKeepDefaults>
       %seven = felt.const 7
       %nine = felt.const 9
@@ -104,6 +115,7 @@ module attributes {llzk.lang} {
 }
 
 // CHECK-LABEL: @AmbiguousTargetsKeepDefaults StructIntervals { }
+
 // CHECK-LABEL: @AmbiguousTargetsKeepDefaults SSAIntervals {
 // CHECK-NEXT:      product {
 // CHECK-NEXT:          %[[VAL_0:[0-9a-zA-Z_.-]+]] in Entire
@@ -125,7 +137,10 @@ module attributes {llzk.lang} {
 // An optional write to a unique element still leaves the original value possible.
 module attributes {llzk.lang} {
   struct.def @ConditionalSingletonWrite {
-    function.def @product(%array: !array.type<1 x !felt.type>, %condition: i1, %i: index, %j: index) -> !struct.type<@ConditionalSingletonWrite> {
+    function.def @product(
+        %array: !array.type<1 x !felt.type>,
+        %condition: i1, %i: index, %j: index)
+        -> !struct.type<@ConditionalSingletonWrite> {
       %self = struct.new : !struct.type<@ConditionalSingletonWrite>
       %zero = arith.constant 0 : index
       %nine = felt.const 9
@@ -140,6 +155,7 @@ module attributes {llzk.lang} {
 }
 
 // CHECK-LABEL: @ConditionalSingletonWrite StructIntervals { }
+
 // CHECK-LABEL: @ConditionalSingletonWrite SSAIntervals {
 // CHECK-NEXT:      product {
 // CHECK-NEXT:          %[[VAL_0:[0-9a-zA-Z_.-]+]] in Entire

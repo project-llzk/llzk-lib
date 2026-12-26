@@ -1,0 +1,49 @@
+// RUN: llzk-opt -llzk-print-interval-analysis="field=babybear print-ssa-intervals" %s -o /dev/null 2>&1 | FileCheck %s --match-full-lines --implicit-check-not=error:
+
+// Both members can equal 7 when the counted loop has zero trips and the while condition starts false.
+!Box = !struct.type<@ZeroTripReads>
+module attributes {llzk.lang} {
+  struct.def @ZeroTripReads {
+    struct.member @counted : !felt.type {llzk.pub}
+    struct.member @conditional : !felt.type {llzk.pub}
+    function.def @compute(%limit: index, %initial: i1) -> !Box {
+      %self = struct.new : !Box
+      function.return %self : !Box
+    }
+    function.def @constrain(%self: !Box, %limit: index, %initial: i1) {
+      %zero = arith.constant 0 : index
+      %one = arith.constant 1 : index
+      %false = arith.constant false
+      %seven = felt.const 7
+      %nine = felt.const 9
+      %counted = struct.readm %self[@counted] : !Box, !felt.type
+      %countedIsSeven = bool.cmp eq(%counted, %seven)
+      bool.assert %countedIsSeven
+      scf.for %iv = %zero to %limit step %one {
+        %inner = struct.readm %self[@counted] : !Box, !felt.type
+        %check = bool.cmp eq(%inner, %nine)
+        bool.assert %check
+      }
+      %conditional = struct.readm %self[@conditional] : !Box, !felt.type
+      %conditionalIsSeven = bool.cmp eq(%conditional, %seven)
+      bool.assert %conditionalIsSeven
+      %done = scf.while (%again = %initial) : (i1) -> i1 {
+        scf.condition(%again) %again : i1
+      } do {
+      ^bb0(%current: i1):
+        %inner = struct.readm %self[@conditional] : !Box, !felt.type
+        %check = bool.cmp eq(%inner, %nine)
+        bool.assert %check
+        scf.yield %false : i1
+      }
+      function.return
+    }
+  }
+}
+
+// CHECK-LABEL: @ZeroTripReads StructIntervals {
+// CHECK-NEXT:      %self.counted in Degenerate(7)
+// CHECK-NEXT:      %self.conditional in Degenerate(7)
+
+// CHECK-LABEL: @ZeroTripReads SSAIntervals {
+// CHECK-COUNT-2:   %{{[0-9a-zA-Z_.-]+}} [struct.readm] in Empty

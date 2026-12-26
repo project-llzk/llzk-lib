@@ -3,20 +3,17 @@
 \tableofcontents
 
 There are two options for setting up the environment:
-* Nix (recommended)
-* manual (does not require Nix)
 
-Tip: Following the manual setup steps through cloning the LLVM project in the
-`third-party` directory may enable code exploration in your IDE.
+- Nix (recommended)
+- manual (does not require Nix)
+
+Tip: Following the manual setup steps through cloning the LLVM project in the `third-party` directory may enable code exploration in your IDE.
 
 # Nix Setup
 
-This repository is already configured with a Nix flakes environment. The flake
-was built using nix version 2.24.11 and may not be compatible with newer versions,
-so if you encounter issues, consider downgrading/upgrading to 2.24.
+This repository is already configured with a Nix flakes environment. The flake was built using nix version 2.24.11 and may not be compatible with newer versions, so if you encounter issues, consider downgrading/upgrading to 2.24.
 
-To use the LLZK derivation to build and test the project, you can run `nix build`
-from the repository root (add `-L` if you want to print the logs while building).
+To use the LLZK derivation to build and test the project, you can run `nix build` from the repository root (add `-L` if you want to print the logs while building).
 
 Alternatively, to launch a developer shell, run the following command:
 
@@ -29,13 +26,14 @@ Within the developer shell, run the following command to generate the CMake conf
 ```bash
 phases=configurePhase genericBuild
 ```
+
 or (since v23.11)
+
 ```bash
 runPhase configurePhase
 ```
 
-By default, the developer shell is set up to build in debug mode. If you want to
-generate a release build, append `-DCMAKE_BUILD_TYPE=Release` to `cmakeFlags`:
+By default, the developer shell is set up to build in debug mode. If you want to generate a release build, append `-DCMAKE_BUILD_TYPE=Release` to `cmakeFlags`:
 
 ```
 phases=configurePhase cmakeFlags="$cmakeFlags -DCMAKE_BUILD_TYPE=Release" genericBuild
@@ -43,33 +41,31 @@ phases=configurePhase cmakeFlags="$cmakeFlags -DCMAKE_BUILD_TYPE=Release" generi
 
 Notes:
 
-* Nix flakes are required for this to work.
-* Nix 2.13 is assumed. Compatibility with other versions has not been checked
-  yet, but they should work.
+- Nix flakes are required for this to work.
+- Nix 2.13 is assumed. Compatibility with other versions has not been checked yet, but they should work.
 
 # Manual Build Setup
 
-Note that the manual build instructions may be out of date; if you encounter issues, look at the build options as configured in Nix.
-LLZK requires the following to be installed:
+Note that the manual build instructions may be out of date; if you encounter issues, look at the build options as configured in Nix. LLZK requires the following to be installed:
 
-* CMake 3.18 or newer
-* Ninja
-* Z3
-* Clang 16 or higher (use the same compiler for both LLVM and LLZK repos)
+- CMake 3.18 or newer
+- Ninja
+- Z3
+- Clang 16 or higher (use the same compiler for both LLVM and LLZK repos)
 
 To optionally generate API documentation, you need:
-* Doxygen (tested on 1.10 and newer)
+
+- Doxygen (tested on 1.10 and newer)
 
 To run tests, you also need:
-* Python 3
-* llvm-lit
-* gtest
 
-Note that tests are enabled by default; they can be disabled by setting
-`-DBUILD_TESTING=off` when invoking CMake.
+- Python 3
+- llvm-lit
+- gtest
 
-Once you have CMake, Ninja, and Python3, you can use the following script to
-build the rest of the dependencies and LLZK:
+Note that tests are enabled by default; they can be disabled by setting `-DBUILD_TESTING=off` when invoking CMake.
+
+Once you have CMake, Ninja, and Python3, you can use the following script to build the rest of the dependencies and LLZK:
 
 ```bash
 # Start from llzk repo top level.
@@ -128,10 +124,7 @@ cmake .. -GNinja \
 
 # Building with PCL
 
-The bundled \ref pcl-backend "PCL backend" is enabled by default
-(`LLZK_WITH_PCL=AUTO`), including with `nix build`. To enable it explicitly, add
-`-DLLZK_WITH_PCL=ON` to the LLZK CMake configuration command above. For an existing
-build, run from the repository root (inside `nix develop` when using Nix):
+The bundled \ref pcl-backend "PCL backend" is enabled by default (`LLZK_WITH_PCL=AUTO`), including with `nix build`. To enable it explicitly, add `-DLLZK_WITH_PCL=ON` to the LLZK CMake configuration command above. For an existing build, run from the repository root (inside `nix develop` when using Nix):
 
 ```bash
 cmake -S . -B build -DLLZK_WITH_PCL=ON
@@ -140,21 +133,25 @@ cmake --build build
 
 Use `-DLLZK_WITH_PCL=OFF` to disable the backend.
 
-# Formatting hooks {#formatting-hooks}
+# Formatting and linting hooks {#formatting-hooks}
 
-The repository uses [pre-commit](https://pre-commit.com/) and
-[cpp-linter-hooks](https://github.com/cpp-linter/cpp-linter-hooks) to format C, C++,
-header, and TableGen files with the shared `.clang-format` style. Enable the Git
-hook once in each clone; it is not activated automatically.
+The repository uses [pre-commit](https://pre-commit.com/) to run [cpp-linter-hooks](https://github.com/cpp-linter/cpp-linter-hooks) and [mdformat](https://github.com/hukkin/mdformat).
 
-The Nix development shell includes `pre-commit`. From the repository root, run:
+- On commit, `clang-format` formats staged C and C++ sources, headers, and TableGen files. If it modifies a file, review the diff, stage the changes, and retry the commit.
+- On push, `clang-tidy` checks changes to C and C++ sources and headers in the commits being pushed. If linting fails, Git blocks the push. Fix the reported issues, commit the fixes, and push again.
+- On push, `mdformat` checks the committed versions of changed Markdown files and blocks the push if any need formatting. The hook edits a local file only when you push `HEAD` and the file matches the committed version. Review and commit the formatting fixes on the branch you are pushing, then push again.
+
+The repository's `.mdformat.toml` joins soft-wrapped lines within paragraphs and keeps numbered lists sequential. Use the `mdformat` hook to preserve GitHub alerts, tables, and task lists. Its wrapper, `scripts/format_markdown.py`, also protects Doxygen commands, links, and literal blocks under `doc/`.
+
+Install both Git hooks once per clone. If you only installed the `pre-commit` hook, **rerun `pre-commit install`** to add the `pre-push` hook. The hooks download and cache any missing tools on first use.
+
+The Nix development shell includes `pre-commit`. Use the shell to build, commit, and push. Run the following command from the repository root to install both hooks.
 
 ```bash
 nix develop --command bash -c "pre-commit install --install-hooks"
 ```
 
-Without Nix, use Python 3.10 or newer to install `pre-commit` in a virtual
-environment, then activate the hook from the repository root:
+Without Nix, use Python 3.10 or newer to install `pre-commit` in a virtual environment, then install both hooks from the repository root.
 
 ```bash
 python3 -m venv ~/.venvs/llzk-pre-commit
@@ -163,67 +160,63 @@ python -m pip install pre-commit
 pre-commit install --install-hooks
 ```
 
-Initial setup and the first hook run download and cache the hook and its pinned
-clang-format version. A separate clang-format installation is not needed for
-the hook. When using Nix, make commits from the development shell.
+Configuring CMake in `build/` generates `build/clang-tidy-includes.cfg` and `build/compile_commands.json`. The `clang-tidy` hook and CI use the former to locate source and generated headers for every enabled backend. To generate or refresh the TableGen headers without a full build, run `cmake --build build --target llzk-headers` from the root.
 
-On each commit, the hook formats whole staged `.c`, `.cpp`, `.h`, and `.td` files,
-excluding `build`, `result`, and `third-party`. If it changes files, the commit
-stops: review the diff, stage the desired changes, and retry the commit. CI also
-checks formatting and reports diagnostics (where permitted).
-
-To run the hook manually on staged files, or on all tracked matching files:
+To run a tool manually on staged files, use the corresponding command below. Add `--all-files` to process all matching tracked files. This can take several minutes with `clang-tidy`.
 
 ```bash
 nix develop --command bash -c "pre-commit run clang-format"
-nix develop --command bash -c "pre-commit run clang-format --all-files"
+nix develop --command bash -c "pre-commit run clang-tidy --hook-stage pre-push"
+nix develop --command bash -c "pre-commit run mdformat --hook-stage pre-push"
+```
+
+To lint the changes committed on your branch since it diverged from `origin/main`, specify the commit range.
+
+```bash
+nix develop --command bash -c "pre-commit run clang-tidy --hook-stage pre-push --from-ref origin/main --to-ref HEAD"
 ```
 
 Without Nix, run the `pre-commit` commands directly in the virtual environment.
-The hook revision (`rev`) and formatter version (`--version`) are pinned
-separately in `.pre-commit-config.yaml`. When upgrading LLVM, keep the formatter
-pin aligned with the Nix formatter used by CI:
+
+The `cpp-linter-hooks` revision (`rev`) and tool versions (`--version`) are pinned separately in `.pre-commit-config.yaml`. When upgrading LLVM, keep both tool versions aligned with the Nix tools used by CI.
 
 ```bash
 nix develop .#debugClang --command bash -c "clang-format --version"
+nix develop .#debugClang --command bash -c "clang-tidy --version"
 ```
-
-You can also run `clang-format` manually without `pre-commit` using the command shown below.
 
 # Development Workflow {#dev-workflow}
 
-Once you have generated the build configuration and are in the `build` directory,
-you can run the following commands:
+Once you have generated the build configuration and are in the `build` directory, you can run the following commands:
 
-* Compile: `cmake --build .`
-* Run all tests: `cmake --build . --target check`
-  * To run only unit tests: `cmake --build . --target check-unit`
-  * To run only lit tests: `cmake --build . --target check-lit`
-* Generate API docs (in `doc/html`): `cmake --build . --target doc`
-* Run install target (requires `CMAKE_INSTALL_PREFIX` to be set):
+- Compile: `cmake --build .`
+- Run all tests: `cmake --build . --target check`
+  - To run only unit tests: `cmake --build . --target check-unit`
+  - To run only lit tests: `cmake --build . --target check-lit`
+- Generate API docs (in `doc/html`): `cmake --build . --target doc`
+- Run install target (requires `CMAKE_INSTALL_PREFIX` to be set):\
   `cmake --build . --target install`
-* Run clang-format on C++ and tablegen files:
-  ``clang-format -i $(find include lib tools backends unittests -name '*.h' -o -name '*.cpp' -o -name '*.td' -type f)``
-* Run clang-tidy on C++ files:
-  ``clang-tidy -p build/compile_commands.json $(find include/llzk lib tools backends unittests -name '*.h' -o -name '*.cpp' -type f)``
+- Run clang-format on C++ and tablegen files:\
+  `pre-commit run clang-format`\
+  or\
+  `clang-format -i $(find include lib tools backends unittests -name '*.h' -o -name '*.cpp' -o -name '*.td' -type f)`
+- Run the clang-tidy hook on all tracked C and C++ sources and headers:\
+  `pre-commit run clang-tidy --hook-stage pre-push --all-files`\
+  or\
+  `clang-tidy -p build/compile_commands.json $(find include/llzk lib tools backends unittests -name '*.h' -o -name '*.cpp' -type f)`
 
-The build configuration will automatically export `compile_commands.json`, so
-LSP servers such as `clangd` should be able to pick up helpful IDE information
-like include paths, etc.
+The build configuration will automatically export `compile_commands.json`, so LSP servers such as `clangd` should be able to pick up helpful IDE information like include paths, etc.
 
 # Python Bindings
 
-The Python-enabled package uses the Python, nanobind, and LLVM/MLIR versions
-from the pinned Nix dependencies. Build and test both the build-tree and
-installed bindings with:
+The Python-enabled package uses the Python, nanobind, and LLVM/MLIR versions from the pinned Nix dependencies. Build and test both the build-tree and installed bindings with:
 
 ```sh
 nix build -L .#llzk-with-python
 nix build -L .#checks.aarch64-darwin.llzk-installcheck-python
 ```
 
-Use `x86_64-linux` instead of `aarch64-darwin` on Linux. The normal LLZK build
-does not enable Python; its passing tests alone do not validate these bindings.
+Use `x86_64-linux` instead of `aarch64-darwin` on Linux. The normal LLZK build does not enable Python; its passing tests alone do not validate these bindings.
 
 For development, use the dedicated shell and a separate build directory:
 
@@ -234,12 +227,7 @@ cmake -S . -B build-python -G Ninja -DCMAKE_BUILD_TYPE=Release \
 cmake --build build-python --target check-lit
 ```
 
-The shell puts `build-python/python` and the matching installed MLIR package on
-`PYTHONPATH`. LLZK installs its packages under `<prefix>/python`; add that
-directory to `PYTHONPATH` to use an installed build with the same MLIR environment.
-Outside Nix, install nanobind and MLIR's Python dependencies, build MLIR with
-`MLIR_ENABLE_BINDINGS_PYTHON=ON`, and configure LLZK against that installation.
-The MLIR Python package must be importable by the configured Python interpreter.
+The shell puts `build-python/python` and the matching installed MLIR package on `PYTHONPATH`. LLZK installs its packages under `<prefix>/python`; add that directory to `PYTHONPATH` to use an installed build with the same MLIR environment. Outside Nix, install nanobind and MLIR's Python dependencies, build MLIR with `MLIR_ENABLE_BINDINGS_PYTHON=ON`, and configure LLZK against that installation. The MLIR Python package must be importable by the configured Python interpreter.
 
 ```python
 from mlir import ir
@@ -256,27 +244,11 @@ with ir.Context() as context, ir.Location.unknown():
     assert module.operation.verify()
 ```
 
-Operation classes are generated from TableGen for the `array`, `bool`, `cast`,
-`constrain`, `felt`, `function`, `global`, `include`, `llzk`, `pod`, `poly`, `ram`,
-`smt_info`, `string`, `struct`, and `verif` namespaces. Import them from
-`mlir.dialects.<namespace>`; use `importlib.import_module("mlir.dialects.global")`
-for the Python keyword `global`. The earlier `mlir.dialects.llzk_dialect` import
-remains an alias for the core `llzk` module.
+Operation classes are generated from TableGen for the `array`, `bool`, `cast`, `constrain`, `felt`, `function`, `global`, `include`, `llzk`, `pod`, `poly`, `ram`, `smt_info`, `string`, `struct`, and `verif` namespaces. Import them from `mlir.dialects.<namespace>`; use `importlib.import_module("mlir.dialects.global")` for the Python keyword `global`. The earlier `mlir.dialects.llzk_dialect` import remains an alias for the core `llzk` module.
 
-Custom types and attributes support generic `ir.Type.parse` and
-`ir.Attribute.parse`, printing, equality, and use in generated builders. Dedicated
-Python subclasses and convenience constructors for every custom type/attribute
-are not provided. Backend dialect wrappers are also outside this package's
-current scope.
+Custom types and attributes support generic `ir.Type.parse` and `ir.Attribute.parse`, printing, equality, and use in generated builders. Dedicated Python subclasses and convenience constructors for every custom type/attribute are not provided. Backend dialect wrappers are also outside this package's current scope.
 
-For explicit registration, create an `ir.DialectRegistry`, call
-`llzk.registration.register_dialects(registry)`, and append it to a context.
-Call `llzk.registration.register_passes(registry)` once before creating pass
-pipelines to register core LLZK passes and their context extensions. Append that
-registry to the context used by the pass manager. Registration makes dialects
-available for lazy loading during parsing; call
-`context.load_all_available_dialects()` before constructing operations directly
-or querying operation registration.
+For explicit registration, create an `ir.DialectRegistry`, call `llzk.registration.register_dialects(registry)`, and append it to a context. Call `llzk.registration.register_passes(registry)` once before creating pass pipelines to register core LLZK passes and their context extensions. Append that registry to the context used by the pass manager. Registration makes dialects available for lazy loading during parsing; call `context.load_all_available_dialects()` before constructing operations directly or querying operation registration.
 
 <div class="section_buttons">
 | Previous          |                              Next |

@@ -35,10 +35,10 @@ def LLZK_NonDetOp
     nondeterministic value.
 
     This op can be used in `@constrain()` functions in place of expressions that
-    cannot be included in constraints. It may also be generated for a frontend
-    language that supports uninitialized variables and can also be introduced by
-    the `llzk-array-to-scalar` pass if there is a read from an array index
-    that was not dominated by an earlier write to that same index.
+    cannot be included in constraints or it may also be generated for a frontend
+    language that supports uninitialized variables. Additionally, aggregates such
+    as array and pod types that are created without complete initialization have
+    nondeterministic values for their uninitialized elements.
 
     Example:
 

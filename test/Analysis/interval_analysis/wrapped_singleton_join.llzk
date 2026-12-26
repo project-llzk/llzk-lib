@@ -1,0 +1,37 @@
+// RUN: llzk-opt -llzk-print-interval-analysis="field=babybear print-compute-intervals" %s -o /dev/null 2>&1 | FileCheck %s --match-full-lines --implicit-check-not=error:
+
+// Subtracting 4 gives either -1 or 1. Both joins must also include 7.
+!Result = !struct.type<@WrappedJoin>
+!Values = !array.type<2 x !felt.type>
+module attributes {llzk.lang} {
+  struct.def @WrappedJoin {
+    struct.member @selected : !felt.type
+    struct.member @indexed : !felt.type
+    function.def @compute(%i: index, %c: i1, %take: i1) -> !Result {
+      %self = struct.new : !Result
+      %three = felt.const 3
+      %four = felt.const 4
+      %five = felt.const 5
+      %seven = felt.const 7
+      %pick = arith.select %c, %three, %five : !felt.type
+      %wrapped = felt.sub %pick, %four
+      %selected = arith.select %take, %seven, %wrapped : !felt.type
+      %array = array.new %wrapped, %seven : !Values
+      %indexed = array.read %array[%i] : !Values, !felt.type
+      struct.writem %self[@selected] = %selected : !Result, !felt.type
+      struct.writem %self[@indexed] = %indexed : !Result, !felt.type
+      function.return %self : !Result
+    }
+    function.def @constrain(%self: !Result, %i: index, %c: i1, %take: i1) {
+      function.return
+    }
+  }
+}
+
+// CHECK-LABEL: @WrappedJoin StructIntervals {
+// CHECK-NEXT:      compute {
+// CHECK-NEXT:          %arg0 in Entire
+// CHECK-NEXT:          %arg1 in TypeA:[ 0, 1 ]
+// CHECK-NEXT:          %arg2 in TypeA:[ 0, 1 ]
+// CHECK-NEXT:          %self.selected in TypeF:[ 2013265920, 7 ]
+// CHECK-NEXT:          %self.indexed in TypeF:[ 2013265920, 7 ]

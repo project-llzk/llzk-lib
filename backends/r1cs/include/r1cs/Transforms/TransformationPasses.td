@@ -21,9 +21,8 @@ def R1CSLoweringPass : LLZKPass<"llzk-r1cs-lowering"> {
                         "If non-empty, write access paths, LLZK layout IDs, "
                         "and R1CS wire IDs as CSV to this file">];
   let description = [{
-    Converts the constraints in llzk.main to R1CS. Run
-    `llzk-constraint-flattening` and `llzk-poly-lowering-pass` with
-    `main-only=true max-degree=2` first. The
+    Converts the constraints in llzk.main to R1CS. Run `llzk-constraint-flattening`
+    and `llzk-poly-lowering-pass` with `main-only=true max-degree=2` first. The
     `llzk-constraint-flattening-r1cs-lowering` pipeline runs these passes together.
 
     The pass performs the following steps:

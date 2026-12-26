@@ -1,0 +1,53 @@
+// RUN: llzk-opt -llzk-print-interval-analysis="field=babybear print-ssa-intervals print-unreduced-intervals" %s -o /dev/null 2>&1 | FileCheck %s --match-full-lines --implicit-check-not=error:
+
+// Keep each concrete cell's prior value when copying a ranged write. The middle cell
+// can remain unwritten, including when its destination held a value before assignment.
+!A = !array.type<3 x !felt.type>
+!W = !pod.type<[@values: !A]>
+module attributes {llzk.lang} {
+  struct.def @RangedContributions {
+    function.def @product(%source: !A, %assigned: !W, %i: index) -> !struct.type<@RangedContributions> {
+      %self = struct.new : !struct.type<@RangedContributions>
+      %zero = arith.constant 0 : index
+      %one = arith.constant 1 : index
+      %two = arith.constant 2 : index
+      %three = felt.const 3
+      %seven = felt.const 7
+      %nine = felt.const 9
+
+      array.write %source[%zero] = %seven : !A, !felt.type
+      array.write %source[%two] = %three : !A, !felt.type
+      array.write %source[%i] = %nine : !A, !felt.type
+
+      %old = pod.read %assigned[@values] : !W, !A
+      array.write %old[%one] = %seven : !A, !felt.type
+
+      %copy = pod.new { @values = %source } : !W
+      %copied = pod.read %copy[@values] : !W, !A
+      %chain = pod.new { @values = %copied } : !W
+      %chained = pod.read %chain[@values] : !W, !A
+      pod.write %assigned[@values] = %source : !W, !A
+      %assignedArray = pod.read %assigned[@values] : !W, !A
+
+      %first = array.read %copied[%zero] : !A, !felt.type
+      %unwritten = array.read %copied[%one] : !A, !felt.type
+      %last = array.read %copied[%two] : !A, !felt.type
+      %dynamic = array.read %copied[%i] : !A, !felt.type
+      %chainFirst = array.read %chained[%zero] : !A, !felt.type
+      %chainUnwritten = array.read %chained[%one] : !A, !felt.type
+      %assignedFirst = array.read %assignedArray[%zero] : !A, !felt.type
+      %assignedUnwritten = array.read %assignedArray[%one] : !A, !felt.type
+      function.return %self : !struct.type<@RangedContributions>
+    }
+  }
+}
+
+// CHECK-LABEL: @RangedContributions SSAIntervals {
+// CHECK:          %[[FIRST:[0-9a-zA-Z_.-]+]] [array.read] in TypeA:[ 7, 9 ] ( unreduced: Unreduced:[ 7, 9 ] )
+// CHECK-NEXT:          %[[UNWRITTEN:[0-9a-zA-Z_.-]+]] [array.read] in Entire ( unreduced: Unreduced:[ 0, 2013265920 ] )
+// CHECK-NEXT:          %[[LAST:[0-9a-zA-Z_.-]+]] [array.read] in TypeA:[ 3, 9 ] ( unreduced: Unreduced:[ 3, 9 ] )
+// CHECK-NEXT:          %[[DYNAMIC:[0-9a-zA-Z_.-]+]] [array.read] in Entire ( unreduced: Unreduced:[ 0, 2013265920 ] )
+// CHECK-NEXT:          %[[CHAIN_FIRST:[0-9a-zA-Z_.-]+]] [array.read] in TypeA:[ 7, 9 ] ( unreduced: Unreduced:[ 7, 9 ] )
+// CHECK-NEXT:          %[[CHAIN_UNWRITTEN:[0-9a-zA-Z_.-]+]] [array.read] in Entire ( unreduced: Unreduced:[ 0, 2013265920 ] )
+// CHECK-NEXT:          %[[ASSIGNED_FIRST:[0-9a-zA-Z_.-]+]] [array.read] in TypeA:[ 7, 9 ] ( unreduced: Unreduced:[ 7, 9 ] )
+// CHECK-NEXT:          %[[ASSIGNED_UNWRITTEN:[0-9a-zA-Z_.-]+]] [array.read] in Entire ( unreduced: Unreduced:[ 0, 2013265920 ] )

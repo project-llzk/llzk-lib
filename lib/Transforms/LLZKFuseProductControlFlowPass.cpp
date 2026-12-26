@@ -54,6 +54,9 @@ static void fuseMatchingRegionControlFlow(
     Region &body, MLIRContext *context, SymbolTableCollection &symbolTables
 );
 
+// Value of `product_source` on ops that result from fusing a "compute" op with a "constrain" op.
+constexpr char ATTR_FUSED[] = "fused";
+
 /// Return whether one operation has the compute role and the other has the constrain role.
 static inline bool areOppositeProductSources(Operation *a, Operation *b) {
   std::optional<llvm::StringRef> sourceA = getProductSource(a);
@@ -396,7 +399,7 @@ static void fuseIfPair(
       computeIf.getResultTypes(), computeIf.getCondition(), !computeIf.getElseRegion().empty()
   );
   fusedIf->setAttrs(*fusedAttrs);
-  setProductSource(fusedIf, "fused");
+  setProductSource(fusedIf, ATTR_FUSED);
 
   cloneIfBranch(
       computeIf.thenBlock(), constrainIf.thenBlock(), fusedIf.thenBlock(), valueToResult, rewriter
@@ -470,11 +473,17 @@ canPrepareForFusion(scf::ForOp computeLoop, scf::ForOp constrainLoop) {
 
   SmallVector<Operation *> opsToSink;
   for (auto *op = computeLoop->getNextNode(); op != constrainLoop; op = op->getNextNode()) {
-    if (hasProductSource(op, "fused")) {
-      // A fused op contains constrain work and cannot move with compute-only operations.
+    std::optional<llvm::StringRef> productSource = getProductSource(op);
+    if (!productSource || *productSource == ATTR_FUSED) {
+      // "fused" means "compute" + "constrain". Conservatively, a "compute" op we want to sink can't
+      // be sunk if it also has "constrain" since we need to preserve the relative orders within
+      // compute/constrain.
+      //
+      // Ops without a source are calls to a child's @product that replace an aligned pair of calls.
+      // TODO: sink these if no constraint up to the end of `constraintLoop` reads the child.
       return failure();
     }
-    if (hasProductSource(op, FUNC_NAME_COMPUTE)) {
+    if (*productSource == FUNC_NAME_COMPUTE) {
       if (!isSafeToSinkComputeOp(op)) {
         return failure();
       }
@@ -589,7 +598,7 @@ fuseMatchingLoopPairs(Region &body, MLIRContext *context, SymbolTableCollection 
     }
     auto fusedLoop = fuseIndependentSiblingForLoops(computeLoop, constrainLoop, rewriter);
     fusedLoop.setUnsignedCmp(unsignedCmp);
-    setProductSource(fusedLoop, "fused");
+    setProductSource(fusedLoop, ATTR_FUSED);
     // Recurse so nested if/loop pairs become eligible after loop fusion.
     fuseMatchingRegionControlFlow(fusedLoop.getBodyRegion(), context, symbolTables);
   }

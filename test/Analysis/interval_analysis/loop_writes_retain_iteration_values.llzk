@@ -1,0 +1,53 @@
+// RUN: llzk-opt -llzk-print-interval-analysis="field=babybear print-ssa-intervals print-unreduced-intervals" %s -o /dev/null 2>&1 | FileCheck %s --match-full-lines --implicit-check-not=error:
+
+// The same writes and constructors see 9 on the first iteration and 7 on later iterations.
+// A zero-trip loop preserves the original array cell and the unwritten seed field.
+!A = !array.type<1 x !felt.type>
+!P = !pod.type<[@value: !felt.type, @bodyOnly: !felt.type]>
+!W = !pod.type<[@child: !P, @items: !A]>
+module attributes {llzk.lang} {
+  struct.def @ScalarLoopWritesRetainIterationValues {
+    function.def @product(%array: !A, %end: index) -> !struct.type<@ScalarLoopWritesRetainIterationValues> {
+      %self = struct.new : !struct.type<@ScalarLoopWritesRetainIterationValues>
+      %feltZero = felt.const 0
+      %zero = arith.constant 0 : index
+      %one = arith.constant 1 : index
+      %five = felt.const 5
+      %seven = felt.const 7
+      %nine = felt.const 9
+      %seed = pod.new { @value = %seven } : !P
+      array.write %array[%zero] = %five : !A, !felt.type
+
+      %result:2 = scf.for %i = %zero to %end step %one iter_args(%carried = %nine, %last = %seed) -> (!felt.type, !P) {
+        array.write %array[%zero] = %carried : !A, !felt.type
+        %pod = pod.new { @value = %carried, @bodyOnly = %nine } : !P
+        %items = array.new %carried : !A
+        %copy = pod.new { @child = %pod, @items = %items } : !W
+        // Adding zero exposes the loop argument in the SSA interval report.
+        %observedCarried = felt.add %carried, %feltZero
+        %podValue = pod.read %pod[@value] : !P, !felt.type
+        %arrayValue = array.read %items[%zero] : !A, !felt.type
+        %nested = pod.read %copy[@child] : !W, !P
+        %child = pod.read %nested[@value] : !P, !felt.type
+        %inner = pod.read %copy[@items] : !W, !A
+        %itemsZero = array.read %inner[%zero] : !A, !felt.type
+        scf.yield %seven, %pod : !felt.type, !P
+      }
+      %dst = array.read %array[%zero] : !A, !felt.type
+      %last = pod.read %result#1[@value] : !P, !felt.type
+      %maybeUnwritten = pod.read %result#1[@bodyOnly] : !P, !felt.type
+
+      function.return %self : !struct.type<@ScalarLoopWritesRetainIterationValues>
+    }
+  }
+}
+
+// CHECK-LABEL: @ScalarLoopWritesRetainIterationValues SSAIntervals {
+// CHECK:          %[[CARRIED:[0-9a-zA-Z_.-]+]] [felt.add] in TypeA:[ 7, 9 ] ( unreduced: Unreduced:[ 7, 9 ] )
+// CHECK-NEXT:          %[[POD_VALUE:[0-9a-zA-Z_.-]+]] [pod.read] in TypeA:[ 7, 9 ] ( unreduced: Unreduced:[ 7, 9 ] )
+// CHECK-NEXT:          %[[ARRAY_VALUE:[0-9a-zA-Z_.-]+]] [array.read] in TypeA:[ 7, 9 ] ( unreduced: Unreduced:[ 7, 9 ] )
+// CHECK-NEXT:          %[[COPIED_CHILD:[0-9a-zA-Z_.-]+]] [pod.read] in TypeA:[ 7, 9 ] ( unreduced: Unreduced:[ 7, 9 ] )
+// CHECK-NEXT:          %[[COPIED_ITEM:[0-9a-zA-Z_.-]+]] [array.read] in TypeA:[ 7, 9 ] ( unreduced: Unreduced:[ 7, 9 ] )
+// CHECK:          %[[DESTINATION:[0-9a-zA-Z_.-]+]] [array.read] in TypeA:[ 5, 9 ] ( unreduced: Unreduced:[ 5, 9 ] )
+// CHECK-NEXT:          %[[LAST:[0-9a-zA-Z_.-]+]] [pod.read] in TypeA:[ 7, 9 ] ( unreduced: Unreduced:[ 7, 9 ] )
+// CHECK-NEXT:          %[[MAYBE_UNWRITTEN:[0-9a-zA-Z_.-]+]] [pod.read] in Entire ( unreduced: Unreduced:[ 0, 2013265920 ] )

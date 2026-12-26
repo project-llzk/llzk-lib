@@ -11,13 +11,14 @@
 
 #include "llzk/Analysis/AnalysisWrappers.h"
 #include "llzk/Analysis/SourceRef.h"
+#include "llzk/Analysis/SourceRefAnalysis.h"
 #include "llzk/Analysis/SourceRefLattice.h"
-#include "llzk/Analysis/SparseAnalysis.h"
-#include "llzk/Dialect/Array/IR/Ops.h"
 
 #include <mlir/Pass/AnalysisManager.h>
 
 #include <llvm/ADT/EquivalenceClasses.h>
+
+#include <memory>
 
 namespace mlir {
 
@@ -26,78 +27,6 @@ class DataFlowSolver;
 } // namespace mlir
 
 namespace llzk {
-
-using SourceRefRemappings = std::vector<std::pair<SourceRef, SourceRefLatticeValue>>;
-
-/// @brief The dataflow analysis that computes the set of references that
-/// LLZK operations use and produce. The analysis is simple: any operation will
-/// simply output a union of its input references, regardless of what type of
-/// operation it performs, as the analysis is operator-insensitive.
-class SourceRefAnalysis : public dataflow::SparseForwardDataFlowAnalysis<SourceRefLattice> {
-public:
-  using Lattice = SourceRefLattice;
-  using OperandValues = mlir::DenseMap<mlir::Value, const Lattice *>;
-  using Base = dataflow::SparseForwardDataFlowAnalysis<Lattice>;
-  using Base::SparseForwardDataFlowAnalysis;
-
-  /// Diagnose opaque calls whose arguments contain shared component handles. Their unknown
-  /// storage effects cannot be modeled, including when a handle is nested in an array or POD.
-  /// Unresolved type variables are conservatively treated as possible component handles.
-  /// Module analyses must validate input before running SourceRef dataflow.
-  static mlir::LogicalResult validateInput(mlir::ModuleOp module);
-
-  static const Lattice *getLattice(mlir::DataFlowSolver &solver, mlir::Value val);
-  static SourceRefLatticeValue getValueState(mlir::DataFlowSolver &solver, mlir::Value val);
-  static mlir::FailureOr<SourceRefLatticeValue>
-  getWriteTargetState(mlir::DataFlowSolver &solver, mlir::Operation *op);
-
-  /// @brief Propagate `SourceRef` lattice values through an operation.
-  ///
-  /// Applies operation-specific reference propagation for aggregate accesses and constructions. For
-  /// all other operations, each result receives the union of its operands' references, along with
-  /// any root reference required for that result.
-  ///
-  /// @param op The operation whose results are being analyzed.
-  /// @param operands The current lattice states of @p op's operands, in operand order.
-  /// @param results The lattice states to update for @p op's results, in result order.
-  mlir::LogicalResult visitOperation(
-      mlir::Operation *op, mlir::ArrayRef<const Lattice *> operands,
-      mlir::ArrayRef<Lattice *> results
-  ) override;
-
-  /// @brief Propagate references across a call treated as external.
-  ///
-  /// For a call with no definition, assigns each result a fresh root reference.
-  /// For a defined callable, translates reference states returned by the callee
-  /// into the caller's context using the argument lattice states. This is also
-  /// used when interprocedural analysis deliberately treats a defined call as
-  /// external.
-  ///
-  /// @param call The call operation being analyzed.
-  /// @param argumentLattices The current lattice states of @p call's arguments, in argument order.
-  /// @param resultLattices The lattice states to update for @p call's results, in result order.
-  void visitExternalCall(
-      mlir::CallOpInterface call, mlir::ArrayRef<const Lattice *> argumentLattices,
-      mlir::ArrayRef<Lattice *> resultLattices
-  ) override;
-
-protected:
-  void setToEntryState(Lattice *lattice) override;
-
-  // Perform a standard union of operands into the results value.
-  static mlir::ChangeResult fallbackOpUpdate(
-      mlir::Operation *op, const OperandValues &operandVals, mlir::ArrayRef<Lattice *> results
-  );
-
-  // Create the references for either an array.read op or an array.extract op, which
-  // operate very similarly: index into the first operand using a variable number
-  // of provided indices.
-  static SourceRefLatticeValue
-  arraySubdivisionOpUpdate(array::ArrayAccessOpInterface op, const OperandValues &operandVals);
-
-private:
-  mlir::SymbolTableCollection tables;
-};
 
 /// @brief Parameters and shared objects to pass to child analyses.
 struct CDGAnalysisContext {
@@ -165,6 +94,12 @@ public:
   /// @param os The LLVM/MLIR output stream.
   void print(mlir::raw_ostream &os) const;
 
+  /// Translate dependencies and retain direct aliases through the subset of mappings proven
+  /// to preserve source identity. Each translated alias must identify a single storage location.
+  ConstraintDependencyGraph translate(
+      const SourceRefRemappings &translation, const SourceRefRemappings &identityTranslations
+  ) const;
+
   /// @brief Translate the SourceRefs in this CDG to that of a different
   /// context. Used to translate a CDG of a struct to a CDG for a called subcomponent.
   /// @param translation A vector of mappings of current reference prefix -> translated reference
@@ -172,7 +107,11 @@ public:
   /// @return A CDG that contains only translated references. Non-constant references with
   /// no translation are omitted. This omissions allows calling components to ignore internal
   /// references within subcomponents that are inaccessible to the caller.
-  ConstraintDependencyGraph translate(SourceRefRemappings translation) const;
+  /// Paths through omitted references still connect their translated endpoints.
+  /// These mappings describe dependencies and carry no proof of direct aliases.
+  ConstraintDependencyGraph translate(const SourceRefRemappings &translation) const {
+    return translate(translation, {});
+  }
 
   /// @brief Get the values that are connected to the given ref via emitted constraints.
   /// This method looks for constraints to the value in the ref and constraints to any
@@ -186,28 +125,18 @@ public:
 
   const SourceRefLattice::Ref2Val &getRef2Val() const { return ref2Val; }
 
-  /*
-  Rule of three, needed for the mlir::SymbolTableCollection, which has no copy constructor.
-  Since the mlir::SymbolTableCollection is a caching mechanism, we simply allow default, empty
-  construction for copies.
-  */
-
-  ConstraintDependencyGraph(const ConstraintDependencyGraph &other)
-      : mod(other.mod), structDef(other.structDef), ctx(other.ctx), signalSets(other.signalSets),
-        constantSets(other.constantSets), ref2Val(other.ref2Val), tables() {}
-
-  ConstraintDependencyGraph &operator=(const ConstraintDependencyGraph &other) {
-    mod = other.mod;
-    structDef = other.structDef;
-    ctx = other.ctx;
-    signalSets = other.signalSets;
-    constantSets = other.constantSets;
-    ref2Val = other.ref2Val;
-    return *this;
-  }
+  ConstraintDependencyGraph(const ConstraintDependencyGraph &) = default;
+  // LLVM's EquivalenceClasses is copied even when the rest of the graph is moved.
+  // NOLINTNEXTLINE(bugprone-exception-escape,performance-noexcept-move-constructor)
+  ConstraintDependencyGraph(ConstraintDependencyGraph &&) = default;
+  ConstraintDependencyGraph &operator=(const ConstraintDependencyGraph &) = default;
+  // NOLINTNEXTLINE(bugprone-exception-escape,performance-noexcept-move-constructor)
+  ConstraintDependencyGraph &operator=(ConstraintDependencyGraph &&) = default;
   virtual ~ConstraintDependencyGraph() = default;
 
 private:
+  friend class ConstraintGroupTranslationTest;
+
   mlir::ModuleOp mod;
   // Using mutable because many operations are not const by default, even for "const"-like
   // operations, like "getName()", and this reduces const_casts.
@@ -216,6 +145,21 @@ private:
 
   // Transitive closure only over signals.
   llvm::EquivalenceClasses<SourceRef> signalSets;
+  // Exact two-value equalities proven in function entry blocks are tracked separately so query
+  // results can prefer logical inputs over compiler-generated aggregate storage paths.
+  llvm::EquivalenceClasses<SourceRef> directAliases;
+  // Pairwise dependency edges retain the origin of relationships that an equivalence-class
+  // closure would otherwise erase, especially for control-flow-selected aggregate alternatives.
+  // A target's flag is true only when every contributing constraint proves that the source
+  // and target array indices correspond, permitting per-element range narrowing.
+  struct DependencyTargets {
+    std::unordered_map<SourceRef, bool, SourceRef::Hash> pairs;
+    llvm::SmallVector<unsigned, 1> groups;
+  };
+  std::unordered_map<SourceRef, DependencyTargets, SourceRef::Hash> dependencyEdges;
+  // A constraint with three or more distinct signals connects all of them independently
+  // of array index. Store its members once instead of creating an edge for every pair.
+  std::vector<llvm::SmallVector<SourceRef>> dependencyGroups;
   // A simple set mapping of constants, as we do not want to compute a transitive closure over
   // constants.
   std::unordered_map<SourceRef, SourceRefSet, SourceRef::Hash> constantSets;
@@ -223,8 +167,16 @@ private:
   // Maps references to the values where they are found.
   SourceRefLattice::Ref2Val ref2Val;
 
-  // Also mutable for caching within otherwise const lookup operations.
-  mutable mlir::SymbolTableCollection tables;
+  // Finalized graphs and their copies share an immutable index of constraint sources.
+  struct QuerySourceIndex;
+  std::shared_ptr<const QuerySourceIndex> queryIndex;
+  void buildQueryIndex();
+
+  /// Visit sources overlapping the selection, optionally including its descendants.
+  void forEachQuerySource(
+      const SourceRef &selection, bool includeDescendants,
+      llvm::function_ref<void(const SourceRef &)> visit
+  ) const;
 
   /// @brief Constructs an empty CDG. The CDG is populated using computeConstraints.
   /// @param m The parent LLZK-compliant module.
@@ -240,6 +192,15 @@ private:
   /// @param am The module-level AnalysisManager.
   /// @return mlir::success() if no issues were encountered, mlir::failure() otherwise
   mlir::LogicalResult computeConstraints(mlir::DataFlowSolver &solver, mlir::AnalysisManager &am);
+
+  /// Merge an edge, retaining index correspondence only if all occurrences prove it.
+  void addDependencyEdge(const SourceRef &source, const SourceRef &target, bool elementwise);
+
+  /// Record the distinct signals of an emitted or translated constraint.
+  void addDependencyGroup(llvm::ArrayRef<SourceRef> signals, bool elementwise = false);
+
+  /// An unrestricted group overrides any elementwise edge between two of its members.
+  void finalizeDependencyGroups();
 
   /// @brief Update the signalSets EquivalenceClasses based on the given
   /// emit operation. Relies on the caller to verify that `emitOp` is either

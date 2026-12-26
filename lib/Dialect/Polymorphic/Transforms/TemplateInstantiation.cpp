@@ -471,6 +471,10 @@ Value materializeTemplateConstant(
       return FeltConstantOp::create(builder, loc, type, integerAttrToDynamicAPInt(integer));
     }
     if (isa<IndexType>(resultType)) {
+      // Sign-extending an i1 would turn true into -1.
+      if (auto boolean = dyn_cast<BoolAttr>(value)) {
+        return arith::ConstantIndexOp::create(builder, loc, boolean.getValue());
+      }
       return arith::ConstantIndexOp::create(builder, loc, fromAPInt(integer.getValue()));
     }
     if (resultType.isSignlessInteger(1)) {
@@ -615,8 +619,19 @@ Attribute TemplateTypeConverter::convertAttr(Attribute attr) const {
 }
 
 void convertCalleesInPlace(Operation *op, const DenseMap<Attribute, Attribute> &paramNameToValue) {
-  op->walk([&paramNameToValue](CallOp callOp) {
+  std::optional<TemplateTypeConverter> converter;
+  op->walk([&](CallOp callOp) {
     callOp.setCalleeAttr(convertCalleeSymRefs(callOp.getCalleeAttr(), paramNameToValue));
+    if (auto parameters = callOp.getTemplateParamsAttr()) {
+      if (!converter) {
+        converter.emplace(paramNameToValue);
+      }
+      SmallVector<Attribute> values;
+      for (Attribute parameter : parameters) {
+        values.push_back(converter->convertAttr(parameter));
+      }
+      callOp.setTemplateParamsAttr(ArrayAttr::get(callOp.getContext(), values));
+    }
   });
 }
 

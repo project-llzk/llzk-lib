@@ -1,0 +1,105 @@
+// RUN: llzk-opt --llzk-compute-constrain-to-product --llzk-fuse-product-control-flow %s | FileCheck --enable-var-scope %s
+
+// Reduced from circomlib's CompConstant, which adds up `parts` in a loop and passes the sum to Num2Bits.
+// The loops could be fused here by moving the call to the child below them, since the second loop does
+// not use the child. The pass does not check for that, so it leaves the loops separate.
+!arr = !array.type<4 x !felt.type>
+
+module attributes {llzk.lang} {
+  struct.def @Num2Bits {
+    function.def @compute(%in: !felt.type) -> !struct.type<@Num2Bits> {
+      %self = struct.new : !struct.type<@Num2Bits>
+      function.return %self : !struct.type<@Num2Bits>
+    }
+    function.def @constrain(%self: !struct.type<@Num2Bits>, %in: !felt.type) {
+      function.return
+    }
+  }
+  struct.def @Main {
+    struct.member @parts : !arr
+    struct.member @sout : !felt.type
+    struct.member @num2bits : !struct.type<@Num2Bits>
+    function.def @compute(%in: !arr) -> !struct.type<@Main> {
+      %self = struct.new : !struct.type<@Main>
+      %lb = arith.constant 0 : index
+      %ub = arith.constant 4 : index
+      %step = arith.constant 1 : index
+      %zero = felt.const 0
+      %parts = llzk.nondet : !arr
+      %sum = scf.for %i = %lb to %ub step %step iter_args(%acc = %zero) -> (!felt.type) {
+        %v = array.read %in[%i] : !arr, !felt.type
+        %part = felt.mul %v, %v
+        array.write %parts[%i] = %part : !arr, !felt.type
+        %next = felt.add %acc, %part
+        scf.yield %next : !felt.type
+      }
+      %num2bits = function.call @Num2Bits::@compute(%sum) : (!felt.type) -> !struct.type<@Num2Bits>
+      struct.writem %self[@parts] = %parts : !struct.type<@Main>, !arr
+      struct.writem %self[@sout] = %sum : !struct.type<@Main>, !felt.type
+      struct.writem %self[@num2bits] = %num2bits : !struct.type<@Main>, !struct.type<@Num2Bits>
+      function.return %self : !struct.type<@Main>
+    }
+    function.def @constrain(%self: !struct.type<@Main>, %in: !arr) {
+      %lb = arith.constant 0 : index
+      %ub = arith.constant 4 : index
+      %step = arith.constant 1 : index
+      %zero = felt.const 0
+      %parts = struct.readm %self[@parts] : !struct.type<@Main>, !arr
+      %sum = scf.for %i = %lb to %ub step %step iter_args(%acc = %zero) -> (!felt.type) {
+        %v = array.read %in[%i] : !arr, !felt.type
+        %square = felt.mul %v, %v
+        %part = array.read %parts[%i] : !arr, !felt.type
+        constrain.eq %part, %square : !felt.type
+        %next = felt.add %acc, %part
+        scf.yield %next : !felt.type
+      }
+      %sout = struct.readm %self[@sout] : !struct.type<@Main>, !felt.type
+      constrain.eq %sout, %sum : !felt.type
+      %num2bits = struct.readm %self[@num2bits] : !struct.type<@Main>, !struct.type<@Num2Bits>
+      function.call @Num2Bits::@constrain(%num2bits, %sout) : (!struct.type<@Num2Bits>, !felt.type) -> ()
+      function.return
+    }
+  }
+}
+
+// NOTE: Checks generated with scripts/generate-test-checks.py and minimized.
+// CHECK-LABEL:   struct.def @Main {
+// CHECK-NEXT:      struct.member @parts : !array.type<4 x !felt.type>
+// CHECK-NEXT:      struct.member @sout : !felt.type
+// CHECK-NEXT:      struct.member @num2bits : !struct.type<@Num2Bits>
+// CHECK-NEXT:      function.def @product(%[[VAL_6:[0-9a-zA-Z_.-]+]]: !array.type<4 x !felt.type>) -> !struct.type<@Main> attributes {function.allow_constraint, function.allow_witness, llzk.derived} {
+// CHECK-NEXT:        %[[VAL_7:[0-9a-zA-Z_.-]+]] = struct.new : <@Main> {product_source = "compute"}
+// CHECK-NEXT:        %[[VAL_8:[0-9a-zA-Z_.-]+]] = arith.constant {product_source = "compute"} 0 : index
+// CHECK-NEXT:        %[[VAL_9:[0-9a-zA-Z_.-]+]] = arith.constant {product_source = "compute"} 4 : index
+// CHECK-NEXT:        %[[VAL_10:[0-9a-zA-Z_.-]+]] = arith.constant {product_source = "compute"} 1 : index
+// CHECK-NEXT:        %[[VAL_11:[0-9a-zA-Z_.-]+]] = felt.const  0 {product_source = "compute"}
+// CHECK-NEXT:        %[[VAL_12:[0-9a-zA-Z_.-]+]] = llzk.nondet : !array.type<4 x !felt.type> {product_source = "compute"}
+// CHECK-NEXT:        %[[VAL_13:[0-9a-zA-Z_.-]+]] = scf.for %[[VAL_14:[0-9a-zA-Z_.-]+]] = %[[VAL_8]] to %[[VAL_9]] step %[[VAL_10]] iter_args(%[[VAL_15:[0-9a-zA-Z_.-]+]] = %[[VAL_11]]) -> (!felt.type) {
+// CHECK-NEXT:          %[[VAL_16:[0-9a-zA-Z_.-]+]] = array.read %[[VAL_6]]{{\[}}%[[VAL_14]]] : <4 x !felt.type>, !felt.type {product_source = "compute"}
+// CHECK-NEXT:          %[[VAL_17:[0-9a-zA-Z_.-]+]] = felt.mul %[[VAL_16]], %[[VAL_16]] : !felt.type, !felt.type {product_source = "compute"}
+// CHECK-NEXT:          array.write %[[VAL_12]]{{\[}}%[[VAL_14]]] = %[[VAL_17]] : <4 x !felt.type>, !felt.type {product_source = "compute"}
+// CHECK-NEXT:          %[[VAL_18:[0-9a-zA-Z_.-]+]] = felt.add %[[VAL_15]], %[[VAL_17]] : !felt.type, !felt.type {product_source = "compute"}
+// CHECK-NEXT:          scf.yield {product_source = "compute"} %[[VAL_18]] : !felt.type
+// CHECK-NEXT:        } {product_source = "compute"}
+// CHECK-NEXT:        %[[VAL_19:[0-9a-zA-Z_.-]+]] = function.call @Num2Bits::@product(%[[VAL_13]]) : (!felt.type) -> !struct.type<@Num2Bits>
+// CHECK-NEXT:        struct.writem %[[VAL_7]][@parts] = %[[VAL_12]] : <@Main>, !array.type<4 x !felt.type> {product_source = "compute"}
+// CHECK-NEXT:        struct.writem %[[VAL_7]][@sout] = %[[VAL_13]] : <@Main>, !felt.type {product_source = "compute"}
+// CHECK-NEXT:        struct.writem %[[VAL_7]][@num2bits] = %[[VAL_19]] : <@Main>, !struct.type<@Num2Bits> {product_source = "compute"}
+// CHECK-NEXT:        %[[VAL_20:[0-9a-zA-Z_.-]+]] = arith.constant {product_source = "constrain"} 0 : index
+// CHECK-NEXT:        %[[VAL_21:[0-9a-zA-Z_.-]+]] = arith.constant {product_source = "constrain"} 4 : index
+// CHECK-NEXT:        %[[VAL_22:[0-9a-zA-Z_.-]+]] = arith.constant {product_source = "constrain"} 1 : index
+// CHECK-NEXT:        %[[VAL_23:[0-9a-zA-Z_.-]+]] = felt.const  0 {product_source = "constrain"}
+// CHECK-NEXT:        %[[VAL_24:[0-9a-zA-Z_.-]+]] = struct.readm %[[VAL_7]][@parts] : <@Main>, !array.type<4 x !felt.type> {product_source = "constrain"}
+// CHECK-NEXT:        %[[VAL_25:[0-9a-zA-Z_.-]+]] = scf.for %[[VAL_26:[0-9a-zA-Z_.-]+]] = %[[VAL_20]] to %[[VAL_21]] step %[[VAL_22]] iter_args(%[[VAL_27:[0-9a-zA-Z_.-]+]] = %[[VAL_23]]) -> (!felt.type) {
+// CHECK-NEXT:          %[[VAL_28:[0-9a-zA-Z_.-]+]] = array.read %[[VAL_6]]{{\[}}%[[VAL_26]]] : <4 x !felt.type>, !felt.type {product_source = "constrain"}
+// CHECK-NEXT:          %[[VAL_29:[0-9a-zA-Z_.-]+]] = felt.mul %[[VAL_28]], %[[VAL_28]] : !felt.type, !felt.type {product_source = "constrain"}
+// CHECK-NEXT:          %[[VAL_30:[0-9a-zA-Z_.-]+]] = array.read %[[VAL_24]]{{\[}}%[[VAL_26]]] : <4 x !felt.type>, !felt.type {product_source = "constrain"}
+// CHECK-NEXT:          constrain.eq %[[VAL_30]], %[[VAL_29]] : !felt.type, !felt.type {product_source = "constrain"}
+// CHECK-NEXT:          %[[VAL_31:[0-9a-zA-Z_.-]+]] = felt.add %[[VAL_27]], %[[VAL_30]] : !felt.type, !felt.type {product_source = "constrain"}
+// CHECK-NEXT:          scf.yield {product_source = "constrain"} %[[VAL_31]] : !felt.type
+// CHECK-NEXT:        } {product_source = "constrain"}
+// CHECK-NEXT:        %[[VAL_32:[0-9a-zA-Z_.-]+]] = struct.readm %[[VAL_7]][@sout] : <@Main>, !felt.type {product_source = "constrain"}
+// CHECK-NEXT:        constrain.eq %[[VAL_32]], %[[VAL_25]] : !felt.type, !felt.type {product_source = "constrain"}
+// CHECK-NEXT:        %[[VAL_33:[0-9a-zA-Z_.-]+]] = struct.readm %[[VAL_7]][@num2bits] : <@Main>, !struct.type<@Num2Bits> {product_source = "constrain"}
+// CHECK-NEXT:        function.return %[[VAL_7]] : !struct.type<@Main>
+// CHECK-NEXT:      }

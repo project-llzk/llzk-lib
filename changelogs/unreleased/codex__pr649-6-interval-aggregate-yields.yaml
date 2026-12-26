@@ -1,0 +1,4 @@
+fixed:
+  - Merge interval bounds across live array, POD, and component yields from `scf.if`, `scf.index_switch`, and multi-block `scf.execute_region`, including values chosen by nested `arith.select` and components read from selected PODs.
+  - Preserve unwritten field defaults without expanding whole arrays. Recompute dependent reads and copies when source fields change, preserving the bounds observed by yielded extracts and the member constraints of a uniquely selected component.
+  - Track `array.write` and `pod.write` through conditional results, and `array.insert` through `scf.if` and `scf.index_switch`. A definite write initializes the selected field or cell. Each backing allocation retains its prior bounds when the write may target another.

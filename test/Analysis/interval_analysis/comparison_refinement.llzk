@@ -1,0 +1,36 @@
+// RUN: llzk-opt -llzk-print-interval-analysis="field=babybear print-ssa-intervals" %s -o /dev/null 2>&1 | FileCheck %s --match-full-lines --implicit-check-not=error:
+
+// The right operand may equal 3 precisely when the asserted relation permits equality.
+// The last two constraints exercise the same bounds when a comparison must be false.
+module attributes {llzk.lang} {
+  struct.def @ComparisonBounds {
+    function.def @product(%a: !felt.type, %b: !felt.type, %c: !felt.type, %d: !felt.type,
+                          %e: !felt.type, %f: !felt.type) -> !struct.type<@ComparisonBounds> {
+      %self = struct.new : !struct.type<@ComparisonBounds>
+      %three = felt.const 3
+      %lt = bool.cmp lt(%three, %a)
+      bool.assert %lt
+      %le = bool.cmp le(%three, %b)
+      bool.assert %le
+      %gt = bool.cmp gt(%three, %c)
+      bool.assert %gt
+      %ge = bool.cmp ge(%three, %d)
+      bool.assert %ge
+      %false = arith.constant false
+      %notLt = bool.cmp lt(%three, %e)
+      constrain.eq %notLt, %false : i1
+      %notGe = bool.cmp ge(%three, %f)
+      constrain.eq %notGe, %false : i1
+      function.return %self : !struct.type<@ComparisonBounds>
+    }
+  }
+}
+
+// CHECK-LABEL: @ComparisonBounds SSAIntervals {
+// CHECK-NEXT:      product {
+// CHECK-NEXT:          %arg0 in TypeC:[ 4, 2013265920 ]
+// CHECK-NEXT:          %arg1 in TypeC:[ 3, 2013265920 ]
+// CHECK-NEXT:          %arg2 in TypeA:[ 0, 2 ]
+// CHECK-NEXT:          %arg3 in TypeA:[ 0, 3 ]
+// CHECK-NEXT:          %arg4 in TypeA:[ 0, 3 ]
+// CHECK-NEXT:          %arg5 in TypeC:[ 4, 2013265920 ]

@@ -1,0 +1,6 @@
+fixed:
+  - Interval Analysis: Propagate delayed and overlapping writes through array and POD copies, SCF yields, scalar writes, and dependent calculations. Replace stale bounds on revisit while retaining independent writes and component identities.
+  - Interval Analysis: Track element bounds through subarray extracts and inserts, including writes through arrays forwarded by `scf.execute_region`.
+  - Interval Analysis: Preserve loop-carried bounds in scalar writes and aggregate initializers. A definite insert into a fresh array yielded by `scf.for` initializes the selected cells while preserving earlier observations and untouched cells.
+  - Interval Analysis: Limit revisits during large aggregate copies by indexing storage readers by root and coalescing notifications. Reduce per-leaf allocation overhead.
+  - Constraint Dependency Graph: Preserve the selected array element and its fields through helper returns and child constraints when control flow joins different arrays.

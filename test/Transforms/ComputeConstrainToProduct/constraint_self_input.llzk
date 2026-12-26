@@ -1,0 +1,51 @@
+// RUN: llzk-opt --llzk-compute-constrain-to-product %s | FileCheck --check-prefixes=CHECK,DEFAULT --enable-var-scope %s
+// RUN: llzk-opt --llzk-compute-constrain-to-product=assume-subcomponent-soundness %s | FileCheck --check-prefixes=CHECK,FORWARD --enable-var-scope %s
+
+// The constraint self is also a compute input. Only opt-in forwarding changes the store.
+
+!F = !felt.type
+!C = !struct.type<@Child>
+!M = !struct.type<@Main>
+
+module attributes {llzk.lang} {
+  struct.def @Child {
+    struct.member @value : !F {llzk.pub}
+
+    function.def @compute(%seed: !C) -> !C {
+      %c = struct.new : !C
+      %v = struct.readm %seed[@value] : !C, !F
+      %one = felt.const 1
+      %next = felt.add %v, %one : !F, !F
+      struct.writem %c[@value] = %next : !C, !F
+      function.return %c : !C
+    }
+
+    function.def @constrain(%self: !C, %seed: !C) {
+      function.return
+    }
+  }
+
+  struct.def @Main {
+    struct.member @original : !C
+
+    function.def @compute(%seed: !C) -> !M {
+      %m = struct.new : !M
+      %child = function.call @Child::@compute(%seed) : (!C) -> !C
+      struct.writem %m[@original] = %seed : !M, !C
+      function.return %m : !M
+    }
+
+    function.def @constrain(%m: !M, %seed: !C) {
+      function.call @Child::@constrain(%seed, %seed) : (!C, !C) -> ()
+      function.return
+    }
+  }
+}
+
+// CHECK-LABEL:   struct.def @Main {
+// CHECK-NEXT:      struct.member @original : !struct.type<@Child>
+// CHECK-NEXT:      function.def @product(%[[SEED:[0-9a-zA-Z_.-]+]]: !struct.type<@Child>) -> !struct.type<@Main> attributes {function.allow_constraint, function.allow_witness, llzk.derived} {
+// CHECK-NEXT:        %[[SELF:[0-9a-zA-Z_.-]+]] = struct.new : <@Main> {product_source = "compute"}
+// CHECK-NEXT:        %[[CHILD:[0-9a-zA-Z_.-]+]] = function.call @Child::@product(%[[SEED]]) : (!struct.type<@Child>) -> !struct.type<@Child>
+// DEFAULT-NEXT:        struct.writem %[[SELF]][@original] = %[[SEED]] : <@Main>, !struct.type<@Child> {product_source = "compute"}
+// FORWARD-NEXT:        struct.writem %[[SELF]][@original] = %[[CHILD]] : <@Main>, !struct.type<@Child> {product_source = "compute"}

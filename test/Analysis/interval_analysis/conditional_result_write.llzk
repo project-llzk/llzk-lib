@@ -1,0 +1,74 @@
+// RUN: llzk-opt -verify-diagnostics -llzk-print-interval-analysis="field=babybear print-ssa-intervals print-unreduced-intervals" %s -o /dev/null 2>&1 | FileCheck %s --match-full-lines
+
+// A definite write initializes the selected cell. Each backing can still be unwritten.
+!A = !array.type<4 x !felt.type>
+!P = !pod.type<[@cells: !A]>
+module attributes {llzk.lang} {
+  struct.def @DefiniteWrite {
+    function.def @product(%choice: i1, %write: i1, %unknown: !felt.type) -> !struct.type<@DefiniteWrite> {
+      %self = struct.new : !struct.type<@DefiniteWrite>
+      %zero = arith.constant 0 : index
+      %one = arith.constant 1 : index
+      %two = arith.constant 2 : index
+      %three = arith.constant 3 : index
+      %seven = felt.const 7
+      %nine = felt.const 9
+      // One backing has a known write and a real write of an unknown value.
+      %a = array.new : !A
+      %b = array.new : !A
+      array.write %a[%one] = %seven : !A, !felt.type
+      array.write %a[%two] = %unknown : !A, !felt.type
+      %selected = scf.if %choice -> (!A) {
+        scf.yield %a : !A
+      } else {
+        scf.yield %b : !A
+      }
+      // Copies and nested yields only see writes that have already happened.
+      %copyBefore = pod.new { @cells = %selected } : !P
+      %cellsBefore = pod.read %copyBefore[@cells] : !P, !A
+      %nestedBefore = scf.if %write -> (!A) {
+        scf.yield %selected : !A
+      } else {
+        scf.yield %selected : !A
+      }
+      %readCopyBefore = array.read %cellsBefore[%zero] : !A, !felt.type
+      %readNestedBefore = array.read %nestedBefore[%zero] : !A, !felt.type
+      %before = array.read %selected[%zero] : !A, !felt.type
+      array.write %selected[%zero] = %nine : !A, !felt.type
+      array.write %selected[%one] = %nine : !A, !felt.type
+      array.write %selected[%two] = %nine : !A, !felt.type
+      scf.if %write {
+        array.write %selected[%three] = %nine : !A, !felt.type
+      }
+      %fresh = array.read %selected[%zero] : !A, !felt.type
+      %known = array.read %selected[%one] : !A, !felt.type
+      %broad = array.read %selected[%two] : !A, !felt.type
+      %optional = array.read %selected[%three] : !A, !felt.type
+      %left = array.read %a[%zero] : !A, !felt.type
+      %right = array.read %b[%zero] : !A, !felt.type
+      %copyAfter = pod.new { @cells = %selected } : !P
+      %cellsAfter = pod.read %copyAfter[@cells] : !P, !A
+      %nestedAfter = scf.if %write -> (!A) {
+        scf.yield %selected : !A
+      } else {
+        scf.yield %selected : !A
+      }
+      %readCopyAfter = array.read %cellsAfter[%zero] : !A, !felt.type
+      %readNestedAfter = array.read %nestedAfter[%zero] : !A, !felt.type
+      function.return %self : !struct.type<@DefiniteWrite>
+    }
+  }
+}
+
+// CHECK-LABEL: @DefiniteWrite SSAIntervals {
+// CHECK:           %{{[0-9a-zA-Z_.-]+}} [array.read] in Entire ( unreduced: Unreduced:[ 0, 2013265920 ] )
+// CHECK-NEXT:      %{{[0-9a-zA-Z_.-]+}} [array.read] in Entire ( unreduced: Unreduced:[ 0, 2013265920 ] )
+// CHECK-NEXT:      %{{[0-9a-zA-Z_.-]+}} [array.read] in Entire ( unreduced: Unreduced:[ 0, 2013265920 ] )
+// CHECK-NEXT:      %{{[0-9a-zA-Z_.-]+}} [array.read] in Degenerate(9) ( unreduced: Unreduced:[ 9, 9 ] )
+// CHECK-NEXT:      %{{[0-9a-zA-Z_.-]+}} [array.read] in TypeA:[ 7, 9 ] ( unreduced: Unreduced:[ 7, 9 ] )
+// CHECK-NEXT:      %{{[0-9a-zA-Z_.-]+}} [array.read] in Entire ( unreduced: Unreduced:[ 0, 2013265920 ] )
+// CHECK-NEXT:      %{{[0-9a-zA-Z_.-]+}} [array.read] in Entire ( unreduced: Unreduced:[ 0, 2013265920 ] )
+// CHECK-NEXT:      %{{[0-9a-zA-Z_.-]+}} [array.read] in Entire ( unreduced: Unreduced:[ 0, 2013265920 ] )
+// CHECK-NEXT:      %{{[0-9a-zA-Z_.-]+}} [array.read] in Entire ( unreduced: Unreduced:[ 0, 2013265920 ] )
+// CHECK-NEXT:      %{{[0-9a-zA-Z_.-]+}} [array.read] in Degenerate(9) ( unreduced: Unreduced:[ 9, 9 ] )
+// CHECK-NEXT:      %{{[0-9a-zA-Z_.-]+}} [array.read] in Degenerate(9) ( unreduced: Unreduced:[ 9, 9 ] )

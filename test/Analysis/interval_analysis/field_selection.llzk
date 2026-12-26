@@ -1,5 +1,5 @@
-// RUN: llzk-opt -split-input-file -llzk-print-interval-analysis %s 2>&1 | FileCheck %s --check-prefix=DEFAULT
-// RUN: llzk-opt -split-input-file -llzk-print-interval-analysis="field=babybear" %s 2>&1 | FileCheck %s --check-prefix=OVERRIDE
+// RUN: llzk-opt -split-input-file -llzk-print-interval-analysis %s -o /dev/null 2>&1 | FileCheck %s --check-prefix=DEFAULT
+// RUN: llzk-opt -split-input-file -llzk-print-interval-analysis="field=babybear" %s -o /dev/null 2>&1 | FileCheck %s --check-prefix=OVERRIDE
 
 module attributes {llzk.lang} {
   struct.def @FallbackBn128 {

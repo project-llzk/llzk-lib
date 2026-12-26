@@ -76,3 +76,31 @@ module attributes { llzk.lang} {
     }
   }
 }
+
+// -----
+
+module attributes {llzk.lang} {
+  // expected-error@+1 {{'function.def' op references unknown symbol "@Missing"}}
+  function.def @consume(%v: !pod.type<[@value: !array.type<@Missing x index>]>) {
+    function.return
+  }
+}
+
+// -----
+
+module attributes {llzk.lang} {
+  // expected-error@+2 {{'function.def' op references unknown symbol "@Missing"}}
+  // expected-error@+1 {{could not find 'struct.def' named "@Missing"}}
+  function.def @consume(%v: !pod.type<[@value: !struct.type<@Missing>]>) {
+    function.return
+  }
+}
+
+// -----
+
+module attributes {llzk.lang} {
+  // expected-error@+1 {{type variable '!poly.tvar<@Missing>' must reference a parameter of its enclosing 'poly.template'}}
+  function.def @consume(%v: !pod.type<[@id: index, @item: !pod.type<[@value: !poly.tvar<@Missing>]>]>) {
+    function.return
+  }
+}

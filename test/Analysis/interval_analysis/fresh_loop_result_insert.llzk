@@ -1,0 +1,39 @@
+// RUN: llzk-opt -llzk-print-interval-analysis="field=babybear print-ssa-intervals print-unreduced-intervals" %s -o /dev/null 2>&1 | FileCheck %s --match-full-lines --implicit-check-not=error:
+
+// Inserting into a fresh loop result initializes the selected cell. The other cell and
+// the snapshot taken before the insert remain unknown.
+!M = !array.type<2,1 x !felt.type>
+!R = !array.type<1 x !felt.type>
+!P = !pod.type<[@matrix: !M]>
+module attributes {llzk.lang} {
+  struct.def @InsertInitializesFreshLoopResultLeaf {
+    function.def @product() -> !struct.type<@InsertInitializesFreshLoopResultLeaf> {
+      %self = struct.new : !struct.type<@InsertInitializesFreshLoopResultLeaf>
+      %zero = arith.constant 0 : index
+      %one = arith.constant 1 : index
+      %seven = felt.const 7
+      %row = array.new %seven : !R
+      %init = array.new : !M
+
+      %result = scf.for %i = %zero to %one step %one iter_args(%carry = %init) -> (!M) {
+        %fresh = array.new : !M
+        scf.yield %fresh : !M
+      }
+
+      %before = array.read %result[%zero, %zero] : !M, !felt.type
+      %snapshot = pod.new { @matrix = %result } : !P
+      array.insert %result[%zero] = %row : !M, !R
+      %inserted = array.read %result[%zero, %zero] : !M, !felt.type
+      %untouched = array.read %result[%one, %zero] : !M, !felt.type
+      %copy = pod.read %snapshot[@matrix] : !P, !M
+      %copied = array.read %copy[%zero, %zero] : !M, !felt.type
+      function.return %self : !struct.type<@InsertInitializesFreshLoopResultLeaf>
+    }
+  }
+}
+
+// CHECK-LABEL: @InsertInitializesFreshLoopResultLeaf SSAIntervals {
+// CHECK:          %[[BEFORE:[0-9a-zA-Z_.-]+]] [array.read] in Entire ( unreduced: Unreduced:[ 0, 2013265920 ] )
+// CHECK-NEXT:          %[[INSERTED:[0-9a-zA-Z_.-]+]] [array.read] in Degenerate(7) ( unreduced: Unreduced:[ 7, 7 ] )
+// CHECK-NEXT:          %[[UNTOUCHED:[0-9a-zA-Z_.-]+]] [array.read] in Entire ( unreduced: Unreduced:[ 0, 2013265920 ] )
+// CHECK-NEXT:          %[[COPIED:[0-9a-zA-Z_.-]+]] [array.read] in Entire ( unreduced: Unreduced:[ 0, 2013265920 ] )

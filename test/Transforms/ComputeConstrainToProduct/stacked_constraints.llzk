@@ -1,0 +1,46 @@
+// RUN: llzk-opt --llzk-compute-constrain-to-product %s | FileCheck --enable-var-scope %s
+
+// Both constraints on @c must survive alignment. Together they require %a == %b.
+module attributes {llzk.lang} {
+  struct.def @Child {
+    struct.member @out : !felt.type {llzk.pub}
+    function.def @compute(%in: !felt.type) -> !struct.type<@Child> {
+      %self = struct.new : !struct.type<@Child>
+      struct.writem %self[@out] = %in : !struct.type<@Child>, !felt.type
+      function.return %self : !struct.type<@Child>
+    }
+    function.def @constrain(%self: !struct.type<@Child>, %in: !felt.type) {
+      %out = struct.readm %self[@out] : !struct.type<@Child>, !felt.type
+      constrain.eq %out, %in : !felt.type
+      function.return
+    }
+  }
+  struct.def @Main {
+    struct.member @c : !struct.type<@Child>
+    function.def @compute(%a: !felt.type, %b: !felt.type) -> !struct.type<@Main> {
+      %self = struct.new : !struct.type<@Main>
+      %0 = function.call @Child::@compute(%a) : (!felt.type) -> !struct.type<@Child>
+      %1 = function.call @Child::@compute(%b) : (!felt.type) -> !struct.type<@Child>
+      struct.writem %self[@c] = %0 : !struct.type<@Main>, !struct.type<@Child>
+      function.return %self : !struct.type<@Main>
+    }
+    function.def @constrain(%self: !struct.type<@Main>, %a: !felt.type, %b: !felt.type) {
+      %c = struct.readm %self[@c] : !struct.type<@Main>, !struct.type<@Child>
+      function.call @Child::@constrain(%c, %a) : (!struct.type<@Child>, !felt.type) -> ()
+      function.call @Child::@constrain(%c, %b) : (!struct.type<@Child>, !felt.type) -> ()
+      function.return
+    }
+  }
+}
+
+// CHECK-LABEL:   struct.def @Main {
+// CHECK-NEXT:      struct.member @c : !struct.type<@Child>
+// CHECK-NEXT:      function.def @product(%[[A:[0-9a-zA-Z_.-]+]]: !felt.type, %[[B:[0-9a-zA-Z_.-]+]]: !felt.type) -> !struct.type<@Main>
+// CHECK-NEXT:        %[[SELF:[0-9a-zA-Z_.-]+]] = struct.new : <@Main>
+// CHECK-NEXT:        %[[FIRST:[0-9a-zA-Z_.-]+]] = function.call @Child::@compute(%[[A]]) : (!felt.type) -> !struct.type<@Child>
+// CHECK-NEXT:        %[[SECOND:[0-9a-zA-Z_.-]+]] = function.call @Child::@compute(%[[B]]) : (!felt.type) -> !struct.type<@Child>
+// CHECK-NEXT:        struct.writem %[[SELF]][@c] = %[[FIRST]] : <@Main>, !struct.type<@Child>
+// CHECK-NEXT:        %[[C:[0-9a-zA-Z_.-]+]] = struct.readm %[[SELF]][@c] : <@Main>, !struct.type<@Child>
+// CHECK-NEXT:        function.call @Child::@constrain(%[[C]], %[[A]]) : (!struct.type<@Child>, !felt.type) -> ()
+// CHECK-NEXT:        function.call @Child::@constrain(%[[C]], %[[B]]) : (!struct.type<@Child>, !felt.type) -> ()
+// CHECK-NEXT:        function.return %[[SELF]] : !struct.type<@Main>

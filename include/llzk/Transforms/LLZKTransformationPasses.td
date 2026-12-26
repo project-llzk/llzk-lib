@@ -128,10 +128,16 @@ def ComputeConstrainToProductPass
   let summary = "Replace separate `@compute` and `@constrain` functions in a "
                 "struct with a single `@product` function";
   let description = summary;
-  let options = [Option<"rootStruct", "root-struct", "std::string",
-                        /* default */ "\"Main\"",
-                        "Root struct at which to start alignment "
-                        "(default to `@Main`)">];
+  let options =
+      [Option<"rootStruct", "root-struct", "std::string",
+              /* default */ "\"Main\"",
+              "Root struct at which to start alignment "
+              "(default to `@Main`)">,
+       Option<"assumeSubcomponentSoundness", "assume-subcomponent-soundness",
+              "bool", "false",
+              "Assume sound subcomponents and forward aligned product results "
+              "to dominated uses of constraint self in both compute and "
+              "constrain">];
 }
 
 def FuseProductControlFlowPass : LLZKPass<"llzk-fuse-product-control-flow"> {
@@ -232,6 +238,11 @@ def WhileToForPass : LLZKPass<"llzk-while-to-for"> {
 
     Condition regions containing non-pure operations also execute after
     the scf.for loop using the final loop-carried values.
+
+    Internal bound and step dependencies are cloned in dependency order when
+    they are pure, regionless, and independent of loop-carried values. External
+    dependencies must dominate the loop. Unsupported dependencies leave the
+    while loop unchanged with a warning.
 
     This pass may introduce some spurious felt/index casts which should be
     cleaned up by --canonicalize.

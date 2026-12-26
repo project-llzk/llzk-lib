@@ -9,8 +9,11 @@
 
 #include "llzk/Analysis/AnalysisUtil.h"
 
+#include "llzk/Dialect/Function/IR/Ops.h"
+
 #include <mlir/Analysis/DataFlow/ConstantPropagationAnalysis.h>
 #include <mlir/Analysis/DataFlow/DeadCodeAnalysis.h>
+#include <mlir/Dialect/SCF/IR/SCF.h>
 #include <mlir/IR/Operation.h>
 
 using namespace mlir;
@@ -38,6 +41,29 @@ bool isOperationLive(DataFlowSolver &solver, Operation *op) {
     return exec->isLive();
   }
   return true;
+}
+
+bool isInMaybeSkippedScfRegion(Operation *op) {
+  for (Operation *parent = op->getParentOp(); parent != nullptr; parent = parent->getParentOp()) {
+    if (llvm::isa<function::FuncDefOp>(parent)) {
+      return false;
+    }
+    if (llvm::isa<
+            scf::ForOp, scf::IfOp, scf::WhileOp, scf::IndexSwitchOp, scf::ParallelOp,
+            scf::ForallOp>(parent)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+Value getInitialWhileCondition(scf::WhileOp loop) {
+  Value condition = loop.getConditionOp().getCondition();
+  if (auto arg = dyn_cast<BlockArgument>(condition);
+      arg && arg.getOwner() == loop.getBeforeBody()) {
+    return loop.getInits()[arg.getArgNumber()];
+  }
+  return condition;
 }
 
 } // namespace llzk::dataflow

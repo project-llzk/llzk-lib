@@ -1,0 +1,3 @@
+fixed:
+  - Prevent dangling SSA references when `llzk-while-to-for` converts loops whose bounds or steps depend on operations inside the loop. Clone complete dependency chains while preserving shared values and result indices.
+  - Leave while loops unchanged when internal bound or step dependencies cannot be safely duplicated outside the loop.

@@ -1,0 +1,15 @@
+name: PR ready for review
+
+on:
+  pull_request:
+    types: [ready_for_review, reopened]
+
+# Completion triggers notify-core-devs.yml on main, where the PR is checked again.
+# Keep this job free of checkouts, secrets and write permissions.
+permissions: {}
+
+jobs:
+  signal:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Requesting a review readiness check"

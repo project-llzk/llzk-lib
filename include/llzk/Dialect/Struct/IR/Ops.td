@@ -152,7 +152,7 @@ def LLZK_StructDefOp
     /// Gets the FuncDefOp that defines the constrain function in this structure, if present, or `nullptr` otherwise.
     ::llzk::function::FuncDefOp getConstrainFuncOp();
 
-    /// Gets the FuncDefOp that defines the product function in this structure, if present, or `nullptr` otherwise
+    /// Gets the FuncDefOp that defines the product function in this structure, if present, or `nullptr` otherwise.
     ::llzk::function::FuncDefOp getProductFuncOp();
 
     /// Returns `true` iff this structure defines compute and constrain functions.

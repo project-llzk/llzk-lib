@@ -1,0 +1,40 @@
+// RUN: llzk-opt -llzk-print-interval-analysis="field=babybear print-ssa-intervals print-unreduced-intervals" %s -o /dev/null 2>&1 | FileCheck %s --match-full-lines --implicit-check-not=error:
+
+// Either row can receive the insert from either source. Only the first cell is initialized
+// in both sources.
+!M = !array.type<2,2 x !felt.type>
+!R = !array.type<2 x !felt.type>
+module attributes {llzk.lang} {
+  struct.def @RangedInsertJoinsSourceAlternatives {
+    function.def @product(%index: index, %condition: i1, %left: !R, %right: !R) -> !struct.type<@RangedInsertJoinsSourceAlternatives> {
+      %self = struct.new : !struct.type<@RangedInsertJoinsSourceAlternatives>
+      %zero = arith.constant 0 : index
+      %one = arith.constant 1 : index
+      %seven = felt.const 7
+      %five = felt.const 5
+      %eleven = felt.const 11
+
+      %matrix = array.new %seven, %seven, %seven, %seven : !M
+      array.write %left[%zero] = %five : !R, !felt.type
+      array.write %left[%one] = %five : !R, !felt.type
+      array.write %right[%zero] = %eleven : !R, !felt.type
+
+      %row = scf.if %condition -> (!R) {
+        scf.yield %left : !R
+      } else {
+        scf.yield %right : !R
+      }
+
+      array.insert %matrix[%index] = %row : !M, !R
+      %first = array.read %matrix[%zero, %zero] : !M, !felt.type
+      %second = array.read %matrix[%one, %zero] : !M, !felt.type
+      %maybeUnknown = array.read %matrix[%zero, %one] : !M, !felt.type
+      function.return %self : !struct.type<@RangedInsertJoinsSourceAlternatives>
+    }
+  }
+}
+
+// CHECK-LABEL: @RangedInsertJoinsSourceAlternatives SSAIntervals {
+// CHECK:          %[[FIRST:[0-9a-zA-Z_.-]+]] [array.read] in TypeA:[ 5, 11 ] ( unreduced: Unreduced:[ 5, 11 ] )
+// CHECK-NEXT:          %[[SECOND:[0-9a-zA-Z_.-]+]] [array.read] in TypeA:[ 5, 11 ] ( unreduced: Unreduced:[ 5, 11 ] )
+// CHECK-NEXT:          %[[MAYBE_UNKNOWN:[0-9a-zA-Z_.-]+]] [array.read] in Entire ( unreduced: Unreduced:[ 0, 2013265920 ] )
