@@ -474,21 +474,18 @@ canPrepareForFusion(scf::ForOp computeLoop, scf::ForOp constrainLoop) {
   SmallVector<Operation *> opsToSink;
   for (auto *op = computeLoop->getNextNode(); op != constrainLoop; op = op->getNextNode()) {
     std::optional<llvm::StringRef> productSource = getProductSource(op);
-    if (!productSource || *productSource == ATTR_FUSED) {
-      // "fused" means "compute" + "constrain". Conservatively, a "compute" op we want to sink can't
-      // be sunk if it also has "constrain" since we need to preserve the relative orders within
-      // compute/constrain.
-      //
-      // Ops without a source are calls to a child's @product that replace an aligned pair of calls.
-      // TODO: sink these if no constraint up to the end of `constraintLoop` reads the child.
+    if (productSource && *productSource == ATTR_FUSED) {
+      // A fused op contains constrain work and cannot move with compute-only operations.
       return failure();
     }
-    if (*productSource == FUNC_NAME_COMPUTE) {
+    if (productSource && *productSource == FUNC_NAME_COMPUTE) {
       if (!isSafeToSinkComputeOp(op)) {
         return failure();
       }
       opsToSink.push_back(op);
     } else if (!isPure(op)) {
+      // Reject impure constrain ops and unmarked ops with effects (such as aligned child
+      // `@product` calls, which carry no `product_source` attribute).
       return failure();
     }
   }
