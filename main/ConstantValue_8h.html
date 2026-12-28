@@ -6,7 +6,7 @@
 <meta http-equiv="X-UA-Compatible" content="IE=11"/>
 <meta name="generator" content="Doxygen 1.17.0"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
-<title>LLZK: Member List</title>
+<title>LLZK: include/llzk/Dialect/Shared/ConstantValue.h File Reference</title>
 <link href="tabs.css" rel="stylesheet" type="text/css"/>
 <script type="text/javascript" src="jquery.js"></script>
 <script type="text/javascript" src="dynsections.js"></script>
@@ -101,7 +101,7 @@ document.addEventListener('DOMContentLoaded', () => {
   </div>
 </div>
 <script type="text/javascript">
-document.addEventListener('DOMContentLoaded',() => { initNavTree('classllzk_1_1MemberOverwriteAnalysis.html','',''); });
+document.addEventListener('DOMContentLoaded',() => { initNavTree('ConstantValue_8h.html','',''); });
 </script>
 <div id="container">
 <div id="doc-content">
@@ -127,21 +127,52 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('classllzk_1_1M
 </div>
 
 <div class="header">
-  <div class="headertitle"><div class="title">llzk::MemberOverwriteAnalysis Member List</div></div>
+  <div class="summary">
+<a href="#namespaces">Namespaces</a> &#124;
+<a href="#func-members">Functions</a>  </div>
+  <div class="headertitle"><div class="title">ConstantValue.h File Reference</div></div>
 </div><!--header-->
 <div class="contents">
 
-<p>This is the complete list of members for <a class="el" href="classllzk_1_1MemberOverwriteAnalysis.html">llzk::MemberOverwriteAnalysis</a>, including all inherited members.</p>
-<table class="directory">
-  <tr class="even"><td class="entry"><a class="el" href="classllzk_1_1MemberOverwriteAnalysis.html#afac047efce0328cac3b0b7431085e492">setToEntryState</a>(MemberOverwriteLattice *lattice) override</td><td class="entry"><a class="el" href="classllzk_1_1MemberOverwriteAnalysis.html">llzk::MemberOverwriteAnalysis</a></td><td class="entry"><span class="mlabel">inline</span></td></tr>
-  <tr class="odd"><td class="entry"><a class="el" href="classllzk_1_1MemberOverwriteAnalysis.html#a4ab5b15ceb142103b10a3e8e946a5cba">visitOperation</a>(mlir::Operation *op, const MemberOverwriteLattice &amp;before, MemberOverwriteLattice *after) override</td><td class="entry"><a class="el" href="classllzk_1_1MemberOverwriteAnalysis.html">llzk::MemberOverwriteAnalysis</a></td><td class="entry"></td></tr>
-</table></div><!-- contents -->
+<p>This file implements helpers for extracting constants from SSA values.  
+<a href="#details">More...</a></p>
+<div class="textblock"><code>#include &lt;mlir/IR/Value.h&gt;</code><br />
+<code>#include &lt;llvm/ADT/DynamicAPInt.h&gt;</code><br />
+<code>#include &lt;llvm/Support/LogicalResult.h&gt;</code><br />
+</div><div class="textblock"><div class="dynheader">
+Include dependency graph for ConstantValue.h:</div>
+<div class="dyncontent">
+<div class="center"><iframe scrolling="no" loading="lazy" frameborder="0" src="ConstantValue_8h__incl.svg" width="572" height="131"><p><b>This browser is not able to show SVG: try Firefox, Chrome, Safari, or Opera instead.</b></p></iframe></div>
+</div>
+</div><div class="textblock"><div class="dynheader">
+This graph shows which files directly or indirectly include this file:</div>
+<div class="dyncontent">
+<div class="center"><iframe scrolling="no" loading="lazy" frameborder="0" src="ConstantValue_8h__dep__incl.svg" width="400" height="148"><p><b>This browser is not able to show SVG: try Firefox, Chrome, Safari, or Opera instead.</b></p></iframe></div>
+</div>
+</div>
+<p><a href="ConstantValue_8h_source.html">Go to the source code of this file.</a></p>
+<table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 id="header-namespaces" class="groupheader"><a id="namespaces" name="namespaces"></a>
+Namespaces</h2></td></tr>
+<tr class="memitem:llzk" id="r_llzk"><td class="memItemLeft">namespace &#160;</td><td class="memItemRight"><a class="el" href="namespacellzk.html">llzk</a></td></tr>
+</table><table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 id="header-func-members" class="groupheader"><a id="func-members" name="func-members"></a>
+Functions</h2></td></tr>
+<tr class="memitem:a1d99bd87785d0713107867b994509f70" id="r_a1d99bd87785d0713107867b994509f70"><td class="memItemLeft">llvm::FailureOr&lt; llvm::DynamicAPInt &gt;&#160;</td><td class="memItemRight"><a class="el" href="namespacellzk.html#a1d99bd87785d0713107867b994509f70">llzk::getConstantValue</a> (mlir::Value value)</td></tr>
+<tr class="memdesc:a1d99bd87785d0713107867b994509f70"><td class="mdescLeft">&#160;</td><td class="mdescRight">If <span class="tt">value</span> is the result of a constant op, return the associated constant.  <br /></td></tr>
+</table>
+<a name="details" id="details"></a><h2 id="header-details" class="groupheader">Detailed Description</h2>
+<div class="textblock"><p>This file implements helpers for extracting constants from SSA values. </p>
+
+<p class="definition">Definition in file <a class="el" href="ConstantValue_8h_source.html">ConstantValue.h</a>.</p>
+</div></div><!-- contents -->
 </div><!-- doc-content -->
 </div><!-- container -->
 <!-- HTML footer for doxygen 1.13.2-->
 <!-- start footer part -->
 <div id="nav-path" class="navpath"><!-- id is needed for treeview function! -->
   <ul>
+    <li class="navelem"><a href="dir_d44c64559bbebec7f509842c48db8b23.html">include</a></li><li class="navelem"><a href="dir_5804947f485dbfa35f1b2a5b6cdecd1f.html">llzk</a></li><li class="navelem"><a href="dir_961f7ef292a3987e3723514feaf3f181.html">Dialect</a></li><li class="navelem"><a href="dir_b9e6121c35254505209e91f4816784f6.html">Shared</a></li><li class="navelem"><a href="ConstantValue_8h.html">ConstantValue.h</a></li>
     <li class="footer">Generated by <a href="https://www.doxygen.org/index.html"><img class="footer" src="doxygen.svg" width="104" height="31" alt="doxygen"/></a> 1.17.0 </li>
     <li class="footer">Copyright 2025 Veridise Inc. under the Apache License v2.0. Copyright 2026 Project LLZK under the Apache License v2.0.</li>
   </ul>

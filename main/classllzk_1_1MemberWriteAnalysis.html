@@ -6,7 +6,7 @@
 <meta http-equiv="X-UA-Compatible" content="IE=11"/>
 <meta name="generator" content="Doxygen 1.17.0"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
-<title>LLZK: llzk::MemberOverwriteAnalysis Class Reference</title>
+<title>LLZK: llzk::MemberWriteAnalysis Class Reference</title>
 <link href="tabs.css" rel="stylesheet" type="text/css"/>
 <script type="text/javascript" src="jquery.js"></script>
 <script type="text/javascript" src="dynsections.js"></script>
@@ -101,7 +101,7 @@ document.addEventListener('DOMContentLoaded', () => {
   </div>
 </div>
 <script type="text/javascript">
-document.addEventListener('DOMContentLoaded',() => { initNavTree('classllzk_1_1MemberOverwriteAnalysis.html','','classllzk_1_1MemberOverwriteAnalysis-members'); });
+document.addEventListener('DOMContentLoaded',() => { initNavTree('classllzk_1_1MemberWriteAnalysis.html','','classllzk_1_1MemberWriteAnalysis-members'); });
 </script>
 <div id="container">
 <div id="doc-content">
@@ -129,34 +129,38 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('classllzk_1_1M
 <div class="header">
   <div class="summary">
 <a href="#pub-methods">Public Member Functions</a> &#124;
-<a href="classllzk_1_1MemberOverwriteAnalysis-members.html">List of all members</a>  </div>
-  <div class="headertitle"><div class="title">llzk::MemberOverwriteAnalysis Class Reference</div></div>
+<a href="classllzk_1_1MemberWriteAnalysis-members.html">List of all members</a>  </div>
+  <div class="headertitle"><div class="title">llzk::MemberWriteAnalysis Class Reference</div></div>
 </div><!--header-->
 <div class="contents">
 
+<p>Tracks possible overwrites and definite writes per struct SSA value and member, as well as definite writes per pod SSA value and record.  
+ <a href="#details">More...</a></p>
+
 <p><code>#include &lt;<a class="el" href="MemberOverwriteAnalysis_8h_source.html">MemberOverwriteAnalysis.h</a>&gt;</code></p>
 <div class="dynheader">
-Inheritance diagram for llzk::MemberOverwriteAnalysis:</div>
+Inheritance diagram for llzk::MemberWriteAnalysis:</div>
 <div class="dyncontent">
-<div class="center"><iframe scrolling="no" loading="lazy" frameborder="0" src="classllzk_1_1MemberOverwriteAnalysis__inherit__graph.svg" width="283" height="148"><p><b>This browser is not able to show SVG: try Firefox, Chrome, Safari, or Opera instead.</b></p></iframe></div>
+<div class="center"><iframe scrolling="no" loading="lazy" frameborder="0" src="classllzk_1_1MemberWriteAnalysis__inherit__graph.svg" width="259" height="131"><p><b>This browser is not able to show SVG: try Firefox, Chrome, Safari, or Opera instead.</b></p></iframe></div>
 <center><span class="legend">[<a target="top" href="graph_legend.html">legend</a>]</span></center></div>
 <div class="dynheader">
-Collaboration diagram for llzk::MemberOverwriteAnalysis:</div>
+Collaboration diagram for llzk::MemberWriteAnalysis:</div>
 <div class="dyncontent">
-<div class="center"><iframe scrolling="no" loading="lazy" frameborder="0" src="classllzk_1_1MemberOverwriteAnalysis__coll__graph.svg" width="283" height="148"><p><b>This browser is not able to show SVG: try Firefox, Chrome, Safari, or Opera instead.</b></p></iframe></div>
+<div class="center"><iframe scrolling="no" loading="lazy" frameborder="0" src="classllzk_1_1MemberWriteAnalysis__coll__graph.svg" width="259" height="131"><p><b>This browser is not able to show SVG: try Firefox, Chrome, Safari, or Opera instead.</b></p></iframe></div>
 <center><span class="legend">[<a target="top" href="graph_legend.html">legend</a>]</span></center></div>
 <table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-pub-methods" class="groupheader"><a id="pub-methods" name="pub-methods"></a>
 Public Member Functions</h2></td></tr>
-<tr class="memitem:a4ab5b15ceb142103b10a3e8e946a5cba" id="r_a4ab5b15ceb142103b10a3e8e946a5cba"><td class="memItemLeft">mlir::LogicalResult&#160;</td><td class="memItemRight"><a class="el" href="#a4ab5b15ceb142103b10a3e8e946a5cba">visitOperation</a> (mlir::Operation *op, const <a class="el" href="classllzk_1_1MemberOverwriteLattice.html">MemberOverwriteLattice</a> &amp;before, <a class="el" href="classllzk_1_1MemberOverwriteLattice.html">MemberOverwriteLattice</a> *after) override</td></tr>
-<tr class="memitem:afac047efce0328cac3b0b7431085e492" id="r_afac047efce0328cac3b0b7431085e492"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#afac047efce0328cac3b0b7431085e492">setToEntryState</a> (<a class="el" href="classllzk_1_1MemberOverwriteLattice.html">MemberOverwriteLattice</a> *lattice) override</td></tr>
+<tr class="memitem:aeada270bde3aa8dd91d442a2c56aeaa2" id="r_aeada270bde3aa8dd91d442a2c56aeaa2"><td class="memItemLeft">mlir::LogicalResult&#160;</td><td class="memItemRight"><a class="el" href="#aeada270bde3aa8dd91d442a2c56aeaa2">visitOperation</a> (mlir::Operation *op, const <a class="el" href="classllzk_1_1WriteLattice.html">WriteLattice</a> &amp;before, <a class="el" href="classllzk_1_1WriteLattice.html">WriteLattice</a> *after) override</td></tr>
+<tr class="memitem:ad3731ee7410145a9f77640928c2aecda" id="r_ad3731ee7410145a9f77640928c2aecda"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#ad3731ee7410145a9f77640928c2aecda">setToEntryState</a> (<a class="el" href="classllzk_1_1WriteLattice.html">WriteLattice</a> *lattice) override</td></tr>
 </table>
 <a name="details" id="details"></a><h2 id="header-details" class="groupheader">Detailed Description</h2>
-<div class="textblock">
-<p class="definition">Definition at line <a class="el" href="MemberOverwriteAnalysis_8h_source.html#l00141">141</a> of file <a class="el" href="MemberOverwriteAnalysis_8h_source.html">MemberOverwriteAnalysis.h</a>.</p>
+<div class="textblock"><p>Tracks possible overwrites and definite writes per struct SSA value and member, as well as definite writes per pod SSA value and record. </p>
+
+<p class="definition">Definition at line <a class="el" href="MemberOverwriteAnalysis_8h_source.html#l00217">217</a> of file <a class="el" href="MemberOverwriteAnalysis_8h_source.html">MemberOverwriteAnalysis.h</a>.</p>
 </div><a name="doc-func-members" id="doc-func-members"></a><h2 id="header-doc-func-members" class="groupheader">Member Function Documentation</h2>
-<a id="afac047efce0328cac3b0b7431085e492" name="afac047efce0328cac3b0b7431085e492"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#afac047efce0328cac3b0b7431085e492">&#9670;&#160;</a></span>setToEntryState()</h2>
+<a id="ad3731ee7410145a9f77640928c2aecda" name="ad3731ee7410145a9f77640928c2aecda"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ad3731ee7410145a9f77640928c2aecda">&#9670;&#160;</a></span>setToEntryState()</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -165,9 +169,9 @@ Public Member Functions</h2></td></tr>
   <td class="mlabels-left">
       <table class="memname">
         <tr>
-          <td class="memname">void llzk::MemberOverwriteAnalysis::setToEntryState </td>
+          <td class="memname">void llzk::MemberWriteAnalysis::setToEntryState </td>
           <td>(</td>
-          <td class="paramtype"><a class="el" href="classllzk_1_1MemberOverwriteLattice.html">MemberOverwriteLattice</a> *</td>          <td class="paramname"><span class="paramname"><em>lattice</em></span></td><td>)</td>
+          <td class="paramtype"><a class="el" href="classllzk_1_1WriteLattice.html">WriteLattice</a> *</td>          <td class="paramname"><span class="paramname"><em>lattice</em></span></td><td>)</td>
           <td></td>
         </tr>
       </table>
@@ -178,12 +182,12 @@ Public Member Functions</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="MemberOverwriteAnalysis_8h_source.html#l00149">149</a> of file <a class="el" href="MemberOverwriteAnalysis_8h_source.html">MemberOverwriteAnalysis.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="MemberOverwriteAnalysis_8h_source.html#l00223">223</a> of file <a class="el" href="MemberOverwriteAnalysis_8h_source.html">MemberOverwriteAnalysis.h</a>.</p>
 
 </div>
 </div>
-<a id="a4ab5b15ceb142103b10a3e8e946a5cba" name="a4ab5b15ceb142103b10a3e8e946a5cba"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a4ab5b15ceb142103b10a3e8e946a5cba">&#9670;&#160;</a></span>visitOperation()</h2>
+<a id="aeada270bde3aa8dd91d442a2c56aeaa2" name="aeada270bde3aa8dd91d442a2c56aeaa2"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aeada270bde3aa8dd91d442a2c56aeaa2">&#9670;&#160;</a></span>visitOperation()</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -192,19 +196,19 @@ Public Member Functions</h2></td></tr>
   <td class="mlabels-left">
       <table class="memname">
         <tr>
-          <td class="memname">LogicalResult llzk::MemberOverwriteAnalysis::visitOperation </td>
+          <td class="memname">LogicalResult llzk::MemberWriteAnalysis::visitOperation </td>
           <td>(</td>
           <td class="paramtype">mlir::Operation *</td>          <td class="paramname"><span class="paramname"><em>op</em></span>, </td>
         </tr>
         <tr>
           <td class="paramkey"></td>
           <td></td>
-          <td class="paramtype">const <a class="el" href="classllzk_1_1MemberOverwriteLattice.html">MemberOverwriteLattice</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>before</em></span>, </td>
+          <td class="paramtype">const <a class="el" href="classllzk_1_1WriteLattice.html">WriteLattice</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>before</em></span>, </td>
         </tr>
         <tr>
           <td class="paramkey"></td>
           <td></td>
-          <td class="paramtype"><a class="el" href="classllzk_1_1MemberOverwriteLattice.html">MemberOverwriteLattice</a> *</td>          <td class="paramname"><span class="paramname"><em>after</em></span>&#160;)</td>
+          <td class="paramtype"><a class="el" href="classllzk_1_1WriteLattice.html">WriteLattice</a> *</td>          <td class="paramname"><span class="paramname"><em>after</em></span>&#160;)</td>
         </tr>
       </table>
   </td>
@@ -214,7 +218,7 @@ Public Member Functions</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="MemberOverwriteAnalysis_8cpp_source.html#l00085">85</a> of file <a class="el" href="MemberOverwriteAnalysis_8cpp_source.html">MemberOverwriteAnalysis.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="MemberOverwriteAnalysis_8cpp_source.html#l00290">290</a> of file <a class="el" href="MemberOverwriteAnalysis_8cpp_source.html">MemberOverwriteAnalysis.cpp</a>.</p>
 
 </div>
 </div>
@@ -229,7 +233,7 @@ Public Member Functions</h2></td></tr>
 <!-- start footer part -->
 <div id="nav-path" class="navpath"><!-- id is needed for treeview function! -->
   <ul>
-    <li class="navelem"><a href="namespacellzk.html">llzk</a></li><li class="navelem"><a href="classllzk_1_1MemberOverwriteAnalysis.html">MemberOverwriteAnalysis</a></li>
+    <li class="navelem"><a href="namespacellzk.html">llzk</a></li><li class="navelem"><a href="classllzk_1_1MemberWriteAnalysis.html">MemberWriteAnalysis</a></li>
     <li class="footer">Generated by <a href="https://www.doxygen.org/index.html"><img class="footer" src="doxygen.svg" width="104" height="31" alt="doxygen"/></a> 1.17.0 </li>
     <li class="footer">Copyright 2025 Veridise Inc. under the Apache License v2.0. Copyright 2026 Project LLZK under the Apache License v2.0.</li>
   </ul>

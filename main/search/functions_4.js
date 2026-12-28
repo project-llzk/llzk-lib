@@ -37,7 +37,7 @@ var searchData=
   ['ensureproductfnexists_34',['ensureProductFnExists',['../classllzk_1_1ModuleLikeBuilder.html#a86175aec0c93c30e0668fe09fad9e55a',1,'llzk::ModuleLikeBuilder']]],
   ['ensurestructexists_35',['ensureStructExists',['../classllzk_1_1ModuleLikeBuilder.html#a9da5e3cd829f4d7ea91077c07c68ade4',1,'llzk::ModuleLikeBuilder']]],
   ['entire_36',['Entire',['../classllzk_1_1Interval.html#a678a6a886a791f74abc89144fb0130f1',1,'llzk::Interval']]],
-  ['entry_37',['entry',['../classllzk_1_1MemberOverwriteLattice.html#a4de4995fd1fc5f2753f4183e7bf82773',1,'llzk::MemberOverwriteLattice']]],
+  ['entry_37',['entry',['../classllzk_1_1WriteLattice.html#afb92b90a6a36a508ea63533eac372f5d',1,'llzk::WriteLattice']]],
   ['eraseemptynestedmodules_38',['eraseEmptyNestedModules',['../namespacellzk.html#abd704f081de3efe6597a0609ad8fc28a',1,'llzk::eraseEmptyNestedModules(ModuleOp rootModule)'],['../namespacellzk.html#a790b5cb00e4d4979e0fdf000167dfb84',1,'llzk::eraseEmptyNestedModules(mlir::ModuleOp rootModule)']]],
   ['erasenode_39',['eraseNode',['../classllzk_1_1CallGraph.html#aa614617dbc4290c50237ddfacf3f5da2',1,'llzk::CallGraph']]],
   ['eraseunuseddefinitions_40',['eraseUnusedDefinitions',['../classllzk_1_1polymorphic_1_1detail_1_1FromEraseSet.html#a2fdf4fde3f10a8c688089f500db59660',1,'llzk::polymorphic::detail::FromEraseSet']]],

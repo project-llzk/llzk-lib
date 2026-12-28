@@ -170,6 +170,7 @@ Namespaces</h2></td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-nested-classes" class="groupheader"><a id="nested-classes" name="nested-classes"></a>
 Classes</h2></td></tr>
+<tr class="memitem:ArrayIndex" id="r_ArrayIndex"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="structllzk_1_1ArrayIndex.html">ArrayIndex</a></td></tr>
 <tr class="memitem:AuxAssignment" id="r_AuxAssignment"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="structllzk_1_1AuxAssignment.html">AuxAssignment</a></td></tr>
 <tr class="memitem:BaseBuilder" id="r_BaseBuilder"><td class="memItemLeft">class &#160;</td><td class="memItemRight"><a class="el" href="classllzk_1_1BaseBuilder.html">BaseBuilder</a></td></tr>
 <tr class="memitem:BinaryBuffer" id="r_BinaryBuffer"><td class="memItemLeft">class &#160;</td><td class="memItemRight"><a class="el" href="classllzk_1_1BinaryBuffer.html">BinaryBuffer</a></td></tr>
@@ -252,8 +253,8 @@ Classes</h2></td></tr>
 <tr class="memitem:LLZKTypeSwitch" id="r_LLZKTypeSwitch"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="structllzk_1_1LLZKTypeSwitch.html">LLZKTypeSwitch</a></td></tr>
 <tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">Template pattern for performing some operation by cases based on a given LLZK type.  <a href="structllzk_1_1LLZKTypeSwitch.html#details">More...</a><br /></td></tr>
 <tr class="memitem:LocationComparator" id="r_LocationComparator"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="structllzk_1_1LocationComparator.html">LocationComparator</a></td></tr>
-<tr class="memitem:MemberOverwriteAnalysis" id="r_MemberOverwriteAnalysis"><td class="memItemLeft">class &#160;</td><td class="memItemRight"><a class="el" href="classllzk_1_1MemberOverwriteAnalysis.html">MemberOverwriteAnalysis</a></td></tr>
-<tr class="memitem:MemberOverwriteLattice" id="r_MemberOverwriteLattice"><td class="memItemLeft">class &#160;</td><td class="memItemRight"><a class="el" href="classllzk_1_1MemberOverwriteLattice.html">MemberOverwriteLattice</a></td></tr>
+<tr class="memitem:MemberWriteAnalysis" id="r_MemberWriteAnalysis"><td class="memItemLeft">class &#160;</td><td class="memItemRight"><a class="el" href="classllzk_1_1MemberWriteAnalysis.html">MemberWriteAnalysis</a></td></tr>
+<tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">Tracks possible overwrites and definite writes per struct SSA value and member, as well as definite writes per pod SSA value and record.  <a href="classllzk_1_1MemberWriteAnalysis.html#details">More...</a><br /></td></tr>
 <tr class="memitem:ModuleAnalysis" id="r_ModuleAnalysis"><td class="memItemLeft">class &#160;</td><td class="memItemRight"><a class="el" href="classllzk_1_1ModuleAnalysis.html">ModuleAnalysis</a></td></tr>
 <tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">An analysis wrapper that runs the given <span class="tt">StructAnalysisTy</span> struct analysis over all of the struct contained within the module.  <a href="classllzk_1_1ModuleAnalysis.html#details">More...</a><br /></td></tr>
 <tr class="memitem:ModuleBuilder" id="r_ModuleBuilder"><td class="memItemLeft">class &#160;</td><td class="memItemRight"><a class="el" href="classllzk_1_1ModuleBuilder.html">ModuleBuilder</a></td></tr>
@@ -330,6 +331,7 @@ Classes</h2></td></tr>
 <tr class="memitem:WhileGuard" id="r_WhileGuard"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="structllzk_1_1WhileGuard.html">WhileGuard</a></td></tr>
 <tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">The before/body argument position and exclusive upper bound of a felt while-loop guard.  <a href="structllzk_1_1WhileGuard.html#details">More...</a><br /></td></tr>
 <tr class="memitem:Within" id="r_Within"><td class="memItemLeft">class &#160;</td><td class="memItemRight"><a class="el" href="classllzk_1_1Within.html">Within</a></td></tr>
+<tr class="memitem:WriteLattice" id="r_WriteLattice"><td class="memItemLeft">class &#160;</td><td class="memItemRight"><a class="el" href="classllzk_1_1WriteLattice.html">WriteLattice</a></td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-concepts" class="groupheader"><a id="concepts" name="concepts"></a>
 Concepts</h2></td></tr>
@@ -342,6 +344,12 @@ Concepts</h2></td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-typedef-members" class="groupheader"><a id="typedef-members" name="typedef-members"></a>
 Typedefs</h2></td></tr>
+<tr class="memitem:ace2960d64c667f36cf845070f806ee8b" id="r_ace2960d64c667f36cf845070f806ee8b"><td class="memItemLeft">using&#160;</td><td class="memItemRight"><a class="el" href="#ace2960d64c667f36cf845070f806ee8b">ArrayElement</a> = std::pair&lt;mlir::Value, llvm::SmallVector&lt;<a class="el" href="structllzk_1_1ArrayIndex.html">ArrayIndex</a>&gt;&gt;</td></tr>
+<tr class="memdesc:ace2960d64c667f36cf845070f806ee8b"><td class="mdescLeft">&#160;</td><td class="mdescRight">Identifies an element of an exact array SSA value.  <br /></td></tr>
+<tr class="memitem:adaa5ab42a13310bad1703fb73865d860" id="r_adaa5ab42a13310bad1703fb73865d860"><td class="memItemLeft">using&#160;</td><td class="memItemRight"><a class="el" href="#adaa5ab42a13310bad1703fb73865d860">StructMember</a> = std::pair&lt;mlir::Value, llvm::StringRef&gt;</td></tr>
+<tr class="memdesc:adaa5ab42a13310bad1703fb73865d860"><td class="mdescLeft">&#160;</td><td class="mdescRight">Identifies a member of an exact struct SSA value; aliases are not resolved.  <br /></td></tr>
+<tr class="memitem:a1705b0cee633a6946204f306a3679200" id="r_a1705b0cee633a6946204f306a3679200"><td class="memItemLeft">using&#160;</td><td class="memItemRight"><a class="el" href="#a1705b0cee633a6946204f306a3679200">PodRecord</a> = std::pair&lt;mlir::Value, llvm::StringRef&gt;</td></tr>
+<tr class="memdesc:a1705b0cee633a6946204f306a3679200"><td class="mdescLeft">&#160;</td><td class="mdescRight">Identifies a record of an exact POD SSA value.  <br /></td></tr>
 <tr class="memitem:a21c4d99bf342aa12b3700d61bbfa5644" id="r_a21c4d99bf342aa12b3700d61bbfa5644"><td class="memItemLeft">using&#160;</td><td class="memItemRight"><a class="el" href="#a21c4d99bf342aa12b3700d61bbfa5644">Overwrite</a> = std::pair&lt;<a class="el" href="classllzk_1_1component_1_1MemberWriteOp.html">component::MemberWriteOp</a>, <a class="el" href="classllzk_1_1component_1_1MemberWriteOp.html">component::MemberWriteOp</a>&gt;</td></tr>
 <tr class="memitem:a6424545e301f08405b938316b59bb751" id="r_a6424545e301f08405b938316b59bb751"><td class="memItemLeft">using&#160;</td><td class="memItemRight"><a class="el" href="#a6424545e301f08405b938316b59bb751">TranslationMap</a> = std::unordered_map&lt;<a class="el" href="classllzk_1_1SourceRef.html">SourceRef</a>, <a class="el" href="classllzk_1_1SourceRefLatticeValue.html">SourceRefLatticeValue</a>, <a class="el" href="structllzk_1_1SourceRef_1_1Hash.html">SourceRef::Hash</a>&gt;</td></tr>
 <tr class="memitem:a1780e9185d5b6b142a646abf09ec26c7" id="r_a1780e9185d5b6b142a646abf09ec26c7"><td class="memItemLeft">using&#160;</td><td class="memItemRight"><a class="el" href="#a1780e9185d5b6b142a646abf09ec26c7">SourceRefRemappings</a> = std::vector&lt;std::pair&lt;<a class="el" href="classllzk_1_1SourceRef.html">SourceRef</a>, <a class="el" href="classllzk_1_1SourceRefLatticeValue.html">SourceRefLatticeValue</a>&gt;&gt;</td></tr>
@@ -439,8 +447,9 @@ Functions</h2></td></tr>
 <tr class="memitem:a3e5cbfb473f83cd708aafe6b6cb706eb" id="r_a3e5cbfb473f83cd708aafe6b6cb706eb"><td class="memItemLeft"><a class="el" href="classllzk_1_1Interval.html">Interval</a>&#160;</td><td class="memItemRight"><a class="el" href="#a3e5cbfb473f83cd708aafe6b6cb706eb">boolOr</a> (const <a class="el" href="classllzk_1_1Interval.html">Interval</a> &amp;lhs, const <a class="el" href="classllzk_1_1Interval.html">Interval</a> &amp;rhs)</td></tr>
 <tr class="memitem:a9a5d035608b9efe5cccc5330a8f76c4c" id="r_a9a5d035608b9efe5cccc5330a8f76c4c"><td class="memItemLeft"><a class="el" href="classllzk_1_1Interval.html">Interval</a>&#160;</td><td class="memItemRight"><a class="el" href="#a9a5d035608b9efe5cccc5330a8f76c4c">boolXor</a> (const <a class="el" href="classllzk_1_1Interval.html">Interval</a> &amp;lhs, const <a class="el" href="classllzk_1_1Interval.html">Interval</a> &amp;rhs)</td></tr>
 <tr class="memitem:affc2a590a8d539873e13add0e8ad95cb" id="r_affc2a590a8d539873e13add0e8ad95cb"><td class="memItemLeft"><a class="el" href="classllzk_1_1Interval.html">Interval</a>&#160;</td><td class="memItemRight"><a class="el" href="#affc2a590a8d539873e13add0e8ad95cb">boolNot</a> (const <a class="el" href="classllzk_1_1Interval.html">Interval</a> &amp;iv)</td></tr>
-<tr class="memitem:af577599d1b29a0347b4009191e02d514" id="r_af577599d1b29a0347b4009191e02d514"><td class="memItemLeft">llvm::raw_ostream &amp;&#160;</td><td class="memItemRight"><a class="el" href="#af577599d1b29a0347b4009191e02d514">operator&lt;&lt;</a> (llvm::raw_ostream &amp;os, const <a class="el" href="classllzk_1_1MemberOverwriteLattice.html">MemberOverwriteLattice</a> &amp;lat)</td></tr>
-<tr class="memitem:aa36cf38143b2f7c509c154458bdb2e49" id="r_aa36cf38143b2f7c509c154458bdb2e49"><td class="memItemLeft">llvm::FailureOr&lt; std::pair&lt; llvm::SetVector&lt; <a class="el" href="#a21c4d99bf342aa12b3700d61bbfa5644">Overwrite</a> &gt;, <a class="el" href="classllzk_1_1FuzzySet.html">FuzzySet</a> &gt; &gt;&#160;</td><td class="memItemRight"><a class="el" href="#aa36cf38143b2f7c509c154458bdb2e49">analyzeStruct</a> (<a class="el" href="classllzk_1_1component_1_1StructDefOp.html">component::StructDefOp</a> structDef)</td></tr>
+<tr class="memitem:a1acad3759a53e30d4d7efce4812b9f40" id="r_a1acad3759a53e30d4d7efce4812b9f40"><td class="memItemLeft">llvm::raw_ostream &amp;&#160;</td><td class="memItemRight"><a class="el" href="#a1acad3759a53e30d4d7efce4812b9f40">operator&lt;&lt;</a> (llvm::raw_ostream &amp;os, const <a class="el" href="classllzk_1_1WriteLattice.html">WriteLattice</a> &amp;lat)</td></tr>
+<tr class="memitem:a7a22a1f0e7da8a835f95a6bd3dd4bc2e" id="r_a7a22a1f0e7da8a835f95a6bd3dd4bc2e"><td class="memItemLeft">llvm::FailureOr&lt; std::pair&lt; llvm::SetVector&lt; <a class="el" href="#a21c4d99bf342aa12b3700d61bbfa5644">Overwrite</a> &gt;, <a class="el" href="classllzk_1_1FuzzySet.html">FuzzySet</a>&lt; <a class="el" href="#adaa5ab42a13310bad1703fb73865d860">StructMember</a> &gt; &gt; &gt;&#160;</td><td class="memItemRight"><a class="el" href="#a7a22a1f0e7da8a835f95a6bd3dd4bc2e">analyzeStruct</a> (<a class="el" href="classllzk_1_1component_1_1StructDefOp.html">component::StructDefOp</a> structDef)</td></tr>
+<tr class="memdesc:a7a22a1f0e7da8a835f95a6bd3dd4bc2e"><td class="mdescLeft">&#160;</td><td class="mdescRight">Analyze the compute/product function and return overwrites and instance/member writes at its final return.  <br /></td></tr>
 <tr class="memitem:a2c0b5b554723ab6021efb716212874ab" id="r_a2c0b5b554723ab6021efb716212874ab"><td class="memItemLeft">std::unique_ptr&lt;::mlir::Pass &gt;&#160;</td><td class="memItemRight"><a class="el" href="#a2c0b5b554723ab6021efb716212874ab">createPredecessorPrinterPass</a> ()</td></tr>
 <tr class="memitem:ad7b0cecbacac9888fb1c047273c91378" id="r_ad7b0cecbacac9888fb1c047273c91378"><td class="memItemLeft">std::unique_ptr&lt;::mlir::Pass &gt;&#160;</td><td class="memItemRight"><a class="el" href="#ad7b0cecbacac9888fb1c047273c91378">createPredecessorPrinterPass</a> (<a class="el" href="structllzk_1_1PredecessorPrinterPassOptions.html">PredecessorPrinterPassOptions</a> options)</td></tr>
 <tr class="memitem:afd3910c2cc812bacea8d1593cf53b207" id="r_afd3910c2cc812bacea8d1593cf53b207"><td class="memItemLeft">raw_ostream &amp;&#160;</td><td class="memItemRight"><a class="el" href="#afd3910c2cc812bacea8d1593cf53b207">printRegionless</a> (raw_ostream &amp;os, Operation *op, bool withParent=false)</td></tr>
@@ -470,6 +479,7 @@ Functions</h2></td></tr>
 <tr class="memitem:aae3bcef1a08579d6633a5534bc783aad" id="r_aae3bcef1a08579d6633a5534bc783aad"><td class="memItemLeft">FailureOr&lt; <a class="el" href="classllzk_1_1component_1_1StructType.html">StructType</a> &gt;&#160;</td><td class="memItemRight"><a class="el" href="#aae3bcef1a08579d6633a5534bc783aad">getTypeFromLlzkMainAttr</a> (ModuleOp op, Attribute attr)</td></tr>
 <tr class="memitem:a6af91aaab3f72bcd8df881498175c3ac" id="r_a6af91aaab3f72bcd8df881498175c3ac"><td class="memItemLeft">OwningOpRef&lt; ModuleOp &gt;&#160;</td><td class="memItemRight"><a class="el" href="#a6af91aaab3f72bcd8df881498175c3ac">createLLZKModule</a> (MLIRContext *, Location loc)</td></tr>
 <tr class="memitem:ad8079cba340b7e8ca05e0fd88b364334" id="r_ad8079cba340b7e8ca05e0fd88b364334"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#ad8079cba340b7e8ca05e0fd88b364334">addLangAttrForLLZKDialect</a> (ModuleOp mod)</td></tr>
+<tr class="memitem:a9d74242a020d55426866cf8ae772be22" id="r_a9d74242a020d55426866cf8ae772be22"><td class="memItemLeft">FailureOr&lt; DynamicAPInt &gt;&#160;</td><td class="memItemRight"><a class="el" href="#a9d74242a020d55426866cf8ae772be22">getConstantValue</a> (Value value)</td></tr>
 <tr class="memitem:aa9989941b0c6516588ecd307df1f9236" id="r_aa9989941b0c6516588ecd307df1f9236"><td class="memItemLeft">bool&#160;</td><td class="memItemRight"><a class="el" href="#aa9989941b0c6516588ecd307df1f9236">requiresValueCopy</a> (Type type)</td></tr>
 <tr class="memitem:af26b945b6c421b78cc0696060673b986" id="r_af26b945b6c421b78cc0696060673b986"><td class="memItemLeft">bool&#160;</td><td class="memItemRight"><a class="el" href="#af26b945b6c421b78cc0696060673b986">canMaterializeValueCopy</a> (Type type)</td></tr>
 <tr class="memitem:a5ebff325b4ee6b7537929d85d2cc5f2f" id="r_a5ebff325b4ee6b7537929d85d2cc5f2f"><td class="memItemLeft">std::string&#160;</td><td class="memItemRight"><a class="el" href="#a5ebff325b4ee6b7537929d85d2cc5f2f">getValueCopyFailureReason</a> (Type type)</td></tr>
@@ -478,6 +488,7 @@ Functions</h2></td></tr>
 <tr class="memitem:a5e6ca4e7b1f2b0c39f1e3b77f15d5539" id="r_a5e6ca4e7b1f2b0c39f1e3b77f15d5539"><td class="memItemLeft">std::unique_ptr&lt;::mlir::Pass &gt;&#160;</td><td class="memItemRight"><a class="el" href="#a5e6ca4e7b1f2b0c39f1e3b77f15d5539">createComputeConstrainToProductPass</a> (<a class="el" href="structllzk_1_1ComputeConstrainToProductPassOptions.html">ComputeConstrainToProductPassOptions</a> options)</td></tr>
 <tr class="memitem:a78d1137f9044c06529a0c3f43d7649a5" id="r_a78d1137f9044c06529a0c3f43d7649a5"><td class="memItemLeft">std::unique_ptr&lt;::mlir::Pass &gt;&#160;</td><td class="memItemRight"><a class="el" href="#a78d1137f9044c06529a0c3f43d7649a5">createEnforceNoMemberOverwritePass</a> ()</td></tr>
 <tr class="memitem:a3fb6bfbb4ab0ec27ec6d0e9ea35b5905" id="r_a3fb6bfbb4ab0ec27ec6d0e9ea35b5905"><td class="memItemLeft">std::unique_ptr&lt;::mlir::Pass &gt;&#160;</td><td class="memItemRight"><a class="el" href="#a3fb6bfbb4ab0ec27ec6d0e9ea35b5905">createFuseProductControlFlowPass</a> ()</td></tr>
+<tr class="memitem:a4e03f80844ebfda40463d42bfe603687" id="r_a4e03f80844ebfda40463d42bfe603687"><td class="memItemLeft">std::unique_ptr&lt;::mlir::Pass &gt;&#160;</td><td class="memItemRight"><a class="el" href="#a4e03f80844ebfda40463d42bfe603687">createInferDeterminismAttributePass</a> ()</td></tr>
 <tr class="memitem:a2a13d34dbb912890632e93c572cd8450" id="r_a2a13d34dbb912890632e93c572cd8450"><td class="memItemLeft">std::unique_ptr&lt;::mlir::Pass &gt;&#160;</td><td class="memItemRight"><a class="el" href="#a2a13d34dbb912890632e93c572cd8450">createInlineFreeFunctionsPass</a> ()</td></tr>
 <tr class="memitem:aff868f4126dfe56cae327fc5359725c8" id="r_aff868f4126dfe56cae327fc5359725c8"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#aff868f4126dfe56cae327fc5359725c8">registerInliningExtensions</a> (DialectRegistry &amp;registry)</td></tr>
 <tr class="memitem:a12a702f1e67b6a7dd0c787d2770dfb8c" id="r_a12a702f1e67b6a7dd0c787d2770dfb8c"><td class="memItemLeft">Value&#160;</td><td class="memItemRight"><a class="el" href="#a12a702f1e67b6a7dd0c787d2770dfb8c">rebuildExprInCompute</a> (Value val, <a class="el" href="classllzk_1_1function_1_1FuncDefOp.html">FuncDefOp</a> computeFunc, OpBuilder &amp;builder, DenseMap&lt; Value, Value &gt; &amp;memo)</td></tr>
@@ -649,7 +660,7 @@ Functions</h2></td></tr>
 <tr class="memitem:a084492451f06478344d28a408fa8b8d3" id="r_a084492451f06478344d28a408fa8b8d3"><td class="memItemLeft"><a class="el" href="structllzk_1_1RefValueCapture.html">RefValueCapture</a>&#160;</td><td class="memItemRight"><a class="el" href="#a084492451f06478344d28a408fa8b8d3">m_RefValue</a> (mlir::Value *capture)</td></tr>
 <tr class="memitem:a9cce4142a25f1429d4e93b1d4f607a3e" id="r_a9cce4142a25f1429d4e93b1d4f607a3e"><td class="memItemLeft"><a class="el" href="structllzk_1_1ConstantCapture.html">ConstantCapture</a>&#160;</td><td class="memItemRight"><a class="el" href="#a9cce4142a25f1429d4e93b1d4f607a3e">m_Constant</a> ()</td></tr>
 <tr class="memitem:a2f8a71dfb6e51b036866af1a090b066a" id="r_a2f8a71dfb6e51b036866af1a090b066a"><td class="memItemLeft"><a class="el" href="structllzk_1_1ConstantCapture.html">ConstantCapture</a>&#160;</td><td class="memItemRight"><a class="el" href="#a2f8a71dfb6e51b036866af1a090b066a">m_Constant</a> (<a class="el" href="classllzk_1_1felt_1_1FeltConstantOp.html">felt::FeltConstantOp</a> *capture)</td></tr>
-<tr class="memitem:add592d534cc4ade61c13439c17f480fd" id="r_add592d534cc4ade61c13439c17f480fd"><td class="memItemLeft">llvm::raw_ostream &amp;&#160;</td><td class="memItemRight"><a class="el" href="#add592d534cc4ade61c13439c17f480fd">operator&lt;&lt;</a> (llvm::raw_ostream &amp;os, const <a class="el" href="classllzk_1_1FuzzySet.html">FuzzySet</a> &amp;set)</td></tr>
+<tr class="memitem:a05052a07a51462ae0c007230c4999f73" id="r_a05052a07a51462ae0c007230c4999f73"><td class="memItemLeft">llvm::hash_code&#160;</td><td class="memItemRight"><a class="el" href="#a05052a07a51462ae0c007230c4999f73">hash_value</a> (const <a class="el" href="structllzk_1_1ArrayIndex.html">ArrayIndex</a> &amp;idx)</td></tr>
 <tr class="memitem:ac5aad07d4f58b4d6a45460663ab7a732" id="r_ac5aad07d4f58b4d6a45460663ab7a732"><td class="memItemLeft">mlir::raw_ostream &amp;&#160;</td><td class="memItemRight"><a class="el" href="#ac5aad07d4f58b4d6a45460663ab7a732">operator&lt;&lt;</a> (mlir::raw_ostream &amp;os, const <a class="el" href="classllzk_1_1SourceRef.html">SourceRef</a> &amp;rhs)</td></tr>
 <tr class="memitem:aa1b5271432cb94c5ae728c55743d4047" id="r_aa1b5271432cb94c5ae728c55743d4047"><td class="memItemLeft">std::optional&lt; <a class="el" href="classllzk_1_1SourceRefIndex.html#aab4ef4b7eaa659094577a744425dc6df">SourceRefIndex::IndexRange</a> &gt;&#160;</td><td class="memItemRight"><a class="el" href="#aa1b5271432cb94c5ae728c55743d4047">getStaticLoopIndexRange</a> (mlir::Value index)</td></tr>
 <tr class="memdesc:aa1b5271432cb94c5ae728c55743d4047"><td class="mdescLeft">&#160;</td><td class="mdescRight">Infer half-open bounds for an index from a statically bounded structured loop.  <br /></td></tr>
@@ -683,6 +694,8 @@ Functions</h2></td></tr>
 <tr class="memitem:a5fca8161d33010dac2a613d7ff184db2" id="r_a5fca8161d33010dac2a613d7ff184db2"><td class="memItemLeft">mlir::OwningOpRef&lt; mlir::ModuleOp &gt;&#160;</td><td class="memItemRight"><a class="el" href="#a5fca8161d33010dac2a613d7ff184db2">createLLZKModule</a> (mlir::MLIRContext *context, mlir::Location loc)</td></tr>
 <tr class="memitem:a24a8f8d60a445812f3792f04b6420f5c" id="r_a24a8f8d60a445812f3792f04b6420f5c"><td class="memItemLeft">mlir::OwningOpRef&lt; mlir::ModuleOp &gt;&#160;</td><td class="memItemRight"><a class="el" href="#a24a8f8d60a445812f3792f04b6420f5c">createLLZKModule</a> (mlir::MLIRContext *context)</td></tr>
 <tr class="memitem:ad1625d8ebd06095492c891b4fe65d5ef" id="r_ad1625d8ebd06095492c891b4fe65d5ef"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#ad1625d8ebd06095492c891b4fe65d5ef">addLangAttrForLLZKDialect</a> (mlir::ModuleOp mod)</td></tr>
+<tr class="memitem:a1d99bd87785d0713107867b994509f70" id="r_a1d99bd87785d0713107867b994509f70"><td class="memItemLeft">llvm::FailureOr&lt; llvm::DynamicAPInt &gt;&#160;</td><td class="memItemRight"><a class="el" href="#a1d99bd87785d0713107867b994509f70">getConstantValue</a> (mlir::Value value)</td></tr>
+<tr class="memdesc:a1d99bd87785d0713107867b994509f70"><td class="mdescLeft">&#160;</td><td class="mdescRight">If <span class="tt">value</span> is the result of a constant op, return the associated constant.  <br /></td></tr>
 <tr class="memitem:ace40014709812c1c57cb0aa39b87558b" id="r_ace40014709812c1c57cb0aa39b87558b"><td class="memTemplParams" colspan="2">template&lt;typename OpClass&gt; </td></tr>
 <tr class="memitem:ace40014709812c1c57cb0aa39b87558b template"><td class="memItemLeft">llvm::StringLiteral&#160;</td><td class="memItemRight"><a class="el" href="#ace40014709812c1c57cb0aa39b87558b">getOperationName</a> ()</td></tr>
 <tr class="memdesc:ace40014709812c1c57cb0aa39b87558b"><td class="mdescLeft">&#160;</td><td class="mdescRight">Get the operation name, like "constrain.eq" for the given OpClass.  <br /></td></tr>
@@ -746,6 +759,8 @@ Functions</h2></td></tr>
 <tr class="memitem:a5440c7cad5172707697b8e8b3c2d542c" id="r_a5440c7cad5172707697b8e8b3c2d542c"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#a5440c7cad5172707697b8e8b3c2d542c">registerEnforceNoMemberOverwritePassPass</a> ()</td></tr>
 <tr class="memitem:a65d33764370b6af8354d5e29bf35f50e" id="r_a65d33764370b6af8354d5e29bf35f50e"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#a65d33764370b6af8354d5e29bf35f50e">registerFuseProductControlFlowPass</a> ()</td></tr>
 <tr class="memitem:a7598fa7f749b3818da93ff677fcd9776" id="r_a7598fa7f749b3818da93ff677fcd9776"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#a7598fa7f749b3818da93ff677fcd9776">registerFuseProductControlFlowPassPass</a> ()</td></tr>
+<tr class="memitem:a24bff08a3609775721cbc2a0c86d465b" id="r_a24bff08a3609775721cbc2a0c86d465b"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#a24bff08a3609775721cbc2a0c86d465b">registerInferDeterminismAttributePass</a> ()</td></tr>
+<tr class="memitem:a900d0f25cacaf07232320ab36225f12b" id="r_a900d0f25cacaf07232320ab36225f12b"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#a900d0f25cacaf07232320ab36225f12b">registerInferDeterminismAttributePassPass</a> ()</td></tr>
 <tr class="memitem:a44fa2ec16b32e22fbfd4725dbb98e356" id="r_a44fa2ec16b32e22fbfd4725dbb98e356"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#a44fa2ec16b32e22fbfd4725dbb98e356">registerInlineFreeFunctionsPass</a> ()</td></tr>
 <tr class="memitem:ac76ce84d0228a9b4e82f9c23dac1a2c8" id="r_ac76ce84d0228a9b4e82f9c23dac1a2c8"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#ac76ce84d0228a9b4e82f9c23dac1a2c8">registerInlineFreeFunctionsPassPass</a> ()</td></tr>
 <tr class="memitem:ac49f7b1c85b8f51847a9cd27ab2e195f" id="r_ac49f7b1c85b8f51847a9cd27ab2e195f"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#ac49f7b1c85b8f51847a9cd27ab2e195f">registerPolyLoweringPass</a> ()</td></tr>
@@ -1085,6 +1100,24 @@ Variables</h2></td></tr>
 <tr class="memdesc:abf95c4bc51e53338b838eef566d105a6"><td class="mdescLeft">&#160;</td><td class="mdescRight">Structural path root for a constrain argument, followed by its position.  <br /></td></tr>
 </table>
 <a name="doc-typedef-members" id="doc-typedef-members"></a><h2 id="header-doc-typedef-members" class="groupheader">Typedef Documentation</h2>
+<a id="ace2960d64c667f36cf845070f806ee8b" name="ace2960d64c667f36cf845070f806ee8b"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ace2960d64c667f36cf845070f806ee8b">&#9670;&#160;</a></span>ArrayElement</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">using <a class="el" href="#ace2960d64c667f36cf845070f806ee8b">llzk::ArrayElement</a> = std::pair&lt;mlir::Value, llvm::SmallVector&lt;<a class="el" href="structllzk_1_1ArrayIndex.html">ArrayIndex</a>&gt;&gt;</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Identifies an element of an exact array SSA value. </p>
+
+<p class="definition">Definition at line <a class="el" href="MemberOverwriteAnalysis_8h_source.html#l00044">44</a> of file <a class="el" href="MemberOverwriteAnalysis_8h_source.html">MemberOverwriteAnalysis.h</a>.</p>
+
+</div>
+</div>
 <a id="a55eb9bd3756426974f8a8cfe20d1deb7" name="a55eb9bd3756426974f8a8cfe20d1deb7"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a55eb9bd3756426974f8a8cfe20d1deb7">&#9670;&#160;</a></span>EmitErrorFn</h2>
 
@@ -1169,7 +1202,7 @@ Variables</h2></td></tr>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="MemberOverwriteAnalysis_8h_source.html#l00098">98</a> of file <a class="el" href="MemberOverwriteAnalysis_8h_source.html">MemberOverwriteAnalysis.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="MemberOverwriteAnalysis_8h_source.html#l00153">153</a> of file <a class="el" href="MemberOverwriteAnalysis_8h_source.html">MemberOverwriteAnalysis.h</a>.</p>
 
 </div>
 </div>
@@ -1192,6 +1225,24 @@ Variables</h2></td></tr>
 
 </div>
 </div>
+<a id="a1705b0cee633a6946204f306a3679200" name="a1705b0cee633a6946204f306a3679200"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a1705b0cee633a6946204f306a3679200">&#9670;&#160;</a></span>PodRecord</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">using <a class="el" href="#a1705b0cee633a6946204f306a3679200">llzk::PodRecord</a> = std::pair&lt;mlir::Value, llvm::StringRef&gt;</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Identifies a record of an exact POD SSA value. </p>
+
+<p class="definition">Definition at line <a class="el" href="MemberOverwriteAnalysis_8h_source.html#l00050">50</a> of file <a class="el" href="MemberOverwriteAnalysis_8h_source.html">MemberOverwriteAnalysis.h</a>.</p>
+
+</div>
+</div>
 <a id="a1780e9185d5b6b142a646abf09ec26c7" name="a1780e9185d5b6b142a646abf09ec26c7"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a1780e9185d5b6b142a646abf09ec26c7">&#9670;&#160;</a></span>SourceRefRemappings</h2>
 
@@ -1205,6 +1256,24 @@ Variables</h2></td></tr>
 </div><div class="memdoc">
 
 <p class="definition">Definition at line <a class="el" href="SourceRefLattice_8h_source.html#l00172">172</a> of file <a class="el" href="SourceRefLattice_8h_source.html">SourceRefLattice.h</a>.</p>
+
+</div>
+</div>
+<a id="adaa5ab42a13310bad1703fb73865d860" name="adaa5ab42a13310bad1703fb73865d860"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#adaa5ab42a13310bad1703fb73865d860">&#9670;&#160;</a></span>StructMember</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">using <a class="el" href="#adaa5ab42a13310bad1703fb73865d860">llzk::StructMember</a> = std::pair&lt;mlir::Value, llvm::StringRef&gt;</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Identifies a member of an exact struct SSA value; aliases are not resolved. </p>
+
+<p class="definition">Definition at line <a class="el" href="MemberOverwriteAnalysis_8h_source.html#l00047">47</a> of file <a class="el" href="MemberOverwriteAnalysis_8h_source.html">MemberOverwriteAnalysis.h</a>.</p>
 
 </div>
 </div>
@@ -1557,14 +1626,14 @@ template&lt;typename OpClass&gt; </div>
 
 </div>
 </div>
-<a id="aa36cf38143b2f7c509c154458bdb2e49" name="aa36cf38143b2f7c509c154458bdb2e49"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#aa36cf38143b2f7c509c154458bdb2e49">&#9670;&#160;</a></span>analyzeStruct()</h2>
+<a id="a7a22a1f0e7da8a835f95a6bd3dd4bc2e" name="a7a22a1f0e7da8a835f95a6bd3dd4bc2e"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a7a22a1f0e7da8a835f95a6bd3dd4bc2e">&#9670;&#160;</a></span>analyzeStruct()</h2>
 
 <div class="memitem">
 <div class="memproto">
       <table class="memname">
         <tr>
-          <td class="memname">llvm::FailureOr&lt; std::pair&lt; llvm::SetVector&lt; <a class="el" href="#a21c4d99bf342aa12b3700d61bbfa5644">Overwrite</a> &gt;, <a class="el" href="classllzk_1_1FuzzySet.html">FuzzySet</a> &gt; &gt; llzk::analyzeStruct </td>
+          <td class="memname">llvm::FailureOr&lt; std::pair&lt; llvm::SetVector&lt; <a class="el" href="#a21c4d99bf342aa12b3700d61bbfa5644">Overwrite</a> &gt;, <a class="el" href="classllzk_1_1FuzzySet.html">FuzzySet</a>&lt; <a class="el" href="#adaa5ab42a13310bad1703fb73865d860">StructMember</a> &gt; &gt; &gt; llzk::analyzeStruct </td>
           <td>(</td>
           <td class="paramtype"><a class="el" href="classllzk_1_1component_1_1StructDefOp.html">component::StructDefOp</a></td>          <td class="paramname"><span class="paramname"><em>structDef</em></span></td><td>)</td>
           <td></td>
@@ -1572,7 +1641,10 @@ template&lt;typename OpClass&gt; </div>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="MemberOverwriteAnalysis_8cpp_source.html#l00101">101</a> of file <a class="el" href="MemberOverwriteAnalysis_8cpp_source.html">MemberOverwriteAnalysis.cpp</a>.</p>
+<p>Analyze the compute/product function and return overwrites and instance/member writes at its final return. </p>
+<p>The write set uses exact SSA identity, without alias resolution. </p>
+
+<p class="definition">Definition at line <a class="el" href="MemberOverwriteAnalysis_8cpp_source.html#l00323">323</a> of file <a class="el" href="MemberOverwriteAnalysis_8cpp_source.html">MemberOverwriteAnalysis.cpp</a>.</p>
 
 </div>
 </div>
@@ -3435,7 +3507,7 @@ template&lt;typename OpTy, typename... Args&gt; </div>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="LLZKComputeConstrainToProductPass_8cpp_source.html#l00119">119</a> of file <a class="el" href="LLZKComputeConstrainToProductPass_8cpp_source.html">LLZKComputeConstrainToProductPass.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="LLZKComputeConstrainToProductPass_8cpp_source.html#l00120">120</a> of file <a class="el" href="LLZKComputeConstrainToProductPass_8cpp_source.html">LLZKComputeConstrainToProductPass.cpp</a>.</p>
 
 </div>
 </div>
@@ -3454,7 +3526,7 @@ template&lt;typename OpTy, typename... Args&gt; </div>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="LLZKComputeConstrainToProductPass_8cpp_source.html#l00123">123</a> of file <a class="el" href="LLZKComputeConstrainToProductPass_8cpp_source.html">LLZKComputeConstrainToProductPass.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="LLZKComputeConstrainToProductPass_8cpp_source.html#l00124">124</a> of file <a class="el" href="LLZKComputeConstrainToProductPass_8cpp_source.html">LLZKComputeConstrainToProductPass.cpp</a>.</p>
 
 </div>
 </div>
@@ -3511,7 +3583,7 @@ template&lt;typename OpTy, typename... Args&gt; </div>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="LLZKEnforceNoOverwritePass_8cpp_source.html#l00210">210</a> of file <a class="el" href="LLZKEnforceNoOverwritePass_8cpp_source.html">LLZKEnforceNoOverwritePass.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="LLZKEnforceNoOverwritePass_8cpp_source.html#l00211">211</a> of file <a class="el" href="LLZKEnforceNoOverwritePass_8cpp_source.html">LLZKEnforceNoOverwritePass.cpp</a>.</p>
 
 </div>
 </div>
@@ -3560,7 +3632,26 @@ template&lt;typename OpTy, typename... Args&gt; </div>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="LLZKFuseProductControlFlowPass_8cpp_source.html#l00297">297</a> of file <a class="el" href="LLZKFuseProductControlFlowPass_8cpp_source.html">LLZKFuseProductControlFlowPass.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="LLZKFuseProductControlFlowPass_8cpp_source.html#l00298">298</a> of file <a class="el" href="LLZKFuseProductControlFlowPass_8cpp_source.html">LLZKFuseProductControlFlowPass.cpp</a>.</p>
+
+</div>
+</div>
+<a id="a4e03f80844ebfda40463d42bfe603687" name="a4e03f80844ebfda40463d42bfe603687"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a4e03f80844ebfda40463d42bfe603687">&#9670;&#160;</a></span>createInferDeterminismAttributePass()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">std::unique_ptr&lt;::mlir::Pass &gt; llzk::createInferDeterminismAttributePass </td>
+          <td>(</td>
+          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p class="definition">Definition at line <a class="el" href="LLZKInferDeterminismAttributePass_8cpp_source.html#l00385">385</a> of file <a class="el" href="LLZKInferDeterminismAttributePass_8cpp_source.html">LLZKInferDeterminismAttributePass.cpp</a>.</p>
 
 </div>
 </div>
@@ -3579,7 +3670,7 @@ template&lt;typename OpTy, typename... Args&gt; </div>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="LLZKInlineFreeFunctionsPass_8cpp_source.html#l00384">384</a> of file <a class="el" href="LLZKInlineFreeFunctionsPass_8cpp_source.html">LLZKInlineFreeFunctionsPass.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="LLZKInlineFreeFunctionsPass_8cpp_source.html#l00472">472</a> of file <a class="el" href="LLZKInlineFreeFunctionsPass_8cpp_source.html">LLZKInlineFreeFunctionsPass.cpp</a>.</p>
 
 </div>
 </div>
@@ -3726,7 +3817,7 @@ template&lt;typename OpTy, typename... Args&gt; </div>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="LLZKPolyLoweringPass_8cpp_source.html#l00493">493</a> of file <a class="el" href="LLZKPolyLoweringPass_8cpp_source.html">LLZKPolyLoweringPass.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="LLZKPolyLoweringPass_8cpp_source.html#l00581">581</a> of file <a class="el" href="LLZKPolyLoweringPass_8cpp_source.html">LLZKPolyLoweringPass.cpp</a>.</p>
 
 </div>
 </div>
@@ -3745,7 +3836,7 @@ template&lt;typename OpTy, typename... Args&gt; </div>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="LLZKPolyLoweringPass_8cpp_source.html#l00497">497</a> of file <a class="el" href="LLZKPolyLoweringPass_8cpp_source.html">LLZKPolyLoweringPass.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="LLZKPolyLoweringPass_8cpp_source.html#l00585">585</a> of file <a class="el" href="LLZKPolyLoweringPass_8cpp_source.html">LLZKPolyLoweringPass.cpp</a>.</p>
 
 </div>
 </div>
@@ -3802,7 +3893,7 @@ template&lt;typename OpTy, typename... Args&gt; </div>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="LLZKRedundantOperationEliminationPass_8cpp_source.html#l00584">584</a> of file <a class="el" href="LLZKRedundantOperationEliminationPass_8cpp_source.html">LLZKRedundantOperationEliminationPass.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="LLZKRedundantOperationEliminationPass_8cpp_source.html#l00672">672</a> of file <a class="el" href="LLZKRedundantOperationEliminationPass_8cpp_source.html">LLZKRedundantOperationEliminationPass.cpp</a>.</p>
 
 </div>
 </div>
@@ -3821,7 +3912,7 @@ template&lt;typename OpTy, typename... Args&gt; </div>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="LLZKRedundantReadAndWriteEliminationPass_8cpp_source.html#l00671">671</a> of file <a class="el" href="LLZKRedundantReadAndWriteEliminationPass_8cpp_source.html">LLZKRedundantReadAndWriteEliminationPass.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="LLZKRedundantReadAndWriteEliminationPass_8cpp_source.html#l00759">759</a> of file <a class="el" href="LLZKRedundantReadAndWriteEliminationPass_8cpp_source.html">LLZKRedundantReadAndWriteEliminationPass.cpp</a>.</p>
 
 </div>
 </div>
@@ -3867,7 +3958,7 @@ template&lt;typename OpTy, typename... Args&gt; </div>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="LLZKRemoveUnusedDiscardableAllocationsPass_8cpp_source.html#l00774">774</a> of file <a class="el" href="LLZKRemoveUnusedDiscardableAllocationsPass_8cpp_source.html">LLZKRemoveUnusedDiscardableAllocationsPass.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="LLZKRemoveUnusedDiscardableAllocationsPass_8cpp_source.html#l00862">862</a> of file <a class="el" href="LLZKRemoveUnusedDiscardableAllocationsPass_8cpp_source.html">LLZKRemoveUnusedDiscardableAllocationsPass.cpp</a>.</p>
 
 </div>
 </div>
@@ -3886,7 +3977,7 @@ template&lt;typename OpTy, typename... Args&gt; </div>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="LLZKRemoveUnusedDiscardableAllocationsPass_8cpp_source.html#l00778">778</a> of file <a class="el" href="LLZKRemoveUnusedDiscardableAllocationsPass_8cpp_source.html">LLZKRemoveUnusedDiscardableAllocationsPass.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="LLZKRemoveUnusedDiscardableAllocationsPass_8cpp_source.html#l00866">866</a> of file <a class="el" href="LLZKRemoveUnusedDiscardableAllocationsPass_8cpp_source.html">LLZKRemoveUnusedDiscardableAllocationsPass.cpp</a>.</p>
 
 </div>
 </div>
@@ -4023,7 +4114,7 @@ template&lt;typename AllocOpTy&gt; </div>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="LLZKUnusedDeclarationEliminationPass_8cpp_source.html#l00881">881</a> of file <a class="el" href="LLZKUnusedDeclarationEliminationPass_8cpp_source.html">LLZKUnusedDeclarationEliminationPass.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="LLZKUnusedDeclarationEliminationPass_8cpp_source.html#l00969">969</a> of file <a class="el" href="LLZKUnusedDeclarationEliminationPass_8cpp_source.html">LLZKUnusedDeclarationEliminationPass.cpp</a>.</p>
 
 </div>
 </div>
@@ -4042,7 +4133,7 @@ template&lt;typename AllocOpTy&gt; </div>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="LLZKUnusedDeclarationEliminationPass_8cpp_source.html#l00885">885</a> of file <a class="el" href="LLZKUnusedDeclarationEliminationPass_8cpp_source.html">LLZKUnusedDeclarationEliminationPass.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="LLZKUnusedDeclarationEliminationPass_8cpp_source.html#l00973">973</a> of file <a class="el" href="LLZKUnusedDeclarationEliminationPass_8cpp_source.html">LLZKUnusedDeclarationEliminationPass.cpp</a>.</p>
 
 </div>
 </div>
@@ -4061,7 +4152,7 @@ template&lt;typename AllocOpTy&gt; </div>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="LLZKWhileToForPass_8cpp_source.html#l00972">972</a> of file <a class="el" href="LLZKWhileToForPass_8cpp_source.html">LLZKWhileToForPass.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="LLZKWhileToForPass_8cpp_source.html#l01060">1060</a> of file <a class="el" href="LLZKWhileToForPass_8cpp_source.html">LLZKWhileToForPass.cpp</a>.</p>
 
 </div>
 </div>
@@ -4869,6 +4960,44 @@ template&lt;typename OpT&gt; </div>
 </div><div class="memdoc">
 
 <p class="definition">Definition at line <a class="el" href="llzk_2CAPI_2Builder_8h_source.html#l00024">24</a> of file <a class="el" href="llzk_2CAPI_2Builder_8h_source.html">Builder.h</a>.</p>
+
+</div>
+</div>
+<a id="a1d99bd87785d0713107867b994509f70" name="a1d99bd87785d0713107867b994509f70"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a1d99bd87785d0713107867b994509f70">&#9670;&#160;</a></span>getConstantValue() <span class="overload">[1/2]</span></h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">llvm::FailureOr&lt; llvm::DynamicAPInt &gt; llzk::getConstantValue </td>
+          <td>(</td>
+          <td class="paramtype">mlir::Value</td>          <td class="paramname"><span class="paramname"><em>value</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>If <span class="tt">value</span> is the result of a constant op, return the associated constant. </p>
+
+</div>
+</div>
+<a id="a9d74242a020d55426866cf8ae772be22" name="a9d74242a020d55426866cf8ae772be22"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a9d74242a020d55426866cf8ae772be22">&#9670;&#160;</a></span>getConstantValue() <span class="overload">[2/2]</span></h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">FailureOr&lt; DynamicAPInt &gt; llzk::getConstantValue </td>
+          <td>(</td>
+          <td class="paramtype">Value</td>          <td class="paramname"><span class="paramname"><em>value</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p class="definition">Definition at line <a class="el" href="ConstantValue_8cpp_source.html#l00020">20</a> of file <a class="el" href="ConstantValue_8cpp_source.html">ConstantValue.cpp</a>.</p>
 
 </div>
 </div>
@@ -6546,6 +6675,33 @@ template&lt;typename GraphT&gt; </div>
 </div><div class="memdoc">
 
 <p class="definition">Definition at line <a class="el" href="GraphUtil_8h_source.html#l00017">17</a> of file <a class="el" href="GraphUtil_8h_source.html">GraphUtil.h</a>.</p>
+
+</div>
+</div>
+<a id="a05052a07a51462ae0c007230c4999f73" name="a05052a07a51462ae0c007230c4999f73"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a05052a07a51462ae0c007230c4999f73">&#9670;&#160;</a></span>hash_value()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">llvm::hash_code llzk::hash_value </td>
+          <td>(</td>
+          <td class="paramtype">const <a class="el" href="structllzk_1_1ArrayIndex.html">ArrayIndex</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>idx</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p class="definition">Definition at line <a class="el" href="MemberOverwriteAnalysis_8h_source.html#l00034">34</a> of file <a class="el" href="MemberOverwriteAnalysis_8h_source.html">MemberOverwriteAnalysis.h</a>.</p>
 
 </div>
 </div>
@@ -8299,7 +8455,7 @@ template&lt;typename... AdditionalOpClasses&gt; </div>
 </div>
 </div>
 <a id="a029cf882e023f3e2797531d09b8271bf" name="a029cf882e023f3e2797531d09b8271bf"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a029cf882e023f3e2797531d09b8271bf">&#9670;&#160;</a></span>operator&lt;&lt;() <span class="overload">[1/11]</span></h2>
+<h2 class="memtitle"><span class="permalink"><a href="#a029cf882e023f3e2797531d09b8271bf">&#9670;&#160;</a></span>operator&lt;&lt;() <span class="overload">[1/10]</span></h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -8322,7 +8478,7 @@ template&lt;typename... AdditionalOpClasses&gt; </div>
 </div>
 </div>
 <a id="a469016fc696846f0ebb28d18cdb00b2c" name="a469016fc696846f0ebb28d18cdb00b2c"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a469016fc696846f0ebb28d18cdb00b2c">&#9670;&#160;</a></span>operator&lt;&lt;() <span class="overload">[2/11]</span></h2>
+<h2 class="memtitle"><span class="permalink"><a href="#a469016fc696846f0ebb28d18cdb00b2c">&#9670;&#160;</a></span>operator&lt;&lt;() <span class="overload">[2/10]</span></h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -8345,7 +8501,7 @@ template&lt;typename... AdditionalOpClasses&gt; </div>
 </div>
 </div>
 <a id="a5e4f88183c04d290fa8ffde7bfe4afd6" name="a5e4f88183c04d290fa8ffde7bfe4afd6"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a5e4f88183c04d290fa8ffde7bfe4afd6">&#9670;&#160;</a></span>operator&lt;&lt;() <span class="overload">[3/11]</span></h2>
+<h2 class="memtitle"><span class="permalink"><a href="#a5e4f88183c04d290fa8ffde7bfe4afd6">&#9670;&#160;</a></span>operator&lt;&lt;() <span class="overload">[3/10]</span></h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -8368,7 +8524,7 @@ template&lt;typename... AdditionalOpClasses&gt; </div>
 </div>
 </div>
 <a id="a619bc971771be50cd90fe6219aa47aa2" name="a619bc971771be50cd90fe6219aa47aa2"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a619bc971771be50cd90fe6219aa47aa2">&#9670;&#160;</a></span>operator&lt;&lt;() <span class="overload">[4/11]</span></h2>
+<h2 class="memtitle"><span class="permalink"><a href="#a619bc971771be50cd90fe6219aa47aa2">&#9670;&#160;</a></span>operator&lt;&lt;() <span class="overload">[4/10]</span></h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -8392,7 +8548,7 @@ template&lt;typename... AdditionalOpClasses&gt; </div>
 </div>
 </div>
 <a id="a0cbeccc61cdb64d39190baaf20e01f90" name="a0cbeccc61cdb64d39190baaf20e01f90"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a0cbeccc61cdb64d39190baaf20e01f90">&#9670;&#160;</a></span>operator&lt;&lt;() <span class="overload">[5/11]</span></h2>
+<h2 class="memtitle"><span class="permalink"><a href="#a0cbeccc61cdb64d39190baaf20e01f90">&#9670;&#160;</a></span>operator&lt;&lt;() <span class="overload">[5/10]</span></h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -8415,39 +8571,8 @@ template&lt;typename... AdditionalOpClasses&gt; </div>
 
 </div>
 </div>
-<a id="add592d534cc4ade61c13439c17f480fd" name="add592d534cc4ade61c13439c17f480fd"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#add592d534cc4ade61c13439c17f480fd">&#9670;&#160;</a></span>operator&lt;&lt;() <span class="overload">[6/11]</span></h2>
-
-<div class="memitem">
-<div class="memproto">
-<table class="mlabels">
-  <tr>
-  <td class="mlabels-left">
-      <table class="memname">
-        <tr>
-          <td class="memname">llvm::raw_ostream &amp; llzk::operator&lt;&lt; </td>
-          <td>(</td>
-          <td class="paramtype">llvm::raw_ostream &amp;</td>          <td class="paramname"><span class="paramname"><em>os</em></span>, </td>
-        </tr>
-        <tr>
-          <td class="paramkey"></td>
-          <td></td>
-          <td class="paramtype">const <a class="el" href="classllzk_1_1FuzzySet.html">FuzzySet</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>set</em></span>&#160;)</td>
-        </tr>
-      </table>
-  </td>
-  <td class="mlabels-right">
-<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
-  </tr>
-</table>
-</div><div class="memdoc">
-
-<p class="definition">Definition at line <a class="el" href="MemberOverwriteAnalysis_8h_source.html#l00087">87</a> of file <a class="el" href="MemberOverwriteAnalysis_8h_source.html">MemberOverwriteAnalysis.h</a>.</p>
-
-</div>
-</div>
-<a id="af577599d1b29a0347b4009191e02d514" name="af577599d1b29a0347b4009191e02d514"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#af577599d1b29a0347b4009191e02d514">&#9670;&#160;</a></span>operator&lt;&lt;() <span class="overload">[7/11]</span></h2>
+<a id="a1acad3759a53e30d4d7efce4812b9f40" name="a1acad3759a53e30d4d7efce4812b9f40"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a1acad3759a53e30d4d7efce4812b9f40">&#9670;&#160;</a></span>operator&lt;&lt;() <span class="overload">[6/10]</span></h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -8460,17 +8585,17 @@ template&lt;typename... AdditionalOpClasses&gt; </div>
         <tr>
           <td class="paramkey"></td>
           <td></td>
-          <td class="paramtype">const <a class="el" href="classllzk_1_1MemberOverwriteLattice.html">MemberOverwriteLattice</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>lat</em></span>&#160;)</td>
+          <td class="paramtype">const <a class="el" href="classllzk_1_1WriteLattice.html">WriteLattice</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>lat</em></span>&#160;)</td>
         </tr>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="MemberOverwriteAnalysis_8cpp_source.html#l00027">27</a> of file <a class="el" href="MemberOverwriteAnalysis_8cpp_source.html">MemberOverwriteAnalysis.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="MemberOverwriteAnalysis_8cpp_source.html#l00041">41</a> of file <a class="el" href="MemberOverwriteAnalysis_8cpp_source.html">MemberOverwriteAnalysis.cpp</a>.</p>
 
 </div>
 </div>
 <a id="ac5aad07d4f58b4d6a45460663ab7a732" name="ac5aad07d4f58b4d6a45460663ab7a732"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ac5aad07d4f58b4d6a45460663ab7a732">&#9670;&#160;</a></span>operator&lt;&lt;() <span class="overload">[8/11]</span></h2>
+<h2 class="memtitle"><span class="permalink"><a href="#ac5aad07d4f58b4d6a45460663ab7a732">&#9670;&#160;</a></span>operator&lt;&lt;() <span class="overload">[7/10]</span></h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -8491,7 +8616,7 @@ template&lt;typename... AdditionalOpClasses&gt; </div>
 </div>
 </div>
 <a id="afa48de8546ad8c80839a2697159d702a" name="afa48de8546ad8c80839a2697159d702a"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#afa48de8546ad8c80839a2697159d702a">&#9670;&#160;</a></span>operator&lt;&lt;() <span class="overload">[9/11]</span></h2>
+<h2 class="memtitle"><span class="permalink"><a href="#afa48de8546ad8c80839a2697159d702a">&#9670;&#160;</a></span>operator&lt;&lt;() <span class="overload">[8/10]</span></h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -8514,7 +8639,7 @@ template&lt;typename... AdditionalOpClasses&gt; </div>
 </div>
 </div>
 <a id="a81905d7681e7da8a711f7f47c5c58010" name="a81905d7681e7da8a711f7f47c5c58010"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a81905d7681e7da8a711f7f47c5c58010">&#9670;&#160;</a></span>operator&lt;&lt;() <span class="overload">[10/11]</span></h2>
+<h2 class="memtitle"><span class="permalink"><a href="#a81905d7681e7da8a711f7f47c5c58010">&#9670;&#160;</a></span>operator&lt;&lt;() <span class="overload">[9/10]</span></h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -8537,7 +8662,7 @@ template&lt;typename... AdditionalOpClasses&gt; </div>
 </div>
 </div>
 <a id="a447bbb953a832bd45da3eaef39a7575c" name="a447bbb953a832bd45da3eaef39a7575c"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a447bbb953a832bd45da3eaef39a7575c">&#9670;&#160;</a></span>operator&lt;&lt;() <span class="overload">[11/11]</span></h2>
+<h2 class="memtitle"><span class="permalink"><a href="#a447bbb953a832bd45da3eaef39a7575c">&#9670;&#160;</a></span>operator&lt;&lt;() <span class="overload">[10/10]</span></h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -9860,7 +9985,7 @@ template&lt;typename ConcreteOp&gt; </div>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="LLZKTransformationPasses_8h_source.html#l00996">996</a> of file <a class="el" href="LLZKTransformationPasses_8h_source.html">LLZKTransformationPasses.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="LLZKTransformationPasses_8h_source.html#l01085">1085</a> of file <a class="el" href="LLZKTransformationPasses_8h_source.html">LLZKTransformationPasses.h</a>.</p>
 
 </div>
 </div>
@@ -9887,7 +10012,7 @@ template&lt;typename ConcreteOp&gt; </div>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="LLZKTransformationPasses_8h_source.html#l01003">1003</a> of file <a class="el" href="LLZKTransformationPasses_8h_source.html">LLZKTransformationPasses.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="LLZKTransformationPasses_8h_source.html#l01092">1092</a> of file <a class="el" href="LLZKTransformationPasses_8h_source.html">LLZKTransformationPasses.h</a>.</p>
 
 </div>
 </div>
@@ -10010,7 +10135,7 @@ template&lt;typename ConcreteOp&gt; </div>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="LLZKTransformationPasses_8h_source.html#l01017">1017</a> of file <a class="el" href="LLZKTransformationPasses_8h_source.html">LLZKTransformationPasses.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="LLZKTransformationPasses_8h_source.html#l01106">1106</a> of file <a class="el" href="LLZKTransformationPasses_8h_source.html">LLZKTransformationPasses.h</a>.</p>
 
 </div>
 </div>
@@ -10037,7 +10162,7 @@ template&lt;typename ConcreteOp&gt; </div>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="LLZKTransformationPasses_8h_source.html#l01024">1024</a> of file <a class="el" href="LLZKTransformationPasses_8h_source.html">LLZKTransformationPasses.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="LLZKTransformationPasses_8h_source.html#l01113">1113</a> of file <a class="el" href="LLZKTransformationPasses_8h_source.html">LLZKTransformationPasses.h</a>.</p>
 
 </div>
 </div>
@@ -10106,7 +10231,7 @@ template&lt;typename ConcreteOp&gt; </div>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="LLZKTransformationPasses_8h_source.html#l01038">1038</a> of file <a class="el" href="LLZKTransformationPasses_8h_source.html">LLZKTransformationPasses.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="LLZKTransformationPasses_8h_source.html#l01127">1127</a> of file <a class="el" href="LLZKTransformationPasses_8h_source.html">LLZKTransformationPasses.h</a>.</p>
 
 </div>
 </div>
@@ -10133,7 +10258,61 @@ template&lt;typename ConcreteOp&gt; </div>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="LLZKTransformationPasses_8h_source.html#l01045">1045</a> of file <a class="el" href="LLZKTransformationPasses_8h_source.html">LLZKTransformationPasses.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="LLZKTransformationPasses_8h_source.html#l01134">1134</a> of file <a class="el" href="LLZKTransformationPasses_8h_source.html">LLZKTransformationPasses.h</a>.</p>
+
+</div>
+</div>
+<a id="a24bff08a3609775721cbc2a0c86d465b" name="a24bff08a3609775721cbc2a0c86d465b"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a24bff08a3609775721cbc2a0c86d465b">&#9670;&#160;</a></span>registerInferDeterminismAttributePass()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">void llzk::registerInferDeterminismAttributePass </td>
+          <td>(</td>
+          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p class="definition">Definition at line <a class="el" href="LLZKTransformationPasses_8h_source.html#l01148">1148</a> of file <a class="el" href="LLZKTransformationPasses_8h_source.html">LLZKTransformationPasses.h</a>.</p>
+
+</div>
+</div>
+<a id="a900d0f25cacaf07232320ab36225f12b" name="a900d0f25cacaf07232320ab36225f12b"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a900d0f25cacaf07232320ab36225f12b">&#9670;&#160;</a></span>registerInferDeterminismAttributePassPass()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">void llzk::registerInferDeterminismAttributePassPass </td>
+          <td>(</td>
+          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p class="definition">Definition at line <a class="el" href="LLZKTransformationPasses_8h_source.html#l01155">1155</a> of file <a class="el" href="LLZKTransformationPasses_8h_source.html">LLZKTransformationPasses.h</a>.</p>
 
 </div>
 </div>
@@ -10160,7 +10339,7 @@ template&lt;typename ConcreteOp&gt; </div>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="LLZKTransformationPasses_8h_source.html#l01059">1059</a> of file <a class="el" href="LLZKTransformationPasses_8h_source.html">LLZKTransformationPasses.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="LLZKTransformationPasses_8h_source.html#l01169">1169</a> of file <a class="el" href="LLZKTransformationPasses_8h_source.html">LLZKTransformationPasses.h</a>.</p>
 
 </div>
 </div>
@@ -10187,7 +10366,7 @@ template&lt;typename ConcreteOp&gt; </div>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="LLZKTransformationPasses_8h_source.html#l01066">1066</a> of file <a class="el" href="LLZKTransformationPasses_8h_source.html">LLZKTransformationPasses.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="LLZKTransformationPasses_8h_source.html#l01176">1176</a> of file <a class="el" href="LLZKTransformationPasses_8h_source.html">LLZKTransformationPasses.h</a>.</p>
 
 </div>
 </div>
@@ -10422,7 +10601,7 @@ template&lt;typename ConcreteOp&gt; </div>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="LLZKTransformationPasses_8h_source.html#l01080">1080</a> of file <a class="el" href="LLZKTransformationPasses_8h_source.html">LLZKTransformationPasses.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="LLZKTransformationPasses_8h_source.html#l01190">1190</a> of file <a class="el" href="LLZKTransformationPasses_8h_source.html">LLZKTransformationPasses.h</a>.</p>
 
 </div>
 </div>
@@ -10449,7 +10628,7 @@ template&lt;typename ConcreteOp&gt; </div>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="LLZKTransformationPasses_8h_source.html#l01087">1087</a> of file <a class="el" href="LLZKTransformationPasses_8h_source.html">LLZKTransformationPasses.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="LLZKTransformationPasses_8h_source.html#l01197">1197</a> of file <a class="el" href="LLZKTransformationPasses_8h_source.html">LLZKTransformationPasses.h</a>.</p>
 
 </div>
 </div>
@@ -10530,7 +10709,7 @@ template&lt;typename ConcreteOp&gt; </div>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="LLZKTransformationPasses_8h_source.html#l01101">1101</a> of file <a class="el" href="LLZKTransformationPasses_8h_source.html">LLZKTransformationPasses.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="LLZKTransformationPasses_8h_source.html#l01211">1211</a> of file <a class="el" href="LLZKTransformationPasses_8h_source.html">LLZKTransformationPasses.h</a>.</p>
 
 </div>
 </div>
@@ -10557,7 +10736,7 @@ template&lt;typename ConcreteOp&gt; </div>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="LLZKTransformationPasses_8h_source.html#l01108">1108</a> of file <a class="el" href="LLZKTransformationPasses_8h_source.html">LLZKTransformationPasses.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="LLZKTransformationPasses_8h_source.html#l01218">1218</a> of file <a class="el" href="LLZKTransformationPasses_8h_source.html">LLZKTransformationPasses.h</a>.</p>
 
 </div>
 </div>
@@ -10584,7 +10763,7 @@ template&lt;typename ConcreteOp&gt; </div>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="LLZKTransformationPasses_8h_source.html#l01122">1122</a> of file <a class="el" href="LLZKTransformationPasses_8h_source.html">LLZKTransformationPasses.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="LLZKTransformationPasses_8h_source.html#l01232">1232</a> of file <a class="el" href="LLZKTransformationPasses_8h_source.html">LLZKTransformationPasses.h</a>.</p>
 
 </div>
 </div>
@@ -10611,7 +10790,7 @@ template&lt;typename ConcreteOp&gt; </div>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="LLZKTransformationPasses_8h_source.html#l01129">1129</a> of file <a class="el" href="LLZKTransformationPasses_8h_source.html">LLZKTransformationPasses.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="LLZKTransformationPasses_8h_source.html#l01239">1239</a> of file <a class="el" href="LLZKTransformationPasses_8h_source.html">LLZKTransformationPasses.h</a>.</p>
 
 </div>
 </div>
@@ -10638,7 +10817,7 @@ template&lt;typename ConcreteOp&gt; </div>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="LLZKTransformationPasses_8h_source.html#l01143">1143</a> of file <a class="el" href="LLZKTransformationPasses_8h_source.html">LLZKTransformationPasses.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="LLZKTransformationPasses_8h_source.html#l01253">1253</a> of file <a class="el" href="LLZKTransformationPasses_8h_source.html">LLZKTransformationPasses.h</a>.</p>
 
 </div>
 </div>
@@ -10665,7 +10844,7 @@ template&lt;typename ConcreteOp&gt; </div>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="LLZKTransformationPasses_8h_source.html#l01150">1150</a> of file <a class="el" href="LLZKTransformationPasses_8h_source.html">LLZKTransformationPasses.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="LLZKTransformationPasses_8h_source.html#l01260">1260</a> of file <a class="el" href="LLZKTransformationPasses_8h_source.html">LLZKTransformationPasses.h</a>.</p>
 
 </div>
 </div>
@@ -10800,7 +10979,7 @@ template&lt;typename ConcreteOp&gt; </div>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="LLZKTransformationPasses_8h_source.html#l01206">1206</a> of file <a class="el" href="LLZKTransformationPasses_8h_source.html">LLZKTransformationPasses.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="LLZKTransformationPasses_8h_source.html#l01316">1316</a> of file <a class="el" href="LLZKTransformationPasses_8h_source.html">LLZKTransformationPasses.h</a>.</p>
 
 </div>
 </div>
@@ -10888,7 +11067,7 @@ template&lt;typename ConcreteOp&gt; </div>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="LLZKTransformationPasses_8h_source.html#l01164">1164</a> of file <a class="el" href="LLZKTransformationPasses_8h_source.html">LLZKTransformationPasses.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="LLZKTransformationPasses_8h_source.html#l01274">1274</a> of file <a class="el" href="LLZKTransformationPasses_8h_source.html">LLZKTransformationPasses.h</a>.</p>
 
 </div>
 </div>
@@ -10915,7 +11094,7 @@ template&lt;typename ConcreteOp&gt; </div>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="LLZKTransformationPasses_8h_source.html#l01171">1171</a> of file <a class="el" href="LLZKTransformationPasses_8h_source.html">LLZKTransformationPasses.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="LLZKTransformationPasses_8h_source.html#l01281">1281</a> of file <a class="el" href="LLZKTransformationPasses_8h_source.html">LLZKTransformationPasses.h</a>.</p>
 
 </div>
 </div>
@@ -10969,7 +11148,7 @@ template&lt;typename ConcreteOp&gt; </div>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="LLZKTransformationPasses_8h_source.html#l01185">1185</a> of file <a class="el" href="LLZKTransformationPasses_8h_source.html">LLZKTransformationPasses.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="LLZKTransformationPasses_8h_source.html#l01295">1295</a> of file <a class="el" href="LLZKTransformationPasses_8h_source.html">LLZKTransformationPasses.h</a>.</p>
 
 </div>
 </div>
@@ -10996,7 +11175,7 @@ template&lt;typename ConcreteOp&gt; </div>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="LLZKTransformationPasses_8h_source.html#l01192">1192</a> of file <a class="el" href="LLZKTransformationPasses_8h_source.html">LLZKTransformationPasses.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="LLZKTransformationPasses_8h_source.html#l01302">1302</a> of file <a class="el" href="LLZKTransformationPasses_8h_source.html">LLZKTransformationPasses.h</a>.</p>
 
 </div>
 </div>

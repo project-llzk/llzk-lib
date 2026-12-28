@@ -136,14 +136,26 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('MemberOverwrit
 <div class="contents">
 <div class="textblock"><code>#include &quot;<a class="el" href="MemberOverwriteAnalysis_8h_source.html">llzk/Analysis/MemberOverwriteAnalysis.h</a>&quot;</code><br />
 <code>#include &quot;<a class="el" href="AnalysisUtil_8h_source.html">llzk/Analysis/AnalysisUtil.h</a>&quot;</code><br />
+<code>#include &quot;<a class="el" href="Array_2IR_2Ops_8h_source.html">llzk/Dialect/Array/IR/Ops.h</a>&quot;</code><br />
 <code>#include &quot;<a class="el" href="Function_2IR_2Ops_8h_source.html">llzk/Dialect/Function/IR/Ops.h</a>&quot;</code><br />
+<code>#include &quot;<a class="el" href="POD_2IR_2Attrs_8h_source.html">llzk/Dialect/POD/IR/Attrs.h</a>&quot;</code><br />
+<code>#include &quot;<a class="el" href="POD_2IR_2Ops_8h_source.html">llzk/Dialect/POD/IR/Ops.h</a>&quot;</code><br />
+<code>#include &quot;<a class="el" href="ConstantValue_8h_source.html">llzk/Dialect/Shared/ConstantValue.h</a>&quot;</code><br />
+<code>#include &quot;<a class="el" href="OpHelpers_8h_source.html">llzk/Dialect/Shared/OpHelpers.h</a>&quot;</code><br />
 <code>#include &quot;<a class="el" href="Struct_2IR_2Ops_8h_source.html">llzk/Dialect/Struct/IR/Ops.h</a>&quot;</code><br />
+<code>#include &quot;<a class="el" href="DynamicAPIntHelper_8h_source.html">llzk/Util/DynamicAPIntHelper.h</a>&quot;</code><br />
+<code>#include &lt;mlir/Analysis/DataFlowFramework.h&gt;</code><br />
+<code>#include &lt;mlir/Dialect/Arith/IR/Arith.h&gt;</code><br />
+<code>#include &lt;mlir/IR/BuiltinAttributes.h&gt;</code><br />
+<code>#include &lt;llvm/ADT/STLExtras.h&gt;</code><br />
 <code>#include &lt;llvm/ADT/TypeSwitch.h&gt;</code><br />
 <code>#include &lt;llvm/Support/Debug.h&gt;</code><br />
+<code>#include &lt;llvm/Support/LogicalResult.h&gt;</code><br />
+<code>#include &lt;utility&gt;</code><br />
 </div><div class="textblock"><div class="dynheader">
 Include dependency graph for MemberOverwriteAnalysis.cpp:</div>
 <div class="dyncontent">
-<div class="center"><iframe scrolling="no" loading="lazy" frameborder="0" src="MemberOverwriteAnalysis_8cpp__incl.svg" width="3178" height="763"><p><b>This browser is not able to show SVG: try Firefox, Chrome, Safari, or Opera instead.</b></p></iframe></div>
+<div class="center"><iframe scrolling="no" loading="lazy" frameborder="0" src="MemberOverwriteAnalysis_8cpp__incl.svg" width="4879" height="763"><p><b>This browser is not able to show SVG: try Firefox, Chrome, Safari, or Opera instead.</b></p></iframe></div>
 </div>
 </div>
 <p><a href="MemberOverwriteAnalysis_8cpp_source.html">Go to the source code of this file.</a></p>
@@ -158,8 +170,9 @@ Macros</h2></td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-func-members" class="groupheader"><a id="func-members" name="func-members"></a>
 Functions</h2></td></tr>
-<tr class="memitem:af577599d1b29a0347b4009191e02d514" id="r_af577599d1b29a0347b4009191e02d514"><td class="memItemLeft">llvm::raw_ostream &amp;&#160;</td><td class="memItemRight"><a class="el" href="namespacellzk.html#af577599d1b29a0347b4009191e02d514">llzk::operator&lt;&lt;</a> (llvm::raw_ostream &amp;os, const <a class="el" href="classllzk_1_1MemberOverwriteLattice.html">MemberOverwriteLattice</a> &amp;lat)</td></tr>
-<tr class="memitem:aa36cf38143b2f7c509c154458bdb2e49" id="r_aa36cf38143b2f7c509c154458bdb2e49"><td class="memItemLeft">llvm::FailureOr&lt; std::pair&lt; llvm::SetVector&lt; <a class="el" href="namespacellzk.html#a21c4d99bf342aa12b3700d61bbfa5644">Overwrite</a> &gt;, <a class="el" href="classllzk_1_1FuzzySet.html">FuzzySet</a> &gt; &gt;&#160;</td><td class="memItemRight"><a class="el" href="namespacellzk.html#aa36cf38143b2f7c509c154458bdb2e49">llzk::analyzeStruct</a> (<a class="el" href="classllzk_1_1component_1_1StructDefOp.html">component::StructDefOp</a> structDef)</td></tr>
+<tr class="memitem:a1acad3759a53e30d4d7efce4812b9f40" id="r_a1acad3759a53e30d4d7efce4812b9f40"><td class="memItemLeft">llvm::raw_ostream &amp;&#160;</td><td class="memItemRight"><a class="el" href="namespacellzk.html#a1acad3759a53e30d4d7efce4812b9f40">llzk::operator&lt;&lt;</a> (llvm::raw_ostream &amp;os, const <a class="el" href="classllzk_1_1WriteLattice.html">WriteLattice</a> &amp;lat)</td></tr>
+<tr class="memitem:a7a22a1f0e7da8a835f95a6bd3dd4bc2e" id="r_a7a22a1f0e7da8a835f95a6bd3dd4bc2e"><td class="memItemLeft">llvm::FailureOr&lt; std::pair&lt; llvm::SetVector&lt; <a class="el" href="namespacellzk.html#a21c4d99bf342aa12b3700d61bbfa5644">Overwrite</a> &gt;, <a class="el" href="classllzk_1_1FuzzySet.html">FuzzySet</a>&lt; <a class="el" href="namespacellzk.html#adaa5ab42a13310bad1703fb73865d860">StructMember</a> &gt; &gt; &gt;&#160;</td><td class="memItemRight"><a class="el" href="namespacellzk.html#a7a22a1f0e7da8a835f95a6bd3dd4bc2e">llzk::analyzeStruct</a> (<a class="el" href="classllzk_1_1component_1_1StructDefOp.html">component::StructDefOp</a> structDef)</td></tr>
+<tr class="memdesc:a7a22a1f0e7da8a835f95a6bd3dd4bc2e"><td class="mdescLeft">&#160;</td><td class="mdescRight">Analyze the compute/product function and return overwrites and instance/member writes at its final return.  <br /></td></tr>
 </table>
 <a name="doc-define-members" id="doc-define-members"></a><h2 id="header-doc-define-members" class="groupheader">Macro Definition Documentation</h2>
 <a id="ad78e062f62e0d6e453941fb4ca843e4d" name="ad78e062f62e0d6e453941fb4ca843e4d"></a>
@@ -174,7 +187,7 @@ Functions</h2></td></tr>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="MemberOverwriteAnalysis_8cpp_source.html#l00019">19</a> of file <a class="el" href="MemberOverwriteAnalysis_8cpp_source.html">MemberOverwriteAnalysis.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="MemberOverwriteAnalysis_8cpp_source.html#l00033">33</a> of file <a class="el" href="MemberOverwriteAnalysis_8cpp_source.html">MemberOverwriteAnalysis.cpp</a>.</p>
 
 </div>
 </div>

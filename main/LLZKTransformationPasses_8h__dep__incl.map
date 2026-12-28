@@ -1,43 +1,45 @@
 <map id="include/llzk/Transforms/LLZKTransformationPasses.h" name="include/llzk/Transforms/LLZKTransformationPasses.h">
-<area shape="rect" id="Node000001" title=" " alt="" coords="2027,5,2238,50"/>
+<area shape="rect" id="Node000001" title=" " alt="" coords="2158,5,2368,50"/>
 <area shape="rect" id="Node000002" href="$LLZKTransformationPassPipelines_8h.html" title=" " alt="" coords="164,98,418,143"/>
-<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="2009,30,1730,36,1338,46,888,67,657,82,431,101,419,102,418,97,431,95,657,76,888,61,1338,41,1730,30,2014,29"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="2139,29,1841,34,1418,44,928,65,677,80,431,101,419,102,418,97,431,95,677,75,928,59,1417,39,1841,29,2145,29"/>
 <area shape="rect" id="Node000003" href="$Dialect_2DialectRegistration_8cpp.html" title="Defines dialect and pass registration functions for core LLZK dialects." alt="" coords="5,199,249,227"/>
-<area shape="poly" id="edge6_Node000001_Node000003" title=" " alt="" coords="2009,29,1555,35,952,44,662,53,414,65,236,81,181,90,154,100,138,122,129,149,127,176,128,200,123,197,122,176,124,148,133,120,151,96,180,85,235,75,414,60,662,48,952,39,1555,29,2014,29"/>
+<area shape="poly" id="edge6_Node000001_Node000003" title=" " alt="" coords="2140,29,1658,33,1012,42,701,51,434,63,242,79,183,89,154,100,138,122,129,149,127,176,128,200,123,197,122,176,124,148,133,120,151,96,182,84,242,74,434,58,700,45,1012,37,1658,28,2145,29"/>
 <area shape="rect" id="Node000005" href="$Transforms_8cpp.html" title=" " alt="" coords="442,106,617,134"/>
-<area shape="poly" id="edge4_Node000001_Node000005" title=" " alt="" coords="2009,28,1759,32,1415,41,1024,62,824,79,629,101,584,108,583,103,628,95,824,73,1024,57,1415,35,1759,27,2014,28"/>
+<area shape="poly" id="edge4_Node000001_Node000005" title=" " alt="" coords="2140,32,1373,56,943,76,764,87,629,101,584,109,583,103,628,95,764,82,942,70,1373,51,2145,31"/>
 <area shape="rect" id="Node000006" href="$ArrayToScalarPass_8cpp.html" title="This file implements the &#45;llzk&#45;array&#45;to&#45;scalar pass." alt="" coords="640,98,843,143"/>
-<area shape="poly" id="edge5_Node000001_Node000006" title=" " alt="" coords="2009,31,1795,38,1507,49,1182,69,855,101,843,102,843,97,855,95,1182,64,1507,44,1794,33,2014,30"/>
+<area shape="poly" id="edge5_Node000001_Node000006" title=" " alt="" coords="2140,30,1905,36,1585,46,1222,67,1037,82,855,101,843,102,843,97,855,95,1036,77,1222,62,1585,41,1905,31,2145,29"/>
 <area shape="rect" id="Node000007" href="$PodToScalarPass_8cpp.html" title="This file implements the &#45;llzk&#45;pod&#45;to&#45;scalar pass." alt="" coords="867,98,1062,143"/>
-<area shape="poly" id="edge7_Node000001_Node000007" title=" " alt="" coords="2009,32,1830,41,1596,54,1336,73,1074,101,1063,102,1062,97,1073,95,1335,68,1596,48,1830,36,2014,32"/>
+<area shape="poly" id="edge7_Node000001_Node000007" title=" " alt="" coords="2139,31,1939,39,1673,51,1374,70,1074,101,1063,102,1062,97,1073,95,1374,65,1673,45,1939,34,2145,31"/>
 <area shape="rect" id="Node000008" href="$FlatteningPass_8cpp.html" title="This file implements the &#45;llzk&#45;flatten pass." alt="" coords="1086,98,1309,143"/>
-<area shape="poly" id="edge8_Node000001_Node000008" title=" " alt="" coords="2010,36,1699,62,1511,79,1322,101,1310,102,1309,97,1321,95,1510,74,1699,57,2015,36"/>
+<area shape="poly" id="edge8_Node000001_Node000008" title=" " alt="" coords="2140,34,1775,59,1549,77,1322,101,1310,102,1309,97,1321,95,1548,72,1775,53,2145,34"/>
 <area shape="rect" id="Node000009" href="$LLZKComputeConstrainToProductPass_8cpp.html" title="This file implements the &#45;llzk&#45;product&#45;program pass." alt="" coords="1334,98,1541,143"/>
-<area shape="poly" id="edge9_Node000001_Node000009" title=" " alt="" coords="2015,41,1798,68,1554,101,1542,102,1542,97,1553,95,1798,63,2009,41"/>
+<area shape="poly" id="edge9_Node000001_Node000009" title=" " alt="" coords="2140,38,1873,64,1554,101,1542,102,1542,97,1553,95,1872,59,2145,37"/>
 <area shape="rect" id="Node000010" href="$LLZKEnforceNoOverwritePass_8cpp.html" title="This file implements the &#45;llzk&#45;enforce&#45;no&#45;overwrite pass." alt="" coords="1565,98,1764,143"/>
-<area shape="poly" id="edge10_Node000001_Node000010" title=" " alt="" coords="2015,52,1764,102,1764,97,2009,52"/>
+<area shape="poly" id="edge10_Node000001_Node000010" title=" " alt="" coords="2145,44,1775,101,1764,103,1764,97,1775,95,2140,45"/>
 <area shape="rect" id="Node000011" href="$LLZKFuseProductControlFlowPass_8cpp.html" title="This file implements the &#45;llzk&#45;fuse&#45;product&#45;control&#45;flow pass." alt="" coords="1788,98,2016,143"/>
-<area shape="poly" id="edge11_Node000001_Node000011" title=" " alt="" coords="2066,56,1957,100,1956,95,2060,57"/>
-<area shape="rect" id="Node000012" href="$LLZKInlineFreeFunctionsPass_8cpp.html" title="This file implements the &#45;llzk&#45;inline&#45;free&#45;functions pass." alt="" coords="2040,98,2225,143"/>
-<area shape="poly" id="edge12_Node000001_Node000012" title=" " alt="" coords="2134,64,2134,100,2130,96,2130,68"/>
-<area shape="rect" id="Node000013" href="$LLZKInliningExtensions_8cpp.html" title=" " alt="" coords="2250,98,2447,143"/>
-<area shape="poly" id="edge13_Node000001_Node000013" title=" " alt="" coords="2199,54,2299,98,2294,97,2198,59"/>
-<area shape="rect" id="Node000014" href="$LLZKPolyLoweringPass_8cpp.html" title="This file implements the &#45;llzk&#45;poly&#45;lowering pass." alt="" coords="2472,98,2708,143"/>
-<area shape="poly" id="edge14_Node000001_Node000014" title=" " alt="" coords="2253,50,2483,98,2477,97,2252,55"/>
-<area shape="rect" id="Node000015" href="$LLZKRedundantOperationEliminationPass_8cpp.html" title="This file implements the &#45;llzk&#45;duplicate&#45;op&#45;elim pass." alt="" coords="2732,98,2951,143"/>
-<area shape="poly" id="edge15_Node000001_Node000015" title=" " alt="" coords="2253,39,2471,63,2721,95,2735,100,2729,100,2720,101,2470,68,2253,44"/>
-<area shape="rect" id="Node000016" href="$LLZKRedundantReadAndWriteEliminationPass_8cpp.html" title="This file implements the &#45;llzk&#45;duplicate&#45;read&#45;write&#45;elim pass." alt="" coords="2976,98,3220,143"/>
-<area shape="poly" id="edge16_Node000001_Node000016" title=" " alt="" coords="2253,34,2575,57,2963,95,2978,100,2972,99,2963,101,2574,62,2253,39"/>
-<area shape="rect" id="Node000017" href="$LLZKRemoveUnusedDiscardableAllocationsPass_8cpp.html" title="This file implements the &#45;llzk&#45;remove&#45;unused&#45;discardable&#45;allocations pass." alt="" coords="3244,98,3519,143"/>
-<area shape="poly" id="edge17_Node000001_Node000017" title=" " alt="" coords="2253,31,2685,53,2958,71,3233,95,3246,99,3241,99,3232,101,2958,77,2685,58,2253,36"/>
-<area shape="rect" id="Node000018" href="$LLZKUnusedDeclarationEliminationPass_8cpp.html" title="This file implements the &#45;llzk&#45;unused&#45;declaration&#45;elim pass." alt="" coords="3543,98,3770,143"/>
-<area shape="poly" id="edge18_Node000001_Node000018" title=" " alt="" coords="2253,28,2489,32,2807,44,3167,64,3531,95,3545,99,3540,99,3531,101,3167,69,2806,49,2489,38,2253,33"/>
-<area shape="rect" id="Node000019" href="$LLZKWhileToForPass_8cpp.html" title="This file identifies scf.while loops that can be converted to scf.for loops and performs the conversi..." alt="" coords="3793,98,3978,143"/>
-<area shape="poly" id="edge19_Node000001_Node000019" title=" " alt="" coords="2253,29,3030,51,3464,71,3645,82,3782,95,3795,100,3790,99,3781,101,3644,88,3464,76,3029,57,2253,34"/>
-<area shape="rect" id="Node000020" href="$WitgenLowering_8cpp.html" title=" " alt="" coords="4003,98,4182,143"/>
-<area shape="poly" id="edge20_Node000001_Node000020" title=" " alt="" coords="2253,28,2627,35,3128,49,3627,68,3834,81,3991,95,4005,100,4000,99,3991,101,3834,86,3627,74,3128,54,2627,41,2253,34"/>
-<area shape="rect" id="Node000021" href="$llzk-witgen_8cpp.html" title=" " alt="" coords="4206,98,4362,143"/>
-<area shape="poly" id="edge21_Node000001_Node000021" title=" " alt="" coords="2252,27,2663,32,3224,44,3784,64,4017,78,4194,95,4209,100,4203,100,4193,101,4017,84,3784,70,3224,49,2663,38,2253,33"/>
+<area shape="poly" id="edge11_Node000001_Node000011" title=" " alt="" coords="2164,54,1989,100,1988,95,2159,55"/>
+<area shape="rect" id="Node000012" href="$LLZKInferDeterminismAttributePass_8cpp.html" title="This file provides the &#45;infer&#45;determinism&#45;attribute pass." alt="" coords="2040,98,2259,143"/>
+<area shape="poly" id="edge12_Node000001_Node000012" title=" " alt="" coords="2227,59,2178,100,2176,95,2222,61"/>
+<area shape="rect" id="Node000013" href="$LLZKInlineFreeFunctionsPass_8cpp.html" title="This file implements the &#45;llzk&#45;inline&#45;free&#45;functions pass." alt="" coords="2284,98,2469,143"/>
+<area shape="poly" id="edge13_Node000001_Node000013" title=" " alt="" coords="2303,57,2352,98,2347,97,2301,62"/>
+<area shape="rect" id="Node000014" href="$LLZKInliningExtensions_8cpp.html" title=" " alt="" coords="2494,98,2691,143"/>
+<area shape="poly" id="edge14_Node000001_Node000014" title=" " alt="" coords="2357,52,2516,98,2511,97,2356,57"/>
+<area shape="rect" id="Node000015" href="$LLZKPolyLoweringPass_8cpp.html" title="This file implements the &#45;llzk&#45;poly&#45;lowering pass." alt="" coords="2716,98,2952,143"/>
+<area shape="poly" id="edge15_Node000001_Node000015" title=" " alt="" coords="2384,45,2703,95,2718,100,2712,100,2703,101,2384,50"/>
+<area shape="rect" id="Node000016" href="$LLZKRedundantOperationEliminationPass_8cpp.html" title="This file implements the &#45;llzk&#45;duplicate&#45;op&#45;elim pass." alt="" coords="2976,98,3195,143"/>
+<area shape="poly" id="edge16_Node000001_Node000016" title=" " alt="" coords="2383,35,2650,59,2965,95,2979,100,2973,100,2964,101,2650,65,2383,41"/>
+<area shape="rect" id="Node000017" href="$LLZKRedundantReadAndWriteEliminationPass_8cpp.html" title="This file implements the &#45;llzk&#45;duplicate&#45;read&#45;write&#45;elim pass." alt="" coords="3220,98,3464,143"/>
+<area shape="poly" id="edge17_Node000001_Node000017" title=" " alt="" coords="2384,32,2753,54,2980,73,3207,95,3222,100,3216,99,3207,101,2979,78,2752,60,2384,37"/>
+<area shape="rect" id="Node000018" href="$LLZKRemoveUnusedDiscardableAllocationsPass_8cpp.html" title="This file implements the &#45;llzk&#45;remove&#45;unused&#45;discardable&#45;allocations pass." alt="" coords="3488,98,3763,143"/>
+<area shape="poly" id="edge18_Node000001_Node000018" title=" " alt="" coords="2384,30,2863,51,3168,70,3477,95,3490,99,3485,99,3476,101,3168,75,2862,56,2384,35"/>
+<area shape="rect" id="Node000019" href="$LLZKUnusedDeclarationEliminationPass_8cpp.html" title="This file implements the &#45;llzk&#45;unused&#45;declaration&#45;elim pass." alt="" coords="3787,98,4014,143"/>
+<area shape="poly" id="edge19_Node000001_Node000019" title=" " alt="" coords="2384,27,2637,31,2983,41,3377,62,3578,77,3775,95,3789,99,3784,99,3775,101,3578,82,3376,67,2982,47,2637,36,2384,32"/>
+<area shape="rect" id="Node000020" href="$LLZKWhileToForPass_8cpp.html" title="This file identifies scf.while loops that can be converted to scf.for loops and performs the conversi..." alt="" coords="4037,98,4222,143"/>
+<area shape="poly" id="edge20_Node000001_Node000020" title=" " alt="" coords="2384,29,3214,50,3683,70,3878,82,4026,95,4039,100,4034,99,4025,101,3877,87,3683,75,3214,55,2384,34"/>
+<area shape="rect" id="Node000021" href="$WitgenLowering_8cpp.html" title=" " alt="" coords="4247,98,4426,143"/>
+<area shape="poly" id="edge21_Node000001_Node000021" title=" " alt="" coords="2383,28,2778,34,3313,47,3846,67,4067,80,4235,95,4249,100,4244,99,4235,101,4067,86,3845,73,3313,53,2778,40,2384,33"/>
+<area shape="rect" id="Node000022" href="$llzk-witgen_8cpp.html" title=" " alt="" coords="4450,98,4606,143"/>
+<area shape="poly" id="edge22_Node000001_Node000022" title=" " alt="" coords="2384,27,2815,32,3408,43,4003,63,4250,77,4438,95,4453,100,4447,100,4437,101,4250,83,4003,68,3408,48,2815,37,2384,32"/>
 <area shape="poly" id="edge2_Node000002_Node000003" title=" " alt="" coords="241,150,152,201,150,196,236,151"/>
 <area shape="rect" id="Node000004" href="$LLZKTransformationPassPipelines_8cpp.html" title="This file implements logic for registering several pass pipelines." alt="" coords="273,191,520,235"/>
 <area shape="poly" id="edge3_Node000002_Node000004" title=" " alt="" coords="328,150,374,191,369,190,327,155"/>

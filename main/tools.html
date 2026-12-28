@@ -214,6 +214,9 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('tools.html',''
             <a href="#transformation-passes">Transformation Passes </a>
             <ul>
               <li class="level4">
+                <a href="#autotoc_md-infer-determinism-attribute"><span class="tt">-infer-determinism-attribute</span> </a>
+              </li>
+              <li class="level4">
                 <a href="#autotoc_md-llzk-compute-constrain-to-product"><span class="tt">-llzk-compute-constrain-to-product</span> </a>
                 <ul>
                   <li class="level5">
@@ -555,6 +558,10 @@ Options</h5>
 <div class="line">-saveDot : Whether to dump the graph to DOT format.</div>
 </div><!-- fragment -->  <h3 class="doxsection"><a class="anchor" id="transformation-passes"></a>
 Transformation Passes</h3>
+<h4 class="doxsection"><a class="anchor" id="autotoc_md-infer-determinism-attribute"></a>
+<span class="tt">-infer-determinism-attribute</span></h4>
+<p><em>Infer the function.deterministic function attribute</em></p>
+<p>Infer and preserve <span class="tt">function.deterministic</span> when the function has no nondeterministic operations, reads, or calls. Reject recursive functions and require definite writes to every returned record, member, or array element at function exit. The write lattice cannot prove full coverage for dynamic arrays or nested aggregates. Warn when removing an existing annotation. Leave external declarations unchanged.</p>
 <h4 class="doxsection"><a class="anchor" id="autotoc_md-llzk-compute-constrain-to-product"></a>
 <span class="tt">-llzk-compute-constrain-to-product</span></h4>
 <p>_Replace separate <span class="tt">@compute</span> and <span class="tt">@constrain</span> functions in a struct with a single <span class="tt">@product</span> function_</p>

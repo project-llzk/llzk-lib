@@ -258,9 +258,9 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('LLZKRedundantR
 <div class="foldopen" id="foldopen00136" data-start="{" data-end="}">
 <div class="line"><a id="l00136" name="l00136"></a><span class="lineno"><a class="line" href="structllvm_1_1DenseMapInfo_3_01ReferenceID_01_4.html#ab91525cf79c88b5318bcf79359326261">  136</a></span>  <span class="keyword">static</span> <span class="keywordtype">unsigned</span> <a class="code hl_function" href="structllvm_1_1DenseMapInfo_3_01ReferenceID_01_4.html#ab91525cf79c88b5318bcf79359326261">getHashValue</a>(<span class="keyword">const</span> ReferenceID &amp;r) {</div>
 <div class="line"><a id="l00137" name="l00137"></a><span class="lineno">  137</span>    <span class="keywordflow">if</span> (r.isValue()) {</div>
-<div class="line"><a id="l00138" name="l00138"></a><span class="lineno">  138</span>      <span class="keywordflow">return</span> hash_value(r.getValue());</div>
+<div class="line"><a id="l00138" name="l00138"></a><span class="lineno">  138</span>      <span class="keywordflow">return</span> <a class="code hl_function" href="namespacellzk.html#a05052a07a51462ae0c007230c4999f73">hash_value</a>(r.getValue());</div>
 <div class="line"><a id="l00139" name="l00139"></a><span class="lineno">  139</span>    } <span class="keywordflow">else</span> <span class="keywordflow">if</span> (r.isAttribute()) {</div>
-<div class="line"><a id="l00140" name="l00140"></a><span class="lineno">  140</span>      <span class="keywordflow">return</span> hash_value(r.getAttribute());</div>
+<div class="line"><a id="l00140" name="l00140"></a><span class="lineno">  140</span>      <span class="keywordflow">return</span> <a class="code hl_function" href="namespacellzk.html#a05052a07a51462ae0c007230c4999f73">hash_value</a>(r.getAttribute());</div>
 <div class="line"><a id="l00141" name="l00141"></a><span class="lineno">  141</span>    }</div>
 <div class="line"><a id="l00142" name="l00142"></a><span class="lineno">  142</span>    <span class="keywordflow">return</span> <a class="code hl_function" href="namespacellzk.html#a408de359c0c6b0221c7f2b42b130ad76">llzk::hashDynamicAPInt</a>(r.getConst());</div>
 <div class="line"><a id="l00143" name="l00143"></a><span class="lineno">  143</span>  }</div>
@@ -645,58 +645,44 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('LLZKRedundantR
 <div class="line"><a id="l00602" name="l00602"></a><span class="lineno">  602</span>KnownState intersect(<span class="keyword">const</span> KnownState &amp;lhs, <span class="keyword">const</span> KnownState &amp;rhs) {</div>
 <div class="line"><a id="l00603" name="l00603"></a><span class="lineno">  603</span>  <span class="keywordflow">return</span> {</div>
 <div class="line"><a id="l00604" name="l00604"></a><span class="lineno">  604</span>      intersectValueMap(lhs.values, rhs.values), intersectGlobals(lhs.globals, rhs.globals),</div>
-<div class="foldopen" id="foldopen00605" data-start="{" data-end="};">
-<div class="line"><a id="l00605" name="l00605"></a><span class="lineno"><a class="line" href="classllzk_1_1impl_1_1RedundantReadAndWriteEliminationPassBase.html">  605</a></span>      intersectValueLookup(lhs.ram, rhs.ram), intersectValueLookup(lhs.ramExact, rhs.ramExact)</div>
+<div class="line"><a id="l00605" name="l00605"></a><span class="lineno">  605</span>      intersectValueLookup(lhs.ram, rhs.ram), intersectValueLookup(lhs.ramExact, rhs.ramExact)</div>
 <div class="line"><a id="l00606" name="l00606"></a><span class="lineno">  606</span>  };</div>
-<div class="line"><a id="l00607" name="l00607"></a><span class="lineno"><a class="line" href="classllzk_1_1impl_1_1RedundantReadAndWriteEliminationPassBase.html#a6cfd583eb6aa0a69c242d013547fdaaf">  607</a></span>}</div>
+<div class="line"><a id="l00607" name="l00607"></a><span class="lineno">  607</span>}</div>
 <div class="line"><a id="l00608" name="l00608"></a><span class="lineno">  608</span></div>
-<div class="line"><a id="l00611" name="l00611"></a><span class="lineno"><a class="line" href="classllzk_1_1impl_1_1RedundantReadAndWriteEliminationPassBase.html#ab42be819b184ab75d7ec8280a9236017">  611</a></span>ValueMap cloneValueMap(<span class="keyword">const</span> ValueMap &amp;orig) {</div>
-<div class="line"><a id="l00612" name="l00612"></a><span class="lineno"><a class="line" href="classllzk_1_1impl_1_1RedundantReadAndWriteEliminationPassBase.html#a5812a639ea5fa8034f49e56001a3a366">  612</a></span>  ValueMap res;</div>
-<div class="line"><a id="l00613" name="l00613"></a><span class="lineno"><a class="line" href="classllzk_1_1impl_1_1RedundantReadAndWriteEliminationPassBase.html#ac897eab7794517d41579feec2bb9325c">  613</a></span>  <span class="keywordflow">for</span> (<span class="keyword">const</span> <span class="keyword">auto</span> &amp;[<span class="keywordtype">id</span>, tree] : orig) {</div>
-<div class="line"><a id="l00614" name="l00614"></a><span class="lineno"><a class="line" href="classllzk_1_1impl_1_1RedundantReadAndWriteEliminationPassBase.html#afae66c7a90669e7252b56dc0825359c1">  614</a></span>    res[id] = tree-&gt;clone();</div>
+<div class="line"><a id="l00611" name="l00611"></a><span class="lineno">  611</span>ValueMap cloneValueMap(<span class="keyword">const</span> ValueMap &amp;orig) {</div>
+<div class="line"><a id="l00612" name="l00612"></a><span class="lineno">  612</span>  ValueMap res;</div>
+<div class="line"><a id="l00613" name="l00613"></a><span class="lineno">  613</span>  <span class="keywordflow">for</span> (<span class="keyword">const</span> <span class="keyword">auto</span> &amp;[<span class="keywordtype">id</span>, tree] : orig) {</div>
+<div class="line"><a id="l00614" name="l00614"></a><span class="lineno">  614</span>    res[id] = tree-&gt;clone();</div>
 <div class="line"><a id="l00615" name="l00615"></a><span class="lineno">  615</span>  }</div>
 <div class="line"><a id="l00616" name="l00616"></a><span class="lineno">  616</span>  <span class="keywordflow">return</span> res;</div>
-<div class="foldopen" id="foldopen00617" data-start="{" data-end="}">
-<div class="line"><a id="l00617" name="l00617"></a><span class="lineno"><a class="line" href="classllzk_1_1impl_1_1RedundantReadAndWriteEliminationPassBase.html#af7888b2de6e01eb395822e1650f5dc05">  617</a></span>}</div>
+<div class="line"><a id="l00617" name="l00617"></a><span class="lineno">  617</span>}</div>
 <div class="line"><a id="l00618" name="l00618"></a><span class="lineno">  618</span> </div>
 <div class="line"><a id="l00619" name="l00619"></a><span class="lineno">  619</span>GlobalStateMap cloneGlobalStateMap(<span class="keyword">const</span> GlobalStateMap &amp;orig) {</div>
-</div>
-<div class="line"><a id="l00620" name="l00620"></a><span class="lineno"><a class="line" href="classllzk_1_1impl_1_1RedundantReadAndWriteEliminationPassBase.html#a407060e30dfa9022915543bbe415adea">  620</a></span>  GlobalStateMap res;</div>
+<div class="line"><a id="l00620" name="l00620"></a><span class="lineno">  620</span>  GlobalStateMap res;</div>
 <div class="line"><a id="l00621" name="l00621"></a><span class="lineno">  621</span>  <span class="keywordflow">for</span> (<span class="keyword">const</span> <span class="keyword">auto</span> &amp;[name, <a class="code hl_namespace" href="namespacellzk_1_1global.html">global</a>] : orig) {</div>
-<div class="line"><a id="l00622" name="l00622"></a><span class="lineno"><a class="line" href="classllzk_1_1impl_1_1RedundantReadAndWriteEliminationPassBase.html#a0065cbd894233a9ea9587be816352f83">  622</a></span>    res[name].scalar = <a class="code hl_namespace" href="namespacellzk_1_1global.html">global</a>.scalar;</div>
+<div class="line"><a id="l00622" name="l00622"></a><span class="lineno">  622</span>    res[name].scalar = <a class="code hl_namespace" href="namespacellzk_1_1global.html">global</a>.scalar;</div>
 <div class="line"><a id="l00623" name="l00623"></a><span class="lineno">  623</span>    <span class="keywordflow">if</span> (<a class="code hl_namespace" href="namespacellzk_1_1global.html">global</a>.aggregate) {</div>
 <div class="line"><a id="l00624" name="l00624"></a><span class="lineno">  624</span>      res[name].aggregate = <a class="code hl_namespace" href="namespacellzk_1_1global.html">global</a>.aggregate-&gt;clone();</div>
-<div class="foldopen" id="foldopen00625" data-start="{" data-end="}">
-<div class="line"><a id="l00625" name="l00625"></a><span class="lineno"><a class="line" href="classllzk_1_1impl_1_1RedundantReadAndWriteEliminationPassBase.html#a31c04e74d187fd85ac1366b823288950">  625</a></span>    }</div>
+<div class="line"><a id="l00625" name="l00625"></a><span class="lineno">  625</span>    }</div>
 <div class="line"><a id="l00626" name="l00626"></a><span class="lineno">  626</span>  }</div>
 <div class="line"><a id="l00627" name="l00627"></a><span class="lineno">  627</span>  <span class="keywordflow">return</span> res;</div>
-</div>
-<div class="line"><a id="l00628" name="l00628"></a><span class="lineno"><a class="line" href="classllzk_1_1impl_1_1RedundantReadAndWriteEliminationPassBase.html#a6a8979cb9239ba8edf54d128987f2e48">  628</a></span>}</div>
+<div class="line"><a id="l00628" name="l00628"></a><span class="lineno">  628</span>}</div>
 <div class="line"><a id="l00629" name="l00629"></a><span class="lineno">  629</span></div>
-<div class="foldopen" id="foldopen00631" data-start="{" data-end="}">
-<div class="line"><a id="l00631" name="l00631"></a><span class="lineno"><a class="line" href="classllzk_1_1impl_1_1RedundantReadAndWriteEliminationPassBase.html#a9134dc85ee4da34068b0c76993a6b364">  631</a></span><span class="comment">/// not mutate the incoming state.</span></div>
 <div class="line"><a id="l00632" name="l00632"></a><span class="lineno">  632</span>KnownState cloneKnownState(<span class="keyword">const</span> KnownState &amp;orig) {</div>
 <div class="line"><a id="l00633" name="l00633"></a><span class="lineno">  633</span>  <span class="keywordflow">return</span> {cloneValueMap(orig.values), cloneGlobalStateMap(orig.globals), orig.ram, orig.ramExact};</div>
-</div>
 <div class="line"><a id="l00634" name="l00634"></a><span class="lineno">  634</span>}</div>
 <div class="line"><a id="l00635" name="l00635"></a><span class="lineno">  635</span> </div>
-<div class="foldopen" id="foldopen00636" data-start="{" data-end="}">
-<div class="line"><a id="l00636" name="l00636"></a><span class="lineno"><a class="line" href="classllzk_1_1impl_1_1RedundantReadAndWriteEliminationPassBase.html#a2249e8647e952b18909c5638c2aba484">  636</a></span><span class="keyword">class </span>PassImpl : <span class="keyword">public</span> <a class="code hl_class" href="classllzk_1_1impl_1_1RedundantReadAndWriteEliminationPassBase.html">llzk::impl::RedundantReadAndWriteEliminationPassBase</a>&lt;PassImpl&gt; {</div>
-<div class="line"><a id="l00637" name="l00637"></a><span class="lineno">  637</span>  <span class="keyword">using </span><a class="code hl_typedef" href="classllzk_1_1impl_1_1RedundantReadAndWriteEliminationPassBase.html#a6cfd583eb6aa0a69c242d013547fdaaf">Base</a> = <a class="code hl_function" href="classllzk_1_1impl_1_1RedundantReadAndWriteEliminationPassBase.html#a3f636cd93dd538aa99029a5fdca0eb6d">RedundantReadAndWriteEliminationPassBase&lt;PassImpl&gt;</a>;</div>
-<div class="line"><a id="l00638" name="l00638"></a><span class="lineno">  638</span>  <span class="keyword">using </span><a class="code hl_typedef" href="classllzk_1_1impl_1_1RedundantReadAndWriteEliminationPassBase.html#a6cfd583eb6aa0a69c242d013547fdaaf">Base::Base</a>;</div>
-</div>
+<div class="line"><a id="l00636" name="l00636"></a><span class="lineno">  636</span><span class="keyword">class </span>PassImpl : <span class="keyword">public</span> <a class="code hl_class" href="classllzk_1_1impl_1_1RedundantReadAndWriteEliminationPassBase.html">llzk::impl::RedundantReadAndWriteEliminationPassBase</a>&lt;PassImpl&gt; {</div>
+<div class="line"><a id="l00637" name="l00637"></a><span class="lineno">  637</span>  <span class="keyword">using </span>Base = RedundantReadAndWriteEliminationPassBase&lt;PassImpl&gt;;</div>
+<div class="line"><a id="l00638" name="l00638"></a><span class="lineno">  638</span>  <span class="keyword">using </span>Base::Base;</div>
 <div class="line"><a id="l00639" name="l00639"></a><span class="lineno">  639</span></div>
-<div class="foldopen" id="foldopen00641" data-start="{" data-end="}">
-<div class="line"><a id="l00641" name="l00641"></a><span class="lineno"><a class="line" href="classllzk_1_1impl_1_1RedundantReadAndWriteEliminationPassBase.html#a0eded59070e39c55a0b743478622ad7d">  641</a></span><span class="comment">  /// the current function. Such values cannot be safely merged with a</span></div>
-<div class="line"><a id="l00642" name="l00642"></a><span class="lineno">  642</span><span class="comment">  /// distinct aggregate copy, even when their source access is unchanged.</span></div>
 <div class="line"><a id="l00643" name="l00643"></a><span class="lineno">  643</span>  DenseSet&lt;Value&gt; aggregateWriteTargets;</div>
 <div class="line"><a id="l00644" name="l00644"></a><span class="lineno">  644</span></div>
 <div class="line"><a id="l00650" name="l00650"></a><span class="lineno">  650</span>  <span class="keywordtype">void</span> runOnOperation()<span class="keyword"> override </span>{</div>
-<div class="line"><a id="l00651" name="l00651"></a><span class="lineno">  651</span>    getOperation().walk([<span class="keyword">this</span>](<a class="code hl_class" href="classllzk_1_1function_1_1FuncDefOp.html">FuncDefOp</a> fn) { runOnFunc(fn); });</div>
+<div class="line"><a id="l00651" name="l00651"></a><span class="lineno">  651</span>    getOperation().walk([<span class="keyword">this</span>](FuncDefOp fn) { runOnFunc(fn); });</div>
 <div class="line"><a id="l00652" name="l00652"></a><span class="lineno">  652</span>  }</div>
 <div class="line"><a id="l00653" name="l00653"></a><span class="lineno">  653</span></div>
-</div>
-<div class="line"><a id="l00656" name="l00656"></a><span class="lineno">  656</span>  <span class="keywordtype">void</span> runOnFunc(<a class="code hl_class" href="classllzk_1_1function_1_1FuncDefOp.html">FuncDefOp</a> fn) {</div>
+<div class="line"><a id="l00656" name="l00656"></a><span class="lineno">  656</span>  <span class="keywordtype">void</span> runOnFunc(FuncDefOp fn) {</div>
 <div class="line"><a id="l00657" name="l00657"></a><span class="lineno">  657</span>    <span class="comment">// Nothing to do for body-less functions.</span></div>
 <div class="line"><a id="l00658" name="l00658"></a><span class="lineno">  658</span>    <span class="keywordflow">if</span> (fn.<a class="code hl_function" href="classllzk_1_1function_1_1FuncDefOp.html#adf116ecb31969911123cbd50b112cfcc">getCallableRegion</a>() == <span class="keyword">nullptr</span>) {</div>
 <div class="line"><a id="l00659" name="l00659"></a><span class="lineno">  659</span>      <span class="keywordflow">return</span>;</div>
@@ -705,20 +691,15 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('LLZKRedundantR
 <div class="line"><a id="l00662" name="l00662"></a><span class="lineno">  662</span>    LLVM_DEBUG(llvm::dbgs() &lt;&lt; <span class="stringliteral">&quot;Running on &quot;</span> &lt;&lt; fn.getName() &lt;&lt; <span class="charliteral">&#39;\n&#39;</span>);</div>
 <div class="line"><a id="l00663" name="l00663"></a><span class="lineno">  663</span> </div>
 <div class="line"><a id="l00664" name="l00664"></a><span class="lineno">  664</span>    aggregateWriteTargets.clear();</div>
-<div class="foldopen" id="foldopen00665" data-start="{" data-end="}">
-<div class="line"><a id="l00665" name="l00665"></a><span class="lineno"><a class="line" href="classllzk_1_1impl_1_1RedundantReadAndWriteEliminationPassBase.html#aa24244c5b2c7eee981cc7efcd51fbe6b">  665</a></span>    <span class="keyword">auto</span> recordAggregateWriteTarget = [<span class="keyword">this</span>](Value target) {</div>
+<div class="line"><a id="l00665" name="l00665"></a><span class="lineno">  665</span>    <span class="keyword">auto</span> recordAggregateWriteTarget = [<span class="keyword">this</span>](Value target) {</div>
 <div class="line"><a id="l00666" name="l00666"></a><span class="lineno">  666</span>      <span class="keywordflow">if</span> (requiresAggregateSnapshot(target.getType())) {</div>
 <div class="line"><a id="l00667" name="l00667"></a><span class="lineno">  667</span>        aggregateWriteTargets.insert(getAggregateAliasRoot(target));</div>
-</div>
 <div class="line"><a id="l00668" name="l00668"></a><span class="lineno">  668</span>      }</div>
-</div>
 <div class="line"><a id="l00669" name="l00669"></a><span class="lineno">  669</span>    };</div>
 <div class="line"><a id="l00670" name="l00670"></a><span class="lineno">  670</span>    fn.walk([&amp;](Operation *op) {</div>
-<div class="foldopen" id="foldopen00671" data-start="{" data-end="}">
-<div class="line"><a id="l00671" name="l00671"></a><span class="lineno"><a class="line" href="namespacellzk.html#af73faea85b5225f29d750ce00d34cc76">  671</a></span>      <span class="keywordtype">bool</span> knownAggregateWrite = <span class="keyword">false</span>;</div>
+<div class="line"><a id="l00671" name="l00671"></a><span class="lineno">  671</span>      <span class="keywordtype">bool</span> knownAggregateWrite = <span class="keyword">false</span>;</div>
 <div class="line"><a id="l00672" name="l00672"></a><span class="lineno">  672</span>      <span class="keywordflow">if</span> (<span class="keyword">auto</span> memberWrite = dyn_cast&lt;MemberWriteOp&gt;(op)) {</div>
 <div class="line"><a id="l00673" name="l00673"></a><span class="lineno">  673</span>        recordAggregateWriteTarget(memberWrite.getComponent());</div>
-</div>
 <div class="line"><a id="l00674" name="l00674"></a><span class="lineno">  674</span>        knownAggregateWrite = <span class="keyword">true</span>;</div>
 <div class="line"><a id="l00675" name="l00675"></a><span class="lineno">  675</span>      } <span class="keywordflow">else</span> <span class="keywordflow">if</span> (</div>
 <div class="line"><a id="l00676" name="l00676"></a><span class="lineno">  676</span>          <span class="keyword">auto</span> arrayAccess = llvm::dyn_cast&lt;ArrayAccessOpInterface&gt;(op);</div>
@@ -738,43 +719,53 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('LLZKRedundantR
 <div class="line"><a id="l00690" name="l00690"></a><span class="lineno">  690</span>        <span class="comment">// as a write target prevents a later RAUW from merging two copies.</span></div>
 <div class="line"><a id="l00691" name="l00691"></a><span class="lineno">  691</span>        <span class="keywordflow">for</span> (Value operand : op-&gt;getOperands()) {</div>
 <div class="line"><a id="l00692" name="l00692"></a><span class="lineno">  692</span>          recordAggregateWriteTarget(operand);</div>
-<div class="line"><a id="l00693" name="l00693"></a><span class="lineno">  693</span>        }</div>
+<div class="foldopen" id="foldopen00693" data-start="{" data-end="};">
+<div class="line"><a id="l00693" name="l00693"></a><span class="lineno"><a class="line" href="classllzk_1_1impl_1_1RedundantReadAndWriteEliminationPassBase.html">  693</a></span>        }</div>
 <div class="line"><a id="l00694" name="l00694"></a><span class="lineno">  694</span>      }</div>
-<div class="line"><a id="l00695" name="l00695"></a><span class="lineno">  695</span>    });</div>
+<div class="line"><a id="l00695" name="l00695"></a><span class="lineno"><a class="line" href="classllzk_1_1impl_1_1RedundantReadAndWriteEliminationPassBase.html#a6cfd583eb6aa0a69c242d013547fdaaf">  695</a></span>    });</div>
 <div class="line"><a id="l00696" name="l00696"></a><span class="lineno">  696</span> </div>
-<div class="line"><a id="l00697" name="l00697"></a><span class="lineno">  697</span>    <span class="comment">// Maps redundant value -&gt; necessary value.</span></div>
-<div class="line"><a id="l00698" name="l00698"></a><span class="lineno">  698</span>    DenseMap&lt;Value, Value&gt; replacementMap;</div>
-<div class="line"><a id="l00699" name="l00699"></a><span class="lineno">  699</span>    <span class="comment">// All values created by a new_* operation or from a read*/extract* operation.</span></div>
-<div class="line"><a id="l00700" name="l00700"></a><span class="lineno">  700</span>    SmallVector&lt;Value&gt; readVals;</div>
-<div class="line"><a id="l00701" name="l00701"></a><span class="lineno">  701</span>    <span class="comment">// All writes that are either (1) overwritten by subsequent writes or (2)</span></div>
-<div class="line"><a id="l00702" name="l00702"></a><span class="lineno">  702</span>    <span class="comment">// write a value that is already written.</span></div>
+<div class="line"><a id="l00697" name="l00697"></a><span class="lineno"><a class="line" href="classllzk_1_1impl_1_1RedundantReadAndWriteEliminationPassBase.html#a3f636cd93dd538aa99029a5fdca0eb6d">  697</a></span>    <span class="comment">// Maps redundant value -&gt; necessary value.</span></div>
+<div class="line"><a id="l00698" name="l00698"></a><span class="lineno"><a class="line" href="classllzk_1_1impl_1_1RedundantReadAndWriteEliminationPassBase.html#a9183f3a7a29f033b5b61ec193df1eae4">  698</a></span>    DenseMap&lt;Value, Value&gt; replacementMap;</div>
+<div class="line"><a id="l00699" name="l00699"></a><span class="lineno"><a class="line" href="classllzk_1_1impl_1_1RedundantReadAndWriteEliminationPassBase.html#ab42be819b184ab75d7ec8280a9236017">  699</a></span>    <span class="comment">// All values created by a new_* operation or from a read*/extract* operation.</span></div>
+<div class="line"><a id="l00700" name="l00700"></a><span class="lineno"><a class="line" href="classllzk_1_1impl_1_1RedundantReadAndWriteEliminationPassBase.html#a5812a639ea5fa8034f49e56001a3a366">  700</a></span>    SmallVector&lt;Value&gt; readVals;</div>
+<div class="line"><a id="l00701" name="l00701"></a><span class="lineno"><a class="line" href="classllzk_1_1impl_1_1RedundantReadAndWriteEliminationPassBase.html#ac897eab7794517d41579feec2bb9325c">  701</a></span>    <span class="comment">// All writes that are either (1) overwritten by subsequent writes or (2)</span></div>
+<div class="line"><a id="l00702" name="l00702"></a><span class="lineno"><a class="line" href="classllzk_1_1impl_1_1RedundantReadAndWriteEliminationPassBase.html#afae66c7a90669e7252b56dc0825359c1">  702</a></span>    <span class="comment">// write a value that is already written.</span></div>
 <div class="line"><a id="l00703" name="l00703"></a><span class="lineno">  703</span>    SmallVector&lt;Operation *&gt; redundantWrites;</div>
 <div class="line"><a id="l00704" name="l00704"></a><span class="lineno">  704</span> </div>
-<div class="line"><a id="l00705" name="l00705"></a><span class="lineno">  705</span>    KnownState initState;</div>
+<div class="foldopen" id="foldopen00705" data-start="{" data-end="}">
+<div class="line"><a id="l00705" name="l00705"></a><span class="lineno"><a class="line" href="classllzk_1_1impl_1_1RedundantReadAndWriteEliminationPassBase.html#af7888b2de6e01eb395822e1650f5dc05">  705</a></span>    KnownState initState;</div>
 <div class="line"><a id="l00706" name="l00706"></a><span class="lineno">  706</span>    <span class="comment">// Initialize the state to the function arguments.</span></div>
 <div class="line"><a id="l00707" name="l00707"></a><span class="lineno">  707</span>    <span class="keywordflow">for</span> (<span class="keyword">auto</span> arg : fn.getArguments()) {</div>
-<div class="line"><a id="l00708" name="l00708"></a><span class="lineno">  708</span>      initState.values[getAggregateAliasRoot(arg)] = ReferenceNode::create(arg, arg);</div>
+</div>
+<div class="line"><a id="l00708" name="l00708"></a><span class="lineno"><a class="line" href="classllzk_1_1impl_1_1RedundantReadAndWriteEliminationPassBase.html#a407060e30dfa9022915543bbe415adea">  708</a></span>      initState.values[getAggregateAliasRoot(arg)] = ReferenceNode::create(arg, arg);</div>
 <div class="line"><a id="l00709" name="l00709"></a><span class="lineno">  709</span>    }</div>
-<div class="line"><a id="l00710" name="l00710"></a><span class="lineno">  710</span>    <span class="comment">// Functions only have a single region</span></div>
+<div class="line"><a id="l00710" name="l00710"></a><span class="lineno"><a class="line" href="classllzk_1_1impl_1_1RedundantReadAndWriteEliminationPassBase.html#a0065cbd894233a9ea9587be816352f83">  710</a></span>    <span class="comment">// Functions only have a single region</span></div>
 <div class="line"><a id="l00711" name="l00711"></a><span class="lineno">  711</span>    (void)runOnRegion(</div>
 <div class="line"><a id="l00712" name="l00712"></a><span class="lineno">  712</span>        *fn.<a class="code hl_function" href="classllzk_1_1function_1_1FuncDefOp.html#adf116ecb31969911123cbd50b112cfcc">getCallableRegion</a>(), std::move(initState), replacementMap, readVals, redundantWrites</div>
-<div class="line"><a id="l00713" name="l00713"></a><span class="lineno">  713</span>    );</div>
+<div class="foldopen" id="foldopen00713" data-start="{" data-end="}">
+<div class="line"><a id="l00713" name="l00713"></a><span class="lineno"><a class="line" href="classllzk_1_1impl_1_1RedundantReadAndWriteEliminationPassBase.html#a31c04e74d187fd85ac1366b823288950">  713</a></span>    );</div>
 <div class="line"><a id="l00714" name="l00714"></a><span class="lineno">  714</span> </div>
 <div class="line"><a id="l00715" name="l00715"></a><span class="lineno">  715</span>    <span class="comment">// Now that we have accumulated all necessary state, we perform the optimizations:</span></div>
-<div class="line"><a id="l00716" name="l00716"></a><span class="lineno">  716</span>    <span class="comment">// - Replace all redundant values.</span></div>
+</div>
+<div class="line"><a id="l00716" name="l00716"></a><span class="lineno"><a class="line" href="classllzk_1_1impl_1_1RedundantReadAndWriteEliminationPassBase.html#a6a8979cb9239ba8edf54d128987f2e48">  716</a></span>    <span class="comment">// - Replace all redundant values.</span></div>
 <div class="line"><a id="l00717" name="l00717"></a><span class="lineno">  717</span>    <span class="keywordflow">for</span> (<span class="keyword">auto</span> &amp;[orig, replace] : replacementMap) {</div>
 <div class="line"><a id="l00718" name="l00718"></a><span class="lineno">  718</span>      LLVM_DEBUG(llvm::dbgs() &lt;&lt; <span class="stringliteral">&quot;replacing &quot;</span> &lt;&lt; orig &lt;&lt; <span class="stringliteral">&quot; with &quot;</span> &lt;&lt; replace &lt;&lt; <span class="charliteral">&#39;\n&#39;</span>);</div>
-<div class="line"><a id="l00719" name="l00719"></a><span class="lineno">  719</span>      orig.replaceAllUsesWith(replace);</div>
+<div class="foldopen" id="foldopen00719" data-start="{" data-end="}">
+<div class="line"><a id="l00719" name="l00719"></a><span class="lineno"><a class="line" href="classllzk_1_1impl_1_1RedundantReadAndWriteEliminationPassBase.html#a9134dc85ee4da34068b0c76993a6b364">  719</a></span>      orig.replaceAllUsesWith(replace);</div>
 <div class="line"><a id="l00720" name="l00720"></a><span class="lineno">  720</span>      <span class="comment">// We save the deletion to the readVals loop to prevent double-free.</span></div>
 <div class="line"><a id="l00721" name="l00721"></a><span class="lineno">  721</span>    }</div>
+</div>
 <div class="line"><a id="l00722" name="l00722"></a><span class="lineno">  722</span>    <span class="comment">// -Remove redundant writes now that it is safe to do so.</span></div>
 <div class="line"><a id="l00723" name="l00723"></a><span class="lineno">  723</span>    <span class="keywordflow">for</span> (<span class="keyword">auto</span> *writeOp : redundantWrites) {</div>
-<div class="line"><a id="l00724" name="l00724"></a><span class="lineno">  724</span>      LLVM_DEBUG(llvm::dbgs() &lt;&lt; <span class="stringliteral">&quot;erase write: &quot;</span> &lt;&lt; *writeOp &lt;&lt; <span class="charliteral">&#39;\n&#39;</span>);</div>
+<div class="foldopen" id="foldopen00724" data-start="{" data-end="}">
+<div class="line"><a id="l00724" name="l00724"></a><span class="lineno"><a class="line" href="classllzk_1_1impl_1_1RedundantReadAndWriteEliminationPassBase.html#a2249e8647e952b18909c5638c2aba484">  724</a></span>      LLVM_DEBUG(llvm::dbgs() &lt;&lt; <span class="stringliteral">&quot;erase write: &quot;</span> &lt;&lt; *writeOp &lt;&lt; <span class="charliteral">&#39;\n&#39;</span>);</div>
 <div class="line"><a id="l00725" name="l00725"></a><span class="lineno">  725</span>      writeOp-&gt;erase();</div>
 <div class="line"><a id="l00726" name="l00726"></a><span class="lineno">  726</span>    }</div>
+</div>
 <div class="line"><a id="l00727" name="l00727"></a><span class="lineno">  727</span>    <span class="comment">// - Now we do a pass over read values to see if any are now unused.</span></div>
 <div class="line"><a id="l00728" name="l00728"></a><span class="lineno">  728</span>    <span class="comment">// We do this in reverse order to free up early reads if their users would</span></div>
-<div class="line"><a id="l00729" name="l00729"></a><span class="lineno">  729</span>    <span class="comment">// be removed.</span></div>
+<div class="foldopen" id="foldopen00729" data-start="{" data-end="}">
+<div class="line"><a id="l00729" name="l00729"></a><span class="lineno"><a class="line" href="classllzk_1_1impl_1_1RedundantReadAndWriteEliminationPassBase.html#a0eded59070e39c55a0b743478622ad7d">  729</a></span>    <span class="comment">// be removed.</span></div>
 <div class="line"><a id="l00730" name="l00730"></a><span class="lineno">  730</span>    <span class="keywordflow">for</span> (<span class="keyword">auto</span> it = readVals.rbegin(); it != readVals.rend(); it++) {</div>
 <div class="line"><a id="l00731" name="l00731"></a><span class="lineno">  731</span>      Value readVal = *it;</div>
 <div class="line"><a id="l00732" name="l00732"></a><span class="lineno">  732</span>      <span class="keywordflow">if</span> (readVal.use_empty()) {</div>
@@ -789,6 +780,7 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('LLZKRedundantR
 <div class="line"><a id="l00741" name="l00741"></a><span class="lineno">  741</span>      SmallVector&lt;Value&gt; &amp;readVals, SmallVector&lt;Operation *&gt; &amp;redundantWrites</div>
 <div class="line"><a id="l00742" name="l00742"></a><span class="lineno">  742</span>  ) {</div>
 <div class="line"><a id="l00743" name="l00743"></a><span class="lineno">  743</span>    <span class="comment">// maps block -&gt; state at the end of the block</span></div>
+</div>
 <div class="line"><a id="l00744" name="l00744"></a><span class="lineno">  744</span>    DenseMap&lt;Block *, KnownState&gt; endStates;</div>
 <div class="line"><a id="l00745" name="l00745"></a><span class="lineno">  745</span>    <span class="comment">// The first block has no predecessors, so nullptr contains the init state</span></div>
 <div class="line"><a id="l00746" name="l00746"></a><span class="lineno">  746</span>    endStates[<span class="keyword">nullptr</span>] = initState;</div>
@@ -798,15 +790,20 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('LLZKRedundantR
 <div class="line"><a id="l00750" name="l00750"></a><span class="lineno">  750</span>      <span class="keywordflow">return</span> cloneKnownState(it-&gt;second);</div>
 <div class="line"><a id="l00751" name="l00751"></a><span class="lineno">  751</span>    };</div>
 <div class="line"><a id="l00752" name="l00752"></a><span class="lineno">  752</span>    <span class="keyword">auto</span> hasBlockState = [&amp;endStates](Block *blockPtr) { <span class="keywordflow">return</span> endStates.contains(blockPtr); };</div>
-<div class="line"><a id="l00753" name="l00753"></a><span class="lineno">  753</span>    std::deque&lt;Block *&gt; frontier;</div>
+<div class="foldopen" id="foldopen00753" data-start="{" data-end="}">
+<div class="line"><a id="l00753" name="l00753"></a><span class="lineno"><a class="line" href="classllzk_1_1impl_1_1RedundantReadAndWriteEliminationPassBase.html#aa24244c5b2c7eee981cc7efcd51fbe6b">  753</a></span>    std::deque&lt;Block *&gt; frontier;</div>
 <div class="line"><a id="l00754" name="l00754"></a><span class="lineno">  754</span>    DenseSet&lt;Block *&gt; queued;</div>
 <div class="line"><a id="l00755" name="l00755"></a><span class="lineno">  755</span>    DenseSet&lt;Block *&gt; processed;</div>
+</div>
 <div class="line"><a id="l00756" name="l00756"></a><span class="lineno">  756</span>    <span class="keyword">auto</span> enqueue = [&amp;](Block *blockPtr) {</div>
+</div>
 <div class="line"><a id="l00757" name="l00757"></a><span class="lineno">  757</span>      <span class="keywordflow">if</span> (!processed.contains(blockPtr) &amp;&amp; queued.insert(blockPtr).second) {</div>
 <div class="line"><a id="l00758" name="l00758"></a><span class="lineno">  758</span>        frontier.push_back(blockPtr);</div>
-<div class="line"><a id="l00759" name="l00759"></a><span class="lineno">  759</span>      }</div>
+<div class="foldopen" id="foldopen00759" data-start="{" data-end="}">
+<div class="line"><a id="l00759" name="l00759"></a><span class="lineno"><a class="line" href="namespacellzk.html#af73faea85b5225f29d750ce00d34cc76">  759</a></span>      }</div>
 <div class="line"><a id="l00760" name="l00760"></a><span class="lineno">  760</span>    };</div>
 <div class="line"><a id="l00761" name="l00761"></a><span class="lineno">  761</span>    enqueue(&amp;r.front());</div>
+</div>
 <div class="line"><a id="l00762" name="l00762"></a><span class="lineno">  762</span> </div>
 <div class="line"><a id="l00763" name="l00763"></a><span class="lineno">  763</span>    SmallVector&lt;KnownState&gt; terminalStates;</div>
 <div class="line"><a id="l00764" name="l00764"></a><span class="lineno">  764</span>    <span class="keywordtype">size_t</span> deferralsWithoutProgress = 0;</div>
@@ -1801,11 +1798,8 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('LLZKRedundantR
 <div class="ttc" id="aStreamHelper_8h_html"><div class="ttname"><a href="StreamHelper_8h.html">StreamHelper.h</a></div></div>
 <div class="ttc" id="aStruct_2IR_2Ops_8h_html"><div class="ttname"><a href="Struct_2IR_2Ops_8h.html">Ops.h</a></div></div>
 <div class="ttc" id="aclassllzk_1_1Interval_html_a52bd7748f087dc64682eb89063510cd8"><div class="ttname"><a href="classllzk_1_1Interval.html#a52bd7748f087dc64682eb89063510cd8">llzk::Interval::print</a></div><div class="ttdeci">void print(llvm::raw_ostream &amp;os) const</div><div class="ttdef"><b>Definition</b> <a href="Intervals_8cpp_source.html#l00790">Intervals.cpp:790</a></div></div>
-<div class="ttc" id="aclassllzk_1_1function_1_1FuncDefOp_html"><div class="ttname"><a href="classllzk_1_1function_1_1FuncDefOp.html">llzk::function::FuncDefOp</a></div><div class="ttdef"><b>Definition</b> <a href="Function_2IR_2Ops_8h_8inc_source.html#l00817">Ops.h.inc:817</a></div></div>
 <div class="ttc" id="aclassllzk_1_1function_1_1FuncDefOp_html_adf116ecb31969911123cbd50b112cfcc"><div class="ttname"><a href="classllzk_1_1function_1_1FuncDefOp.html#adf116ecb31969911123cbd50b112cfcc">llzk::function::FuncDefOp::getCallableRegion</a></div><div class="ttdeci">::mlir::Region * getCallableRegion()</div><div class="ttdoc">Required by FunctionOpInterface.</div><div class="ttdef"><b>Definition</b> <a href="Function_2IR_2Ops_8h_8inc_source.html#l01085">Ops.h.inc:1085</a></div></div>
-<div class="ttc" id="aclassllzk_1_1impl_1_1RedundantReadAndWriteEliminationPassBase_html"><div class="ttname"><a href="classllzk_1_1impl_1_1RedundantReadAndWriteEliminationPassBase.html">llzk::impl::RedundantReadAndWriteEliminationPassBase</a></div><div class="ttdef"><b>Definition</b> <a href="#l00605">LLZKRedundantReadAndWriteEliminationPass.cpp:605</a></div></div>
-<div class="ttc" id="aclassllzk_1_1impl_1_1RedundantReadAndWriteEliminationPassBase_html_a3f636cd93dd538aa99029a5fdca0eb6d"><div class="ttname"><a href="classllzk_1_1impl_1_1RedundantReadAndWriteEliminationPassBase.html#a3f636cd93dd538aa99029a5fdca0eb6d">llzk::impl::RedundantReadAndWriteEliminationPassBase::RedundantReadAndWriteEliminationPassBase</a></div><div class="ttdeci">RedundantReadAndWriteEliminationPassBase()</div><div class="ttdef"><b>Definition</b> <a href="#l00609">LLZKRedundantReadAndWriteEliminationPass.cpp:609</a></div></div>
-<div class="ttc" id="aclassllzk_1_1impl_1_1RedundantReadAndWriteEliminationPassBase_html_a6cfd583eb6aa0a69c242d013547fdaaf"><div class="ttname"><a href="classllzk_1_1impl_1_1RedundantReadAndWriteEliminationPassBase.html#a6cfd583eb6aa0a69c242d013547fdaaf">llzk::impl::RedundantReadAndWriteEliminationPassBase::Base</a></div><div class="ttdeci">RedundantReadAndWriteEliminationPassBase Base</div><div class="ttdef"><b>Definition</b> <a href="#l00607">LLZKRedundantReadAndWriteEliminationPass.cpp:607</a></div></div>
+<div class="ttc" id="aclassllzk_1_1impl_1_1RedundantReadAndWriteEliminationPassBase_html"><div class="ttname"><a href="classllzk_1_1impl_1_1RedundantReadAndWriteEliminationPassBase.html">llzk::impl::RedundantReadAndWriteEliminationPassBase</a></div><div class="ttdef"><b>Definition</b> <a href="#l00693">LLZKRedundantReadAndWriteEliminationPass.cpp:693</a></div></div>
 <div class="ttc" id="anamespacellvm_html"><div class="ttname"><a href="namespacellvm.html">llvm</a></div><div class="ttdef"><b>Definition</b> <a href="SourceRefLattice_8cpp_source.html#l00545">SourceRefLattice.cpp:545</a></div></div>
 <div class="ttc" id="anamespacellzk_1_1array_html"><div class="ttname"><a href="namespacellzk_1_1array.html">llzk::array</a></div><div class="ttdef"><b>Definition</b> <a href="Array_2IR_2Ops_8cpp_source.html#l00043">Ops.cpp:43</a></div></div>
 <div class="ttc" id="anamespacellzk_1_1component_html"><div class="ttname"><a href="namespacellzk_1_1component.html">llzk::component</a></div><div class="ttdef"><b>Definition</b> <a href="Struct_2IR_2Dialect_8cpp_source.html#l00209">Dialect.cpp:209</a></div></div>
@@ -1813,6 +1807,7 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('LLZKRedundantR
 <div class="ttc" id="anamespacellzk_1_1function_html"><div class="ttname"><a href="namespacellzk_1_1function.html">llzk::function</a></div><div class="ttdef"><b>Definition</b> <a href="Function_2IR_2Ops_8cpp_source.html#l00052">Ops.cpp:52</a></div></div>
 <div class="ttc" id="anamespacellzk_1_1global_html"><div class="ttname"><a href="namespacellzk_1_1global.html">llzk::global</a></div><div class="ttdef"><b>Definition</b> <a href="InitializerUtils_8h_source.html#l00016">InitializerUtils.h:16</a></div></div>
 <div class="ttc" id="anamespacellzk_html"><div class="ttname"><a href="namespacellzk.html">llzk</a></div><div class="ttdef"><b>Definition</b> <a href="AnalysisPassEnums_8cpp_source.html#l00019">AnalysisPassEnums.cpp:19</a></div></div>
+<div class="ttc" id="anamespacellzk_html_a05052a07a51462ae0c007230c4999f73"><div class="ttname"><a href="namespacellzk.html#a05052a07a51462ae0c007230c4999f73">llzk::hash_value</a></div><div class="ttdeci">llvm::hash_code hash_value(const ArrayIndex &amp;idx)</div><div class="ttdef"><b>Definition</b> <a href="MemberOverwriteAnalysis_8h_source.html#l00034">MemberOverwriteAnalysis.h:34</a></div></div>
 <div class="ttc" id="anamespacellzk_html_a408de359c0c6b0221c7f2b42b130ad76"><div class="ttname"><a href="namespacellzk.html#a408de359c0c6b0221c7f2b42b130ad76">llzk::hashDynamicAPInt</a></div><div class="ttdeci">hash_code hashDynamicAPInt(const DynamicAPInt &amp;value)</div><div class="ttdef"><b>Definition</b> <a href="DynamicAPIntHelper_8cpp_source.html#l00059">DynamicAPIntHelper.cpp:59</a></div></div>
 <div class="ttc" id="anamespacellzk_html_a43a1a0bc20c43606f2cd2aa67022fdac"><div class="ttname"><a href="namespacellzk.html#a43a1a0bc20c43606f2cd2aa67022fdac">llzk::ensure</a></div><div class="ttdeci">void ensure(bool condition, const llvm::Twine &amp;errMsg)</div><div class="ttdef"><b>Definition</b> <a href="ErrorHelper_8h_source.html#l00162">ErrorHelper.h:162</a></div></div>
 <div class="ttc" id="anamespacellzk_html_a5e4f88183c04d290fa8ffde7bfe4afd6"><div class="ttname"><a href="namespacellzk.html#a5e4f88183c04d290fa8ffde7bfe4afd6">llzk::operator&lt;&lt;</a></div><div class="ttdeci">Interval operator&lt;&lt;(const Interval &amp;lhs, const Interval &amp;rhs)</div><div class="ttdef"><b>Definition</b> <a href="Intervals_8cpp_source.html#l00683">Intervals.cpp:683</a></div></div>

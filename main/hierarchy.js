@@ -1,8 +1,8 @@
 var hierarchy =
 [
     [ "mlir::dataflow::AbstractDenseLattice", null, [
-      [ "llzk::MemberOverwriteLattice", "classllzk_1_1MemberOverwriteLattice.html", null ],
-      [ "llzk::PredecessorLattice", "classllzk_1_1PredecessorLattice.html", null ]
+      [ "llzk::PredecessorLattice", "classllzk_1_1PredecessorLattice.html", null ],
+      [ "llzk::WriteLattice", "classllzk_1_1WriteLattice.html", null ]
     ] ],
     [ "llzk::dataflow::AbstractLatticeValue&lt; Derived, ScalarTy &gt;", "classllzk_1_1dataflow_1_1AbstractLatticeValue.html", null ],
     [ "llzk::dataflow::AbstractLatticeValue&lt; IntervalAnalysisLatticeValue, ExpressionValue &gt;", "classllzk_1_1dataflow_1_1AbstractLatticeValue.html", [
@@ -58,6 +58,7 @@ var hierarchy =
       [ "llzk::polymorphic::ApplyMapOpGenericAdaptor< RangeT >", "classllzk_1_1polymorphic_1_1ApplyMapOpGenericAdaptor.html", null ]
     ] ],
     [ "llzk::array::detail::ArrayAccessOpInterfaceInterfaceTraits", "structllzk_1_1array_1_1detail_1_1ArrayAccessOpInterfaceInterfaceTraits.html", null ],
+    [ "llzk::ArrayIndex", "structllzk_1_1ArrayIndex.html", null ],
     [ "llzk::array::ArrayIndexGen", "classllzk_1_1array_1_1ArrayIndexGen.html", null ],
     [ "llzk::array::detail::ArrayLengthOpGenericAdaptorBase", "classllzk_1_1array_1_1detail_1_1ArrayLengthOpGenericAdaptorBase.html", [
       [ "llzk::array::ArrayLengthOpGenericAdaptor<::llvm::ArrayRef<::mlir::Attribute > >", "classllzk_1_1array_1_1ArrayLengthOpGenericAdaptor.html", null ],
@@ -364,7 +365,7 @@ var hierarchy =
       ] ]
     ] ],
     [ "mlir::dataflow::DenseForwardDataFlowAnalysis", null, [
-      [ "llzk::MemberOverwriteAnalysis", "classllzk_1_1MemberOverwriteAnalysis.html", null ],
+      [ "llzk::MemberWriteAnalysis", "classllzk_1_1MemberWriteAnalysis.html", null ],
       [ "llzk::PredecessorAnalysis", "classllzk_1_1PredecessorAnalysis.html", null ]
     ] ],
     [ "llvm::DenseMapInfo", null, [
@@ -510,7 +511,7 @@ var hierarchy =
     [ "llzk::polymorphic::detail::flattening::FunctionInstantiationCache", "classllzk_1_1polymorphic_1_1detail_1_1flattening_1_1FunctionInstantiationCache.html", null ],
     [ "llzk::witgen::FunctionInterpreter", "classllzk_1_1witgen_1_1FunctionInterpreter.html", null ],
     [ "llzk::FunctionTypeConverter", "classllzk_1_1FunctionTypeConverter.html", null ],
-    [ "llzk::FuzzySet", "classllzk_1_1FuzzySet.html", null ],
+    [ "llzk::FuzzySet&lt; KeyT &gt;", "classllzk_1_1FuzzySet.html", null ],
     [ "Generator", "structGenerator.html", [
       [ "HeaderGenerator", "structHeaderGenerator.html", [
         [ "AttrOrTypeHeaderGenerator", "structAttrOrTypeHeaderGenerator.html", null ],
@@ -854,6 +855,7 @@ var hierarchy =
       [ "llzk::impl::ConstraintDependencyGraphPrinterPassBase< DerivedT >", "classllzk_1_1impl_1_1ConstraintDependencyGraphPrinterPassBase.html", null ],
       [ "llzk::impl::EnforceNoMemberOverwritePassBase< DerivedT >", "classllzk_1_1impl_1_1EnforceNoMemberOverwritePassBase.html", null ],
       [ "llzk::impl::FuseProductControlFlowPassBase< DerivedT >", "classllzk_1_1impl_1_1FuseProductControlFlowPassBase.html", null ],
+      [ "llzk::impl::InferDeterminismAttributePassBase< DerivedT >", "classllzk_1_1impl_1_1InferDeterminismAttributePassBase.html", null ],
       [ "llzk::impl::InlineFreeFunctionsPassBase< DerivedT >", "classllzk_1_1impl_1_1InlineFreeFunctionsPassBase.html", null ],
       [ "llzk::impl::IntervalAnalysisPrinterPassBase< DerivedT >", "classllzk_1_1impl_1_1IntervalAnalysisPrinterPassBase.html", null ],
       [ "llzk::impl::MemberWriteValidatorPassBase< DerivedT >", "classllzk_1_1impl_1_1MemberWriteValidatorPassBase.html", null ],

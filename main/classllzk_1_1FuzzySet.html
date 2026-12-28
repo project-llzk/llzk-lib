@@ -6,7 +6,7 @@
 <meta http-equiv="X-UA-Compatible" content="IE=11"/>
 <meta name="generator" content="Doxygen 1.17.0"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
-<title>LLZK: llzk::FuzzySet Class Reference</title>
+<title>LLZK: llzk::FuzzySet&lt; KeyT &gt; Class Template Reference</title>
 <link href="tabs.css" rel="stylesheet" type="text/css"/>
 <script type="text/javascript" src="jquery.js"></script>
 <script type="text/javascript" src="dynsections.js"></script>
@@ -129,9 +129,8 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('classllzk_1_1F
 <div class="header">
   <div class="summary">
 <a href="#pub-methods">Public Member Functions</a> &#124;
-<a href="#friends">Friends</a> &#124;
 <a href="classllzk_1_1FuzzySet-members.html">List of all members</a>  </div>
-  <div class="headertitle"><div class="title">llzk::FuzzySet Class Reference</div></div>
+  <div class="headertitle"><div class="title">llzk::FuzzySet&lt; KeyT &gt; Class Template Reference</div></div>
 </div><!--header-->
 <div class="contents">
 
@@ -142,41 +141,73 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('classllzk_1_1F
 <table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-pub-methods" class="groupheader"><a id="pub-methods" name="pub-methods"></a>
 Public Member Functions</h2></td></tr>
-<tr class="memitem:a74349cedc570d672d7cbaee17386b928" id="r_a74349cedc570d672d7cbaee17386b928"><td class="memItemLeft">bool&#160;</td><td class="memItemRight"><a class="el" href="#a74349cedc570d672d7cbaee17386b928">contains</a> (llvm::StringRef key) const</td></tr>
-<tr class="memdesc:a74349cedc570d672d7cbaee17386b928"><td class="mdescLeft">&#160;</td><td class="mdescRight"><span class="tt">key \in *this</span> == true (key is definitely present)  <br /></td></tr>
-<tr class="memitem:ae9c0840ba409c43661415e4109ad9ffa" id="r_ae9c0840ba409c43661415e4109ad9ffa"><td class="memItemLeft">bool&#160;</td><td class="memItemRight"><a class="el" href="#ae9c0840ba409c43661415e4109ad9ffa">doesNotContain</a> (llvm::StringRef key) const</td></tr>
-<tr class="memdesc:ae9c0840ba409c43661415e4109ad9ffa"><td class="mdescLeft">&#160;</td><td class="mdescRight"><span class="tt">key \in *this</span> == false (key is definitely not present)  <br /></td></tr>
-<tr class="memitem:afcfc195edf5d66f6003344edd3a3768f" id="r_afcfc195edf5d66f6003344edd3a3768f"><td class="memItemLeft">bool&#160;</td><td class="memItemRight"><a class="el" href="#afcfc195edf5d66f6003344edd3a3768f">insert</a> (llvm::StringRef key)</td></tr>
-<tr class="memdesc:afcfc195edf5d66f6003344edd3a3768f"><td class="mdescLeft">&#160;</td><td class="mdescRight">Mark <span class="tt">key</span> as definitely present.  <br /></td></tr>
-<tr class="memitem:aa0dac4d31bd79e7d2a3dadf012080056" id="r_aa0dac4d31bd79e7d2a3dadf012080056"><td class="memItemLeft">bool&#160;</td><td class="memItemRight"><a class="el" href="#aa0dac4d31bd79e7d2a3dadf012080056">remove</a> (llvm::StringRef key)</td></tr>
-<tr class="memdesc:aa0dac4d31bd79e7d2a3dadf012080056"><td class="mdescLeft">&#160;</td><td class="mdescRight">Mark <span class="tt">key</span> as definitely not present.  <br /></td></tr>
-<tr class="memitem:aab9a9c5f3f4c183698e57056f5cc078b" id="r_aab9a9c5f3f4c183698e57056f5cc078b"><td class="memItemLeft">bool&#160;</td><td class="memItemRight"><a class="el" href="#aab9a9c5f3f4c183698e57056f5cc078b">intersect</a> (const <a class="el" href="classllzk_1_1FuzzySet.html">FuzzySet</a> &amp;other)</td></tr>
-<tr class="memdesc:aab9a9c5f3f4c183698e57056f5cc078b"><td class="mdescLeft">&#160;</td><td class="mdescRight">Perform an intersection in-place.  <br /></td></tr>
-<tr class="memitem:afd6b6a82b0135c4cb2741e160260faa7" id="r_afd6b6a82b0135c4cb2741e160260faa7"><td class="memItemLeft">bool&#160;</td><td class="memItemRight"><a class="el" href="#afd6b6a82b0135c4cb2741e160260faa7">operator==</a> (const <a class="el" href="classllzk_1_1FuzzySet.html">FuzzySet</a> &amp;other) const =default</td></tr>
-</table><table class="memberdecls">
-<tr class="heading"><td colspan="2"><h2 id="header-friends" class="groupheader"><a id="friends" name="friends"></a>
-Friends</h2></td></tr>
-<tr class="memitem:affe5ffa995cfb3db94a8cc95c9f66f01" id="r_affe5ffa995cfb3db94a8cc95c9f66f01"><td class="memItemLeft">llvm::raw_ostream &amp;&#160;</td><td class="memItemRight"><a class="el" href="#affe5ffa995cfb3db94a8cc95c9f66f01">operator&lt;&lt;</a> (llvm::raw_ostream &amp;os, const <a class="el" href="classllzk_1_1FuzzySet.html">FuzzySet</a> &amp;set)</td></tr>
+<tr class="memitem:a2d9949da3df91d9d2b65b96ff13b2bd4" id="r_a2d9949da3df91d9d2b65b96ff13b2bd4"><td class="memItemLeft">&#160;</td><td class="memItemRight"><a class="el" href="#a2d9949da3df91d9d2b65b96ff13b2bd4">FuzzySet</a> ()=default</td></tr>
+<tr class="memitem:a0a01939b7964348140fa42334589e462" id="r_a0a01939b7964348140fa42334589e462"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#a0a01939b7964348140fa42334589e462">setDefault</a> (Present _defaultValue)</td></tr>
+<tr class="memitem:af7594f8a02480398431ac0419681bf0a" id="r_af7594f8a02480398431ac0419681bf0a"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#af7594f8a02480398431ac0419681bf0a">print</a> (llvm::raw_ostream &amp;os) const</td></tr>
+<tr class="memitem:a49908c464836ffea7937d54cfe720f1f" id="r_a49908c464836ffea7937d54cfe720f1f"><td class="memItemLeft">bool&#160;</td><td class="memItemRight"><a class="el" href="#a49908c464836ffea7937d54cfe720f1f">contains</a> (KeyT key) const</td></tr>
+<tr class="memdesc:a49908c464836ffea7937d54cfe720f1f"><td class="mdescLeft">&#160;</td><td class="mdescRight"><span class="tt">key \in *this</span> == true (key is definitely present)  <br /></td></tr>
+<tr class="memitem:a88c5f086bbf938083455987729aad6be" id="r_a88c5f086bbf938083455987729aad6be"><td class="memItemLeft">bool&#160;</td><td class="memItemRight"><a class="el" href="#a88c5f086bbf938083455987729aad6be">doesNotContain</a> (KeyT key) const</td></tr>
+<tr class="memdesc:a88c5f086bbf938083455987729aad6be"><td class="mdescLeft">&#160;</td><td class="mdescRight"><span class="tt">key \in *this</span> == false (key is definitely not present)  <br /></td></tr>
+<tr class="memitem:a7f37398a76b5531a725244b1062c917f" id="r_a7f37398a76b5531a725244b1062c917f"><td class="memItemLeft">bool&#160;</td><td class="memItemRight"><a class="el" href="#a7f37398a76b5531a725244b1062c917f">insert</a> (KeyT key)</td></tr>
+<tr class="memdesc:a7f37398a76b5531a725244b1062c917f"><td class="mdescLeft">&#160;</td><td class="mdescRight">Mark <span class="tt">key</span> as definitely present.  <br /></td></tr>
+<tr class="memitem:ac20687617463e42f1dfbfdae4f15e0b9" id="r_ac20687617463e42f1dfbfdae4f15e0b9"><td class="memItemLeft">bool&#160;</td><td class="memItemRight"><a class="el" href="#ac20687617463e42f1dfbfdae4f15e0b9">remove</a> (KeyT key)</td></tr>
+<tr class="memdesc:ac20687617463e42f1dfbfdae4f15e0b9"><td class="mdescLeft">&#160;</td><td class="mdescRight">Mark <span class="tt">key</span> as definitely not present.  <br /></td></tr>
+<tr class="memitem:a433e020613c60ea6d7af7a91b4c56c1d" id="r_a433e020613c60ea6d7af7a91b4c56c1d"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#a433e020613c60ea6d7af7a91b4c56c1d">forEachPresent</a> (llvm::function_ref&lt; void(const KeyT &amp;)&gt; visit) const</td></tr>
+<tr class="memdesc:a433e020613c60ea6d7af7a91b4c56c1d"><td class="mdescLeft">&#160;</td><td class="mdescRight">Visit explicitly present keys without mutating the set.  <br /></td></tr>
+<tr class="memitem:a0868096e00dc62d5fee29e8201eab9ac" id="r_a0868096e00dc62d5fee29e8201eab9ac"><td class="memItemLeft">bool&#160;</td><td class="memItemRight"><a class="el" href="#a0868096e00dc62d5fee29e8201eab9ac">intersect</a> (const <a class="el" href="#a2d9949da3df91d9d2b65b96ff13b2bd4">FuzzySet</a> &amp;other)</td></tr>
+<tr class="memdesc:a0868096e00dc62d5fee29e8201eab9ac"><td class="mdescLeft">&#160;</td><td class="mdescRight">Perform an intersection in-place.  <br /></td></tr>
+<tr class="memitem:a9b57e8cec8665bea87a5d774d73c9f51" id="r_a9b57e8cec8665bea87a5d774d73c9f51"><td class="memItemLeft">bool&#160;</td><td class="memItemRight"><a class="el" href="#a9b57e8cec8665bea87a5d774d73c9f51">operator==</a> (const <a class="el" href="#a2d9949da3df91d9d2b65b96ff13b2bd4">FuzzySet</a> &amp;other) const =default</td></tr>
 </table>
 <a name="details" id="details"></a><h2 id="header-details" class="groupheader">Detailed Description</h2>
-<div class="textblock"><p>Represents a set where the membership predicate can take three values: true, false, and "unknown". </p>
-<p>This is useful for building a lattice for intersection analysis. Internally, we represent the set as a mapping of elements to "present/not present" Booleans; any element for which this mapping doesn't exist is in the default "don't know" state. </p>
+<div class="textblock"><div class="compoundTemplParams">template&lt;class KeyT&gt;<br />
+class llzk::FuzzySet&lt; KeyT &gt;</div><p>Represents a set where the membership predicate can take three values: true, false, and "unknown". </p>
+<p>This is useful for building a lattice for intersection analysis. Internally, we represent the set as a mapping of struct/member pairs to "present/not present" Booleans; any element for which this mapping doesn't exist is in the default "don't know" state. </p>
 
-<p class="definition">Definition at line <a class="el" href="MemberOverwriteAnalysis_8h_source.html#l00024">24</a> of file <a class="el" href="MemberOverwriteAnalysis_8h_source.html">MemberOverwriteAnalysis.h</a>.</p>
-</div><a name="doc-func-members" id="doc-func-members"></a><h2 id="header-doc-func-members" class="groupheader">Member Function Documentation</h2>
-<a id="a74349cedc570d672d7cbaee17386b928" name="a74349cedc570d672d7cbaee17386b928"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a74349cedc570d672d7cbaee17386b928">&#9670;&#160;</a></span>contains()</h2>
+<p class="definition">Definition at line <a class="el" href="MemberOverwriteAnalysis_8h_source.html#l00056">56</a> of file <a class="el" href="MemberOverwriteAnalysis_8h_source.html">MemberOverwriteAnalysis.h</a>.</p>
+</div><a name="doc-constructors" id="doc-constructors"></a><h2 id="header-doc-constructors" class="groupheader">Constructor &amp; Destructor Documentation</h2>
+<a id="a2d9949da3df91d9d2b65b96ff13b2bd4" name="a2d9949da3df91d9d2b65b96ff13b2bd4"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a2d9949da3df91d9d2b65b96ff13b2bd4">&#9670;&#160;</a></span>FuzzySet()</h2>
 
 <div class="memitem">
 <div class="memproto">
+<div class="memtemplate">
+template&lt;class KeyT&gt; </div>
 <table class="mlabels">
   <tr>
   <td class="mlabels-left">
       <table class="memname">
         <tr>
-          <td class="memname">bool llzk::FuzzySet::contains </td>
+          <td class="memname"><a class="el" href="classllzk_1_1FuzzySet.html">llzk::FuzzySet</a>&lt; KeyT &gt;::FuzzySet </td>
           <td>(</td>
-          <td class="paramtype">llvm::StringRef</td>          <td class="paramname"><span class="paramname"><em>key</em></span></td><td>)</td>
+          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel default">default</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a name="doc-func-members" id="doc-func-members"></a><h2 id="header-doc-func-members" class="groupheader">Member Function Documentation</h2>
+<a id="a49908c464836ffea7937d54cfe720f1f" name="a49908c464836ffea7937d54cfe720f1f"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a49908c464836ffea7937d54cfe720f1f">&#9670;&#160;</a></span>contains()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<div class="memtemplate">
+template&lt;class KeyT&gt; </div>
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool <a class="el" href="classllzk_1_1FuzzySet.html">llzk::FuzzySet</a>&lt; KeyT &gt;::contains </td>
+          <td>(</td>
+          <td class="paramtype">KeyT</td>          <td class="paramname"><span class="paramname"><em>key</em></span></td><td>)</td>
           <td> const</td>
         </tr>
       </table>
@@ -195,23 +226,25 @@ Friends</h2></td></tr>
   </dd>
 </dl>
 
-<p class="definition">Definition at line <a class="el" href="MemberOverwriteAnalysis_8h_source.html#l00043">43</a> of file <a class="el" href="MemberOverwriteAnalysis_8h_source.html">MemberOverwriteAnalysis.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="MemberOverwriteAnalysis_8h_source.html#l00088">88</a> of file <a class="el" href="MemberOverwriteAnalysis_8h_source.html">MemberOverwriteAnalysis.h</a>.</p>
 
 </div>
 </div>
-<a id="ae9c0840ba409c43661415e4109ad9ffa" name="ae9c0840ba409c43661415e4109ad9ffa"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ae9c0840ba409c43661415e4109ad9ffa">&#9670;&#160;</a></span>doesNotContain()</h2>
+<a id="a88c5f086bbf938083455987729aad6be" name="a88c5f086bbf938083455987729aad6be"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a88c5f086bbf938083455987729aad6be">&#9670;&#160;</a></span>doesNotContain()</h2>
 
 <div class="memitem">
 <div class="memproto">
+<div class="memtemplate">
+template&lt;class KeyT&gt; </div>
 <table class="mlabels">
   <tr>
   <td class="mlabels-left">
       <table class="memname">
         <tr>
-          <td class="memname">bool llzk::FuzzySet::doesNotContain </td>
+          <td class="memname">bool <a class="el" href="classllzk_1_1FuzzySet.html">llzk::FuzzySet</a>&lt; KeyT &gt;::doesNotContain </td>
           <td>(</td>
-          <td class="paramtype">llvm::StringRef</td>          <td class="paramname"><span class="paramname"><em>key</em></span></td><td>)</td>
+          <td class="paramtype">KeyT</td>          <td class="paramname"><span class="paramname"><em>key</em></span></td><td>)</td>
           <td> const</td>
         </tr>
       </table>
@@ -230,23 +263,56 @@ Friends</h2></td></tr>
   </dd>
 </dl>
 
-<p class="definition">Definition at line <a class="el" href="MemberOverwriteAnalysis_8h_source.html#l00047">47</a> of file <a class="el" href="MemberOverwriteAnalysis_8h_source.html">MemberOverwriteAnalysis.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="MemberOverwriteAnalysis_8h_source.html#l00092">92</a> of file <a class="el" href="MemberOverwriteAnalysis_8h_source.html">MemberOverwriteAnalysis.h</a>.</p>
 
 </div>
 </div>
-<a id="afcfc195edf5d66f6003344edd3a3768f" name="afcfc195edf5d66f6003344edd3a3768f"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#afcfc195edf5d66f6003344edd3a3768f">&#9670;&#160;</a></span>insert()</h2>
+<a id="a433e020613c60ea6d7af7a91b4c56c1d" name="a433e020613c60ea6d7af7a91b4c56c1d"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a433e020613c60ea6d7af7a91b4c56c1d">&#9670;&#160;</a></span>forEachPresent()</h2>
 
 <div class="memitem">
 <div class="memproto">
+<div class="memtemplate">
+template&lt;class KeyT&gt; </div>
 <table class="mlabels">
   <tr>
   <td class="mlabels-left">
       <table class="memname">
         <tr>
-          <td class="memname">bool llzk::FuzzySet::insert </td>
+          <td class="memname">void <a class="el" href="classllzk_1_1FuzzySet.html">llzk::FuzzySet</a>&lt; KeyT &gt;::forEachPresent </td>
           <td>(</td>
-          <td class="paramtype">llvm::StringRef</td>          <td class="paramname"><span class="paramname"><em>key</em></span></td><td>)</td>
+          <td class="paramtype">llvm::function_ref&lt; void(const KeyT &amp;)&gt;</td>          <td class="paramname"><span class="paramname"><em>visit</em></span></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>Visit explicitly present keys without mutating the set. </p>
+
+<p class="definition">Definition at line <a class="el" href="MemberOverwriteAnalysis_8h_source.html#l00103">103</a> of file <a class="el" href="MemberOverwriteAnalysis_8h_source.html">MemberOverwriteAnalysis.h</a>.</p>
+
+</div>
+</div>
+<a id="a7f37398a76b5531a725244b1062c917f" name="a7f37398a76b5531a725244b1062c917f"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a7f37398a76b5531a725244b1062c917f">&#9670;&#160;</a></span>insert()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<div class="memtemplate">
+template&lt;class KeyT&gt; </div>
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool <a class="el" href="classllzk_1_1FuzzySet.html">llzk::FuzzySet</a>&lt; KeyT &gt;::insert </td>
+          <td>(</td>
+          <td class="paramtype">KeyT</td>          <td class="paramname"><span class="paramname"><em>key</em></span></td><td>)</td>
           <td></td>
         </tr>
       </table>
@@ -265,23 +331,25 @@ Friends</h2></td></tr>
   </dd>
 </dl>
 
-<p class="definition">Definition at line <a class="el" href="MemberOverwriteAnalysis_8h_source.html#l00051">51</a> of file <a class="el" href="MemberOverwriteAnalysis_8h_source.html">MemberOverwriteAnalysis.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="MemberOverwriteAnalysis_8h_source.html#l00096">96</a> of file <a class="el" href="MemberOverwriteAnalysis_8h_source.html">MemberOverwriteAnalysis.h</a>.</p>
 
 </div>
 </div>
-<a id="aab9a9c5f3f4c183698e57056f5cc078b" name="aab9a9c5f3f4c183698e57056f5cc078b"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#aab9a9c5f3f4c183698e57056f5cc078b">&#9670;&#160;</a></span>intersect()</h2>
+<a id="a0868096e00dc62d5fee29e8201eab9ac" name="a0868096e00dc62d5fee29e8201eab9ac"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a0868096e00dc62d5fee29e8201eab9ac">&#9670;&#160;</a></span>intersect()</h2>
 
 <div class="memitem">
 <div class="memproto">
+<div class="memtemplate">
+template&lt;class KeyT&gt; </div>
 <table class="mlabels">
   <tr>
   <td class="mlabels-left">
       <table class="memname">
         <tr>
-          <td class="memname">bool llzk::FuzzySet::intersect </td>
+          <td class="memname">bool <a class="el" href="classllzk_1_1FuzzySet.html">llzk::FuzzySet</a>&lt; KeyT &gt;::intersect </td>
           <td>(</td>
-          <td class="paramtype">const <a class="el" href="classllzk_1_1FuzzySet.html">FuzzySet</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>other</em></span></td><td>)</td>
+          <td class="paramtype">const <a class="el" href="#a2d9949da3df91d9d2b65b96ff13b2bd4">FuzzySet</a>&lt; KeyT &gt; &amp;</td>          <td class="paramname"><span class="paramname"><em>other</em></span></td><td>)</td>
           <td></td>
         </tr>
       </table>
@@ -301,23 +369,25 @@ Friends</h2></td></tr>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd><span class="tt">true</span> if this set was modified, <span class="tt">false</span> otherwise </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="MemberOverwriteAnalysis_8h_source.html#l00061">61</a> of file <a class="el" href="MemberOverwriteAnalysis_8h_source.html">MemberOverwriteAnalysis.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="MemberOverwriteAnalysis_8h_source.html#l00115">115</a> of file <a class="el" href="MemberOverwriteAnalysis_8h_source.html">MemberOverwriteAnalysis.h</a>.</p>
 
 </div>
 </div>
-<a id="afd6b6a82b0135c4cb2741e160260faa7" name="afd6b6a82b0135c4cb2741e160260faa7"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#afd6b6a82b0135c4cb2741e160260faa7">&#9670;&#160;</a></span>operator==()</h2>
+<a id="a9b57e8cec8665bea87a5d774d73c9f51" name="a9b57e8cec8665bea87a5d774d73c9f51"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a9b57e8cec8665bea87a5d774d73c9f51">&#9670;&#160;</a></span>operator==()</h2>
 
 <div class="memitem">
 <div class="memproto">
+<div class="memtemplate">
+template&lt;class KeyT&gt; </div>
 <table class="mlabels">
   <tr>
   <td class="mlabels-left">
       <table class="memname">
         <tr>
-          <td class="memname">bool llzk::FuzzySet::operator== </td>
+          <td class="memname">bool <a class="el" href="classllzk_1_1FuzzySet.html">llzk::FuzzySet</a>&lt; KeyT &gt;::operator== </td>
           <td>(</td>
-          <td class="paramtype">const <a class="el" href="classllzk_1_1FuzzySet.html">FuzzySet</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>other</em></span></td><td>)</td>
+          <td class="paramtype">const <a class="el" href="#a2d9949da3df91d9d2b65b96ff13b2bd4">FuzzySet</a>&lt; KeyT &gt; &amp;</td>          <td class="paramname"><span class="paramname"><em>other</em></span></td><td>)</td>
           <td> const</td>
         </tr>
       </table>
@@ -330,19 +400,50 @@ Friends</h2></td></tr>
 
 </div>
 </div>
-<a id="aa0dac4d31bd79e7d2a3dadf012080056" name="aa0dac4d31bd79e7d2a3dadf012080056"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#aa0dac4d31bd79e7d2a3dadf012080056">&#9670;&#160;</a></span>remove()</h2>
+<a id="af7594f8a02480398431ac0419681bf0a" name="af7594f8a02480398431ac0419681bf0a"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#af7594f8a02480398431ac0419681bf0a">&#9670;&#160;</a></span>print()</h2>
 
 <div class="memitem">
 <div class="memproto">
+<div class="memtemplate">
+template&lt;class KeyT&gt; </div>
 <table class="mlabels">
   <tr>
   <td class="mlabels-left">
       <table class="memname">
         <tr>
-          <td class="memname">bool llzk::FuzzySet::remove </td>
+          <td class="memname">void <a class="el" href="classllzk_1_1FuzzySet.html">llzk::FuzzySet</a>&lt; KeyT &gt;::print </td>
           <td>(</td>
-          <td class="paramtype">llvm::StringRef</td>          <td class="paramname"><span class="paramname"><em>key</em></span></td><td>)</td>
+          <td class="paramtype">llvm::raw_ostream &amp;</td>          <td class="paramname"><span class="paramname"><em>os</em></span></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p class="definition">Definition at line <a class="el" href="MemberOverwriteAnalysis_8h_source.html#l00078">78</a> of file <a class="el" href="MemberOverwriteAnalysis_8h_source.html">MemberOverwriteAnalysis.h</a>.</p>
+
+</div>
+</div>
+<a id="ac20687617463e42f1dfbfdae4f15e0b9" name="ac20687617463e42f1dfbfdae4f15e0b9"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ac20687617463e42f1dfbfdae4f15e0b9">&#9670;&#160;</a></span>remove()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<div class="memtemplate">
+template&lt;class KeyT&gt; </div>
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool <a class="el" href="classllzk_1_1FuzzySet.html">llzk::FuzzySet</a>&lt; KeyT &gt;::remove </td>
+          <td>(</td>
+          <td class="paramtype">KeyT</td>          <td class="paramname"><span class="paramname"><em>key</em></span></td><td>)</td>
           <td></td>
         </tr>
       </table>
@@ -361,39 +462,36 @@ Friends</h2></td></tr>
   </dd>
 </dl>
 
-<p class="definition">Definition at line <a class="el" href="MemberOverwriteAnalysis_8h_source.html#l00055">55</a> of file <a class="el" href="MemberOverwriteAnalysis_8h_source.html">MemberOverwriteAnalysis.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="MemberOverwriteAnalysis_8h_source.html#l00100">100</a> of file <a class="el" href="MemberOverwriteAnalysis_8h_source.html">MemberOverwriteAnalysis.h</a>.</p>
 
 </div>
 </div>
-<a name="doc-related-members" id="doc-related-members"></a><h2 id="header-doc-related-members" class="groupheader">Friends And Related Symbol Documentation</h2>
-<a id="affe5ffa995cfb3db94a8cc95c9f66f01" name="affe5ffa995cfb3db94a8cc95c9f66f01"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#affe5ffa995cfb3db94a8cc95c9f66f01">&#9670;&#160;</a></span>operator&lt;&lt;</h2>
+<a id="a0a01939b7964348140fa42334589e462" name="a0a01939b7964348140fa42334589e462"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a0a01939b7964348140fa42334589e462">&#9670;&#160;</a></span>setDefault()</h2>
 
 <div class="memitem">
 <div class="memproto">
+<div class="memtemplate">
+template&lt;class KeyT&gt; </div>
 <table class="mlabels">
   <tr>
   <td class="mlabels-left">
       <table class="memname">
         <tr>
-          <td class="memname">llvm::raw_ostream &amp; operator&lt;&lt; </td>
+          <td class="memname">void <a class="el" href="classllzk_1_1FuzzySet.html">llzk::FuzzySet</a>&lt; KeyT &gt;::setDefault </td>
           <td>(</td>
-          <td class="paramtype">llvm::raw_ostream &amp;</td>          <td class="paramname"><span class="paramname"><em>os</em></span>, </td>
-        </tr>
-        <tr>
-          <td class="paramkey"></td>
+          <td class="paramtype">Present</td>          <td class="paramname"><span class="paramname"><em>_defaultValue</em></span></td><td>)</td>
           <td></td>
-          <td class="paramtype">const <a class="el" href="classllzk_1_1FuzzySet.html">FuzzySet</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>set</em></span>&#160;)</td>
         </tr>
       </table>
   </td>
   <td class="mlabels-right">
-<span class="mlabels"><span class="mlabel friend">friend</span></span>  </td>
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
   </tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="MemberOverwriteAnalysis_8h_source.html#l00087">87</a> of file <a class="el" href="MemberOverwriteAnalysis_8h_source.html">MemberOverwriteAnalysis.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="MemberOverwriteAnalysis_8h_source.html#l00076">76</a> of file <a class="el" href="MemberOverwriteAnalysis_8h_source.html">MemberOverwriteAnalysis.h</a>.</p>
 
 </div>
 </div>

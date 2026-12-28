@@ -65,7 +65,7 @@ var searchData=
   ['ensurestructexists_62',['ensureStructExists',['../classllzk_1_1ModuleLikeBuilder.html#a9da5e3cd829f4d7ea91077c07c68ade4',1,'llzk::ModuleLikeBuilder']]],
   ['entire_63',['Entire',['../classllzk_1_1Interval.html#a678a6a886a791f74abc89144fb0130f1',1,'llzk::Interval::Entire(const Field &amp;f)'],['../classllzk_1_1Interval.html#ae7090a31ef19bbaaf1787b08fb76a79aa54851ed2f0a6af25a1b7fdaf83df6a1f',1,'llzk::Interval::Entire']]],
   ['entity_64',['entity',['../LICENSE_8txt.html#aa1b09deb55aa1a0b7f14f7e3eb1004ec',1,'LICENSE.txt']]],
-  ['entry_65',['entry',['../classllzk_1_1MemberOverwriteLattice.html#a4de4995fd1fc5f2753f4183e7bf82773',1,'llzk::MemberOverwriteLattice']]],
+  ['entry_65',['entry',['../classllzk_1_1WriteLattice.html#afb92b90a6a36a508ea63533eac372f5d',1,'llzk::WriteLattice']]],
   ['enumcapigen_2ecpp_66',['EnumCAPIGen.cpp',['../EnumCAPIGen_8cpp.html',1,'']]],
   ['enumcapitestgen_2ecpp_67',['EnumCAPITestGen.cpp',['../EnumCAPITestGen_8cpp.html',1,'']]],
   ['enums_68',['Enums',['../dialects.html#enums',1,'Enums'],['../dialects.html#enums-1',1,'Enums']]],

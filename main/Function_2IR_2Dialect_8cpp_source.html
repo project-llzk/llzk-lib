@@ -174,6 +174,24 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('Function_2IR_2
 <div class="line"><a id="l00042" name="l00042"></a><span class="lineno">   42</span>  <span class="comment">// clang-format on</span></div>
 <div class="line"><a id="l00043" name="l00043"></a><span class="lineno">   43</span>  addInterfaces&lt;LLZKDialectBytecodeInterface&lt;FunctionDialect&gt;&gt;();</div>
 <div class="line"><a id="l00044" name="l00044"></a><span class="lineno">   44</span>}</div>
+<div class="line"><a id="l00045" name="l00045"></a><span class="lineno">   45</span> </div>
+<div class="foldopen" id="foldopen00046" data-start="{" data-end="}">
+<div class="line"><a id="l00046" name="l00046"></a><span class="lineno"><a class="line" href="classllzk_1_1function_1_1FunctionDialect.html#a597c6471e9670f346e33b92a743e5406">   46</a></span>mlir::LogicalResult <a class="code hl_function" href="classllzk_1_1function_1_1FunctionDialect.html#a597c6471e9670f346e33b92a743e5406">llzk::function::FunctionDialect::verifyOperationAttribute</a>(</div>
+<div class="line"><a id="l00047" name="l00047"></a><span class="lineno">   47</span>    mlir::Operation *op, mlir::NamedAttribute attr</div>
+<div class="line"><a id="l00048" name="l00048"></a><span class="lineno">   48</span>) {</div>
+<div class="line"><a id="l00049" name="l00049"></a><span class="lineno">   49</span>  <span class="keywordflow">if</span> (attr.getName() == DeterministicAttr::name) {</div>
+<div class="line"><a id="l00050" name="l00050"></a><span class="lineno">   50</span>    <span class="keywordflow">if</span> (!llvm::isa&lt;FuncDefOp&gt;(op)) {</div>
+<div class="line"><a id="l00051" name="l00051"></a><span class="lineno">   51</span>      <span class="keywordflow">return</span> op-&gt;emitError() &lt;&lt; <span class="charliteral">&#39;\&#39;&#39;</span> &lt;&lt; DeterministicAttr::name &lt;&lt; <span class="stringliteral">&quot;&#39; attribute is only valid on &#39;&quot;</span></div>
+<div class="line"><a id="l00052" name="l00052"></a><span class="lineno">   52</span>                             &lt;&lt; <a class="code hl_function" href="classllzk_1_1function_1_1FuncDefOp.html#acbf62a48d4e47cdc1c346e19c0e3577b">FuncDefOp::getOperationName</a>() &lt;&lt; <span class="charliteral">&#39;\&#39;&#39;</span>;</div>
+<div class="line"><a id="l00053" name="l00053"></a><span class="lineno">   53</span>    }</div>
+<div class="line"><a id="l00054" name="l00054"></a><span class="lineno">   54</span>    <span class="keywordflow">if</span> (!llvm::isa&lt;mlir::UnitAttr&gt;(attr.getValue())) {</div>
+<div class="line"><a id="l00055" name="l00055"></a><span class="lineno">   55</span>      <span class="keywordflow">return</span> op-&gt;emitError() &lt;&lt; <span class="charliteral">&#39;\&#39;&#39;</span> &lt;&lt; DeterministicAttr::name</div>
+<div class="line"><a id="l00056" name="l00056"></a><span class="lineno">   56</span>                             &lt;&lt; <span class="stringliteral">&quot;&#39; attribute must be a unit attribute&quot;</span>;</div>
+<div class="line"><a id="l00057" name="l00057"></a><span class="lineno">   57</span>    }</div>
+<div class="line"><a id="l00058" name="l00058"></a><span class="lineno">   58</span>  }</div>
+<div class="line"><a id="l00059" name="l00059"></a><span class="lineno">   59</span>  <span class="keywordflow">return</span> mlir::success();</div>
+<div class="line"><a id="l00060" name="l00060"></a><span class="lineno">   60</span>}</div>
+</div>
 <div class="ttc" id="aFunction_2IR_2Attrs_8cpp_8inc_html"><div class="ttname"><a href="Function_2IR_2Attrs_8cpp_8inc.html">Attrs.cpp.inc</a></div></div>
 <div class="ttc" id="aFunction_2IR_2Attrs_8h_html"><div class="ttname"><a href="Function_2IR_2Attrs_8h.html">Attrs.h</a></div></div>
 <div class="ttc" id="aFunction_2IR_2Dialect_8cpp_8inc_html"><div class="ttname"><a href="Function_2IR_2Dialect_8cpp_8inc.html">Dialect.cpp.inc</a></div></div>
@@ -181,6 +199,8 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('Function_2IR_2
 <div class="ttc" id="aFunction_2IR_2Ops_8cpp_8inc_html"><div class="ttname"><a href="Function_2IR_2Ops_8cpp_8inc.html">Ops.cpp.inc</a></div></div>
 <div class="ttc" id="aFunction_2IR_2Ops_8h_html"><div class="ttname"><a href="Function_2IR_2Ops_8h.html">Ops.h</a></div></div>
 <div class="ttc" id="aVersioning_8h_html"><div class="ttname"><a href="Versioning_8h.html">Versioning.h</a></div></div>
+<div class="ttc" id="aclassllzk_1_1function_1_1FuncDefOp_html_acbf62a48d4e47cdc1c346e19c0e3577b"><div class="ttname"><a href="classllzk_1_1function_1_1FuncDefOp.html#acbf62a48d4e47cdc1c346e19c0e3577b">llzk::function::FuncDefOp::getOperationName</a></div><div class="ttdeci">static constexpr ::llvm::StringLiteral getOperationName()</div><div class="ttdef"><b>Definition</b> <a href="Function_2IR_2Ops_8h_8inc_source.html#l00863">Ops.h.inc:863</a></div></div>
+<div class="ttc" id="aclassllzk_1_1function_1_1FunctionDialect_html_a597c6471e9670f346e33b92a743e5406"><div class="ttname"><a href="classllzk_1_1function_1_1FunctionDialect.html#a597c6471e9670f346e33b92a743e5406">llzk::function::FunctionDialect::verifyOperationAttribute</a></div><div class="ttdeci">::llvm::LogicalResult verifyOperationAttribute(::mlir::Operation *op, ::mlir::NamedAttribute attribute) override</div><div class="ttdoc">Provides a hook for verifying dialect attributes attached to the given op.</div><div class="ttdef"><b>Definition</b> <a href="#l00046">Dialect.cpp:46</a></div></div>
 </div><!-- fragment --></div><!-- contents -->
 </div><!-- doc-content -->
 </div><!-- container -->

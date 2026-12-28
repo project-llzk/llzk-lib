@@ -335,6 +335,7 @@ var annotated_dup =
         [ "ConstraintDependencyGraphPrinterPassBase", "classllzk_1_1impl_1_1ConstraintDependencyGraphPrinterPassBase.html", "classllzk_1_1impl_1_1ConstraintDependencyGraphPrinterPassBase" ],
         [ "EnforceNoMemberOverwritePassBase", "classllzk_1_1impl_1_1EnforceNoMemberOverwritePassBase.html", "classllzk_1_1impl_1_1EnforceNoMemberOverwritePassBase" ],
         [ "FuseProductControlFlowPassBase", "classllzk_1_1impl_1_1FuseProductControlFlowPassBase.html", "classllzk_1_1impl_1_1FuseProductControlFlowPassBase" ],
+        [ "InferDeterminismAttributePassBase", "classllzk_1_1impl_1_1InferDeterminismAttributePassBase.html", "classllzk_1_1impl_1_1InferDeterminismAttributePassBase" ],
         [ "InlineFreeFunctionsPassBase", "classllzk_1_1impl_1_1InlineFreeFunctionsPassBase.html", "classllzk_1_1impl_1_1InlineFreeFunctionsPassBase" ],
         [ "IntervalAnalysisPrinterPassBase", "classllzk_1_1impl_1_1IntervalAnalysisPrinterPassBase.html", "classllzk_1_1impl_1_1IntervalAnalysisPrinterPassBase" ],
         [ "MemberWriteValidatorPassBase", "classllzk_1_1impl_1_1MemberWriteValidatorPassBase.html", "classllzk_1_1impl_1_1MemberWriteValidatorPassBase" ],
@@ -603,6 +604,7 @@ var annotated_dup =
         [ "StructValue", "structllzk_1_1witgen_1_1StructValue.html", "structllzk_1_1witgen_1_1StructValue" ],
         [ "WitgenOptions", "structllzk_1_1witgen_1_1WitgenOptions.html", "structllzk_1_1witgen_1_1WitgenOptions" ]
       ] ],
+      [ "ArrayIndex", "structllzk_1_1ArrayIndex.html", "structllzk_1_1ArrayIndex" ],
       [ "AuxAssignment", "structllzk_1_1AuxAssignment.html", "structllzk_1_1AuxAssignment" ],
       [ "BaseBuilder", "classllzk_1_1BaseBuilder.html", "classllzk_1_1BaseBuilder" ],
       [ "BinaryBuffer", "classllzk_1_1BinaryBuffer.html", "classllzk_1_1BinaryBuffer" ],
@@ -652,8 +654,7 @@ var annotated_dup =
       [ "LLZKSymbolTableImplTrait", "classllzk_1_1LLZKSymbolTableImplTrait.html", null ],
       [ "LLZKTypeSwitch", "structllzk_1_1LLZKTypeSwitch.html", "structllzk_1_1LLZKTypeSwitch" ],
       [ "LocationComparator", "structllzk_1_1LocationComparator.html", "structllzk_1_1LocationComparator" ],
-      [ "MemberOverwriteAnalysis", "classllzk_1_1MemberOverwriteAnalysis.html", "classllzk_1_1MemberOverwriteAnalysis" ],
-      [ "MemberOverwriteLattice", "classllzk_1_1MemberOverwriteLattice.html", "classllzk_1_1MemberOverwriteLattice" ],
+      [ "MemberWriteAnalysis", "classllzk_1_1MemberWriteAnalysis.html", "classllzk_1_1MemberWriteAnalysis" ],
       [ "ModuleAnalysis", "classllzk_1_1ModuleAnalysis.html", "classllzk_1_1ModuleAnalysis" ],
       [ "ModuleBuilder", "classllzk_1_1ModuleBuilder.html", "classllzk_1_1ModuleBuilder" ],
       [ "ModuleIntervalAnalysis", "classllzk_1_1ModuleIntervalAnalysis.html", "classllzk_1_1ModuleIntervalAnalysis" ],
@@ -703,7 +704,8 @@ var annotated_dup =
       [ "ValueCopyDialectInterface", "classllzk_1_1ValueCopyDialectInterface.html", "classllzk_1_1ValueCopyDialectInterface" ],
       [ "VerifySizesForMultiAffineOps", "structllzk_1_1VerifySizesForMultiAffineOps.html", "structllzk_1_1VerifySizesForMultiAffineOps" ],
       [ "WhileGuard", "structllzk_1_1WhileGuard.html", "structllzk_1_1WhileGuard" ],
-      [ "Within", "classllzk_1_1Within.html", "classllzk_1_1Within" ]
+      [ "Within", "classllzk_1_1Within.html", "classllzk_1_1Within" ],
+      [ "WriteLattice", "classllzk_1_1WriteLattice.html", "classllzk_1_1WriteLattice" ]
     ] ],
     [ "mlir", "namespacemlir.html", [
       [ "FieldParser", "structmlir_1_1FieldParser.html", null ],

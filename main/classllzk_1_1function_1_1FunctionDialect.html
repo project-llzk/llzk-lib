@@ -156,6 +156,8 @@ Public Member Functions</h2></td></tr>
 <tr class="memdesc:a0c53b835ce88837d059e655d1282ed59"><td class="mdescLeft">&#160;</td><td class="mdescRight">Parse an attribute registered to this dialect.  <br /></td></tr>
 <tr class="memitem:a55c01f2adf987bc96bb967bad505ca05" id="r_a55c01f2adf987bc96bb967bad505ca05"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#a55c01f2adf987bc96bb967bad505ca05">printAttribute</a> (::mlir::Attribute attr, ::mlir::DialectAsmPrinter &amp;os) const override</td></tr>
 <tr class="memdesc:a55c01f2adf987bc96bb967bad505ca05"><td class="mdescLeft">&#160;</td><td class="mdescRight">Print an attribute registered to this dialect.  <br /></td></tr>
+<tr class="memitem:a597c6471e9670f346e33b92a743e5406" id="r_a597c6471e9670f346e33b92a743e5406"><td class="memItemLeft">::llvm::LogicalResult&#160;</td><td class="memItemRight"><a class="el" href="#a597c6471e9670f346e33b92a743e5406">verifyOperationAttribute</a> (::mlir::Operation *op, ::mlir::NamedAttribute attribute) override</td></tr>
+<tr class="memdesc:a597c6471e9670f346e33b92a743e5406"><td class="mdescLeft">&#160;</td><td class="mdescRight">Provides a hook for verifying dialect attributes attached to the given op.  <br /></td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-pub-static-methods" class="groupheader"><a id="pub-static-methods" name="pub-static-methods"></a>
 Static Public Member Functions</h2></td></tr>
@@ -282,6 +284,39 @@ Friends</h2></td></tr>
 </div><div class="memdoc">
 
 <p>Print an attribute registered to this dialect. </p>
+
+</div>
+</div>
+<a id="a597c6471e9670f346e33b92a743e5406" name="a597c6471e9670f346e33b92a743e5406"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a597c6471e9670f346e33b92a743e5406">&#9670;&#160;</a></span>verifyOperationAttribute()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">mlir::LogicalResult llzk::function::FunctionDialect::verifyOperationAttribute </td>
+          <td>(</td>
+          <td class="paramtype">::mlir::Operation *</td>          <td class="paramname"><span class="paramname"><em>op</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">::mlir::NamedAttribute</td>          <td class="paramname"><span class="paramname"><em>attribute</em></span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel override">override</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>Provides a hook for verifying dialect attributes attached to the given op. </p>
+
+<p class="definition">Definition at line <a class="el" href="Function_2IR_2Dialect_8cpp_source.html#l00046">46</a> of file <a class="el" href="Function_2IR_2Dialect_8cpp_source.html">Dialect.cpp</a>.</p>
 
 </div>
 </div>

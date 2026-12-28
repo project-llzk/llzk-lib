@@ -135,28 +135,37 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('MemberOverwrit
   <div class="headertitle"><div class="title">MemberOverwriteAnalysis.h File Reference</div></div>
 </div><!--header-->
 <div class="contents">
-<div class="textblock"><code>#include &quot;<a class="el" href="Struct_2IR_2Ops_8h_source.html">llzk/Dialect/Struct/IR/Ops.h</a>&quot;</code><br />
+<div class="textblock"><code>#include &quot;<a class="el" href="Array_2IR_2Ops_8h_source.html">llzk/Dialect/Array/IR/Ops.h</a>&quot;</code><br />
+<code>#include &quot;<a class="el" href="POD_2IR_2Ops_8h_source.html">llzk/Dialect/POD/IR/Ops.h</a>&quot;</code><br />
+<code>#include &quot;<a class="el" href="Struct_2IR_2Ops_8h_source.html">llzk/Dialect/Struct/IR/Ops.h</a>&quot;</code><br />
 <code>#include &lt;mlir/Analysis/DataFlow/DenseAnalysis.h&gt;</code><br />
+<code>#include &lt;mlir/Analysis/DataFlowFramework.h&gt;</code><br />
+<code>#include &lt;llvm/ADT/DenseSet.h&gt;</code><br />
+<code>#include &lt;llvm/ADT/DynamicAPInt.h&gt;</code><br />
+<code>#include &lt;llvm/ADT/STLFunctionalExtras.h&gt;</code><br />
+<code>#include &lt;llvm/ADT/SmallVector.h&gt;</code><br />
 <code>#include &lt;llvm/Support/Debug.h&gt;</code><br />
 </div><div class="textblock"><div class="dynheader">
 Include dependency graph for MemberOverwriteAnalysis.h:</div>
 <div class="dyncontent">
-<div class="center"><iframe scrolling="no" loading="lazy" frameborder="0" src="MemberOverwriteAnalysis_8h__incl.svg" width="3871" height="763"><p><b>This browser is not able to show SVG: try Firefox, Chrome, Safari, or Opera instead.</b></p></iframe></div>
+<div class="center"><iframe scrolling="no" loading="lazy" frameborder="0" src="MemberOverwriteAnalysis_8h__incl.svg" width="4848" height="687"><p><b>This browser is not able to show SVG: try Firefox, Chrome, Safari, or Opera instead.</b></p></iframe></div>
 </div>
 </div><div class="textblock"><div class="dynheader">
 This graph shows which files directly or indirectly include this file:</div>
 <div class="dyncontent">
-<div class="center"><iframe scrolling="no" loading="lazy" frameborder="0" src="MemberOverwriteAnalysis_8h__dep__incl.svg" width="683" height="148"><p><b>This browser is not able to show SVG: try Firefox, Chrome, Safari, or Opera instead.</b></p></iframe></div>
+<div class="center"><iframe scrolling="no" loading="lazy" frameborder="0" src="MemberOverwriteAnalysis_8h__dep__incl.svg" width="927" height="148"><p><b>This browser is not able to show SVG: try Firefox, Chrome, Safari, or Opera instead.</b></p></iframe></div>
 </div>
 </div>
 <p><a href="MemberOverwriteAnalysis_8h_source.html">Go to the source code of this file.</a></p>
 <table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-nested-classes" class="groupheader"><a id="nested-classes" name="nested-classes"></a>
 Classes</h2></td></tr>
-<tr class="memitem:llzk_3A_3AFuzzySet" id="r_llzk_3A_3AFuzzySet"><td class="memItemLeft">class &#160;</td><td class="memItemRight"><a class="el" href="classllzk_1_1FuzzySet.html">llzk::FuzzySet</a></td></tr>
+<tr class="memitem:llzk_3A_3AArrayIndex" id="r_llzk_3A_3AArrayIndex"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="structllzk_1_1ArrayIndex.html">llzk::ArrayIndex</a></td></tr>
+<tr class="memitem:llzk_3A_3AFuzzySet_3C_20KeyT_20_3E" id="r_llzk_3A_3AFuzzySet_3C_20KeyT_20_3E"><td class="memItemLeft">class &#160;</td><td class="memItemRight"><a class="el" href="classllzk_1_1FuzzySet.html">llzk::FuzzySet&lt; KeyT &gt;</a></td></tr>
 <tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">Represents a set where the membership predicate can take three values: true, false, and "unknown".  <a href="classllzk_1_1FuzzySet.html#details">More...</a><br /></td></tr>
-<tr class="memitem:llzk_3A_3AMemberOverwriteLattice" id="r_llzk_3A_3AMemberOverwriteLattice"><td class="memItemLeft">class &#160;</td><td class="memItemRight"><a class="el" href="classllzk_1_1MemberOverwriteLattice.html">llzk::MemberOverwriteLattice</a></td></tr>
-<tr class="memitem:llzk_3A_3AMemberOverwriteAnalysis" id="r_llzk_3A_3AMemberOverwriteAnalysis"><td class="memItemLeft">class &#160;</td><td class="memItemRight"><a class="el" href="classllzk_1_1MemberOverwriteAnalysis.html">llzk::MemberOverwriteAnalysis</a></td></tr>
+<tr class="memitem:llzk_3A_3AWriteLattice" id="r_llzk_3A_3AWriteLattice"><td class="memItemLeft">class &#160;</td><td class="memItemRight"><a class="el" href="classllzk_1_1WriteLattice.html">llzk::WriteLattice</a></td></tr>
+<tr class="memitem:llzk_3A_3AMemberWriteAnalysis" id="r_llzk_3A_3AMemberWriteAnalysis"><td class="memItemLeft">class &#160;</td><td class="memItemRight"><a class="el" href="classllzk_1_1MemberWriteAnalysis.html">llzk::MemberWriteAnalysis</a></td></tr>
+<tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">Tracks possible overwrites and definite writes per struct SSA value and member, as well as definite writes per pod SSA value and record.  <a href="classllzk_1_1MemberWriteAnalysis.html#details">More...</a><br /></td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-namespaces" class="groupheader"><a id="namespaces" name="namespaces"></a>
 Namespaces</h2></td></tr>
@@ -164,12 +173,19 @@ Namespaces</h2></td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-typedef-members" class="groupheader"><a id="typedef-members" name="typedef-members"></a>
 Typedefs</h2></td></tr>
+<tr class="memitem:ace2960d64c667f36cf845070f806ee8b" id="r_ace2960d64c667f36cf845070f806ee8b"><td class="memItemLeft">using&#160;</td><td class="memItemRight"><a class="el" href="namespacellzk.html#ace2960d64c667f36cf845070f806ee8b">llzk::ArrayElement</a> = std::pair&lt;mlir::Value, llvm::SmallVector&lt;<a class="el" href="structllzk_1_1ArrayIndex.html">ArrayIndex</a>&gt;&gt;</td></tr>
+<tr class="memdesc:ace2960d64c667f36cf845070f806ee8b"><td class="mdescLeft">&#160;</td><td class="mdescRight">Identifies an element of an exact array SSA value.  <br /></td></tr>
+<tr class="memitem:adaa5ab42a13310bad1703fb73865d860" id="r_adaa5ab42a13310bad1703fb73865d860"><td class="memItemLeft">using&#160;</td><td class="memItemRight"><a class="el" href="namespacellzk.html#adaa5ab42a13310bad1703fb73865d860">llzk::StructMember</a> = std::pair&lt;mlir::Value, llvm::StringRef&gt;</td></tr>
+<tr class="memdesc:adaa5ab42a13310bad1703fb73865d860"><td class="mdescLeft">&#160;</td><td class="mdescRight">Identifies a member of an exact struct SSA value; aliases are not resolved.  <br /></td></tr>
+<tr class="memitem:a1705b0cee633a6946204f306a3679200" id="r_a1705b0cee633a6946204f306a3679200"><td class="memItemLeft">using&#160;</td><td class="memItemRight"><a class="el" href="namespacellzk.html#a1705b0cee633a6946204f306a3679200">llzk::PodRecord</a> = std::pair&lt;mlir::Value, llvm::StringRef&gt;</td></tr>
+<tr class="memdesc:a1705b0cee633a6946204f306a3679200"><td class="mdescLeft">&#160;</td><td class="mdescRight">Identifies a record of an exact POD SSA value.  <br /></td></tr>
 <tr class="memitem:a21c4d99bf342aa12b3700d61bbfa5644" id="r_a21c4d99bf342aa12b3700d61bbfa5644"><td class="memItemLeft">using&#160;</td><td class="memItemRight"><a class="el" href="namespacellzk.html#a21c4d99bf342aa12b3700d61bbfa5644">llzk::Overwrite</a> = std::pair&lt;<a class="el" href="classllzk_1_1component_1_1MemberWriteOp.html">component::MemberWriteOp</a>, <a class="el" href="classllzk_1_1component_1_1MemberWriteOp.html">component::MemberWriteOp</a>&gt;</td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-func-members" class="groupheader"><a id="func-members" name="func-members"></a>
 Functions</h2></td></tr>
-<tr class="memitem:add592d534cc4ade61c13439c17f480fd" id="r_add592d534cc4ade61c13439c17f480fd"><td class="memItemLeft">llvm::raw_ostream &amp;&#160;</td><td class="memItemRight"><a class="el" href="namespacellzk.html#add592d534cc4ade61c13439c17f480fd">llzk::operator&lt;&lt;</a> (llvm::raw_ostream &amp;os, const <a class="el" href="classllzk_1_1FuzzySet.html">FuzzySet</a> &amp;set)</td></tr>
-<tr class="memitem:aa36cf38143b2f7c509c154458bdb2e49" id="r_aa36cf38143b2f7c509c154458bdb2e49"><td class="memItemLeft">llvm::FailureOr&lt; std::pair&lt; llvm::SetVector&lt; <a class="el" href="namespacellzk.html#a21c4d99bf342aa12b3700d61bbfa5644">Overwrite</a> &gt;, <a class="el" href="classllzk_1_1FuzzySet.html">FuzzySet</a> &gt; &gt;&#160;</td><td class="memItemRight"><a class="el" href="namespacellzk.html#aa36cf38143b2f7c509c154458bdb2e49">llzk::analyzeStruct</a> (<a class="el" href="classllzk_1_1component_1_1StructDefOp.html">component::StructDefOp</a> structDef)</td></tr>
+<tr class="memitem:a05052a07a51462ae0c007230c4999f73" id="r_a05052a07a51462ae0c007230c4999f73"><td class="memItemLeft">llvm::hash_code&#160;</td><td class="memItemRight"><a class="el" href="namespacellzk.html#a05052a07a51462ae0c007230c4999f73">llzk::hash_value</a> (const <a class="el" href="structllzk_1_1ArrayIndex.html">ArrayIndex</a> &amp;idx)</td></tr>
+<tr class="memitem:a7a22a1f0e7da8a835f95a6bd3dd4bc2e" id="r_a7a22a1f0e7da8a835f95a6bd3dd4bc2e"><td class="memItemLeft">llvm::FailureOr&lt; std::pair&lt; llvm::SetVector&lt; <a class="el" href="namespacellzk.html#a21c4d99bf342aa12b3700d61bbfa5644">Overwrite</a> &gt;, <a class="el" href="classllzk_1_1FuzzySet.html">FuzzySet</a>&lt; <a class="el" href="namespacellzk.html#adaa5ab42a13310bad1703fb73865d860">StructMember</a> &gt; &gt; &gt;&#160;</td><td class="memItemRight"><a class="el" href="namespacellzk.html#a7a22a1f0e7da8a835f95a6bd3dd4bc2e">llzk::analyzeStruct</a> (<a class="el" href="classllzk_1_1component_1_1StructDefOp.html">component::StructDefOp</a> structDef)</td></tr>
+<tr class="memdesc:a7a22a1f0e7da8a835f95a6bd3dd4bc2e"><td class="mdescLeft">&#160;</td><td class="mdescRight">Analyze the compute/product function and return overwrites and instance/member writes at its final return.  <br /></td></tr>
 </table>
 </div><!-- contents -->
 </div><!-- doc-content -->

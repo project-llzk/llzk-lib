@@ -142,161 +142,433 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('MemberOverwrit
 <div class="line"><a id="l00010" name="l00010"></a><span class="lineno">   10</span><span class="preprocessor">#include &quot;<a class="code" href="MemberOverwriteAnalysis_8h.html">llzk/Analysis/MemberOverwriteAnalysis.h</a>&quot;</span></div>
 <div class="line"><a id="l00011" name="l00011"></a><span class="lineno">   11</span> </div>
 <div class="line"><a id="l00012" name="l00012"></a><span class="lineno">   12</span><span class="preprocessor">#include &quot;<a class="code" href="AnalysisUtil_8h.html">llzk/Analysis/AnalysisUtil.h</a>&quot;</span></div>
-<div class="line"><a id="l00013" name="l00013"></a><span class="lineno">   13</span><span class="preprocessor">#include &quot;<a class="code" href="Function_2IR_2Ops_8h.html">llzk/Dialect/Function/IR/Ops.h</a>&quot;</span></div>
-<div class="line"><a id="l00014" name="l00014"></a><span class="lineno">   14</span><span class="preprocessor">#include &quot;<a class="code" href="Struct_2IR_2Ops_8h.html">llzk/Dialect/Struct/IR/Ops.h</a>&quot;</span></div>
-<div class="line"><a id="l00015" name="l00015"></a><span class="lineno">   15</span> </div>
-<div class="line"><a id="l00016" name="l00016"></a><span class="lineno">   16</span><span class="preprocessor">#include &lt;llvm/ADT/TypeSwitch.h&gt;</span></div>
-<div class="line"><a id="l00017" name="l00017"></a><span class="lineno">   17</span><span class="preprocessor">#include &lt;llvm/Support/Debug.h&gt;</span></div>
-<div class="line"><a id="l00018" name="l00018"></a><span class="lineno">   18</span> </div>
-<div class="line"><a id="l00019" name="l00019"></a><span class="lineno"><a class="line" href="MemberOverwriteAnalysis_8cpp.html#ad78e062f62e0d6e453941fb4ca843e4d">   19</a></span><span class="preprocessor">#define DEBUG_TYPE &quot;member-overwrite-analysis&quot;</span></div>
-<div class="line"><a id="l00020" name="l00020"></a><span class="lineno">   20</span> </div>
-<div class="line"><a id="l00021" name="l00021"></a><span class="lineno">   21</span><span class="keyword">using namespace </span><a class="code hl_namespace" href="namespacemlir.html">mlir</a>;</div>
-<div class="line"><a id="l00022" name="l00022"></a><span class="lineno">   22</span><span class="keyword">using namespace </span>mlir::dataflow;</div>
-<div class="line"><a id="l00023" name="l00023"></a><span class="lineno">   23</span> </div>
-<div class="line"><a id="l00024" name="l00024"></a><span class="lineno">   24</span><span class="keyword">namespace </span><a class="code hl_namespace" href="namespacellzk.html">llzk</a> {</div>
-<div class="line"><a id="l00025" name="l00025"></a><span class="lineno">   25</span><span class="keyword">using namespace </span>component;</div>
-<div class="line"><a id="l00026" name="l00026"></a><span class="lineno">   26</span> </div>
-<div class="foldopen" id="foldopen00027" data-start="{" data-end="}">
-<div class="line"><a id="l00027" name="l00027"></a><span class="lineno"><a class="line" href="classllzk_1_1MemberOverwriteLattice.html#a56267a0e8e634e988a98fb4d89f02280">   27</a></span>llvm::raw_ostream &amp;<a class="code hl_function" href="namespacellzk.html#a5e4f88183c04d290fa8ffde7bfe4afd6">operator&lt;&lt;</a>(llvm::raw_ostream &amp;os, <span class="keyword">const</span> <a class="code hl_class" href="classllzk_1_1MemberOverwriteLattice.html">MemberOverwriteLattice</a> &amp;lat) {</div>
-<div class="line"><a id="l00028" name="l00028"></a><span class="lineno">   28</span>  os &lt;&lt; lat.mustWrites;</div>
-<div class="line"><a id="l00029" name="l00029"></a><span class="lineno">   29</span>  <span class="keywordflow">return</span> os;</div>
-<div class="line"><a id="l00030" name="l00030"></a><span class="lineno">   30</span>}</div>
-</div>
-<div class="line"><a id="l00031" name="l00031"></a><span class="lineno">   31</span> </div>
-<div class="foldopen" id="foldopen00032" data-start="{" data-end="}">
-<div class="line"><a id="l00032" name="l00032"></a><span class="lineno"><a class="line" href="classllzk_1_1MemberOverwriteLattice.html#ae0a8558cea208d140cb83ba9ad0dc57b">   32</a></span>ChangeResult <a class="code hl_function" href="classllzk_1_1MemberOverwriteLattice.html#ae0a8558cea208d140cb83ba9ad0dc57b">MemberOverwriteLattice::record</a>(<a class="code hl_class" href="classllzk_1_1component_1_1MemberWriteOp.html">MemberWriteOp</a> write) {</div>
-<div class="line"><a id="l00033" name="l00033"></a><span class="lineno">   33</span>  <span class="keyword">auto</span> name = write.<a class="code hl_function" href="classllzk_1_1component_1_1MemberWriteOp.html#a9a91333fec2c2fa028b8dafd416c4ced">getMemberName</a>();</div>
+<div class="line"><a id="l00013" name="l00013"></a><span class="lineno">   13</span><span class="preprocessor">#include &quot;<a class="code" href="Array_2IR_2Ops_8h.html">llzk/Dialect/Array/IR/Ops.h</a>&quot;</span></div>
+<div class="line"><a id="l00014" name="l00014"></a><span class="lineno">   14</span><span class="preprocessor">#include &quot;<a class="code" href="Function_2IR_2Ops_8h.html">llzk/Dialect/Function/IR/Ops.h</a>&quot;</span></div>
+<div class="line"><a id="l00015" name="l00015"></a><span class="lineno">   15</span><span class="preprocessor">#include &quot;<a class="code" href="POD_2IR_2Attrs_8h.html">llzk/Dialect/POD/IR/Attrs.h</a>&quot;</span></div>
+<div class="line"><a id="l00016" name="l00016"></a><span class="lineno">   16</span><span class="preprocessor">#include &quot;<a class="code" href="POD_2IR_2Ops_8h.html">llzk/Dialect/POD/IR/Ops.h</a>&quot;</span></div>
+<div class="line"><a id="l00017" name="l00017"></a><span class="lineno">   17</span><span class="preprocessor">#include &quot;<a class="code" href="ConstantValue_8h.html">llzk/Dialect/Shared/ConstantValue.h</a>&quot;</span></div>
+<div class="line"><a id="l00018" name="l00018"></a><span class="lineno">   18</span><span class="preprocessor">#include &quot;<a class="code" href="OpHelpers_8h.html">llzk/Dialect/Shared/OpHelpers.h</a>&quot;</span></div>
+<div class="line"><a id="l00019" name="l00019"></a><span class="lineno">   19</span><span class="preprocessor">#include &quot;<a class="code" href="Struct_2IR_2Ops_8h.html">llzk/Dialect/Struct/IR/Ops.h</a>&quot;</span></div>
+<div class="line"><a id="l00020" name="l00020"></a><span class="lineno">   20</span><span class="preprocessor">#include &quot;<a class="code" href="DynamicAPIntHelper_8h.html">llzk/Util/DynamicAPIntHelper.h</a>&quot;</span></div>
+<div class="line"><a id="l00021" name="l00021"></a><span class="lineno">   21</span> </div>
+<div class="line"><a id="l00022" name="l00022"></a><span class="lineno">   22</span><span class="preprocessor">#include &lt;mlir/Analysis/DataFlowFramework.h&gt;</span></div>
+<div class="line"><a id="l00023" name="l00023"></a><span class="lineno">   23</span><span class="preprocessor">#include &lt;mlir/Dialect/Arith/IR/Arith.h&gt;</span></div>
+<div class="line"><a id="l00024" name="l00024"></a><span class="lineno">   24</span><span class="preprocessor">#include &lt;mlir/IR/BuiltinAttributes.h&gt;</span></div>
+<div class="line"><a id="l00025" name="l00025"></a><span class="lineno">   25</span> </div>
+<div class="line"><a id="l00026" name="l00026"></a><span class="lineno">   26</span><span class="preprocessor">#include &lt;llvm/ADT/STLExtras.h&gt;</span></div>
+<div class="line"><a id="l00027" name="l00027"></a><span class="lineno">   27</span><span class="preprocessor">#include &lt;llvm/ADT/TypeSwitch.h&gt;</span></div>
+<div class="line"><a id="l00028" name="l00028"></a><span class="lineno">   28</span><span class="preprocessor">#include &lt;llvm/Support/Debug.h&gt;</span></div>
+<div class="line"><a id="l00029" name="l00029"></a><span class="lineno">   29</span><span class="preprocessor">#include &lt;llvm/Support/LogicalResult.h&gt;</span></div>
+<div class="line"><a id="l00030" name="l00030"></a><span class="lineno">   30</span> </div>
+<div class="line"><a id="l00031" name="l00031"></a><span class="lineno">   31</span><span class="preprocessor">#include &lt;utility&gt;</span></div>
+<div class="line"><a id="l00032" name="l00032"></a><span class="lineno">   32</span> </div>
+<div class="line"><a id="l00033" name="l00033"></a><span class="lineno"><a class="line" href="MemberOverwriteAnalysis_8cpp.html#ad78e062f62e0d6e453941fb4ca843e4d">   33</a></span><span class="preprocessor">#define DEBUG_TYPE &quot;member-overwrite-analysis&quot;</span></div>
 <div class="line"><a id="l00034" name="l00034"></a><span class="lineno">   34</span> </div>
-<div class="line"><a id="l00035" name="l00035"></a><span class="lineno">   35</span>  <span class="keywordtype">bool</span> changed = <span class="keyword">false</span>;</div>
-<div class="line"><a id="l00036" name="l00036"></a><span class="lineno">   36</span> </div>
-<div class="line"><a id="l00037" name="l00037"></a><span class="lineno">   37</span>  <span class="keywordflow">if</span> (<span class="keyword">auto</span> it = mayWrites.find(name); it != mayWrites.end() &amp;&amp; it-&gt;second != write) {</div>
-<div class="line"><a id="l00038" name="l00038"></a><span class="lineno">   38</span>    <span class="comment">// .insert(...) returns true if an insertion was performed (i.e., it wasn&#39;t present before),</span></div>
-<div class="line"><a id="l00039" name="l00039"></a><span class="lineno">   39</span>    <span class="comment">// meaning there was a change</span></div>
-<div class="line"><a id="l00040" name="l00040"></a><span class="lineno">   40</span>    changed |= overwrites.insert({mayWrites.at(name), write});</div>
-<div class="line"><a id="l00041" name="l00041"></a><span class="lineno">   41</span>  } <span class="keywordflow">else</span> {</div>
-<div class="line"><a id="l00042" name="l00042"></a><span class="lineno">   42</span>    mayWrites.insert({name, write});</div>
-<div class="line"><a id="l00043" name="l00043"></a><span class="lineno">   43</span>    changed = <span class="keyword">true</span>;</div>
-<div class="line"><a id="l00044" name="l00044"></a><span class="lineno">   44</span>  }</div>
-<div class="line"><a id="l00045" name="l00045"></a><span class="lineno">   45</span> </div>
-<div class="line"><a id="l00046" name="l00046"></a><span class="lineno">   46</span>  changed |= mustWrites.insert(name);</div>
-<div class="line"><a id="l00047" name="l00047"></a><span class="lineno">   47</span>  <span class="keywordflow">return</span> ChangeResult {changed};</div>
-<div class="line"><a id="l00048" name="l00048"></a><span class="lineno">   48</span>}</div>
+<div class="line"><a id="l00035" name="l00035"></a><span class="lineno">   35</span><span class="keyword">using namespace </span><a class="code hl_namespace" href="namespacemlir.html">mlir</a>;</div>
+<div class="line"><a id="l00036" name="l00036"></a><span class="lineno">   36</span><span class="keyword">using namespace </span>mlir::dataflow;</div>
+<div class="line"><a id="l00037" name="l00037"></a><span class="lineno">   37</span> </div>
+<div class="line"><a id="l00038" name="l00038"></a><span class="lineno">   38</span><span class="keyword">namespace </span><a class="code hl_namespace" href="namespacellzk.html">llzk</a> {</div>
+<div class="line"><a id="l00039" name="l00039"></a><span class="lineno">   39</span><span class="keyword">using namespace </span>component;</div>
+<div class="line"><a id="l00040" name="l00040"></a><span class="lineno">   40</span> </div>
+<div class="foldopen" id="foldopen00041" data-start="{" data-end="}">
+<div class="line"><a id="l00041" name="l00041"></a><span class="lineno"><a class="line" href="classllzk_1_1WriteLattice.html#a75ae674930123444d31dde17e75c8d8d">   41</a></span>llvm::raw_ostream &amp;<a class="code hl_function" href="namespacellzk.html#a5e4f88183c04d290fa8ffde7bfe4afd6">operator&lt;&lt;</a>(llvm::raw_ostream &amp;os, <span class="keyword">const</span> <a class="code hl_class" href="classllzk_1_1WriteLattice.html">WriteLattice</a> &amp;lat) {</div>
+<div class="line"><a id="l00042" name="l00042"></a><span class="lineno">   42</span>  lat.memberMustWrites.<a class="code hl_function" href="classllzk_1_1FuzzySet.html#af7594f8a02480398431ac0419681bf0a">print</a>(os);</div>
+<div class="line"><a id="l00043" name="l00043"></a><span class="lineno">   43</span>  lat.podMustWrites.<a class="code hl_function" href="classllzk_1_1FuzzySet.html#af7594f8a02480398431ac0419681bf0a">print</a>(os);</div>
+<div class="line"><a id="l00044" name="l00044"></a><span class="lineno">   44</span>  <span class="comment">// lat.arrayMustWrites.print(os);</span></div>
+<div class="line"><a id="l00045" name="l00045"></a><span class="lineno">   45</span>  <span class="keywordflow">return</span> os;</div>
+<div class="line"><a id="l00046" name="l00046"></a><span class="lineno">   46</span>}</div>
 </div>
-<div class="line"><a id="l00049" name="l00049"></a><span class="lineno">   49</span> </div>
-<div class="foldopen" id="foldopen00050" data-start="{" data-end="}">
-<div class="line"><a id="l00050" name="l00050"></a><span class="lineno"><a class="line" href="classllzk_1_1MemberOverwriteLattice.html#a5f5c27fb60a78683642783ecb0c486c2">   50</a></span>ChangeResult <a class="code hl_function" href="classllzk_1_1MemberOverwriteLattice.html#a5f5c27fb60a78683642783ecb0c486c2">MemberOverwriteLattice::join</a>(<span class="keyword">const</span> AbstractDenseLattice &amp;other) {</div>
-<div class="line"><a id="l00051" name="l00051"></a><span class="lineno">   51</span>  <span class="keyword">const</span> <span class="keyword">auto</span> *rhs = <span class="keyword">dynamic_cast&lt;</span><span class="keyword">const </span><a class="code hl_class" href="classllzk_1_1MemberOverwriteLattice.html">MemberOverwriteLattice</a> *<span class="keyword">&gt;</span>(&amp;other);</div>
-<div class="line"><a id="l00052" name="l00052"></a><span class="lineno">   52</span>  <a class="code hl_function" href="namespacellzk.html#a43a1a0bc20c43606f2cd2aa67022fdac">ensure</a>(rhs, <span class="stringliteral">&quot;cannot join incomparable lattices&quot;</span>);</div>
-<div class="line"><a id="l00053" name="l00053"></a><span class="lineno">   53</span> </div>
-<div class="line"><a id="l00054" name="l00054"></a><span class="lineno">   54</span>  LLVM_DEBUG(</div>
-<div class="line"><a id="l00055" name="l00055"></a><span class="lineno">   55</span>      llvm::dbgs() &lt;&lt; <span class="stringliteral">&quot;Joining &quot;</span> &lt;&lt; *dyn_cast&lt;ProgramPoint *&gt;(getAnchor()) &lt;&lt; <span class="charliteral">&#39;(&#39;</span> &lt;&lt; *<span class="keyword">this</span></div>
-<div class="line"><a id="l00056" name="l00056"></a><span class="lineno">   56</span>                   &lt;&lt; <span class="stringliteral">&quot;) with &quot;</span> &lt;&lt; *dyn_cast&lt;ProgramPoint *&gt;(rhs-&gt;getAnchor()) &lt;&lt; <span class="charliteral">&#39;(&#39;</span> &lt;&lt; *rhs</div>
-<div class="line"><a id="l00057" name="l00057"></a><span class="lineno">   57</span>                   &lt;&lt; <span class="stringliteral">&quot;)\n&quot;</span></div>
-<div class="line"><a id="l00058" name="l00058"></a><span class="lineno">   58</span>  );</div>
-<div class="line"><a id="l00059" name="l00059"></a><span class="lineno">   59</span>  <span class="keywordtype">bool</span> changed = <span class="keyword">false</span>;</div>
-<div class="line"><a id="l00060" name="l00060"></a><span class="lineno">   60</span> </div>
-<div class="line"><a id="l00061" name="l00061"></a><span class="lineno">   61</span>  <span class="comment">// Union the mayWrites</span></div>
-<div class="line"><a id="l00062" name="l00062"></a><span class="lineno">   62</span>  <span class="keywordflow">for</span> (<span class="keyword">auto</span> [name, write] : rhs-&gt;mayWrites) {</div>
-<div class="line"><a id="l00063" name="l00063"></a><span class="lineno">   63</span>    <span class="keyword">auto</span> it = mayWrites.find(name);</div>
-<div class="line"><a id="l00064" name="l00064"></a><span class="lineno">   64</span>    changed |= it == mayWrites.end() || it-&gt;second != write;</div>
-<div class="line"><a id="l00065" name="l00065"></a><span class="lineno">   65</span>    mayWrites[name] = write;</div>
-<div class="line"><a id="l00066" name="l00066"></a><span class="lineno">   66</span>  }</div>
-<div class="line"><a id="l00067" name="l00067"></a><span class="lineno">   67</span>  changed |= overwrites.set_union(rhs-&gt;overwrites);</div>
-<div class="line"><a id="l00068" name="l00068"></a><span class="lineno">   68</span> </div>
-<div class="line"><a id="l00069" name="l00069"></a><span class="lineno">   69</span>  <span class="comment">// &quot;Intersect&quot; the mustWrites</span></div>
-<div class="line"><a id="l00070" name="l00070"></a><span class="lineno">   70</span>  changed |= mustWrites.intersect(rhs-&gt;mustWrites);</div>
-<div class="line"><a id="l00071" name="l00071"></a><span class="lineno">   71</span> </div>
-<div class="line"><a id="l00072" name="l00072"></a><span class="lineno">   72</span>  <span class="keywordflow">return</span> ChangeResult {changed};</div>
-<div class="line"><a id="l00073" name="l00073"></a><span class="lineno">   73</span>}</div>
+<div class="line"><a id="l00047" name="l00047"></a><span class="lineno">   47</span> </div>
+<div class="foldopen" id="foldopen00048" data-start="{" data-end="}">
+<div class="line"><a id="l00048" name="l00048"></a><span class="lineno"><a class="line" href="classllzk_1_1WriteLattice.html#ace2f363cd12d696815f08dde9fab93ec">   48</a></span>ChangeResult <a class="code hl_function" href="classllzk_1_1WriteLattice.html#ace2f363cd12d696815f08dde9fab93ec">WriteLattice::visit</a>(<a class="code hl_class" href="classllzk_1_1component_1_1MemberWriteOp.html">MemberWriteOp</a> write) {</div>
+<div class="line"><a id="l00049" name="l00049"></a><span class="lineno">   49</span>  <a class="code hl_typedef" href="namespacellzk.html#adaa5ab42a13310bad1703fb73865d860">StructMember</a> name {write.<a class="code hl_function" href="classllzk_1_1component_1_1MemberWriteOp.html#a438059e894cde83fc783bc24d7e020c5">getComponent</a>(), write.<a class="code hl_function" href="classllzk_1_1component_1_1MemberWriteOp.html#a9a91333fec2c2fa028b8dafd416c4ced">getMemberName</a>()};</div>
+<div class="line"><a id="l00050" name="l00050"></a><span class="lineno">   50</span> </div>
+<div class="line"><a id="l00051" name="l00051"></a><span class="lineno">   51</span>  <span class="keywordtype">bool</span> changed = <span class="keyword">false</span>;</div>
+<div class="line"><a id="l00052" name="l00052"></a><span class="lineno">   52</span> </div>
+<div class="line"><a id="l00053" name="l00053"></a><span class="lineno">   53</span>  <span class="keywordflow">if</span> (<span class="keyword">auto</span> it = mayWrites.find(name); it != mayWrites.end() &amp;&amp; it-&gt;second != write) {</div>
+<div class="line"><a id="l00054" name="l00054"></a><span class="lineno">   54</span>    <span class="comment">// .insert(...) returns true if an insertion was performed (i.e., it wasn&#39;t present before),</span></div>
+<div class="line"><a id="l00055" name="l00055"></a><span class="lineno">   55</span>    <span class="comment">// meaning there was a change</span></div>
+<div class="line"><a id="l00056" name="l00056"></a><span class="lineno">   56</span>    changed |= overwrites.insert({mayWrites.at(name), write});</div>
+<div class="line"><a id="l00057" name="l00057"></a><span class="lineno">   57</span>  } <span class="keywordflow">else</span> {</div>
+<div class="line"><a id="l00058" name="l00058"></a><span class="lineno">   58</span>    mayWrites.insert({name, write});</div>
+<div class="line"><a id="l00059" name="l00059"></a><span class="lineno">   59</span>    changed = <span class="keyword">true</span>;</div>
+<div class="line"><a id="l00060" name="l00060"></a><span class="lineno">   60</span>  }</div>
+<div class="line"><a id="l00061" name="l00061"></a><span class="lineno">   61</span> </div>
+<div class="line"><a id="l00062" name="l00062"></a><span class="lineno">   62</span>  changed |= memberMustWrites.insert(name);</div>
+<div class="line"><a id="l00063" name="l00063"></a><span class="lineno">   63</span>  <span class="keywordflow">return</span> ChangeResult {changed};</div>
+<div class="line"><a id="l00064" name="l00064"></a><span class="lineno">   64</span>}</div>
 </div>
-<div class="line"><a id="l00074" name="l00074"></a><span class="lineno">   74</span> </div>
-<div class="line"><a id="l00075" name="l00075"></a><span class="lineno"><a class="line" href="classllzk_1_1MemberOverwriteLattice.html#ab0d123e3f904fda299a09175a653f4eb">   75</a></span><span class="keywordtype">bool</span> <a class="code hl_function" href="classllzk_1_1MemberOverwriteLattice.html#ab0d123e3f904fda299a09175a653f4eb">MemberOverwriteLattice::hasOverwrites</a>()<span class="keyword"> const </span>{ <span class="keywordflow">return</span> !overwrites.empty(); }</div>
-<div class="line"><a id="l00076" name="l00076"></a><span class="lineno">   76</span> </div>
-<div class="line"><a id="l00077" name="l00077"></a><span class="lineno"><a class="line" href="classllzk_1_1MemberOverwriteLattice.html#a2314434027ef2b8b65f603a5d7f9986e">   77</a></span>llvm::SetVector&lt;Overwrite&gt; <a class="code hl_function" href="classllzk_1_1MemberOverwriteLattice.html#a2314434027ef2b8b65f603a5d7f9986e">MemberOverwriteLattice::getOverwrites</a>()<span class="keyword"> const </span>{ <span class="keywordflow">return</span> overwrites; }</div>
-<div class="line"><a id="l00078" name="l00078"></a><span class="lineno">   78</span> </div>
-<div class="foldopen" id="foldopen00079" data-start="{" data-end="}">
-<div class="line"><a id="l00079" name="l00079"></a><span class="lineno"><a class="line" href="classllzk_1_1MemberOverwriteLattice.html#a40ec6a8ba2a1a24e8e07625c24c96dbf">   79</a></span><span class="keywordtype">bool</span> <a class="code hl_function" href="classllzk_1_1MemberOverwriteLattice.html#a40ec6a8ba2a1a24e8e07625c24c96dbf">MemberOverwriteLattice::checkWritten</a>(<a class="code hl_class" href="classllzk_1_1component_1_1MemberDefOp.html">component::MemberDefOp</a> memberDef)<span class="keyword"> const </span>{</div>
-<div class="line"><a id="l00080" name="l00080"></a><span class="lineno">   80</span>  <span class="keywordflow">return</span> mustWrites.contains(memberDef.<a class="code hl_function" href="classllzk_1_1component_1_1MemberDefOp.html#a2ef7ecab869dfe2ceb430a13e236a213">getSymName</a>());</div>
-<div class="line"><a id="l00081" name="l00081"></a><span class="lineno">   81</span>}</div>
+<div class="line"><a id="l00065" name="l00065"></a><span class="lineno">   65</span> </div>
+<div class="foldopen" id="foldopen00066" data-start="{" data-end="}">
+<div class="line"><a id="l00066" name="l00066"></a><span class="lineno"><a class="line" href="classllzk_1_1WriteLattice.html#a0efa2dab8fc4ce5ae67e9dbbd0a23f30">   66</a></span>mlir::ChangeResult <a class="code hl_function" href="classllzk_1_1WriteLattice.html#ace2f363cd12d696815f08dde9fab93ec">WriteLattice::visit</a>(<a class="code hl_class" href="classllzk_1_1pod_1_1WritePodOp.html">pod::WritePodOp</a> write) {</div>
+<div class="line"><a id="l00067" name="l00067"></a><span class="lineno">   67</span>  <a class="code hl_typedef" href="namespacellzk.html#a1705b0cee633a6946204f306a3679200">PodRecord</a> name {write.<a class="code hl_function" href="classllzk_1_1pod_1_1WritePodOp.html#a6b182db278143c4b258f890f764dc9d1">getPodRef</a>(), write.<a class="code hl_function" href="classllzk_1_1pod_1_1WritePodOp.html#ad5b52f5e311886f08c344600ce223e86">getRecordName</a>()};</div>
+<div class="line"><a id="l00068" name="l00068"></a><span class="lineno">   68</span>  <span class="keywordflow">return</span> ChangeResult {podMustWrites.insert(name)};</div>
+<div class="line"><a id="l00069" name="l00069"></a><span class="lineno">   69</span>}</div>
 </div>
-<div class="line"><a id="l00082" name="l00082"></a><span class="lineno">   82</span> </div>
-<div class="line"><a id="l00083" name="l00083"></a><span class="lineno"><a class="line" href="classllzk_1_1MemberOverwriteLattice.html#a076a04af75c085f9d21efcb62f6d1b8f">   83</a></span><span class="keywordtype">void</span> <a class="code hl_function" href="classllzk_1_1MemberOverwriteLattice.html#a076a04af75c085f9d21efcb62f6d1b8f">MemberOverwriteLattice::print</a>(llvm::raw_ostream &amp;os)<span class="keyword"> const </span>{ os &lt;&lt; *<span class="keyword">this</span> &lt;&lt; <span class="charliteral">&#39;\n&#39;</span>; }</div>
-<div class="line"><a id="l00084" name="l00084"></a><span class="lineno">   84</span> </div>
-<div class="foldopen" id="foldopen00085" data-start="{" data-end="}">
-<div class="line"><a id="l00085" name="l00085"></a><span class="lineno"><a class="line" href="classllzk_1_1MemberOverwriteAnalysis.html#a4ab5b15ceb142103b10a3e8e946a5cba">   85</a></span>LogicalResult <a class="code hl_function" href="classllzk_1_1MemberOverwriteAnalysis.html#a4ab5b15ceb142103b10a3e8e946a5cba">MemberOverwriteAnalysis::visitOperation</a>(</div>
-<div class="line"><a id="l00086" name="l00086"></a><span class="lineno">   86</span>    Operation *op, <span class="keyword">const</span> <a class="code hl_class" href="classllzk_1_1MemberOverwriteLattice.html">MemberOverwriteLattice</a> &amp;before, <a class="code hl_class" href="classllzk_1_1MemberOverwriteLattice.html">MemberOverwriteLattice</a> *after</div>
-<div class="line"><a id="l00087" name="l00087"></a><span class="lineno">   87</span>) {</div>
-<div class="line"><a id="l00088" name="l00088"></a><span class="lineno">   88</span>  ChangeResult result = after-&gt;<a class="code hl_function" href="classllzk_1_1MemberOverwriteLattice.html#a5f5c27fb60a78683642783ecb0c486c2">join</a>(before);</div>
+<div class="line"><a id="l00070" name="l00070"></a><span class="lineno">   70</span> </div>
+<div class="line"><a id="l00071" name="l00071"></a><span class="lineno">   71</span><span class="keyword">static</span> <span class="keyword">inline</span> SmallVector&lt;ArrayIndex&gt; getArrayIndices(ValueRange indices) {</div>
+<div class="line"><a id="l00072" name="l00072"></a><span class="lineno">   72</span>  SmallVector&lt;ArrayIndex&gt; result;</div>
+<div class="line"><a id="l00073" name="l00073"></a><span class="lineno">   73</span>  <span class="keywordflow">for</span> (<span class="keyword">auto</span> idx : indices) {</div>
+<div class="line"><a id="l00074" name="l00074"></a><span class="lineno">   74</span>    <span class="keyword">auto</span> constant = <a class="code hl_function" href="namespacellzk.html#a9d74242a020d55426866cf8ae772be22">getConstantValue</a>(idx);</div>
+<div class="line"><a id="l00075" name="l00075"></a><span class="lineno">   75</span>    <span class="keywordflow">if</span> (succeeded(constant)) {</div>
+<div class="line"><a id="l00076" name="l00076"></a><span class="lineno">   76</span>      result.push_back({*constant});</div>
+<div class="line"><a id="l00077" name="l00077"></a><span class="lineno">   77</span>    } <span class="keywordflow">else</span> {</div>
+<div class="line"><a id="l00078" name="l00078"></a><span class="lineno">   78</span>      result.push_back({idx});</div>
+<div class="line"><a id="l00079" name="l00079"></a><span class="lineno">   79</span>    }</div>
+<div class="line"><a id="l00080" name="l00080"></a><span class="lineno">   80</span>  }</div>
+<div class="line"><a id="l00081" name="l00081"></a><span class="lineno">   81</span>  <span class="keywordflow">return</span> result;</div>
+<div class="line"><a id="l00082" name="l00082"></a><span class="lineno">   82</span>}</div>
+<div class="line"><a id="l00083" name="l00083"></a><span class="lineno">   83</span> </div>
+<div class="foldopen" id="foldopen00084" data-start="{" data-end="}">
+<div class="line"><a id="l00084" name="l00084"></a><span class="lineno"><a class="line" href="classllzk_1_1WriteLattice.html#a33414630e48839dd55c61a9b54b6a094">   84</a></span>mlir::ChangeResult <a class="code hl_function" href="classllzk_1_1WriteLattice.html#ace2f363cd12d696815f08dde9fab93ec">WriteLattice::visit</a>(<a class="code hl_class" href="classllzk_1_1array_1_1WriteArrayOp.html">array::WriteArrayOp</a> write) {</div>
+<div class="line"><a id="l00085" name="l00085"></a><span class="lineno">   85</span>  <span class="keywordflow">return</span> ChangeResult {</div>
+<div class="line"><a id="l00086" name="l00086"></a><span class="lineno">   86</span>      arrayMustWrites.insert({write.<a class="code hl_function" href="classllzk_1_1array_1_1WriteArrayOp.html#ae22ed7f9c56c0ea845091ba8b8eead76">getArrRef</a>(), getArrayIndices(write.<a class="code hl_function" href="classllzk_1_1array_1_1WriteArrayOp.html#a506f87c0830f312a07c85fd485c5a1ff">getIndices</a>())})</div>
+<div class="line"><a id="l00087" name="l00087"></a><span class="lineno">   87</span>  };</div>
+<div class="line"><a id="l00088" name="l00088"></a><span class="lineno">   88</span>}</div>
+</div>
 <div class="line"><a id="l00089" name="l00089"></a><span class="lineno">   89</span> </div>
-<div class="line"><a id="l00090" name="l00090"></a><span class="lineno">   90</span>  LLVM_DEBUG(llvm::dbgs() &lt;&lt; <span class="stringliteral">&quot;Visiting operation: &quot;</span> &lt;&lt; *op &lt;&lt; <span class="stringliteral">&quot;: &quot;</span> &lt;&lt; before &lt;&lt; <span class="charliteral">&#39;\n&#39;</span>);</div>
-<div class="line"><a id="l00091" name="l00091"></a><span class="lineno">   91</span> </div>
-<div class="line"><a id="l00092" name="l00092"></a><span class="lineno">   92</span>  <span class="keywordflow">if</span> (<span class="keyword">auto</span> write = dyn_cast&lt;MemberWriteOp&gt;(op)) {</div>
-<div class="line"><a id="l00093" name="l00093"></a><span class="lineno">   93</span>    result |= after-&gt;<a class="code hl_function" href="classllzk_1_1MemberOverwriteLattice.html#ae0a8558cea208d140cb83ba9ad0dc57b">record</a>(write);</div>
-<div class="line"><a id="l00094" name="l00094"></a><span class="lineno">   94</span>  }</div>
+<div class="foldopen" id="foldopen00090" data-start="{" data-end="}">
+<div class="line"><a id="l00090" name="l00090"></a><span class="lineno"><a class="line" href="classllzk_1_1WriteLattice.html#ad94ed07c110a250091092fb341fb588f">   90</a></span>mlir::ChangeResult <a class="code hl_function" href="classllzk_1_1WriteLattice.html#ace2f363cd12d696815f08dde9fab93ec">WriteLattice::visit</a>(<a class="code hl_class" href="classllzk_1_1array_1_1InsertArrayOp.html">array::InsertArrayOp</a> insert) {</div>
+<div class="line"><a id="l00091" name="l00091"></a><span class="lineno">   91</span>  <span class="keyword">auto</span> <a class="code hl_variable" href="LICENSE_8txt.html#a40e859b9aaa2d8657227ee008c8a6c7b">source</a> = insert.<a class="code hl_function" href="classllzk_1_1array_1_1InsertArrayOp.html#a6d19fe5a904563ea3e13282fa75d85c7">getRvalue</a>();</div>
+<div class="line"><a id="l00092" name="l00092"></a><span class="lineno">   92</span>  <span class="keyword">auto</span> dest = insert.<a class="code hl_function" href="classllzk_1_1array_1_1InsertArrayOp.html#ab95c3f5fed49155a08cf0650de9217ab">getArrRef</a>();</div>
+<div class="line"><a id="l00093" name="l00093"></a><span class="lineno">   93</span>  <span class="comment">// Where in `dest` the inserted slice lives</span></div>
+<div class="line"><a id="l00094" name="l00094"></a><span class="lineno">   94</span>  <span class="keyword">auto</span> prefix = getArrayIndices(insert.<a class="code hl_function" href="classllzk_1_1array_1_1InsertArrayOp.html#a0ebf211ca5e52d21631b8e784d926894">getIndices</a>());</div>
 <div class="line"><a id="l00095" name="l00095"></a><span class="lineno">   95</span> </div>
-<div class="line"><a id="l00096" name="l00096"></a><span class="lineno">   96</span>  propagateIfChanged(after, result);</div>
-<div class="line"><a id="l00097" name="l00097"></a><span class="lineno">   97</span>  <span class="keywordflow">return</span> success();</div>
-<div class="line"><a id="l00098" name="l00098"></a><span class="lineno">   98</span>}</div>
+<div class="line"><a id="l00096" name="l00096"></a><span class="lineno">   96</span>  <span class="comment">// If the source is dynamically sized, just conservatively havoc everything in dest because we</span></div>
+<div class="line"><a id="l00097" name="l00097"></a><span class="lineno">   97</span>  <span class="comment">// don&#39;t know what might be overwritten and what might be uninitialized</span></div>
+<div class="line"><a id="l00098" name="l00098"></a><span class="lineno">   98</span>  <span class="comment">// (We could do better e.g. if the first N elements are guaranteed to be initialized then maybe</span></div>
+<div class="line"><a id="l00099" name="l00099"></a><span class="lineno">   99</span>  <span class="comment">// its fine?)</span></div>
+<div class="line"><a id="l00100" name="l00100"></a><span class="lineno">  100</span>  <span class="keywordtype">bool</span> copyWrites = <a class="code hl_variable" href="LICENSE_8txt.html#a40e859b9aaa2d8657227ee008c8a6c7b">source</a>.getType().hasStaticShape();</div>
+<div class="line"><a id="l00101" name="l00101"></a><span class="lineno">  101</span> </div>
+<div class="line"><a id="l00102" name="l00102"></a><span class="lineno">  102</span>  llvm::DenseSet&lt;ArrayElement&gt; copied;</div>
+<div class="line"><a id="l00103" name="l00103"></a><span class="lineno">  103</span>  SmallVector&lt;ArrayElement&gt; overwritten;</div>
+<div class="line"><a id="l00104" name="l00104"></a><span class="lineno">  104</span>  arrayMustWrites.forEachPresent([&amp;](<span class="keyword">const</span> <a class="code hl_typedef" href="namespacellzk.html#ace2960d64c667f36cf845070f806ee8b">ArrayElement</a> &amp;element) {</div>
+<div class="line"><a id="l00105" name="l00105"></a><span class="lineno">  105</span>    <span class="keyword">const</span> <span class="keyword">auto</span> &amp;[<a class="code hl_namespace" href="namespacellzk_1_1array.html">array</a>, indices] = element;</div>
+<div class="line"><a id="l00106" name="l00106"></a><span class="lineno">  106</span>    <span class="keywordflow">if</span> (copyWrites &amp;&amp; <a class="code hl_namespace" href="namespacellzk_1_1array.html">array</a> == <a class="code hl_variable" href="LICENSE_8txt.html#a40e859b9aaa2d8657227ee008c8a6c7b">source</a>) {</div>
+<div class="line"><a id="l00107" name="l00107"></a><span class="lineno">  107</span>      <span class="comment">// Propagate what we know about `source[k1, ...]` into `dest[n1, ..., k1, ...]`</span></div>
+<div class="line"><a id="l00108" name="l00108"></a><span class="lineno">  108</span>      <span class="keyword">auto</span> target = prefix;</div>
+<div class="line"><a id="l00109" name="l00109"></a><span class="lineno">  109</span>      llvm::append_range(target, indices);</div>
+<div class="line"><a id="l00110" name="l00110"></a><span class="lineno">  110</span>      copied.insert({dest, std::move(target)});</div>
+<div class="line"><a id="l00111" name="l00111"></a><span class="lineno">  111</span>    }</div>
+<div class="line"><a id="l00112" name="l00112"></a><span class="lineno">  112</span>    <span class="keywordflow">if</span> (<a class="code hl_namespace" href="namespacellzk_1_1array.html">array</a> == dest) {</div>
+<div class="line"><a id="l00113" name="l00113"></a><span class="lineno">  113</span>      <span class="keywordflow">for</span> (<span class="keyword">auto</span> [lhs, rhs] : llvm::zip(prefix, indices)) {</div>
+<div class="line"><a id="l00114" name="l00114"></a><span class="lineno">  114</span>        <span class="keywordflow">if</span> (std::holds_alternative&lt;llvm::DynamicAPInt&gt;(lhs.index) &amp;&amp;</div>
+<div class="line"><a id="l00115" name="l00115"></a><span class="lineno">  115</span>            std::holds_alternative&lt;llvm::DynamicAPInt&gt;(rhs.index) &amp;&amp; lhs != rhs) {</div>
+<div class="line"><a id="l00116" name="l00116"></a><span class="lineno">  116</span>          <span class="comment">// The entry we&#39;re visiting doesn&#39;t belong to the slice being written to write now, so</span></div>
+<div class="line"><a id="l00117" name="l00117"></a><span class="lineno">  117</span>          <span class="comment">// ignore it</span></div>
+<div class="line"><a id="l00118" name="l00118"></a><span class="lineno">  118</span>          <span class="keywordflow">return</span>;</div>
+<div class="line"><a id="l00119" name="l00119"></a><span class="lineno">  119</span>        }</div>
+<div class="line"><a id="l00120" name="l00120"></a><span class="lineno">  120</span>      }</div>
+<div class="line"><a id="l00121" name="l00121"></a><span class="lineno">  121</span>      <span class="comment">// Otherwise, its being overwritten</span></div>
+<div class="line"><a id="l00122" name="l00122"></a><span class="lineno">  122</span>      overwritten.push_back(element);</div>
+<div class="line"><a id="l00123" name="l00123"></a><span class="lineno">  123</span>    }</div>
+<div class="line"><a id="l00124" name="l00124"></a><span class="lineno">  124</span>  });</div>
+<div class="line"><a id="l00125" name="l00125"></a><span class="lineno">  125</span> </div>
+<div class="line"><a id="l00126" name="l00126"></a><span class="lineno">  126</span>  <span class="keywordtype">bool</span> changed = <span class="keyword">false</span>;</div>
+<div class="line"><a id="l00127" name="l00127"></a><span class="lineno">  127</span>  <span class="comment">// Something overwritten but not copied will just be deleted (defaulted to NO); something both</span></div>
+<div class="line"><a id="l00128" name="l00128"></a><span class="lineno">  128</span>  <span class="comment">// overwritten and copied will be replaced by what the source array says about that element</span></div>
+<div class="line"><a id="l00129" name="l00129"></a><span class="lineno">  129</span>  <span class="keywordflow">for</span> (<span class="keyword">const</span> <span class="keyword">auto</span> &amp;element : overwritten) {</div>
+<div class="line"><a id="l00130" name="l00130"></a><span class="lineno">  130</span>    <span class="keywordflow">if</span> (!copied.contains(element)) {</div>
+<div class="line"><a id="l00131" name="l00131"></a><span class="lineno">  131</span>      changed |= arrayMustWrites.remove(element);</div>
+<div class="line"><a id="l00132" name="l00132"></a><span class="lineno">  132</span>    }</div>
+<div class="line"><a id="l00133" name="l00133"></a><span class="lineno">  133</span>  }</div>
+<div class="line"><a id="l00134" name="l00134"></a><span class="lineno">  134</span>  <span class="keywordflow">for</span> (<span class="keyword">const</span> <span class="keyword">auto</span> &amp;element : copied) {</div>
+<div class="line"><a id="l00135" name="l00135"></a><span class="lineno">  135</span>    changed |= arrayMustWrites.insert(element);</div>
+<div class="line"><a id="l00136" name="l00136"></a><span class="lineno">  136</span>  }</div>
+<div class="line"><a id="l00137" name="l00137"></a><span class="lineno">  137</span>  <span class="keywordflow">return</span> ChangeResult {changed};</div>
+<div class="line"><a id="l00138" name="l00138"></a><span class="lineno">  138</span>}</div>
 </div>
-<div class="line"><a id="l00099" name="l00099"></a><span class="lineno">   99</span> </div>
-<div class="line"><a id="l00100" name="l00100"></a><span class="lineno">  100</span>llvm::FailureOr&lt;std::pair&lt;llvm::SetVector&lt;Overwrite&gt;, <a class="code hl_class" href="classllzk_1_1FuzzySet.html">FuzzySet</a>&gt;&gt;</div>
-<div class="foldopen" id="foldopen00101" data-start="{" data-end="}">
-<div class="line"><a id="l00101" name="l00101"></a><span class="lineno"><a class="line" href="classllzk_1_1MemberOverwriteLattice.html#a7984d5ccd827c65485b82c9e4d32d761">  101</a></span><a class="code hl_function" href="namespacellzk.html#aa36cf38143b2f7c509c154458bdb2e49">analyzeStruct</a>(<a class="code hl_class" href="classllzk_1_1component_1_1StructDefOp.html">component::StructDefOp</a> structDef) {</div>
-<div class="line"><a id="l00102" name="l00102"></a><span class="lineno">  102</span>  <a class="code hl_class" href="classllzk_1_1function_1_1FuncDefOp.html">function::FuncDefOp</a> computeOrProductFunc = structDef.<a class="code hl_function" href="classllzk_1_1component_1_1StructDefOp.html#ae7a2a5154b073961a3f7ad9a5adbff6b">getComputeFuncOp</a>();</div>
-<div class="line"><a id="l00103" name="l00103"></a><span class="lineno">  103</span>  <span class="keywordflow">if</span> (!computeOrProductFunc) {</div>
-<div class="line"><a id="l00104" name="l00104"></a><span class="lineno">  104</span>    computeOrProductFunc = structDef.<a class="code hl_function" href="classllzk_1_1component_1_1StructDefOp.html#a98f0f100d0daca46e085964fb723e668">getProductFuncOp</a>();</div>
-<div class="line"><a id="l00105" name="l00105"></a><span class="lineno">  105</span>  }</div>
-<div class="line"><a id="l00106" name="l00106"></a><span class="lineno">  106</span> </div>
-<div class="line"><a id="l00107" name="l00107"></a><span class="lineno">  107</span>  DataFlowSolver solver {DataFlowConfig {}.setInterprocedural(<span class="keyword">false</span>)};</div>
-<div class="line"><a id="l00108" name="l00108"></a><span class="lineno">  108</span>  <a class="code hl_function" href="namespacellzk_1_1dataflow.html#a5a0e40a7d27e4b40d03f068209422cbd">llzk::dataflow::loadRequiredAnalyses</a>(solver);</div>
-<div class="line"><a id="l00109" name="l00109"></a><span class="lineno">  109</span>  solver.load&lt;<a class="code hl_class" href="classllzk_1_1MemberOverwriteAnalysis.html">MemberOverwriteAnalysis</a>&gt;();</div>
-<div class="line"><a id="l00110" name="l00110"></a><span class="lineno">  110</span>  <span class="keywordflow">if</span> (failed(solver.initializeAndRun(computeOrProductFunc))) {</div>
-<div class="line"><a id="l00111" name="l00111"></a><span class="lineno">  111</span>    <span class="keywordflow">return</span> llvm::failure();</div>
-<div class="line"><a id="l00112" name="l00112"></a><span class="lineno">  112</span>  }</div>
-<div class="line"><a id="l00113" name="l00113"></a><span class="lineno">  113</span> </div>
-<div class="line"><a id="l00114" name="l00114"></a><span class="lineno">  114</span>  <span class="keyword">auto</span> &amp;funcBody = computeOrProductFunc.<a class="code hl_function" href="classllzk_1_1function_1_1FuncDefOp.html#ae71c6dc38ab6cf2859fc1bd6cbb380ac">getBody</a>();</div>
-<div class="line"><a id="l00115" name="l00115"></a><span class="lineno">  115</span>  <span class="keywordflow">if</span> (funcBody.empty()) {</div>
-<div class="line"><a id="l00116" name="l00116"></a><span class="lineno">  116</span>    <span class="comment">// If there&#39;s nothing, just build a default lattice element (no overwrites, everything is</span></div>
-<div class="line"><a id="l00117" name="l00117"></a><span class="lineno">  117</span>    <span class="comment">// unwritten)</span></div>
-<div class="line"><a id="l00118" name="l00118"></a><span class="lineno">  118</span>    <span class="keywordflow">return</span> {{{}, {}}};</div>
-<div class="line"><a id="l00119" name="l00119"></a><span class="lineno">  119</span>  }</div>
-<div class="line"><a id="l00120" name="l00120"></a><span class="lineno">  120</span> </div>
-<div class="line"><a id="l00121" name="l00121"></a><span class="lineno">  121</span>  <span class="keyword">auto</span> *returnOp = funcBody.back().getTerminator();</div>
-<div class="line"><a id="l00122" name="l00122"></a><span class="lineno">  122</span>  <span class="keyword">const</span> <span class="keyword">auto</span> *lattice =</div>
-<div class="line"><a id="l00123" name="l00123"></a><span class="lineno">  123</span>      solver.lookupState&lt;<a class="code hl_class" href="classllzk_1_1MemberOverwriteLattice.html">MemberOverwriteLattice</a>&gt;(solver.getProgramPointAfter(returnOp));</div>
-<div class="line"><a id="l00124" name="l00124"></a><span class="lineno">  124</span>  <span class="keywordflow">return</span> {{lattice-&gt;getOverwrites(), lattice-&gt;mustWrites}};</div>
-<div class="line"><a id="l00125" name="l00125"></a><span class="lineno">  125</span>}</div>
+<div class="line"><a id="l00139" name="l00139"></a><span class="lineno">  139</span> </div>
+<div class="foldopen" id="foldopen00140" data-start="{" data-end="}">
+<div class="line"><a id="l00140" name="l00140"></a><span class="lineno"><a class="line" href="classllzk_1_1WriteLattice.html#aea7e28ebadf106fdb10d855eeb4dcd86">  140</a></span><span class="keywordtype">void</span> <a class="code hl_function" href="classllzk_1_1WriteLattice.html#ace2f363cd12d696815f08dde9fab93ec">WriteLattice::visit</a>(<a class="code hl_class" href="classllzk_1_1pod_1_1NewPodOp.html">pod::NewPodOp</a> alloc) {</div>
+<div class="line"><a id="l00141" name="l00141"></a><span class="lineno">  141</span>  <span class="comment">// Clear all records</span></div>
+<div class="line"><a id="l00142" name="l00142"></a><span class="lineno">  142</span>  <span class="keyword">auto</span> podType = alloc.getType();</div>
+<div class="line"><a id="l00143" name="l00143"></a><span class="lineno">  143</span>  <span class="keywordflow">for</span> (<span class="keyword">auto</span> record : podType.getRecords()) {</div>
+<div class="line"><a id="l00144" name="l00144"></a><span class="lineno">  144</span>    podMustWrites.remove({alloc.<a class="code hl_function" href="classllzk_1_1pod_1_1NewPodOp.html#a89bf08aaaccb228b76c79cf7d59c31bd">getResult</a>(), record.getName().getValue()});</div>
+<div class="line"><a id="l00145" name="l00145"></a><span class="lineno">  145</span>  }</div>
+<div class="line"><a id="l00146" name="l00146"></a><span class="lineno">  146</span> </div>
+<div class="line"><a id="l00147" name="l00147"></a><span class="lineno">  147</span>  <span class="comment">// Add back the ones that are initialized</span></div>
+<div class="line"><a id="l00148" name="l00148"></a><span class="lineno">  148</span>  <span class="keywordflow">for</span> (<span class="keyword">auto</span> [record, _] : alloc.<a class="code hl_function" href="classllzk_1_1pod_1_1NewPodOp.html#a3d7e63dd1ef5a44b4325b52b3d32d169">getInitializedRecordValues</a>()) {</div>
+<div class="line"><a id="l00149" name="l00149"></a><span class="lineno">  149</span>    podMustWrites.insert({alloc.<a class="code hl_function" href="classllzk_1_1pod_1_1NewPodOp.html#a89bf08aaaccb228b76c79cf7d59c31bd">getResult</a>(), record});</div>
+<div class="line"><a id="l00150" name="l00150"></a><span class="lineno">  150</span>  }</div>
+<div class="line"><a id="l00151" name="l00151"></a><span class="lineno">  151</span>}</div>
 </div>
-<div class="line"><a id="l00126" name="l00126"></a><span class="lineno">  126</span> </div>
-<div class="line"><a id="l00127" name="l00127"></a><span class="lineno">  127</span>} <span class="comment">// namespace llzk</span></div>
+<div class="line"><a id="l00152" name="l00152"></a><span class="lineno">  152</span></div>
+<div class="line"><a id="l00154" name="l00154"></a><span class="lineno">  154</span><span class="keyword">static</span> <span class="keywordtype">bool</span> advanceIndex(SmallVectorImpl&lt;ArrayIndex&gt; &amp;idx, ArrayRef&lt;int64_t&gt; shape) {</div>
+<div class="line"><a id="l00155" name="l00155"></a><span class="lineno">  155</span>  <span class="keywordflow">for</span> (<span class="keywordtype">size_t</span> pos = idx.size(); pos &gt; 0;) {</div>
+<div class="line"><a id="l00156" name="l00156"></a><span class="lineno">  156</span>    --pos;</div>
+<div class="line"><a id="l00157" name="l00157"></a><span class="lineno">  157</span>    <span class="keyword">auto</span> &amp;dim = std::get&lt;DynamicAPInt&gt;(idx[pos].index);</div>
+<div class="line"><a id="l00158" name="l00158"></a><span class="lineno">  158</span>    dim += 1;</div>
+<div class="line"><a id="l00159" name="l00159"></a><span class="lineno">  159</span>    <span class="keywordflow">if</span> (dim &lt; shape[pos]) {</div>
+<div class="line"><a id="l00160" name="l00160"></a><span class="lineno">  160</span>      <span class="keywordflow">return</span> <span class="keyword">true</span>;</div>
+<div class="line"><a id="l00161" name="l00161"></a><span class="lineno">  161</span>    }</div>
+<div class="line"><a id="l00162" name="l00162"></a><span class="lineno">  162</span>    dim = 0;</div>
+<div class="line"><a id="l00163" name="l00163"></a><span class="lineno">  163</span>  }</div>
+<div class="line"><a id="l00164" name="l00164"></a><span class="lineno">  164</span>  <span class="keywordflow">return</span> <span class="keyword">false</span>;</div>
+<div class="line"><a id="l00165" name="l00165"></a><span class="lineno">  165</span>}</div>
+<div class="line"><a id="l00166" name="l00166"></a><span class="lineno">  166</span> </div>
+<div class="foldopen" id="foldopen00167" data-start="{" data-end="}">
+<div class="line"><a id="l00167" name="l00167"></a><span class="lineno"><a class="line" href="classllzk_1_1WriteLattice.html#a886ad7e6b1197ca9a3516c30c144fd6c">  167</a></span><span class="keywordtype">void</span> <a class="code hl_function" href="classllzk_1_1WriteLattice.html#ace2f363cd12d696815f08dde9fab93ec">WriteLattice::visit</a>(<a class="code hl_class" href="classllzk_1_1array_1_1CreateArrayOp.html">array::CreateArrayOp</a> alloc) {</div>
+<div class="line"><a id="l00168" name="l00168"></a><span class="lineno">  168</span>  <span class="keyword">auto</span> initializers = alloc.<a class="code hl_function" href="classllzk_1_1array_1_1CreateArrayOp.html#ae4faf19f65fb40fd1781d8b4936edbf8">getElements</a>();</div>
+<div class="line"><a id="l00169" name="l00169"></a><span class="lineno">  169</span>  <span class="keywordflow">if</span> (initializers.empty()) {</div>
+<div class="line"><a id="l00170" name="l00170"></a><span class="lineno">  170</span>    <span class="keywordflow">return</span>;</div>
+<div class="line"><a id="l00171" name="l00171"></a><span class="lineno">  171</span>  }</div>
+<div class="line"><a id="l00172" name="l00172"></a><span class="lineno">  172</span> </div>
+<div class="line"><a id="l00173" name="l00173"></a><span class="lineno">  173</span>  <span class="keyword">auto</span> shape = alloc.getType().getShape();</div>
+<div class="line"><a id="l00174" name="l00174"></a><span class="lineno">  174</span> </div>
+<div class="line"><a id="l00175" name="l00175"></a><span class="lineno">  175</span>  <span class="comment">// Add the array initializer list entries</span></div>
+<div class="line"><a id="l00176" name="l00176"></a><span class="lineno">  176</span>  SmallVector&lt;ArrayIndex&gt; idx(shape.size(), {toDynamicAPInt(0)});</div>
+<div class="line"><a id="l00177" name="l00177"></a><span class="lineno">  177</span>  <span class="keywordflow">for</span> (<span class="keywordtype">size_t</span> i = 0; i &lt; initializers.size(); i++) {</div>
+<div class="line"><a id="l00178" name="l00178"></a><span class="lineno">  178</span>    arrayMustWrites.insert({alloc.<a class="code hl_function" href="classllzk_1_1array_1_1CreateArrayOp.html#a3c44601dd4526c36c14fb8ec90764c9a">getResult</a>(), idx});</div>
+<div class="line"><a id="l00179" name="l00179"></a><span class="lineno">  179</span>    advanceIndex(idx, shape);</div>
+<div class="line"><a id="l00180" name="l00180"></a><span class="lineno">  180</span>  }</div>
+<div class="line"><a id="l00181" name="l00181"></a><span class="lineno">  181</span>}</div>
+</div>
+<div class="line"><a id="l00182" name="l00182"></a><span class="lineno">  182</span> </div>
+<div class="foldopen" id="foldopen00183" data-start="{" data-end="}">
+<div class="line"><a id="l00183" name="l00183"></a><span class="lineno"><a class="line" href="classllzk_1_1WriteLattice.html#a94ecee3f8131f795fda992b83509a245">  183</a></span>ChangeResult <a class="code hl_function" href="classllzk_1_1WriteLattice.html#a94ecee3f8131f795fda992b83509a245">WriteLattice::join</a>(<span class="keyword">const</span> AbstractDenseLattice &amp;other) {</div>
+<div class="line"><a id="l00184" name="l00184"></a><span class="lineno">  184</span>  <span class="keyword">const</span> <span class="keyword">auto</span> *rhs = <span class="keyword">dynamic_cast&lt;</span><span class="keyword">const </span><a class="code hl_class" href="classllzk_1_1WriteLattice.html">WriteLattice</a> *<span class="keyword">&gt;</span>(&amp;other);</div>
+<div class="line"><a id="l00185" name="l00185"></a><span class="lineno">  185</span>  <a class="code hl_function" href="namespacellzk.html#a43a1a0bc20c43606f2cd2aa67022fdac">ensure</a>(rhs, <span class="stringliteral">&quot;cannot join incomparable lattices&quot;</span>);</div>
+<div class="line"><a id="l00186" name="l00186"></a><span class="lineno">  186</span> </div>
+<div class="line"><a id="l00187" name="l00187"></a><span class="lineno">  187</span>  LLVM_DEBUG(</div>
+<div class="line"><a id="l00188" name="l00188"></a><span class="lineno">  188</span>      llvm::dbgs() &lt;&lt; <span class="stringliteral">&quot;Joining &quot;</span> &lt;&lt; *dyn_cast&lt;ProgramPoint *&gt;(getAnchor()) &lt;&lt; <span class="charliteral">&#39;(&#39;</span> &lt;&lt; *<span class="keyword">this</span></div>
+<div class="line"><a id="l00189" name="l00189"></a><span class="lineno">  189</span>                   &lt;&lt; <span class="stringliteral">&quot;) with &quot;</span> &lt;&lt; *dyn_cast&lt;ProgramPoint *&gt;(rhs-&gt;getAnchor()) &lt;&lt; <span class="charliteral">&#39;(&#39;</span> &lt;&lt; *rhs</div>
+<div class="line"><a id="l00190" name="l00190"></a><span class="lineno">  190</span>                   &lt;&lt; <span class="stringliteral">&quot;)\n&quot;</span></div>
+<div class="line"><a id="l00191" name="l00191"></a><span class="lineno">  191</span>  );</div>
+<div class="line"><a id="l00192" name="l00192"></a><span class="lineno">  192</span>  <span class="keywordtype">bool</span> changed = <span class="keyword">false</span>;</div>
+<div class="line"><a id="l00193" name="l00193"></a><span class="lineno">  193</span> </div>
+<div class="line"><a id="l00194" name="l00194"></a><span class="lineno">  194</span>  <span class="comment">// Union the mayWrites</span></div>
+<div class="line"><a id="l00195" name="l00195"></a><span class="lineno">  195</span>  <span class="keywordflow">for</span> (<span class="keyword">auto</span> [name, write] : rhs-&gt;mayWrites) {</div>
+<div class="line"><a id="l00196" name="l00196"></a><span class="lineno">  196</span>    <span class="keyword">auto</span> it = mayWrites.find(name);</div>
+<div class="line"><a id="l00197" name="l00197"></a><span class="lineno">  197</span>    changed |= it == mayWrites.end() || it-&gt;second != write;</div>
+<div class="line"><a id="l00198" name="l00198"></a><span class="lineno">  198</span>    mayWrites[name] = write;</div>
+<div class="line"><a id="l00199" name="l00199"></a><span class="lineno">  199</span>  }</div>
+<div class="line"><a id="l00200" name="l00200"></a><span class="lineno">  200</span>  changed |= overwrites.set_union(rhs-&gt;overwrites);</div>
+<div class="line"><a id="l00201" name="l00201"></a><span class="lineno">  201</span> </div>
+<div class="line"><a id="l00202" name="l00202"></a><span class="lineno">  202</span>  <span class="comment">// &quot;Intersect&quot; the mustWrites</span></div>
+<div class="line"><a id="l00203" name="l00203"></a><span class="lineno">  203</span>  changed |= memberMustWrites.intersect(rhs-&gt;memberMustWrites);</div>
+<div class="line"><a id="l00204" name="l00204"></a><span class="lineno">  204</span>  changed |= podMustWrites.intersect(rhs-&gt;podMustWrites);</div>
+<div class="line"><a id="l00205" name="l00205"></a><span class="lineno">  205</span>  changed |= arrayMustWrites.intersect(rhs-&gt;arrayMustWrites);</div>
+<div class="line"><a id="l00206" name="l00206"></a><span class="lineno">  206</span> </div>
+<div class="line"><a id="l00207" name="l00207"></a><span class="lineno">  207</span>  <span class="keywordflow">return</span> ChangeResult {changed};</div>
+<div class="line"><a id="l00208" name="l00208"></a><span class="lineno">  208</span>}</div>
+</div>
+<div class="line"><a id="l00209" name="l00209"></a><span class="lineno">  209</span> </div>
+<div class="line"><a id="l00210" name="l00210"></a><span class="lineno"><a class="line" href="classllzk_1_1WriteLattice.html#aec818e9c397b6ff11e903741686457ea">  210</a></span><span class="keywordtype">bool</span> <a class="code hl_function" href="classllzk_1_1WriteLattice.html#aec818e9c397b6ff11e903741686457ea">WriteLattice::hasOverwrites</a>()<span class="keyword"> const </span>{ <span class="keywordflow">return</span> !overwrites.empty(); }</div>
+<div class="line"><a id="l00211" name="l00211"></a><span class="lineno">  211</span> </div>
+<div class="line"><a id="l00212" name="l00212"></a><span class="lineno"><a class="line" href="classllzk_1_1WriteLattice.html#a8d1f873cda6e84babf4ec402f690b3db">  212</a></span>llvm::SetVector&lt;Overwrite&gt; <a class="code hl_function" href="classllzk_1_1WriteLattice.html#a8d1f873cda6e84babf4ec402f690b3db">WriteLattice::getOverwrites</a>()<span class="keyword"> const </span>{ <span class="keywordflow">return</span> overwrites; }</div>
+<div class="line"><a id="l00213" name="l00213"></a><span class="lineno">  213</span> </div>
+<div class="foldopen" id="foldopen00214" data-start="{" data-end="}">
+<div class="line"><a id="l00214" name="l00214"></a><span class="lineno"><a class="line" href="classllzk_1_1WriteLattice.html#afb92b90a6a36a508ea63533eac372f5d">  214</a></span><span class="keywordtype">void</span> <a class="code hl_function" href="classllzk_1_1WriteLattice.html#afb92b90a6a36a508ea63533eac372f5d">WriteLattice::entry</a>() {</div>
+<div class="line"><a id="l00215" name="l00215"></a><span class="lineno">  215</span>  <span class="keyword">auto</span> *parent = <a class="code hl_namespace" href="namespacellzk_1_1cast.html">cast&lt;ProgramPoint *&gt;</a>(getAnchor())-&gt;getBlock()-&gt;getParentOp();</div>
+<div class="line"><a id="l00216" name="l00216"></a><span class="lineno">  216</span>  <span class="keyword">auto</span> func = <a class="code hl_function" href="namespacellzk.html#ad55d77a77dc0f2d6c27bc7b6bedbc952">getSelfOrParentOfType&lt;function::FuncDefOp&gt;</a>(parent);</div>
+<div class="line"><a id="l00217" name="l00217"></a><span class="lineno">  217</span>  <span class="keywordflow">if</span> (!func) {</div>
+<div class="line"><a id="l00218" name="l00218"></a><span class="lineno">  218</span>    <span class="keywordflow">return</span>;</div>
+<div class="line"><a id="l00219" name="l00219"></a><span class="lineno">  219</span>  }</div>
+<div class="line"><a id="l00220" name="l00220"></a><span class="lineno">  220</span>  <span class="keyword">auto</span> structDef = func-&gt;getParentOfType&lt;<a class="code hl_class" href="classllzk_1_1component_1_1StructDefOp.html">StructDefOp</a>&gt;();</div>
+<div class="line"><a id="l00221" name="l00221"></a><span class="lineno">  221</span>  func.walk([&amp;](<a class="code hl_class" href="classllzk_1_1component_1_1CreateStructOp.html">CreateStructOp</a> instance) {</div>
+<div class="line"><a id="l00222" name="l00222"></a><span class="lineno">  222</span>    <a class="code hl_function" href="namespacellzk.html#a43a1a0bc20c43606f2cd2aa67022fdac">ensure</a>(structDef, <span class="stringliteral">&quot;expected function within StructDefOp&quot;</span>);</div>
+<div class="line"><a id="l00223" name="l00223"></a><span class="lineno">  223</span>    <span class="keywordflow">for</span> (<span class="keyword">auto</span> member : structDef.getMemberDefs()) {</div>
+<div class="line"><a id="l00224" name="l00224"></a><span class="lineno">  224</span>      memberMustWrites.remove({instance.<a class="code hl_function" href="classllzk_1_1component_1_1CreateStructOp.html#a9b01ebdc700dacb5cc9667a92fd51115">getResult</a>(), member.getSymName()});</div>
+<div class="line"><a id="l00225" name="l00225"></a><span class="lineno">  225</span>    }</div>
+<div class="line"><a id="l00226" name="l00226"></a><span class="lineno">  226</span>  });</div>
+<div class="line"><a id="l00227" name="l00227"></a><span class="lineno">  227</span> </div>
+<div class="line"><a id="l00228" name="l00228"></a><span class="lineno">  228</span>  arrayMustWrites.setDefault(<span class="keyword">false</span>);</div>
+<div class="line"><a id="l00229" name="l00229"></a><span class="lineno">  229</span>  podMustWrites.setDefault(<span class="keyword">false</span>);</div>
+<div class="line"><a id="l00230" name="l00230"></a><span class="lineno">  230</span>}</div>
+</div>
+<div class="line"><a id="l00231" name="l00231"></a><span class="lineno">  231</span> </div>
+<div class="line"><a id="l00232" name="l00232"></a><span class="lineno">  232</span><span class="keywordtype">bool</span> <a class="code hl_function" href="classllzk_1_1WriteLattice.html#a8df82734611376f90e654693d96b3292">WriteLattice::checkWritten</a>(Value instance, <a class="code hl_class" href="classllzk_1_1component_1_1MemberDefOp.html">component::MemberDefOp</a> memberDef)<span class="keyword"> const </span>{</div>
+<div class="line"><a id="l00233" name="l00233"></a><span class="lineno">  233</span>  <span class="keywordflow">return</span> memberMustWrites.<a class="code hl_function" href="classllzk_1_1FuzzySet.html#a49908c464836ffea7937d54cfe720f1f">contains</a>({instance, memberDef.<a class="code hl_function" href="classllzk_1_1component_1_1MemberDefOp.html#a2ef7ecab869dfe2ceb430a13e236a213">getSymName</a>()});</div>
+<div class="line"><a id="l00234" name="l00234"></a><span class="lineno">  234</span>}</div>
+<div class="line"><a id="l00235" name="l00235"></a><span class="lineno">  235</span> </div>
+<div class="line"><a id="l00236" name="l00236"></a><span class="lineno">  236</span><span class="keywordtype">bool</span> <a class="code hl_function" href="classllzk_1_1WriteLattice.html#a8df82734611376f90e654693d96b3292">WriteLattice::checkWritten</a>(Value <a class="code hl_namespace" href="namespacellzk_1_1pod.html">pod</a>, StringRef recordName)<span class="keyword"> const </span>{</div>
+<div class="line"><a id="l00237" name="l00237"></a><span class="lineno">  237</span>  <span class="keywordflow">return</span> podMustWrites.contains({pod, recordName});</div>
+<div class="line"><a id="l00238" name="l00238"></a><span class="lineno">  238</span>}</div>
+<div class="line"><a id="l00239" name="l00239"></a><span class="lineno">  239</span> </div>
+<div class="foldopen" id="foldopen00240" data-start="{" data-end="}">
+<div class="line"><a id="l00240" name="l00240"></a><span class="lineno"><a class="line" href="classllzk_1_1WriteLattice.html#ad18025291bcfd26c9983710f8be1ed37">  240</a></span><span class="keywordtype">bool</span> <a class="code hl_function" href="classllzk_1_1WriteLattice.html#a8df82734611376f90e654693d96b3292">WriteLattice::checkWritten</a>(mlir::Value <a class="code hl_namespace" href="namespacellzk_1_1array.html">array</a>, mlir::ValueRange indices)<span class="keyword"> const </span>{</div>
+<div class="line"><a id="l00241" name="l00241"></a><span class="lineno">  241</span>  <span class="keywordflow">return</span> arrayMustWrites.contains({<a class="code hl_namespace" href="namespacellzk_1_1array.html">array</a>, getArrayIndices(indices)});</div>
+<div class="line"><a id="l00242" name="l00242"></a><span class="lineno">  242</span>}</div>
+</div>
+<div class="line"><a id="l00243" name="l00243"></a><span class="lineno">  243</span> </div>
+<div class="foldopen" id="foldopen00244" data-start="{" data-end="}">
+<div class="line"><a id="l00244" name="l00244"></a><span class="lineno"><a class="line" href="classllzk_1_1WriteLattice.html#a330550ee63323c17c4197a2b691f37ac">  244</a></span><span class="keywordtype">bool</span> <a class="code hl_function" href="classllzk_1_1WriteLattice.html#a330550ee63323c17c4197a2b691f37ac">WriteLattice::checkAllWritten</a>(Value value)<span class="keyword"> const </span>{</div>
+<div class="line"><a id="l00245" name="l00245"></a><span class="lineno">  245</span>  <span class="comment">// A write to an aggregate slot does not prove that its contents were initialized.</span></div>
+<div class="line"><a id="l00246" name="l00246"></a><span class="lineno">  246</span>  <span class="keyword">auto</span> isAggregate = [](Type type) {</div>
+<div class="line"><a id="l00247" name="l00247"></a><span class="lineno">  247</span>    <span class="keywordflow">return</span> isa&lt;pod::PodType, array::ArrayType, StructType&gt;(type);</div>
+<div class="line"><a id="l00248" name="l00248"></a><span class="lineno">  248</span>  };</div>
+<div class="line"><a id="l00249" name="l00249"></a><span class="lineno">  249</span> </div>
+<div class="line"><a id="l00250" name="l00250"></a><span class="lineno">  250</span>  <span class="keywordflow">if</span> (<span class="keyword">auto</span> type = dyn_cast&lt;pod::PodType&gt;(value.getType())) {</div>
+<div class="line"><a id="l00251" name="l00251"></a><span class="lineno">  251</span>    <span class="keywordflow">return</span> llvm::all_of(type.getRecords(), [&amp;](<span class="keyword">auto</span> record) {</div>
+<div class="line"><a id="l00252" name="l00252"></a><span class="lineno">  252</span>      return !isAggregate(record.getType()) &amp;&amp; checkWritten(value, record.getName().getValue());</div>
+<div class="line"><a id="l00253" name="l00253"></a><span class="lineno">  253</span>    });</div>
+<div class="line"><a id="l00254" name="l00254"></a><span class="lineno">  254</span>  }</div>
+<div class="line"><a id="l00255" name="l00255"></a><span class="lineno">  255</span>  <span class="keywordflow">if</span> (<span class="keyword">auto</span> type = dyn_cast&lt;array::ArrayType&gt;(value.getType())) {</div>
+<div class="line"><a id="l00256" name="l00256"></a><span class="lineno">  256</span>    <span class="keywordflow">if</span> (!type.hasStaticShape()) {</div>
+<div class="line"><a id="l00257" name="l00257"></a><span class="lineno">  257</span>      <span class="keywordflow">return</span> <span class="keyword">false</span>;</div>
+<div class="line"><a id="l00258" name="l00258"></a><span class="lineno">  258</span>    }</div>
+<div class="line"><a id="l00259" name="l00259"></a><span class="lineno">  259</span>    <span class="keyword">auto</span> shape = type.getShape();</div>
+<div class="line"><a id="l00260" name="l00260"></a><span class="lineno">  260</span>    <span class="keywordflow">if</span> (llvm::is_contained(shape, 0)) {</div>
+<div class="line"><a id="l00261" name="l00261"></a><span class="lineno">  261</span>      <span class="keywordflow">return</span> <span class="keyword">true</span>;</div>
+<div class="line"><a id="l00262" name="l00262"></a><span class="lineno">  262</span>    }</div>
+<div class="line"><a id="l00263" name="l00263"></a><span class="lineno">  263</span>    <span class="keywordflow">if</span> (isAggregate(type.getElementType())) {</div>
+<div class="line"><a id="l00264" name="l00264"></a><span class="lineno">  264</span>      <span class="keywordflow">return</span> <span class="keyword">false</span>;</div>
+<div class="line"><a id="l00265" name="l00265"></a><span class="lineno">  265</span>    }</div>
+<div class="line"><a id="l00266" name="l00266"></a><span class="lineno">  266</span>    <span class="comment">// Probe exact indices so symbolic writes cannot be counted as distinct elements.</span></div>
+<div class="line"><a id="l00267" name="l00267"></a><span class="lineno">  267</span>    <a class="code hl_typedef" href="namespacellzk.html#ace2960d64c667f36cf845070f806ee8b">ArrayElement</a> element {value, SmallVector&lt;ArrayIndex&gt;(shape.size(), {toDynamicAPInt(0)})};</div>
+<div class="line"><a id="l00268" name="l00268"></a><span class="lineno">  268</span>    <span class="keywordflow">do</span> {</div>
+<div class="line"><a id="l00269" name="l00269"></a><span class="lineno">  269</span>      <span class="keywordflow">if</span> (!arrayMustWrites.contains(element)) {</div>
+<div class="line"><a id="l00270" name="l00270"></a><span class="lineno">  270</span>        <span class="keywordflow">return</span> <span class="keyword">false</span>;</div>
+<div class="line"><a id="l00271" name="l00271"></a><span class="lineno">  271</span>      }</div>
+<div class="line"><a id="l00272" name="l00272"></a><span class="lineno">  272</span>    } <span class="keywordflow">while</span> (advanceIndex(element.second, shape));</div>
+<div class="line"><a id="l00273" name="l00273"></a><span class="lineno">  273</span>    <span class="keywordflow">return</span> <span class="keyword">true</span>;</div>
+<div class="line"><a id="l00274" name="l00274"></a><span class="lineno">  274</span>  }</div>
+<div class="line"><a id="l00275" name="l00275"></a><span class="lineno">  275</span>  <span class="keywordflow">if</span> (isa&lt;StructType&gt;(value.getType())) {</div>
+<div class="line"><a id="l00276" name="l00276"></a><span class="lineno">  276</span>    <span class="keyword">auto</span> alloc = value.getDefiningOp&lt;<a class="code hl_class" href="classllzk_1_1component_1_1CreateStructOp.html">CreateStructOp</a>&gt;();</div>
+<div class="line"><a id="l00277" name="l00277"></a><span class="lineno">  277</span>    <span class="keywordflow">if</span> (!alloc) {</div>
+<div class="line"><a id="l00278" name="l00278"></a><span class="lineno">  278</span>      <span class="keywordflow">return</span> <span class="keyword">false</span>;</div>
+<div class="line"><a id="l00279" name="l00279"></a><span class="lineno">  279</span>    }</div>
+<div class="line"><a id="l00280" name="l00280"></a><span class="lineno">  280</span>    <span class="keyword">auto</span> def = alloc-&gt;getParentOfType&lt;<a class="code hl_class" href="classllzk_1_1component_1_1StructDefOp.html">StructDefOp</a>&gt;();</div>
+<div class="line"><a id="l00281" name="l00281"></a><span class="lineno">  281</span>    <span class="keywordflow">return</span> llvm::all_of(def.getMemberDefs(), [&amp;](<a class="code hl_class" href="classllzk_1_1component_1_1MemberDefOp.html">MemberDefOp</a> member) {</div>
+<div class="line"><a id="l00282" name="l00282"></a><span class="lineno">  282</span>      return !isAggregate(member.getType()) &amp;&amp; checkWritten(value, member);</div>
+<div class="line"><a id="l00283" name="l00283"></a><span class="lineno">  283</span>    });</div>
+<div class="line"><a id="l00284" name="l00284"></a><span class="lineno">  284</span>  }</div>
+<div class="line"><a id="l00285" name="l00285"></a><span class="lineno">  285</span>  <span class="keywordflow">return</span> <span class="keyword">true</span>;</div>
+<div class="line"><a id="l00286" name="l00286"></a><span class="lineno">  286</span>}</div>
+</div>
+<div class="line"><a id="l00287" name="l00287"></a><span class="lineno">  287</span> </div>
+<div class="line"><a id="l00288" name="l00288"></a><span class="lineno"><a class="line" href="classllzk_1_1WriteLattice.html#a7eb42b925a7213e134607b8eb0d82316">  288</a></span><span class="keywordtype">void</span> <a class="code hl_function" href="classllzk_1_1WriteLattice.html#a7eb42b925a7213e134607b8eb0d82316">WriteLattice::print</a>(llvm::raw_ostream &amp;os)<span class="keyword"> const </span>{ os &lt;&lt; *<span class="keyword">this</span> &lt;&lt; <span class="charliteral">&#39;\n&#39;</span>; }</div>
+<div class="line"><a id="l00289" name="l00289"></a><span class="lineno">  289</span> </div>
+<div class="foldopen" id="foldopen00290" data-start="{" data-end="}">
+<div class="line"><a id="l00290" name="l00290"></a><span class="lineno"><a class="line" href="classllzk_1_1MemberWriteAnalysis.html#aeada270bde3aa8dd91d442a2c56aeaa2">  290</a></span>LogicalResult <a class="code hl_function" href="classllzk_1_1MemberWriteAnalysis.html#aeada270bde3aa8dd91d442a2c56aeaa2">MemberWriteAnalysis::visitOperation</a>(</div>
+<div class="line"><a id="l00291" name="l00291"></a><span class="lineno">  291</span>    Operation *op, <span class="keyword">const</span> <a class="code hl_class" href="classllzk_1_1WriteLattice.html">WriteLattice</a> &amp;before, <a class="code hl_class" href="classllzk_1_1WriteLattice.html">WriteLattice</a> *after</div>
+<div class="line"><a id="l00292" name="l00292"></a><span class="lineno">  292</span>) {</div>
+<div class="line"><a id="l00293" name="l00293"></a><span class="lineno">  293</span>  ChangeResult result = after-&gt;<a class="code hl_function" href="classllzk_1_1WriteLattice.html#a94ecee3f8131f795fda992b83509a245">join</a>(before);</div>
+<div class="line"><a id="l00294" name="l00294"></a><span class="lineno">  294</span> </div>
+<div class="line"><a id="l00295" name="l00295"></a><span class="lineno">  295</span>  LLVM_DEBUG(llvm::dbgs() &lt;&lt; <span class="stringliteral">&quot;Visiting operation: &quot;</span> &lt;&lt; *op &lt;&lt; <span class="stringliteral">&quot;: &quot;</span> &lt;&lt; before &lt;&lt; <span class="charliteral">&#39;\n&#39;</span>);</div>
+<div class="line"><a id="l00296" name="l00296"></a><span class="lineno">  296</span> </div>
+<div class="line"><a id="l00297" name="l00297"></a><span class="lineno">  297</span>  <span class="keywordflow">if</span> (<span class="keyword">auto</span> write = dyn_cast&lt;MemberWriteOp&gt;(op)) {</div>
+<div class="line"><a id="l00298" name="l00298"></a><span class="lineno">  298</span>    result |= after-&gt;<a class="code hl_function" href="classllzk_1_1WriteLattice.html#ace2f363cd12d696815f08dde9fab93ec">visit</a>(write);</div>
+<div class="line"><a id="l00299" name="l00299"></a><span class="lineno">  299</span>  }</div>
+<div class="line"><a id="l00300" name="l00300"></a><span class="lineno">  300</span>  <span class="keywordflow">if</span> (<span class="keyword">auto</span> write = dyn_cast&lt;pod::WritePodOp&gt;(op)) {</div>
+<div class="line"><a id="l00301" name="l00301"></a><span class="lineno">  301</span>    result |= after-&gt;<a class="code hl_function" href="classllzk_1_1WriteLattice.html#ace2f363cd12d696815f08dde9fab93ec">visit</a>(write);</div>
+<div class="line"><a id="l00302" name="l00302"></a><span class="lineno">  302</span>  }</div>
+<div class="line"><a id="l00303" name="l00303"></a><span class="lineno">  303</span>  <span class="keywordflow">if</span> (<span class="keyword">auto</span> write = dyn_cast&lt;array::WriteArrayOp&gt;(op)) {</div>
+<div class="line"><a id="l00304" name="l00304"></a><span class="lineno">  304</span>    result |= after-&gt;<a class="code hl_function" href="classllzk_1_1WriteLattice.html#ace2f363cd12d696815f08dde9fab93ec">visit</a>(write);</div>
+<div class="line"><a id="l00305" name="l00305"></a><span class="lineno">  305</span>  }</div>
+<div class="line"><a id="l00306" name="l00306"></a><span class="lineno">  306</span>  <span class="keywordflow">if</span> (<span class="keyword">auto</span> insert = dyn_cast&lt;array::InsertArrayOp&gt;(op)) {</div>
+<div class="line"><a id="l00307" name="l00307"></a><span class="lineno">  307</span>    result |= after-&gt;<a class="code hl_function" href="classllzk_1_1WriteLattice.html#ace2f363cd12d696815f08dde9fab93ec">visit</a>(insert);</div>
+<div class="line"><a id="l00308" name="l00308"></a><span class="lineno">  308</span>  }</div>
+<div class="line"><a id="l00309" name="l00309"></a><span class="lineno">  309</span>  <span class="keywordflow">if</span> (<span class="keyword">auto</span> podAlloc = dyn_cast&lt;pod::NewPodOp&gt;(op)) {</div>
+<div class="line"><a id="l00310" name="l00310"></a><span class="lineno">  310</span>    after-&gt;<a class="code hl_function" href="classllzk_1_1WriteLattice.html#ace2f363cd12d696815f08dde9fab93ec">visit</a>(podAlloc);</div>
+<div class="line"><a id="l00311" name="l00311"></a><span class="lineno">  311</span>    result = ChangeResult::Change;</div>
+<div class="line"><a id="l00312" name="l00312"></a><span class="lineno">  312</span>  }</div>
+<div class="line"><a id="l00313" name="l00313"></a><span class="lineno">  313</span>  <span class="keywordflow">if</span> (<span class="keyword">auto</span> arrayAlloc = dyn_cast&lt;array::CreateArrayOp&gt;(op)) {</div>
+<div class="line"><a id="l00314" name="l00314"></a><span class="lineno">  314</span>    after-&gt;<a class="code hl_function" href="classllzk_1_1WriteLattice.html#ace2f363cd12d696815f08dde9fab93ec">visit</a>(arrayAlloc);</div>
+<div class="line"><a id="l00315" name="l00315"></a><span class="lineno">  315</span>    result = ChangeResult::Change;</div>
+<div class="line"><a id="l00316" name="l00316"></a><span class="lineno">  316</span>  }</div>
+<div class="line"><a id="l00317" name="l00317"></a><span class="lineno">  317</span> </div>
+<div class="line"><a id="l00318" name="l00318"></a><span class="lineno">  318</span>  propagateIfChanged(after, result);</div>
+<div class="line"><a id="l00319" name="l00319"></a><span class="lineno">  319</span>  <span class="keywordflow">return</span> success();</div>
+<div class="line"><a id="l00320" name="l00320"></a><span class="lineno">  320</span>}</div>
+</div>
+<div class="line"><a id="l00321" name="l00321"></a><span class="lineno">  321</span> </div>
+<div class="line"><a id="l00322" name="l00322"></a><span class="lineno">  322</span>llvm::FailureOr&lt;std::pair&lt;llvm::SetVector&lt;Overwrite&gt;, <a class="code hl_class" href="classllzk_1_1FuzzySet.html">FuzzySet&lt;StructMember&gt;</a>&gt;&gt;</div>
+<div class="foldopen" id="foldopen00323" data-start="{" data-end="}">
+<div class="line"><a id="l00323" name="l00323"></a><span class="lineno"><a class="line" href="classllzk_1_1WriteLattice.html#aff1a18f7d47b87e47e5624a19c67c818">  323</a></span><a class="code hl_function" href="namespacellzk.html#a7a22a1f0e7da8a835f95a6bd3dd4bc2e">analyzeStruct</a>(<a class="code hl_class" href="classllzk_1_1component_1_1StructDefOp.html">component::StructDefOp</a> structDef) {</div>
+<div class="line"><a id="l00324" name="l00324"></a><span class="lineno">  324</span>  <a class="code hl_class" href="classllzk_1_1function_1_1FuncDefOp.html">function::FuncDefOp</a> computeOrProductFunc = structDef.<a class="code hl_function" href="classllzk_1_1component_1_1StructDefOp.html#ae7a2a5154b073961a3f7ad9a5adbff6b">getComputeFuncOp</a>();</div>
+<div class="line"><a id="l00325" name="l00325"></a><span class="lineno">  325</span>  <span class="keywordflow">if</span> (!computeOrProductFunc) {</div>
+<div class="line"><a id="l00326" name="l00326"></a><span class="lineno">  326</span>    computeOrProductFunc = structDef.<a class="code hl_function" href="classllzk_1_1component_1_1StructDefOp.html#a98f0f100d0daca46e085964fb723e668">getProductFuncOp</a>();</div>
+<div class="line"><a id="l00327" name="l00327"></a><span class="lineno">  327</span>  }</div>
+<div class="line"><a id="l00328" name="l00328"></a><span class="lineno">  328</span> </div>
+<div class="line"><a id="l00329" name="l00329"></a><span class="lineno">  329</span>  DataFlowSolver solver {DataFlowConfig {}.setInterprocedural(<span class="keyword">false</span>)};</div>
+<div class="line"><a id="l00330" name="l00330"></a><span class="lineno">  330</span>  <a class="code hl_function" href="namespacellzk_1_1dataflow.html#a5a0e40a7d27e4b40d03f068209422cbd">llzk::dataflow::loadRequiredAnalyses</a>(solver);</div>
+<div class="line"><a id="l00331" name="l00331"></a><span class="lineno">  331</span>  solver.load&lt;<a class="code hl_class" href="classllzk_1_1MemberWriteAnalysis.html">MemberWriteAnalysis</a>&gt;();</div>
+<div class="line"><a id="l00332" name="l00332"></a><span class="lineno">  332</span>  <span class="keywordflow">if</span> (failed(solver.initializeAndRun(computeOrProductFunc))) {</div>
+<div class="line"><a id="l00333" name="l00333"></a><span class="lineno">  333</span>    <span class="keywordflow">return</span> llvm::failure();</div>
+<div class="line"><a id="l00334" name="l00334"></a><span class="lineno">  334</span>  }</div>
+<div class="line"><a id="l00335" name="l00335"></a><span class="lineno">  335</span> </div>
+<div class="line"><a id="l00336" name="l00336"></a><span class="lineno">  336</span>  <span class="keyword">auto</span> &amp;funcBody = computeOrProductFunc.<a class="code hl_function" href="classllzk_1_1function_1_1FuncDefOp.html#ae71c6dc38ab6cf2859fc1bd6cbb380ac">getBody</a>();</div>
+<div class="line"><a id="l00337" name="l00337"></a><span class="lineno">  337</span>  <span class="keywordflow">if</span> (funcBody.empty()) {</div>
+<div class="line"><a id="l00338" name="l00338"></a><span class="lineno">  338</span>    <span class="comment">// If there&#39;s nothing, just build a default lattice element (no overwrites, everything is</span></div>
+<div class="line"><a id="l00339" name="l00339"></a><span class="lineno">  339</span>    <span class="comment">// unwritten)</span></div>
+<div class="line"><a id="l00340" name="l00340"></a><span class="lineno">  340</span>    <span class="keywordflow">return</span> {{{}, {}}};</div>
+<div class="line"><a id="l00341" name="l00341"></a><span class="lineno">  341</span>  }</div>
+<div class="line"><a id="l00342" name="l00342"></a><span class="lineno">  342</span> </div>
+<div class="line"><a id="l00343" name="l00343"></a><span class="lineno">  343</span>  <span class="keyword">auto</span> *returnOp = funcBody.back().getTerminator();</div>
+<div class="line"><a id="l00344" name="l00344"></a><span class="lineno">  344</span>  <span class="keyword">const</span> <span class="keyword">auto</span> *lattice = solver.lookupState&lt;<a class="code hl_class" href="classllzk_1_1WriteLattice.html">WriteLattice</a>&gt;(solver.getProgramPointAfter(returnOp));</div>
+<div class="line"><a id="l00345" name="l00345"></a><span class="lineno">  345</span>  <span class="keywordflow">return</span> {{lattice-&gt;getOverwrites(), lattice-&gt;memberMustWrites}};</div>
+<div class="line"><a id="l00346" name="l00346"></a><span class="lineno">  346</span>}</div>
+</div>
+<div class="line"><a id="l00347" name="l00347"></a><span class="lineno">  347</span> </div>
+<div class="line"><a id="l00348" name="l00348"></a><span class="lineno">  348</span>} <span class="comment">// namespace llzk</span></div>
 <div class="ttc" id="aAnalysisUtil_8h_html"><div class="ttname"><a href="AnalysisUtil_8h.html">AnalysisUtil.h</a></div></div>
+<div class="ttc" id="aArray_2IR_2Ops_8h_html"><div class="ttname"><a href="Array_2IR_2Ops_8h.html">Ops.h</a></div></div>
+<div class="ttc" id="aConstantValue_8h_html"><div class="ttname"><a href="ConstantValue_8h.html">ConstantValue.h</a></div><div class="ttdoc">This file implements helpers for extracting constants from SSA values.</div></div>
+<div class="ttc" id="aDynamicAPIntHelper_8h_html"><div class="ttname"><a href="DynamicAPIntHelper_8h.html">DynamicAPIntHelper.h</a></div><div class="ttdoc">This file implements helpers for DynamicAPInt operations and conversions that LLVM does not provide.</div></div>
 <div class="ttc" id="aFunction_2IR_2Ops_8h_html"><div class="ttname"><a href="Function_2IR_2Ops_8h.html">Ops.h</a></div></div>
+<div class="ttc" id="aLICENSE_8txt_html_a40e859b9aaa2d8657227ee008c8a6c7b"><div class="ttname"><a href="LICENSE_8txt.html#a40e859b9aaa2d8657227ee008c8a6c7b">source</a></div><div class="ttdeci">Apache License January AND DISTRIBUTION Definitions License shall mean the terms and conditions for and distribution as defined by Sections through of this document Licensor shall mean the copyright owner or entity authorized by the copyright owner that is granting the License Legal Entity shall mean the union of the acting entity and all other entities that control are controlled by or are under common control with that entity For the purposes of this definition control direct or to cause the direction or management of such whether by contract or including but not limited to software source documentation source</div><div class="ttdef"><b>Definition</b> <a href="LICENSE_8txt_source.html#l00028">LICENSE.txt:28</a></div></div>
 <div class="ttc" id="aMemberOverwriteAnalysis_8h_html"><div class="ttname"><a href="MemberOverwriteAnalysis_8h.html">MemberOverwriteAnalysis.h</a></div></div>
+<div class="ttc" id="aOpHelpers_8h_html"><div class="ttname"><a href="OpHelpers_8h.html">OpHelpers.h</a></div></div>
+<div class="ttc" id="aPOD_2IR_2Attrs_8h_html"><div class="ttname"><a href="POD_2IR_2Attrs_8h.html">Attrs.h</a></div></div>
+<div class="ttc" id="aPOD_2IR_2Ops_8h_html"><div class="ttname"><a href="POD_2IR_2Ops_8h.html">Ops.h</a></div></div>
 <div class="ttc" id="aStruct_2IR_2Ops_8h_html"><div class="ttname"><a href="Struct_2IR_2Ops_8h.html">Ops.h</a></div></div>
-<div class="ttc" id="aclassllzk_1_1FuzzySet_html"><div class="ttname"><a href="classllzk_1_1FuzzySet.html">llzk::FuzzySet</a></div><div class="ttdoc">Represents a set where the membership predicate can take three values: true, false,...</div><div class="ttdef"><b>Definition</b> <a href="MemberOverwriteAnalysis_8h_source.html#l00024">MemberOverwriteAnalysis.h:24</a></div></div>
-<div class="ttc" id="aclassllzk_1_1MemberOverwriteAnalysis_html"><div class="ttname"><a href="classllzk_1_1MemberOverwriteAnalysis.html">llzk::MemberOverwriteAnalysis</a></div><div class="ttdef"><b>Definition</b> <a href="MemberOverwriteAnalysis_8h_source.html#l00141">MemberOverwriteAnalysis.h:142</a></div></div>
-<div class="ttc" id="aclassllzk_1_1MemberOverwriteAnalysis_html_a4ab5b15ceb142103b10a3e8e946a5cba"><div class="ttname"><a href="classllzk_1_1MemberOverwriteAnalysis.html#a4ab5b15ceb142103b10a3e8e946a5cba">llzk::MemberOverwriteAnalysis::visitOperation</a></div><div class="ttdeci">mlir::LogicalResult visitOperation(mlir::Operation *op, const MemberOverwriteLattice &amp;before, MemberOverwriteLattice *after) override</div><div class="ttdef"><b>Definition</b> <a href="#l00085">MemberOverwriteAnalysis.cpp:85</a></div></div>
-<div class="ttc" id="aclassllzk_1_1MemberOverwriteLattice_html"><div class="ttname"><a href="classllzk_1_1MemberOverwriteLattice.html">llzk::MemberOverwriteLattice</a></div><div class="ttdef"><b>Definition</b> <a href="MemberOverwriteAnalysis_8h_source.html#l00103">MemberOverwriteAnalysis.h:103</a></div></div>
-<div class="ttc" id="aclassllzk_1_1MemberOverwriteLattice_html_a076a04af75c085f9d21efcb62f6d1b8f"><div class="ttname"><a href="classllzk_1_1MemberOverwriteLattice.html#a076a04af75c085f9d21efcb62f6d1b8f">llzk::MemberOverwriteLattice::print</a></div><div class="ttdeci">void print(llvm::raw_ostream &amp;os) const override</div><div class="ttdef"><b>Definition</b> <a href="#l00083">MemberOverwriteAnalysis.cpp:83</a></div></div>
-<div class="ttc" id="aclassllzk_1_1MemberOverwriteLattice_html_a2314434027ef2b8b65f603a5d7f9986e"><div class="ttname"><a href="classllzk_1_1MemberOverwriteLattice.html#a2314434027ef2b8b65f603a5d7f9986e">llzk::MemberOverwriteLattice::getOverwrites</a></div><div class="ttdeci">llvm::SetVector&lt; Overwrite &gt; getOverwrites() const</div><div class="ttdef"><b>Definition</b> <a href="#l00077">MemberOverwriteAnalysis.cpp:77</a></div></div>
-<div class="ttc" id="aclassllzk_1_1MemberOverwriteLattice_html_a40ec6a8ba2a1a24e8e07625c24c96dbf"><div class="ttname"><a href="classllzk_1_1MemberOverwriteLattice.html#a40ec6a8ba2a1a24e8e07625c24c96dbf">llzk::MemberOverwriteLattice::checkWritten</a></div><div class="ttdeci">bool checkWritten(component::MemberDefOp) const</div><div class="ttdef"><b>Definition</b> <a href="#l00079">MemberOverwriteAnalysis.cpp:79</a></div></div>
-<div class="ttc" id="aclassllzk_1_1MemberOverwriteLattice_html_a5f5c27fb60a78683642783ecb0c486c2"><div class="ttname"><a href="classllzk_1_1MemberOverwriteLattice.html#a5f5c27fb60a78683642783ecb0c486c2">llzk::MemberOverwriteLattice::join</a></div><div class="ttdeci">mlir::ChangeResult join(const mlir::dataflow::AbstractDenseLattice &amp;other) override</div><div class="ttdef"><b>Definition</b> <a href="#l00050">MemberOverwriteAnalysis.cpp:50</a></div></div>
-<div class="ttc" id="aclassllzk_1_1MemberOverwriteLattice_html_ab0d123e3f904fda299a09175a653f4eb"><div class="ttname"><a href="classllzk_1_1MemberOverwriteLattice.html#ab0d123e3f904fda299a09175a653f4eb">llzk::MemberOverwriteLattice::hasOverwrites</a></div><div class="ttdeci">bool hasOverwrites() const</div><div class="ttdef"><b>Definition</b> <a href="#l00075">MemberOverwriteAnalysis.cpp:75</a></div></div>
-<div class="ttc" id="aclassllzk_1_1MemberOverwriteLattice_html_ae0a8558cea208d140cb83ba9ad0dc57b"><div class="ttname"><a href="classllzk_1_1MemberOverwriteLattice.html#ae0a8558cea208d140cb83ba9ad0dc57b">llzk::MemberOverwriteLattice::record</a></div><div class="ttdeci">mlir::ChangeResult record(component::MemberWriteOp write)</div><div class="ttdef"><b>Definition</b> <a href="#l00032">MemberOverwriteAnalysis.cpp:32</a></div></div>
+<div class="ttc" id="aclassllzk_1_1FuzzySet_html"><div class="ttname"><a href="classllzk_1_1FuzzySet.html">llzk::FuzzySet</a></div><div class="ttdoc">Represents a set where the membership predicate can take three values: true, false,...</div><div class="ttdef"><b>Definition</b> <a href="MemberOverwriteAnalysis_8h_source.html#l00056">MemberOverwriteAnalysis.h:56</a></div></div>
+<div class="ttc" id="aclassllzk_1_1FuzzySet_html_a49908c464836ffea7937d54cfe720f1f"><div class="ttname"><a href="classllzk_1_1FuzzySet.html#a49908c464836ffea7937d54cfe720f1f">llzk::FuzzySet::contains</a></div><div class="ttdeci">bool contains(KeyT key) const</div><div class="ttdoc">key \in *this == true (key is definitely present)</div><div class="ttdef"><b>Definition</b> <a href="MemberOverwriteAnalysis_8h_source.html#l00088">MemberOverwriteAnalysis.h:88</a></div></div>
+<div class="ttc" id="aclassllzk_1_1FuzzySet_html_af7594f8a02480398431ac0419681bf0a"><div class="ttname"><a href="classllzk_1_1FuzzySet.html#af7594f8a02480398431ac0419681bf0a">llzk::FuzzySet::print</a></div><div class="ttdeci">void print(llvm::raw_ostream &amp;os) const</div><div class="ttdef"><b>Definition</b> <a href="MemberOverwriteAnalysis_8h_source.html#l00078">MemberOverwriteAnalysis.h:78</a></div></div>
+<div class="ttc" id="aclassllzk_1_1MemberWriteAnalysis_html"><div class="ttname"><a href="classllzk_1_1MemberWriteAnalysis.html">llzk::MemberWriteAnalysis</a></div><div class="ttdoc">Tracks possible overwrites and definite writes per struct SSA value and member, as well as definite w...</div><div class="ttdef"><b>Definition</b> <a href="MemberOverwriteAnalysis_8h_source.html#l00217">MemberOverwriteAnalysis.h:217</a></div></div>
+<div class="ttc" id="aclassllzk_1_1MemberWriteAnalysis_html_aeada270bde3aa8dd91d442a2c56aeaa2"><div class="ttname"><a href="classllzk_1_1MemberWriteAnalysis.html#aeada270bde3aa8dd91d442a2c56aeaa2">llzk::MemberWriteAnalysis::visitOperation</a></div><div class="ttdeci">mlir::LogicalResult visitOperation(mlir::Operation *op, const WriteLattice &amp;before, WriteLattice *after) override</div><div class="ttdef"><b>Definition</b> <a href="#l00290">MemberOverwriteAnalysis.cpp:290</a></div></div>
+<div class="ttc" id="aclassllzk_1_1WriteLattice_html"><div class="ttname"><a href="classllzk_1_1WriteLattice.html">llzk::WriteLattice</a></div><div class="ttdef"><b>Definition</b> <a href="MemberOverwriteAnalysis_8h_source.html#l00160">MemberOverwriteAnalysis.h:160</a></div></div>
+<div class="ttc" id="aclassllzk_1_1WriteLattice_html_a330550ee63323c17c4197a2b691f37ac"><div class="ttname"><a href="classllzk_1_1WriteLattice.html#a330550ee63323c17c4197a2b691f37ac">llzk::WriteLattice::checkAllWritten</a></div><div class="ttdeci">bool checkAllWritten(mlir::Value value) const</div><div class="ttdoc">Whether the must-write sets cover the entire value.</div><div class="ttdef"><b>Definition</b> <a href="#l00244">MemberOverwriteAnalysis.cpp:244</a></div></div>
+<div class="ttc" id="aclassllzk_1_1WriteLattice_html_a7eb42b925a7213e134607b8eb0d82316"><div class="ttname"><a href="classllzk_1_1WriteLattice.html#a7eb42b925a7213e134607b8eb0d82316">llzk::WriteLattice::print</a></div><div class="ttdeci">void print(llvm::raw_ostream &amp;os) const override</div><div class="ttdef"><b>Definition</b> <a href="#l00288">MemberOverwriteAnalysis.cpp:288</a></div></div>
+<div class="ttc" id="aclassllzk_1_1WriteLattice_html_a8d1f873cda6e84babf4ec402f690b3db"><div class="ttname"><a href="classllzk_1_1WriteLattice.html#a8d1f873cda6e84babf4ec402f690b3db">llzk::WriteLattice::getOverwrites</a></div><div class="ttdeci">llvm::SetVector&lt; Overwrite &gt; getOverwrites() const</div><div class="ttdef"><b>Definition</b> <a href="#l00212">MemberOverwriteAnalysis.cpp:212</a></div></div>
+<div class="ttc" id="aclassllzk_1_1WriteLattice_html_a8df82734611376f90e654693d96b3292"><div class="ttname"><a href="classllzk_1_1WriteLattice.html#a8df82734611376f90e654693d96b3292">llzk::WriteLattice::checkWritten</a></div><div class="ttdeci">bool checkWritten(mlir::Value instance, component::MemberDefOp member) const</div><div class="ttdoc">Whether this exact instance&#39;s member has been written on every incoming path.</div></div>
+<div class="ttc" id="aclassllzk_1_1WriteLattice_html_a94ecee3f8131f795fda992b83509a245"><div class="ttname"><a href="classllzk_1_1WriteLattice.html#a94ecee3f8131f795fda992b83509a245">llzk::WriteLattice::join</a></div><div class="ttdeci">mlir::ChangeResult join(const mlir::dataflow::AbstractDenseLattice &amp;other) override</div><div class="ttdef"><b>Definition</b> <a href="#l00183">MemberOverwriteAnalysis.cpp:183</a></div></div>
+<div class="ttc" id="aclassllzk_1_1WriteLattice_html_ace2f363cd12d696815f08dde9fab93ec"><div class="ttname"><a href="classllzk_1_1WriteLattice.html#ace2f363cd12d696815f08dde9fab93ec">llzk::WriteLattice::visit</a></div><div class="ttdeci">mlir::ChangeResult visit(component::MemberWriteOp write)</div><div class="ttdef"><b>Definition</b> <a href="#l00048">MemberOverwriteAnalysis.cpp:48</a></div></div>
+<div class="ttc" id="aclassllzk_1_1WriteLattice_html_aec818e9c397b6ff11e903741686457ea"><div class="ttname"><a href="classllzk_1_1WriteLattice.html#aec818e9c397b6ff11e903741686457ea">llzk::WriteLattice::hasOverwrites</a></div><div class="ttdeci">bool hasOverwrites() const</div><div class="ttdef"><b>Definition</b> <a href="#l00210">MemberOverwriteAnalysis.cpp:210</a></div></div>
+<div class="ttc" id="aclassllzk_1_1WriteLattice_html_afb92b90a6a36a508ea63533eac372f5d"><div class="ttname"><a href="classllzk_1_1WriteLattice.html#afb92b90a6a36a508ea63533eac372f5d">llzk::WriteLattice::entry</a></div><div class="ttdeci">void entry()</div><div class="ttdoc">Mark every locally constructed instance&#39;s members unwritten at function entry.</div><div class="ttdef"><b>Definition</b> <a href="#l00214">MemberOverwriteAnalysis.cpp:214</a></div></div>
+<div class="ttc" id="aclassllzk_1_1array_1_1CreateArrayOp_html"><div class="ttname"><a href="classllzk_1_1array_1_1CreateArrayOp.html">llzk::array::CreateArrayOp</a></div><div class="ttdef"><b>Definition</b> <a href="Array_2IR_2Ops_8h_8inc_source.html#l00538">Ops.h.inc:538</a></div></div>
+<div class="ttc" id="aclassllzk_1_1array_1_1CreateArrayOp_html_a3c44601dd4526c36c14fb8ec90764c9a"><div class="ttname"><a href="classllzk_1_1array_1_1CreateArrayOp.html#a3c44601dd4526c36c14fb8ec90764c9a">llzk::array::CreateArrayOp::getResult</a></div><div class="ttdeci">::mlir::TypedValue&lt;::llzk::array::ArrayType &gt; getResult()</div><div class="ttdef"><b>Definition</b> <a href="Array_2IR_2Ops_8h_8inc_source.html#l00612">Ops.h.inc:612</a></div></div>
+<div class="ttc" id="aclassllzk_1_1array_1_1CreateArrayOp_html_ae4faf19f65fb40fd1781d8b4936edbf8"><div class="ttname"><a href="classllzk_1_1array_1_1CreateArrayOp.html#ae4faf19f65fb40fd1781d8b4936edbf8">llzk::array::CreateArrayOp::getElements</a></div><div class="ttdeci">::mlir::Operation::operand_range getElements()</div><div class="ttdef"><b>Definition</b> <a href="Array_2IR_2Ops_8h_8inc_source.html#l00592">Ops.h.inc:592</a></div></div>
+<div class="ttc" id="aclassllzk_1_1array_1_1InsertArrayOp_html"><div class="ttname"><a href="classllzk_1_1array_1_1InsertArrayOp.html">llzk::array::InsertArrayOp</a></div><div class="ttdef"><b>Definition</b> <a href="Array_2IR_2Ops_8h_8inc_source.html#l00989">Ops.h.inc:989</a></div></div>
+<div class="ttc" id="aclassllzk_1_1array_1_1InsertArrayOp_html_a0ebf211ca5e52d21631b8e784d926894"><div class="ttname"><a href="classllzk_1_1array_1_1InsertArrayOp.html#a0ebf211ca5e52d21631b8e784d926894">llzk::array::InsertArrayOp::getIndices</a></div><div class="ttdeci">::mlir::Operation::operand_range getIndices()</div><div class="ttdef"><b>Definition</b> <a href="Array_2IR_2Ops_8h_8inc_source.html#l01020">Ops.h.inc:1020</a></div></div>
+<div class="ttc" id="aclassllzk_1_1array_1_1InsertArrayOp_html_a6d19fe5a904563ea3e13282fa75d85c7"><div class="ttname"><a href="classllzk_1_1array_1_1InsertArrayOp.html#a6d19fe5a904563ea3e13282fa75d85c7">llzk::array::InsertArrayOp::getRvalue</a></div><div class="ttdeci">::mlir::TypedValue&lt;::llzk::array::ArrayType &gt; getRvalue()</div><div class="ttdef"><b>Definition</b> <a href="Array_2IR_2Ops_8h_8inc_source.html#l01024">Ops.h.inc:1024</a></div></div>
+<div class="ttc" id="aclassllzk_1_1array_1_1InsertArrayOp_html_ab95c3f5fed49155a08cf0650de9217ab"><div class="ttname"><a href="classllzk_1_1array_1_1InsertArrayOp.html#ab95c3f5fed49155a08cf0650de9217ab">llzk::array::InsertArrayOp::getArrRef</a></div><div class="ttdeci">::mlir::TypedValue&lt;::llzk::array::ArrayType &gt; getArrRef()</div><div class="ttdef"><b>Definition</b> <a href="Array_2IR_2Ops_8h_8inc_source.html#l01016">Ops.h.inc:1016</a></div></div>
+<div class="ttc" id="aclassllzk_1_1array_1_1WriteArrayOp_html"><div class="ttname"><a href="classllzk_1_1array_1_1WriteArrayOp.html">llzk::array::WriteArrayOp</a></div><div class="ttdef"><b>Definition</b> <a href="Array_2IR_2Ops_8h_8inc_source.html#l01382">Ops.h.inc:1382</a></div></div>
+<div class="ttc" id="aclassllzk_1_1array_1_1WriteArrayOp_html_a506f87c0830f312a07c85fd485c5a1ff"><div class="ttname"><a href="classllzk_1_1array_1_1WriteArrayOp.html#a506f87c0830f312a07c85fd485c5a1ff">llzk::array::WriteArrayOp::getIndices</a></div><div class="ttdeci">::mlir::Operation::operand_range getIndices()</div><div class="ttdef"><b>Definition</b> <a href="Array_2IR_2Ops_8h_8inc_source.html#l01413">Ops.h.inc:1413</a></div></div>
+<div class="ttc" id="aclassllzk_1_1array_1_1WriteArrayOp_html_ae22ed7f9c56c0ea845091ba8b8eead76"><div class="ttname"><a href="classllzk_1_1array_1_1WriteArrayOp.html#ae22ed7f9c56c0ea845091ba8b8eead76">llzk::array::WriteArrayOp::getArrRef</a></div><div class="ttdeci">::mlir::TypedValue&lt;::llzk::array::ArrayType &gt; getArrRef()</div><div class="ttdef"><b>Definition</b> <a href="Array_2IR_2Ops_8h_8inc_source.html#l01409">Ops.h.inc:1409</a></div></div>
+<div class="ttc" id="aclassllzk_1_1component_1_1CreateStructOp_html"><div class="ttname"><a href="classllzk_1_1component_1_1CreateStructOp.html">llzk::component::CreateStructOp</a></div><div class="ttdef"><b>Definition</b> <a href="Struct_2IR_2Ops_8h_8inc_source.html#l00237">Ops.h.inc:237</a></div></div>
+<div class="ttc" id="aclassllzk_1_1component_1_1CreateStructOp_html_a9b01ebdc700dacb5cc9667a92fd51115"><div class="ttname"><a href="classllzk_1_1component_1_1CreateStructOp.html#a9b01ebdc700dacb5cc9667a92fd51115">llzk::component::CreateStructOp::getResult</a></div><div class="ttdeci">::mlir::TypedValue&lt;::llzk::component::StructType &gt; getResult()</div><div class="ttdef"><b>Definition</b> <a href="Struct_2IR_2Ops_8h_8inc_source.html#l00277">Ops.h.inc:277</a></div></div>
 <div class="ttc" id="aclassllzk_1_1component_1_1MemberDefOp_html"><div class="ttname"><a href="classllzk_1_1component_1_1MemberDefOp.html">llzk::component::MemberDefOp</a></div><div class="ttdef"><b>Definition</b> <a href="Struct_2IR_2Ops_8h_8inc_source.html#l00459">Ops.h.inc:459</a></div></div>
 <div class="ttc" id="aclassllzk_1_1component_1_1MemberDefOp_html_a2ef7ecab869dfe2ceb430a13e236a213"><div class="ttname"><a href="classllzk_1_1component_1_1MemberDefOp.html#a2ef7ecab869dfe2ceb430a13e236a213">llzk::component::MemberDefOp::getSymName</a></div><div class="ttdeci">::llvm::StringRef getSymName()</div><div class="ttdef"><b>Definition</b> <a href="Struct_2IR_2Ops_8cpp_8inc_source.html#l00629">Ops.cpp.inc:629</a></div></div>
 <div class="ttc" id="aclassllzk_1_1component_1_1MemberWriteOp_html"><div class="ttname"><a href="classllzk_1_1component_1_1MemberWriteOp.html">llzk::component::MemberWriteOp</a></div><div class="ttdef"><b>Definition</b> <a href="Struct_2IR_2Ops_8h_8inc_source.html#l01102">Ops.h.inc:1102</a></div></div>
+<div class="ttc" id="aclassllzk_1_1component_1_1MemberWriteOp_html_a438059e894cde83fc783bc24d7e020c5"><div class="ttname"><a href="classllzk_1_1component_1_1MemberWriteOp.html#a438059e894cde83fc783bc24d7e020c5">llzk::component::MemberWriteOp::getComponent</a></div><div class="ttdeci">::mlir::TypedValue&lt;::llzk::component::StructType &gt; getComponent()</div><div class="ttdef"><b>Definition</b> <a href="Struct_2IR_2Ops_8h_8inc_source.html#l01140">Ops.h.inc:1140</a></div></div>
 <div class="ttc" id="aclassllzk_1_1component_1_1MemberWriteOp_html_a9a91333fec2c2fa028b8dafd416c4ced"><div class="ttname"><a href="classllzk_1_1component_1_1MemberWriteOp.html#a9a91333fec2c2fa028b8dafd416c4ced">llzk::component::MemberWriteOp::getMemberName</a></div><div class="ttdeci">::llvm::StringRef getMemberName()</div><div class="ttdef"><b>Definition</b> <a href="Struct_2IR_2Ops_8cpp_8inc_source.html#l01536">Ops.cpp.inc:1536</a></div></div>
 <div class="ttc" id="aclassllzk_1_1component_1_1StructDefOp_html"><div class="ttname"><a href="classllzk_1_1component_1_1StructDefOp.html">llzk::component::StructDefOp</a></div><div class="ttdef"><b>Definition</b> <a href="Struct_2IR_2Ops_8h_8inc_source.html#l01348">Ops.h.inc:1348</a></div></div>
 <div class="ttc" id="aclassllzk_1_1component_1_1StructDefOp_html_a98f0f100d0daca46e085964fb723e668"><div class="ttname"><a href="classllzk_1_1component_1_1StructDefOp.html#a98f0f100d0daca46e085964fb723e668">llzk::component::StructDefOp::getProductFuncOp</a></div><div class="ttdeci">::llzk::function::FuncDefOp getProductFuncOp()</div><div class="ttdoc">Gets the FuncDefOp that defines the product function in this structure, if present,...</div><div class="ttdef"><b>Definition</b> <a href="Struct_2IR_2Ops_8cpp_source.html#l00474">Ops.cpp:474</a></div></div>
 <div class="ttc" id="aclassllzk_1_1component_1_1StructDefOp_html_ae7a2a5154b073961a3f7ad9a5adbff6b"><div class="ttname"><a href="classllzk_1_1component_1_1StructDefOp.html#ae7a2a5154b073961a3f7ad9a5adbff6b">llzk::component::StructDefOp::getComputeFuncOp</a></div><div class="ttdeci">::llzk::function::FuncDefOp getComputeFuncOp()</div><div class="ttdoc">Gets the FuncDefOp that defines the compute function in this structure, if present,...</div><div class="ttdef"><b>Definition</b> <a href="Struct_2IR_2Ops_8cpp_source.html#l00466">Ops.cpp:466</a></div></div>
 <div class="ttc" id="aclassllzk_1_1function_1_1FuncDefOp_html"><div class="ttname"><a href="classllzk_1_1function_1_1FuncDefOp.html">llzk::function::FuncDefOp</a></div><div class="ttdef"><b>Definition</b> <a href="Function_2IR_2Ops_8h_8inc_source.html#l00817">Ops.h.inc:817</a></div></div>
 <div class="ttc" id="aclassllzk_1_1function_1_1FuncDefOp_html_ae71c6dc38ab6cf2859fc1bd6cbb380ac"><div class="ttname"><a href="classllzk_1_1function_1_1FuncDefOp.html#ae71c6dc38ab6cf2859fc1bd6cbb380ac">llzk::function::FuncDefOp::getBody</a></div><div class="ttdeci">::mlir::Region &amp; getBody()</div><div class="ttdef"><b>Definition</b> <a href="Function_2IR_2Ops_8h_8inc_source.html#l00887">Ops.h.inc:887</a></div></div>
+<div class="ttc" id="aclassllzk_1_1pod_1_1NewPodOp_html"><div class="ttname"><a href="classllzk_1_1pod_1_1NewPodOp.html">llzk::pod::NewPodOp</a></div><div class="ttdef"><b>Definition</b> <a href="POD_2IR_2Ops_8h_8inc_source.html#l00263">Ops.h.inc:263</a></div></div>
+<div class="ttc" id="aclassllzk_1_1pod_1_1NewPodOp_html_a3d7e63dd1ef5a44b4325b52b3d32d169"><div class="ttname"><a href="classllzk_1_1pod_1_1NewPodOp.html#a3d7e63dd1ef5a44b4325b52b3d32d169">llzk::pod::NewPodOp::getInitializedRecordValues</a></div><div class="ttdeci">::mlir::SmallVector&lt;::llzk::pod::RecordValue &gt; getInitializedRecordValues()</div><div class="ttdef"><b>Definition</b> <a href="POD_2IR_2Ops_8cpp_source.html#l00532">Ops.cpp:532</a></div></div>
+<div class="ttc" id="aclassllzk_1_1pod_1_1NewPodOp_html_a89bf08aaaccb228b76c79cf7d59c31bd"><div class="ttname"><a href="classllzk_1_1pod_1_1NewPodOp.html#a89bf08aaaccb228b76c79cf7d59c31bd">llzk::pod::NewPodOp::getResult</a></div><div class="ttdeci">::mlir::TypedValue&lt;::llzk::pod::PodType &gt; getResult()</div><div class="ttdef"><b>Definition</b> <a href="POD_2IR_2Ops_8h_8inc_source.html#l00345">Ops.h.inc:345</a></div></div>
+<div class="ttc" id="aclassllzk_1_1pod_1_1WritePodOp_html"><div class="ttname"><a href="classllzk_1_1pod_1_1WritePodOp.html">llzk::pod::WritePodOp</a></div><div class="ttdef"><b>Definition</b> <a href="POD_2IR_2Ops_8h_8inc_source.html#l00796">Ops.h.inc:796</a></div></div>
+<div class="ttc" id="aclassllzk_1_1pod_1_1WritePodOp_html_a6b182db278143c4b258f890f764dc9d1"><div class="ttname"><a href="classllzk_1_1pod_1_1WritePodOp.html#a6b182db278143c4b258f890f764dc9d1">llzk::pod::WritePodOp::getPodRef</a></div><div class="ttdeci">::mlir::TypedValue&lt;::llzk::pod::PodType &gt; getPodRef()</div><div class="ttdef"><b>Definition</b> <a href="POD_2IR_2Ops_8h_8inc_source.html#l00834">Ops.h.inc:834</a></div></div>
+<div class="ttc" id="aclassllzk_1_1pod_1_1WritePodOp_html_ad5b52f5e311886f08c344600ce223e86"><div class="ttname"><a href="classllzk_1_1pod_1_1WritePodOp.html#ad5b52f5e311886f08c344600ce223e86">llzk::pod::WritePodOp::getRecordName</a></div><div class="ttdeci">::llvm::StringRef getRecordName()</div><div class="ttdef"><b>Definition</b> <a href="POD_2IR_2Ops_8cpp_8inc_source.html#l01171">Ops.cpp.inc:1171</a></div></div>
+<div class="ttc" id="anamespacellzk_1_1array_html"><div class="ttname"><a href="namespacellzk_1_1array.html">llzk::array</a></div><div class="ttdef"><b>Definition</b> <a href="Array_2IR_2Ops_8cpp_source.html#l00043">Ops.cpp:43</a></div></div>
+<div class="ttc" id="anamespacellzk_1_1cast_html"><div class="ttname"><a href="namespacellzk_1_1cast.html">llzk::cast</a></div><div class="ttdef"><b>Definition</b> <a href="Cast_2IR_2Ops_8cpp_source.html#l00071">Ops.cpp:71</a></div></div>
 <div class="ttc" id="anamespacellzk_1_1dataflow_html_a5a0e40a7d27e4b40d03f068209422cbd"><div class="ttname"><a href="namespacellzk_1_1dataflow.html#a5a0e40a7d27e4b40d03f068209422cbd">llzk::dataflow::loadRequiredAnalyses</a></div><div class="ttdeci">void loadRequiredAnalyses(DataFlowSolver &amp;solver)</div><div class="ttdef"><b>Definition</b> <a href="AnalysisUtil_8cpp_source.html#l00025">AnalysisUtil.cpp:25</a></div></div>
+<div class="ttc" id="anamespacellzk_1_1pod_html"><div class="ttname"><a href="namespacellzk_1_1pod.html">llzk::pod</a></div><div class="ttdef"><b>Definition</b> <a href="POD_2IR_2Attrs_8cpp_source.html#l00019">Attrs.cpp:19</a></div></div>
 <div class="ttc" id="anamespacellzk_html"><div class="ttname"><a href="namespacellzk.html">llzk</a></div><div class="ttdef"><b>Definition</b> <a href="AnalysisPassEnums_8cpp_source.html#l00019">AnalysisPassEnums.cpp:19</a></div></div>
+<div class="ttc" id="anamespacellzk_html_a1705b0cee633a6946204f306a3679200"><div class="ttname"><a href="namespacellzk.html#a1705b0cee633a6946204f306a3679200">llzk::PodRecord</a></div><div class="ttdeci">std::pair&lt; mlir::Value, llvm::StringRef &gt; PodRecord</div><div class="ttdoc">Identifies a record of an exact POD SSA value.</div><div class="ttdef"><b>Definition</b> <a href="MemberOverwriteAnalysis_8h_source.html#l00050">MemberOverwriteAnalysis.h:50</a></div></div>
 <div class="ttc" id="anamespacellzk_html_a43a1a0bc20c43606f2cd2aa67022fdac"><div class="ttname"><a href="namespacellzk.html#a43a1a0bc20c43606f2cd2aa67022fdac">llzk::ensure</a></div><div class="ttdeci">void ensure(bool condition, const llvm::Twine &amp;errMsg)</div><div class="ttdef"><b>Definition</b> <a href="ErrorHelper_8h_source.html#l00162">ErrorHelper.h:162</a></div></div>
 <div class="ttc" id="anamespacellzk_html_a5e4f88183c04d290fa8ffde7bfe4afd6"><div class="ttname"><a href="namespacellzk.html#a5e4f88183c04d290fa8ffde7bfe4afd6">llzk::operator&lt;&lt;</a></div><div class="ttdeci">Interval operator&lt;&lt;(const Interval &amp;lhs, const Interval &amp;rhs)</div><div class="ttdef"><b>Definition</b> <a href="Intervals_8cpp_source.html#l00683">Intervals.cpp:683</a></div></div>
-<div class="ttc" id="anamespacellzk_html_aa36cf38143b2f7c509c154458bdb2e49"><div class="ttname"><a href="namespacellzk.html#aa36cf38143b2f7c509c154458bdb2e49">llzk::analyzeStruct</a></div><div class="ttdeci">llvm::FailureOr&lt; std::pair&lt; llvm::SetVector&lt; Overwrite &gt;, FuzzySet &gt; &gt; analyzeStruct(component::StructDefOp structDef)</div><div class="ttdef"><b>Definition</b> <a href="#l00101">MemberOverwriteAnalysis.cpp:101</a></div></div>
+<div class="ttc" id="anamespacellzk_html_a7a22a1f0e7da8a835f95a6bd3dd4bc2e"><div class="ttname"><a href="namespacellzk.html#a7a22a1f0e7da8a835f95a6bd3dd4bc2e">llzk::analyzeStruct</a></div><div class="ttdeci">llvm::FailureOr&lt; std::pair&lt; llvm::SetVector&lt; Overwrite &gt;, FuzzySet&lt; StructMember &gt; &gt; &gt; analyzeStruct(component::StructDefOp structDef)</div><div class="ttdoc">Analyze the compute/product function and return overwrites and instance/member writes at its final re...</div><div class="ttdef"><b>Definition</b> <a href="#l00323">MemberOverwriteAnalysis.cpp:323</a></div></div>
+<div class="ttc" id="anamespacellzk_html_a9d74242a020d55426866cf8ae772be22"><div class="ttname"><a href="namespacellzk.html#a9d74242a020d55426866cf8ae772be22">llzk::getConstantValue</a></div><div class="ttdeci">FailureOr&lt; DynamicAPInt &gt; getConstantValue(Value value)</div><div class="ttdef"><b>Definition</b> <a href="ConstantValue_8cpp_source.html#l00020">ConstantValue.cpp:20</a></div></div>
+<div class="ttc" id="anamespacellzk_html_ace2960d64c667f36cf845070f806ee8b"><div class="ttname"><a href="namespacellzk.html#ace2960d64c667f36cf845070f806ee8b">llzk::ArrayElement</a></div><div class="ttdeci">std::pair&lt; mlir::Value, llvm::SmallVector&lt; ArrayIndex &gt; &gt; ArrayElement</div><div class="ttdoc">Identifies an element of an exact array SSA value.</div><div class="ttdef"><b>Definition</b> <a href="MemberOverwriteAnalysis_8h_source.html#l00044">MemberOverwriteAnalysis.h:44</a></div></div>
+<div class="ttc" id="anamespacellzk_html_ad55d77a77dc0f2d6c27bc7b6bedbc952"><div class="ttname"><a href="namespacellzk.html#ad55d77a77dc0f2d6c27bc7b6bedbc952">llzk::getSelfOrParentOfType</a></div><div class="ttdeci">OpClass getSelfOrParentOfType(mlir::Operation *op)</div><div class="ttdoc">Return the closest surrounding parent/ancestor operation that is of type &#39;OpClass&#39;,...</div><div class="ttdef"><b>Definition</b> <a href="OpHelpers_8h_source.html#l00040">OpHelpers.h:40</a></div></div>
+<div class="ttc" id="anamespacellzk_html_adaa5ab42a13310bad1703fb73865d860"><div class="ttname"><a href="namespacellzk.html#adaa5ab42a13310bad1703fb73865d860">llzk::StructMember</a></div><div class="ttdeci">std::pair&lt; mlir::Value, llvm::StringRef &gt; StructMember</div><div class="ttdoc">Identifies a member of an exact struct SSA value; aliases are not resolved.</div><div class="ttdef"><b>Definition</b> <a href="MemberOverwriteAnalysis_8h_source.html#l00047">MemberOverwriteAnalysis.h:47</a></div></div>
 <div class="ttc" id="anamespacemlir_html"><div class="ttname"><a href="namespacemlir.html">mlir</a></div><div class="ttdef"><b>Definition</b> <a href="CommonCAPIGen_8h_source.html#l00050">CommonCAPIGen.h:50</a></div></div>
 </div><!-- fragment --></div><!-- contents -->
 </div><!-- doc-content -->

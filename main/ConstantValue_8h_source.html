@@ -6,7 +6,7 @@
 <meta http-equiv="X-UA-Compatible" content="IE=11"/>
 <meta name="generator" content="Doxygen 1.17.0"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
-<title>LLZK: Member List</title>
+<title>LLZK: include/llzk/Dialect/Shared/ConstantValue.h Source File</title>
 <link href="tabs.css" rel="stylesheet" type="text/css"/>
 <script type="text/javascript" src="jquery.js"></script>
 <script type="text/javascript" src="dynsections.js"></script>
@@ -101,7 +101,7 @@ document.addEventListener('DOMContentLoaded', () => {
   </div>
 </div>
 <script type="text/javascript">
-document.addEventListener('DOMContentLoaded',() => { initNavTree('classllzk_1_1MemberOverwriteLattice.html','',''); });
+document.addEventListener('DOMContentLoaded',() => { initNavTree('ConstantValue_8h_source.html','',''); });
 </script>
 <div id="container">
 <div id="doc-content">
@@ -127,29 +127,41 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('classllzk_1_1M
 </div>
 
 <div class="header">
-  <div class="headertitle"><div class="title">llzk::MemberOverwriteLattice Member List</div></div>
+  <div class="headertitle"><div class="title">ConstantValue.h</div></div>
 </div><!--header-->
 <div class="contents">
-
-<p>This is the complete list of members for <a class="el" href="classllzk_1_1MemberOverwriteLattice.html">llzk::MemberOverwriteLattice</a>, including all inherited members.</p>
-<table class="directory">
-  <tr class="even"><td class="entry"><a class="el" href="classllzk_1_1MemberOverwriteLattice.html#a7984d5ccd827c65485b82c9e4d32d761">analyzeStruct</a>(component::StructDefOp structDef)</td><td class="entry"><a class="el" href="classllzk_1_1MemberOverwriteLattice.html">llzk::MemberOverwriteLattice</a></td><td class="entry"><span class="mlabel">friend</span></td></tr>
-  <tr class="odd"><td class="entry"><a class="el" href="classllzk_1_1MemberOverwriteLattice.html#a40ec6a8ba2a1a24e8e07625c24c96dbf">checkWritten</a>(component::MemberDefOp) const</td><td class="entry"><a class="el" href="classllzk_1_1MemberOverwriteLattice.html">llzk::MemberOverwriteLattice</a></td><td class="entry"></td></tr>
-  <tr class="even"><td class="entry"><a class="el" href="classllzk_1_1MemberOverwriteLattice.html#a4de4995fd1fc5f2753f4183e7bf82773">entry</a>()</td><td class="entry"><a class="el" href="classllzk_1_1MemberOverwriteLattice.html">llzk::MemberOverwriteLattice</a></td><td class="entry"><span class="mlabel">inline</span></td></tr>
-  <tr class="odd"><td class="entry"><a class="el" href="classllzk_1_1MemberOverwriteLattice.html#a2314434027ef2b8b65f603a5d7f9986e">getOverwrites</a>() const</td><td class="entry"><a class="el" href="classllzk_1_1MemberOverwriteLattice.html">llzk::MemberOverwriteLattice</a></td><td class="entry"></td></tr>
-  <tr class="even"><td class="entry"><a class="el" href="classllzk_1_1MemberOverwriteLattice.html#ab0d123e3f904fda299a09175a653f4eb">hasOverwrites</a>() const</td><td class="entry"><a class="el" href="classllzk_1_1MemberOverwriteLattice.html">llzk::MemberOverwriteLattice</a></td><td class="entry"></td></tr>
-  <tr class="odd"><td class="entry"><a class="el" href="classllzk_1_1MemberOverwriteLattice.html#a5f5c27fb60a78683642783ecb0c486c2">join</a>(const mlir::dataflow::AbstractDenseLattice &amp;other) override</td><td class="entry"><a class="el" href="classllzk_1_1MemberOverwriteLattice.html">llzk::MemberOverwriteLattice</a></td><td class="entry"></td></tr>
-  <tr class="even"><td class="entry"><a class="el" href="classllzk_1_1MemberOverwriteLattice.html#a56267a0e8e634e988a98fb4d89f02280">operator&lt;&lt;</a>(llvm::raw_ostream &amp;os, const MemberOverwriteLattice &amp;lat)</td><td class="entry"><a class="el" href="classllzk_1_1MemberOverwriteLattice.html">llzk::MemberOverwriteLattice</a></td><td class="entry"><span class="mlabel">friend</span></td></tr>
-  <tr class="odd"><td class="entry"><a class="el" href="classllzk_1_1MemberOverwriteLattice.html#ad63a6f69107e525adf7d010bd610dd1e">operator==</a>(const MemberOverwriteLattice &amp;other) const</td><td class="entry"><a class="el" href="classllzk_1_1MemberOverwriteLattice.html">llzk::MemberOverwriteLattice</a></td><td class="entry"><span class="mlabel">inline</span></td></tr>
-  <tr class="even"><td class="entry"><a class="el" href="classllzk_1_1MemberOverwriteLattice.html#a076a04af75c085f9d21efcb62f6d1b8f">print</a>(llvm::raw_ostream &amp;os) const override</td><td class="entry"><a class="el" href="classllzk_1_1MemberOverwriteLattice.html">llzk::MemberOverwriteLattice</a></td><td class="entry"></td></tr>
-  <tr class="odd"><td class="entry"><a class="el" href="classllzk_1_1MemberOverwriteLattice.html#ae0a8558cea208d140cb83ba9ad0dc57b">record</a>(component::MemberWriteOp write)</td><td class="entry"><a class="el" href="classllzk_1_1MemberOverwriteLattice.html">llzk::MemberOverwriteLattice</a></td><td class="entry"></td></tr>
-</table></div><!-- contents -->
+<a href="ConstantValue_8h.html">Go to the documentation of this file.</a><div class="fragment"><div class="line"><a id="l00001" name="l00001"></a><span class="lineno">    1</span><span class="comment">//===-- ConstantValue.h -----------------------------------------*- C++ -*-===//</span></div>
+<div class="line"><a id="l00002" name="l00002"></a><span class="lineno">    2</span><span class="comment">//</span></div>
+<div class="line"><a id="l00003" name="l00003"></a><span class="lineno">    3</span><span class="comment">// Part of the LLZK Project, under the Apache License v2.0.</span></div>
+<div class="line"><a id="l00004" name="l00004"></a><span class="lineno">    4</span><span class="comment">// See LICENSE.txt for license information.</span></div>
+<div class="line"><a id="l00005" name="l00005"></a><span class="lineno">    5</span><span class="comment">// Copyright 2026 Project LLZK</span></div>
+<div class="line"><a id="l00006" name="l00006"></a><span class="lineno">    6</span><span class="comment">// SPDX-License-Identifier: Apache-2.0</span></div>
+<div class="line"><a id="l00007" name="l00007"></a><span class="lineno">    7</span><span class="comment">//</span></div>
+<div class="line"><a id="l00008" name="l00008"></a><span class="lineno">    8</span><span class="comment">//===----------------------------------------------------------------------===//</span></div>
+<div class="line"><a id="l00011" name="l00011"></a><span class="lineno">   11</span><span class="comment">//===----------------------------------------------------------------------===//</span></div>
+<div class="line"><a id="l00012" name="l00012"></a><span class="lineno">   12</span> </div>
+<div class="line"><a id="l00013" name="l00013"></a><span class="lineno">   13</span><span class="preprocessor">#pragma once</span></div>
+<div class="line"><a id="l00014" name="l00014"></a><span class="lineno">   14</span> </div>
+<div class="line"><a id="l00015" name="l00015"></a><span class="lineno">   15</span><span class="preprocessor">#include &lt;mlir/IR/Value.h&gt;</span></div>
+<div class="line"><a id="l00016" name="l00016"></a><span class="lineno">   16</span> </div>
+<div class="line"><a id="l00017" name="l00017"></a><span class="lineno">   17</span><span class="preprocessor">#include &lt;llvm/ADT/DynamicAPInt.h&gt;</span></div>
+<div class="line"><a id="l00018" name="l00018"></a><span class="lineno">   18</span><span class="preprocessor">#include &lt;llvm/Support/LogicalResult.h&gt;</span></div>
+<div class="line"><a id="l00019" name="l00019"></a><span class="lineno">   19</span> </div>
+<div class="line"><a id="l00020" name="l00020"></a><span class="lineno">   20</span><span class="keyword">namespace </span><a class="code hl_namespace" href="namespacellzk.html">llzk</a> {</div>
+<div class="line"><a id="l00021" name="l00021"></a><span class="lineno">   21</span></div>
+<div class="line"><a id="l00023" name="l00023"></a><span class="lineno"><a class="line" href="namespacellzk.html#a1d99bd87785d0713107867b994509f70">   23</a></span>llvm::FailureOr&lt;llvm::DynamicAPInt&gt; <a class="code hl_function" href="namespacellzk.html#a9d74242a020d55426866cf8ae772be22">getConstantValue</a>(mlir::Value value);</div>
+<div class="line"><a id="l00024" name="l00024"></a><span class="lineno">   24</span> </div>
+<div class="line"><a id="l00025" name="l00025"></a><span class="lineno">   25</span>} <span class="comment">// namespace llzk</span></div>
+<div class="ttc" id="anamespacellzk_html"><div class="ttname"><a href="namespacellzk.html">llzk</a></div><div class="ttdef"><b>Definition</b> <a href="AnalysisPassEnums_8cpp_source.html#l00019">AnalysisPassEnums.cpp:19</a></div></div>
+<div class="ttc" id="anamespacellzk_html_a9d74242a020d55426866cf8ae772be22"><div class="ttname"><a href="namespacellzk.html#a9d74242a020d55426866cf8ae772be22">llzk::getConstantValue</a></div><div class="ttdeci">FailureOr&lt; DynamicAPInt &gt; getConstantValue(Value value)</div><div class="ttdef"><b>Definition</b> <a href="ConstantValue_8cpp_source.html#l00020">ConstantValue.cpp:20</a></div></div>
+</div><!-- fragment --></div><!-- contents -->
 </div><!-- doc-content -->
 </div><!-- container -->
 <!-- HTML footer for doxygen 1.13.2-->
 <!-- start footer part -->
 <div id="nav-path" class="navpath"><!-- id is needed for treeview function! -->
   <ul>
+    <li class="navelem"><a href="dir_d44c64559bbebec7f509842c48db8b23.html">include</a></li><li class="navelem"><a href="dir_5804947f485dbfa35f1b2a5b6cdecd1f.html">llzk</a></li><li class="navelem"><a href="dir_961f7ef292a3987e3723514feaf3f181.html">Dialect</a></li><li class="navelem"><a href="dir_b9e6121c35254505209e91f4816784f6.html">Shared</a></li><li class="navelem"><a href="ConstantValue_8h.html">ConstantValue.h</a></li>
     <li class="footer">Generated by <a href="https://www.doxygen.org/index.html"><img class="footer" src="doxygen.svg" width="104" height="31" alt="doxygen"/></a> 1.17.0 </li>
     <li class="footer">Copyright 2025 Veridise Inc. under the Apache License v2.0. Copyright 2026 Project LLZK under the Apache License v2.0.</li>
   </ul>
