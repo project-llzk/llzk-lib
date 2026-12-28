@@ -284,13 +284,13 @@ def FuncDefOp
     /// named `FUNC_NAME_COMPUTE`).
     ::mlir::Value getSelfValueFromCompute();
 
-    /// Return the "self" value (i.e. the return value) from the function (which must be
-    /// named `FUNC_NAME_PRODUCT`).
-    ::mlir::Value getSelfValueFromProduct();
-
     /// Return the "self" value (i.e. the first parameter) from the function (which must be
     /// named `FUNC_NAME_CONSTRAIN`).
     ::mlir::Value getSelfValueFromConstrain();
+
+    /// Return the "self" value (i.e. the return value) from the function (which must be
+    /// named `FUNC_NAME_PRODUCT`).
+    ::mlir::Value getSelfValueFromProduct();
 
     /// Assuming the name is `FUNC_NAME_COMPUTE`, return the single StructType result.
     ::llzk::component::StructType getSingleResultTypeOfCompute();
@@ -493,6 +493,12 @@ def CallOp
       return FUNC_NAME_COMPUTE == getCallee().getLeafReference();
     }
 
+    /// Return `true` iff the callee function name is `FUNC_NAME_CONSTRAIN` (this
+    /// does not check if the callee function is located within a StructDefOp).
+    inline bool calleeIsConstrain() {
+      return FUNC_NAME_CONSTRAIN == getCallee().getLeafReference();
+    }
+
     /// Return `true` iff the callee function name is `FUNC_NAME_PRODUCT` (this
     /// does not check if the callee function is located within a StructDefOp).
     inline bool calleeIsProduct() {
@@ -505,18 +511,14 @@ def CallOp
       return calleeIsCompute() || calleeIsProduct();
     }
 
-    /// Return `true` iff the callee function name is `FUNC_NAME_CONSTRAIN` (this
-    /// does not check if the callee function is located within a StructDefOp).
-    inline bool calleeIsConstrain() { return FUNC_NAME_CONSTRAIN == getCallee().getLeafReference(); }
-
     /// Return `true` iff the callee function name is `FUNC_NAME_COMPUTE` within a StructDefOp.
     bool calleeIsStructCompute();
 
-    /// Return `true` iff the callee function name is `FUNC_NAME_PRODUCT` within a StructDefOp.
-    bool calleeIsStructProduct();
-
     /// Return `true` iff the callee function name is `FUNC_NAME_CONSTRAIN` within a StructDefOp.
     bool calleeIsStructConstrain();
+
+    /// Return `true` iff the callee function name is `FUNC_NAME_PRODUCT` within a StructDefOp.
+    bool calleeIsStructProduct();
 
     /// Return `true` iff the callee function is within a StructDefOp.
     inline bool calleeIsInStruct() {
@@ -527,13 +529,13 @@ def CallOp
     /// named `FUNC_NAME_COMPUTE`).
     ::mlir::Value getSelfValueFromCompute();
 
-    /// Return the "self" value (i.e. the return value) from the callee function (which must be
-    /// named `FUNC_NAME_PRODUCT`).
-    ::mlir::Value getSelfValueFromProduct();
-
     /// Return the "self" value (i.e. the first parameter) from the callee function (which must be
     /// named `FUNC_NAME_CONSTRAIN`).
     ::mlir::Value getSelfValueFromConstrain();
+
+    /// Return the "self" value (i.e. the return value) from the callee function (which must be
+    /// named `FUNC_NAME_PRODUCT`).
+    ::mlir::Value getSelfValueFromProduct();
 
     /// Resolve and return the target FuncDefOp for this CallOp.
     ::mlir::FailureOr<::llzk::SymbolLookupResult<::llzk::function::FuncDefOp>>

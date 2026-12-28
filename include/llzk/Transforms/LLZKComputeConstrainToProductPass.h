@@ -22,13 +22,18 @@ namespace llzk {
 class ProductAligner {
   mlir::SymbolTableCollection &tables;
   LightweightSignalEquivalenceAnalysis &equivalence;
+  bool assumeSubcomponentSoundness;
 
 public:
   std::vector<component::StructDefOp> alignedStructs;
+  /// Assuming sound subcomponents enables forwarding product results to dominated
+  /// uses of the matched constraint self in both halves of the product.
   ProductAligner(
-      mlir::SymbolTableCollection &_tables, LightweightSignalEquivalenceAnalysis &_equivalence
+      mlir::SymbolTableCollection &_tables, LightweightSignalEquivalenceAnalysis &_equivalence,
+      bool _assumeSubcomponentSoundness = false
   )
-      : tables {_tables}, equivalence {_equivalence} {}
+      : tables {_tables}, equivalence {_equivalence},
+        assumeSubcomponentSoundness {_assumeSubcomponentSoundness} {}
 
   // Given a @product function body, try to match up calls to @A::@compute and @A::@constrain for
   // every sub-struct @A and replace them with a call to @A::@product
