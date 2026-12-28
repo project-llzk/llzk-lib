@@ -42,3 +42,19 @@ auto llzk::function::FunctionDialect::initialize() -> void {
   // clang-format on
   addInterfaces<LLZKDialectBytecodeInterface<FunctionDialect>>();
 }
+
+mlir::LogicalResult llzk::function::FunctionDialect::verifyOperationAttribute(
+    mlir::Operation *op, mlir::NamedAttribute attr
+) {
+  if (attr.getName() == DeterministicAttr::name) {
+    if (!llvm::isa<FuncDefOp>(op)) {
+      return op->emitError() << '\'' << DeterministicAttr::name << "' attribute is only valid on '"
+                             << FuncDefOp::getOperationName() << '\'';
+    }
+    if (!llvm::isa<mlir::UnitAttr>(attr.getValue())) {
+      return op->emitError() << '\'' << DeterministicAttr::name
+                             << "' attribute must be a unit attribute";
+    }
+  }
+  return mlir::success();
+}

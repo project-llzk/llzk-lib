@@ -12,6 +12,18 @@
 
 include "llzk/Pass/PassBase.td"
 
+def InferDeterminismAttributePass : LLZKPass<"infer-determinism-attribute"> {
+  let summary = "Infer the function.deterministic function attribute";
+  let description = [{
+    Infer and preserve `function.deterministic` when the function has no
+    nondeterministic operations, reads, or calls. Reject recursive functions
+    and require definite writes to every returned record, member, or array
+    element at function exit. The write lattice cannot prove full coverage
+    for dynamic arrays or nested aggregates. Warn when removing an existing
+    annotation. Leave external declarations unchanged.
+  }];
+}
+
 def RedundantReadAndWriteEliminationPass
     : LLZKPass<"llzk-duplicate-read-write-elim"> {
   let summary = "Remove redundant reads and writes";
