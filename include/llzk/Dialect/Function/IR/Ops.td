@@ -280,6 +280,9 @@ def FuncDefOp
     /// Return `true` iff the function is within a StructDefOp and named `FUNC_NAME_PRODUCT`.
     inline bool isStructProduct() { return isInStruct() && nameIsProduct(); }
 
+    /// Return `true` iff `isStructCompute() || isStructProduct()`.
+    inline bool containsStructWitnessGen() { return isInStruct() && (nameIsCompute() || nameIsProduct()); }
+
     /// Return the "self" value (i.e. the return value) from the function (which must be
     /// named `FUNC_NAME_COMPUTE`).
     ::mlir::Value getSelfValueFromCompute();
@@ -291,6 +294,10 @@ def FuncDefOp
     /// Return the "self" value (i.e. the return value) from the function (which must be
     /// named `FUNC_NAME_PRODUCT`).
     ::mlir::Value getSelfValueFromProduct();
+
+    /// Return the "self" value (i.e. the return value) from the witness generation
+    /// (i.e. compute or product) function.
+    ::mlir::Value getSelfValueFromWitnessGen();
 
     /// Assuming the name is `FUNC_NAME_COMPUTE`, return the single StructType result.
     ::llzk::component::StructType getSingleResultTypeOfCompute();
@@ -520,6 +527,11 @@ def CallOp
     /// Return `true` iff the callee function name is `FUNC_NAME_PRODUCT` within a StructDefOp.
     bool calleeIsStructProduct();
 
+    /// Return `true` iff the callee function can contain witness generation code within a StructDefOp.
+    inline bool calleeContainsStructWitnessGen() {
+      return calleeIsStructCompute() || calleeIsStructProduct();
+    }
+
     /// Return `true` iff the callee function is within a StructDefOp.
     inline bool calleeIsInStruct() {
       return calleeIsStructCompute() || calleeIsStructConstrain() || calleeIsStructProduct();
@@ -537,12 +549,19 @@ def CallOp
     /// named `FUNC_NAME_PRODUCT`).
     ::mlir::Value getSelfValueFromProduct();
 
+    /// Return the "self" value (i.e. the return value) from the callee function (which must be one
+    /// that contains witness generation code (i.e., either `FUNC_NAME_COMPUTE` or `FUNC_NAME_PRODUCT`).
+    ::mlir::Value getSelfValueFromWitnessGen();
+
     /// Resolve and return the target FuncDefOp for this CallOp.
     ::mlir::FailureOr<::llzk::SymbolLookupResult<::llzk::function::FuncDefOp>>
     getCalleeTarget(::mlir::SymbolTableCollection &tables);
 
     /// Assuming the callee is `FUNC_NAME_COMPUTE`, return the single StructType result.
     ::llzk::component::StructType getSingleResultTypeOfCompute();
+
+    /// Assuming the callee is `FUNC_NAME_PRODUCT`, return the single StructType result.
+    ::llzk::component::StructType getSingleResultTypeOfProduct();
 
     /// Assuming the callee contains witness generation code, return the single StructType result.
     ::llzk::component::StructType getSingleResultTypeOfWitnessGen();

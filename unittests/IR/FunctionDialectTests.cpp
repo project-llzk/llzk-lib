@@ -1,4 +1,4 @@
-//===-- CallOpTests.cpp - Unit tests for CallOps ----------------*- C++ -*-===//
+//===-- FunctionDialectTests.cpp --------------------------------*- C++ -*-===//
 //
 // Part of the LLZK Project, under the Apache License v2.0.
 // See LICENSE.txt for license information.
@@ -12,8 +12,10 @@
 
 #include "llzk/Dialect/Function/IR/Ops.h"
 #include "llzk/Dialect/Shared/Builders.h"
+#include "llzk/Dialect/Struct/IR/Ops.h"
 
 #include <mlir/Dialect/Arith/IR/Arith.h>
+#include <mlir/Parser/Parser.h>
 
 using namespace mlir;
 using namespace llzk;
@@ -581,7 +583,86 @@ TEST_F(OpTests, testCallWithAffine_OpGroupCountAndDimSizeCountMoreThanType) {
 }
 
 //===------------------------------------------------------------------===//
-// Other
+// FuncDefOp classification and self values
+//===------------------------------------------------------------------===//
+
+TEST_F(OpTests, testFuncDefOpClassification) {
+  auto llzkBldr = newBasicFunctionsExample(0, 0, {"compute", "constrain", "product"});
+  llzkBldr.insertFullStruct(structNameA).insertProductStruct(structNameB);
+
+  for (bool inStruct : {false, true}) {
+    SCOPED_TRACE(inStruct ? "struct functions" : "free functions");
+    auto compute = inStruct ? llzkBldr.getComputeFn(structNameA) : llzkBldr.getFreeFunc("compute");
+    ASSERT_TRUE(succeeded(compute));
+    EXPECT_TRUE(compute->nameIsCompute());
+    EXPECT_FALSE(compute->nameIsConstrain());
+    EXPECT_FALSE(compute->nameIsProduct());
+    EXPECT_EQ(compute->isInStruct(), inStruct);
+    EXPECT_EQ(compute->isStructCompute(), inStruct);
+    EXPECT_FALSE(compute->isStructConstrain());
+    EXPECT_FALSE(compute->isStructProduct());
+    EXPECT_EQ(compute->containsStructWitnessGen(), inStruct);
+
+    auto constrain =
+        inStruct ? llzkBldr.getConstrainFn(structNameA) : llzkBldr.getFreeFunc("constrain");
+    ASSERT_TRUE(succeeded(constrain));
+    EXPECT_FALSE(constrain->nameIsCompute());
+    EXPECT_TRUE(constrain->nameIsConstrain());
+    EXPECT_FALSE(constrain->nameIsProduct());
+    EXPECT_EQ(constrain->isInStruct(), inStruct);
+    EXPECT_FALSE(constrain->isStructCompute());
+    EXPECT_EQ(constrain->isStructConstrain(), inStruct);
+    EXPECT_FALSE(constrain->isStructProduct());
+    EXPECT_FALSE(constrain->containsStructWitnessGen());
+
+    auto product = inStruct ? llzkBldr.getProductFn(structNameB) : llzkBldr.getFreeFunc("product");
+    ASSERT_TRUE(succeeded(product));
+    EXPECT_FALSE(product->nameIsCompute());
+    EXPECT_FALSE(product->nameIsConstrain());
+    EXPECT_TRUE(product->nameIsProduct());
+    EXPECT_EQ(product->isInStruct(), inStruct);
+    EXPECT_FALSE(product->isStructCompute());
+    EXPECT_FALSE(product->isStructConstrain());
+    EXPECT_EQ(product->isStructProduct(), inStruct);
+    EXPECT_EQ(product->containsStructWitnessGen(), inStruct);
+  }
+}
+
+TEST_F(OpTests, testFuncDefOpSelfValues) {
+  auto llzkBldr = newEmptyExample();
+  llzkBldr.insertFullStruct(structNameA).insertProductStruct(structNameB);
+  auto structA = llzkBldr.getStruct(structNameA);
+  auto structB = llzkBldr.getStruct(structNameB);
+  ASSERT_TRUE(succeeded(structA));
+  ASSERT_TRUE(succeeded(structB));
+
+  auto compute = structA->getComputeFuncOp();
+  auto constrain = structA->getConstrainFuncOp();
+  auto product = structB->getProductFuncOp();
+  ASSERT_TRUE(compute);
+  ASSERT_TRUE(constrain);
+  ASSERT_TRUE(product);
+
+  OpBuilder bldr(compute.getBody());
+  Value computeSelf = CreateStructOp::create(bldr, loc, structA->getType());
+  ReturnOp::create(bldr, loc, computeSelf);
+  EXPECT_EQ(compute.getSingleResultTypeOfCompute(), structA->getType());
+  EXPECT_EQ(compute.getSelfValueFromCompute(), computeSelf);
+  EXPECT_EQ(compute.getSelfValueFromWitnessGen(), computeSelf);
+
+  bldr.setInsertionPointToStart(&constrain.getBody().front());
+  ReturnOp::create(bldr, loc);
+  EXPECT_EQ(constrain.getSelfValueFromConstrain(), constrain.getArgument(0));
+
+  bldr.setInsertionPointToStart(&product.getBody().front());
+  Value productSelf = CreateStructOp::create(bldr, loc, structB->getType());
+  ReturnOp::create(bldr, loc, productSelf);
+  EXPECT_EQ(product.getSelfValueFromProduct(), productSelf);
+  EXPECT_EQ(product.getSelfValueFromWitnessGen(), productSelf);
+}
+
+//===------------------------------------------------------------------===//
+// CallOp classification and self values
 //===------------------------------------------------------------------===//
 
 TEST_F(OpTests, test_calleeIs_withStructCompute) {
@@ -612,9 +693,49 @@ TEST_F(OpTests, test_calleeIs_withStructCompute) {
 
   ASSERT_TRUE(call.calleeIsCompute());
   ASSERT_FALSE(call.calleeIsConstrain());
+  EXPECT_FALSE(call.calleeIsProduct());
+  EXPECT_TRUE(call.calleeContainsWitnessGen());
 
+  EXPECT_TRUE(call.calleeIsInStruct());
   ASSERT_TRUE(call.calleeIsStructCompute());
   ASSERT_FALSE(call.calleeIsStructConstrain());
+  EXPECT_FALSE(call.calleeIsStructProduct());
+  ASSERT_TRUE(call.calleeContainsStructWitnessGen());
+
+  EXPECT_EQ(call.getSelfValue(), call.getResult(0));
+  EXPECT_EQ(call.getSelfValueFromCompute(), call.getResult(0));
+  EXPECT_EQ(call.getSelfValueFromWitnessGen(), call.getResult(0));
+  EXPECT_EQ(call.getSingleResultTypeOfCompute(), call.getResult(0).getType());
+  EXPECT_EQ(call.getSingleResultTypeOfWitnessGen(), call.getResult(0).getType());
+}
+
+TEST_F(OpTests, test_calleeIs_withStructProduct) {
+  ModuleBuilder llzkBldr = newEmptyExample();
+  llzkBldr.insertProductStruct(structNameA).insertProductStruct(structNameB);
+  auto caller = llzkBldr.getProductFn(structNameA);
+  ASSERT_TRUE(succeeded(caller));
+  auto callee = llzkBldr.getProductFn(structNameB);
+  ASSERT_TRUE(succeeded(callee));
+
+  OpBuilder bldr(caller->getBody());
+  CallOp call = CallOp::create(bldr, loc, *callee);
+  ASSERT_FALSE(call == nullptr);
+
+  EXPECT_FALSE(call.calleeIsCompute());
+  EXPECT_FALSE(call.calleeIsConstrain());
+  ASSERT_TRUE(call.calleeIsProduct());
+  EXPECT_TRUE(call.calleeContainsWitnessGen());
+  EXPECT_TRUE(call.calleeIsInStruct());
+  EXPECT_FALSE(call.calleeIsStructCompute());
+  EXPECT_FALSE(call.calleeIsStructConstrain());
+  ASSERT_TRUE(call.calleeIsStructProduct());
+  ASSERT_TRUE(call.calleeContainsStructWitnessGen());
+
+  EXPECT_EQ(call.getSelfValue(), call.getResult(0));
+  EXPECT_EQ(call.getSelfValueFromProduct(), call.getResult(0));
+  EXPECT_EQ(call.getSelfValueFromWitnessGen(), call.getResult(0));
+  EXPECT_EQ(call.getSingleResultTypeOfProduct(), callee->getResultTypes().front());
+  EXPECT_EQ(call.getSingleResultTypeOfWitnessGen(), callee->getResultTypes().front());
 }
 
 TEST_F(OpTests, test_calleeIs_withStructConstrain) {
@@ -647,9 +768,16 @@ TEST_F(OpTests, test_calleeIs_withStructConstrain) {
 
   ASSERT_FALSE(call.calleeIsCompute());
   ASSERT_TRUE(call.calleeIsConstrain());
+  EXPECT_FALSE(call.calleeIsProduct());
+  EXPECT_FALSE(call.calleeContainsWitnessGen());
 
+  EXPECT_TRUE(call.calleeIsInStruct());
   ASSERT_FALSE(call.calleeIsStructCompute());
   ASSERT_TRUE(call.calleeIsStructConstrain());
+  EXPECT_FALSE(call.calleeIsStructProduct());
+  EXPECT_FALSE(call.calleeContainsStructWitnessGen());
+  EXPECT_EQ(call.getSelfValue(), call.getArgOperands().front());
+  EXPECT_EQ(call.getSelfValueFromConstrain(), call.getArgOperands().front());
 }
 
 TEST_F(OpTests, test_calleeIs_withGlobalCompute) {
@@ -672,9 +800,13 @@ TEST_F(OpTests, test_calleeIs_withGlobalCompute) {
 
   ASSERT_TRUE(call.calleeIsCompute());
   ASSERT_FALSE(call.calleeIsConstrain());
+  ASSERT_TRUE(call.calleeContainsWitnessGen());
+  EXPECT_FALSE(call.getSingleResultTypeOfCompute());
+  EXPECT_FALSE(call.getSingleResultTypeOfWitnessGen());
 
   ASSERT_FALSE(call.calleeIsStructCompute());
   ASSERT_FALSE(call.calleeIsStructConstrain());
+  EXPECT_FALSE(call.calleeContainsStructWitnessGen());
 }
 
 TEST_F(OpTests, test_calleeIs_withGlobalConstrain) {
@@ -697,9 +829,11 @@ TEST_F(OpTests, test_calleeIs_withGlobalConstrain) {
 
   ASSERT_FALSE(call.calleeIsCompute());
   ASSERT_TRUE(call.calleeIsConstrain());
+  EXPECT_FALSE(call.calleeContainsWitnessGen());
 
   ASSERT_FALSE(call.calleeIsStructCompute());
   ASSERT_FALSE(call.calleeIsStructConstrain());
+  EXPECT_FALSE(call.calleeContainsStructWitnessGen());
 }
 
 TEST_F(OpTests, test_calleeIs_withGlobalStructTypes) {
@@ -719,24 +853,73 @@ TEST_F(OpTests, test_calleeIs_withGlobalStructTypes) {
 
   CallOp computeCall = CallOp::create(bldr, loc, compute);
   ASSERT_TRUE(verify(computeCall, true));
-  EXPECT_TRUE(computeCall.calleeIsCompute());
+  ASSERT_TRUE(computeCall.calleeIsCompute());
+  ASSERT_TRUE(computeCall.calleeContainsWitnessGen());
   EXPECT_FALSE(computeCall.calleeIsStructCompute());
+  EXPECT_FALSE(computeCall.calleeContainsStructWitnessGen());
   EXPECT_FALSE(computeCall.calleeIsInStruct());
   EXPECT_FALSE(computeCall.getSelfValue());
+  EXPECT_EQ(computeCall.getSingleResultTypeOfCompute(), structS->getType());
+  EXPECT_EQ(computeCall.getSingleResultTypeOfWitnessGen(), structS->getType());
 
   CallOp productCall = CallOp::create(bldr, loc, product);
   ASSERT_TRUE(verify(productCall, true));
-  EXPECT_TRUE(productCall.calleeIsProduct());
+  ASSERT_TRUE(productCall.calleeIsProduct());
+  ASSERT_TRUE(productCall.calleeContainsWitnessGen());
   EXPECT_FALSE(productCall.calleeIsStructProduct());
+  EXPECT_FALSE(productCall.calleeContainsStructWitnessGen());
   EXPECT_FALSE(productCall.calleeIsInStruct());
   EXPECT_FALSE(productCall.getSelfValue());
+  EXPECT_EQ(productCall.getSingleResultTypeOfProduct(), structS->getType());
+  EXPECT_EQ(productCall.getSingleResultTypeOfWitnessGen(), structS->getType());
 
   CallOp constrainCall = CallOp::create(bldr, loc, constrain, productCall.getResults());
   ASSERT_TRUE(verify(constrainCall, true));
   EXPECT_TRUE(constrainCall.calleeIsConstrain());
+  EXPECT_FALSE(constrainCall.calleeContainsWitnessGen());
   EXPECT_FALSE(constrainCall.calleeIsStructConstrain());
+  EXPECT_FALSE(constrainCall.calleeContainsStructWitnessGen());
   EXPECT_FALSE(constrainCall.calleeIsInStruct());
   EXPECT_FALSE(constrainCall.getSelfValue());
+}
+
+TEST_F(OpTests, test_calleeIs_withNestedFreeFunctions) {
+  auto module = parseSourceString<ModuleOp>(
+      R"mlir(
+    module attributes {llzk.lang} {
+      struct.def @S {
+        function.def private @product() -> !struct.type<@S>
+      }
+      module @M {
+        function.def nested @compute() -> index
+        function.def nested @product() -> !struct.type<@S>
+        function.def nested @constrain(!struct.type<@S>)
+      }
+      function.def @entry() {
+        %i = function.call @M::@compute() : () -> index
+        %s = function.call @M::@product() : () -> !struct.type<@S>
+        function.call @M::@constrain(%s) : (!struct.type<@S>) -> ()
+        function.return
+      }
+    }
+  )mlir",
+      &ctx
+  );
+  ASSERT_TRUE(module);
+  auto entry = module->lookupSymbol<FuncDefOp>("entry");
+  ASSERT_TRUE(entry);
+  auto calls = llvm::to_vector(entry.getOps<CallOp>());
+  ASSERT_EQ(calls.size(), 3u);
+  EXPECT_TRUE(calls[0].calleeIsCompute());
+  EXPECT_TRUE(calls[1].calleeIsProduct());
+  EXPECT_TRUE(calls[2].calleeIsConstrain());
+
+  // The prefix names a module, even when the call produces or consumes a struct.
+  for (CallOp call : calls) {
+    EXPECT_FALSE(call.calleeIsInStruct());
+    EXPECT_FALSE(call.calleeContainsStructWitnessGen());
+    EXPECT_FALSE(call.getSelfValue());
+  }
 }
 
 //===------------------------------------------------------------------===//
