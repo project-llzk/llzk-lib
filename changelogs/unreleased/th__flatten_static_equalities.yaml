@@ -1,2 +1,2 @@
 changed:
-  - Constraint flattening removes proven scalar `index` and `i1` equalities and preserves constraints between unequal constants.
+  - Constraint flattening removes proven scalar `index` and `i1` equalities but preserves constraints between unequal constants.
