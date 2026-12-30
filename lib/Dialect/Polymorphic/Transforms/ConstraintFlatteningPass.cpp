@@ -446,7 +446,13 @@ class ConstraintElaborator {
     return isa<felt::FeltType>(type) || isIndexOrBool(type);
   }
 
-  /// Apply the same rules to bound scalar operands and array elements.
+  /// Process a scalar `constrain.eq` or one pair of corresponding array elements.
+  /// Always emit `felt` equalities.
+  ///
+  /// For `index` and `i1`, drop the equality if both operands are the same SSA
+  /// value. For distinct SSA values, report an error if either operand is unknown
+  /// at compile time. Drop the equality if the constants match. Otherwise, keep
+  /// the unsatisfiable constraint in its original type.
   LogicalResult emitScalarEquality(constrain::EmitEqualityOp op, Value lhs, Value rhs) {
     if (isIndexOrBool(lhs.getType())) {
       if (lhs == rhs) {
