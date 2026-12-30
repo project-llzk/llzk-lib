@@ -1,5 +1,6 @@
 var Function_2IR_2Ops_8capi_8cpp_8inc =
 [
+    [ "llzkFunction_CallOpCalleeContainsStructWitnessGen", "Function_2IR_2Ops_8capi_8cpp_8inc.html#acc7ae5212cc76550b49a3796a47cc0c1", null ],
     [ "llzkFunction_CallOpCalleeContainsWitnessGen", "Function_2IR_2Ops_8capi_8cpp_8inc.html#a75cc35d2b0939974e4f40cc65419f1e8", null ],
     [ "llzkFunction_CallOpCalleeIsCompute", "Function_2IR_2Ops_8capi_8cpp_8inc.html#a241967cea25659ab98a57157656ec4ff", null ],
     [ "llzkFunction_CallOpCalleeIsConstrain", "Function_2IR_2Ops_8capi_8cpp_8inc.html#af8ac981b4d0361dfea568176b83d9dc5", null ],
@@ -23,7 +24,9 @@ var Function_2IR_2Ops_8capi_8cpp_8inc =
     [ "llzkFunction_CallOpGetSelfValueFromCompute", "Function_2IR_2Ops_8capi_8cpp_8inc.html#ad521b4e2122da0326b4c29aab85ff73f", null ],
     [ "llzkFunction_CallOpGetSelfValueFromConstrain", "Function_2IR_2Ops_8capi_8cpp_8inc.html#a887f98c869539b2107423eadc888c20d", null ],
     [ "llzkFunction_CallOpGetSelfValueFromProduct", "Function_2IR_2Ops_8capi_8cpp_8inc.html#a3d52cdec0d12463fce6ee3e45f646dce", null ],
+    [ "llzkFunction_CallOpGetSelfValueFromWitnessGen", "Function_2IR_2Ops_8capi_8cpp_8inc.html#ab0ee0cbb74c1a9c010ec426abcc3c296", null ],
     [ "llzkFunction_CallOpGetSingleResultTypeOfCompute", "Function_2IR_2Ops_8capi_8cpp_8inc.html#a56ac731538de18d0802908951d8f57d4", null ],
+    [ "llzkFunction_CallOpGetSingleResultTypeOfProduct", "Function_2IR_2Ops_8capi_8cpp_8inc.html#afab7baafe15665104bb018ef554e4ba2", null ],
     [ "llzkFunction_CallOpGetSingleResultTypeOfWitnessGen", "Function_2IR_2Ops_8capi_8cpp_8inc.html#ab53c096bcffeee39b1a706e4962eb661", null ],
     [ "llzkFunction_CallOpGetTemplateParams", "Function_2IR_2Ops_8capi_8cpp_8inc.html#a358e46af84efe23563490162c9f5bcd4", null ],
     [ "llzkFunction_CallOpResolveCallable", "Function_2IR_2Ops_8capi_8cpp_8inc.html#ae748bb9312862a7f9b11bd3601811ee8", null ],
@@ -36,6 +39,7 @@ var Function_2IR_2Ops_8capi_8cpp_8inc =
     [ "llzkFunction_CallOpSetResAttrs", "Function_2IR_2Ops_8capi_8cpp_8inc.html#a1dc8f2cf33e78fae8308d2c686c8d319", null ],
     [ "llzkFunction_CallOpSetTemplateParams", "Function_2IR_2Ops_8capi_8cpp_8inc.html#aa37d5c1b540a3c5eaeffacfe9705a867", null ],
     [ "llzkFunction_FuncDefOpBuild", "Function_2IR_2Ops_8capi_8cpp_8inc.html#a0983ce1997534e777570de0e01a95c7d", null ],
+    [ "llzkFunction_FuncDefOpContainsStructWitnessGen", "Function_2IR_2Ops_8capi_8cpp_8inc.html#a541a97aae5623a34668465fb15e5653a", null ],
     [ "llzkFunction_FuncDefOpGetArgAttrs", "Function_2IR_2Ops_8capi_8cpp_8inc.html#ab6170d9a9a9aeae3d4356d90f2d094f2", null ],
     [ "llzkFunction_FuncDefOpGetBody", "Function_2IR_2Ops_8capi_8cpp_8inc.html#ad21500f3eea27e75822325151be7f255", null ],
     [ "llzkFunction_FuncDefOpGetCallableRegion", "Function_2IR_2Ops_8capi_8cpp_8inc.html#a01a9a4c486484384617edda1276137cb", null ],
@@ -45,6 +49,7 @@ var Function_2IR_2Ops_8capi_8cpp_8inc =
     [ "llzkFunction_FuncDefOpGetSelfValueFromCompute", "Function_2IR_2Ops_8capi_8cpp_8inc.html#abad63ffaf0fd2cafcc23d045f95d65cc", null ],
     [ "llzkFunction_FuncDefOpGetSelfValueFromConstrain", "Function_2IR_2Ops_8capi_8cpp_8inc.html#a4b66bdd248d3c40e455bb08993635470", null ],
     [ "llzkFunction_FuncDefOpGetSelfValueFromProduct", "Function_2IR_2Ops_8capi_8cpp_8inc.html#a80b4b086bb60e6cc6e0b6f5be1a345a2", null ],
+    [ "llzkFunction_FuncDefOpGetSelfValueFromWitnessGen", "Function_2IR_2Ops_8capi_8cpp_8inc.html#ad1128e3461669c5b2fe4809501635fa5", null ],
     [ "llzkFunction_FuncDefOpGetSingleResultTypeOfCompute", "Function_2IR_2Ops_8capi_8cpp_8inc.html#a9a62ce06d8693c84cc841371b23d2251", null ],
     [ "llzkFunction_FuncDefOpGetSymName", "Function_2IR_2Ops_8capi_8cpp_8inc.html#af4173ac3225875a8ea470c8222def602", null ],
     [ "llzkFunction_FuncDefOpHasAllowConstraintAttr", "Function_2IR_2Ops_8capi_8cpp_8inc.html#a7827a6a5c11fffcd8b578e6ca098c786", null ],

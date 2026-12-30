@@ -46,6 +46,7 @@ var Struct_2IR_2Ops_8capi_8h_8inc =
     [ "llzkStruct_StructDefOpGetMemberDef", "Struct_2IR_2Ops_8capi_8h_8inc.html#a0c4d9f2a9ad2dd0c7d2e91860ee9fe34", null ],
     [ "llzkStruct_StructDefOpGetProductFuncOp", "Struct_2IR_2Ops_8capi_8h_8inc.html#a553eea300e181cc923404f42da294329", null ],
     [ "llzkStruct_StructDefOpGetSymName", "Struct_2IR_2Ops_8capi_8h_8inc.html#a3e97ba18f0bc279950acadb6a74555ba", null ],
+    [ "llzkStruct_StructDefOpGetWitnessGenFuncOp", "Struct_2IR_2Ops_8capi_8h_8inc.html#a67c13ceb97d16e790025ad535731fec2", null ],
     [ "llzkStruct_StructDefOpHasColumns", "Struct_2IR_2Ops_8capi_8h_8inc.html#a6872579d4c38be115a0d280ab9d079a4", null ],
     [ "llzkStruct_StructDefOpHasComputeConstrain", "Struct_2IR_2Ops_8capi_8h_8inc.html#a0577b0f9b65eb686ed00610c30f72ef5", null ],
     [ "llzkStruct_StructDefOpHasSignals", "Struct_2IR_2Ops_8capi_8h_8inc.html#aaa048fec5a1e4e623d997345591e659f", null ],

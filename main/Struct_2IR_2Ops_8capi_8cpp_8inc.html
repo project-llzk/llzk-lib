@@ -240,6 +240,8 @@ Functions</h2></td></tr>
 <tr class="memdesc:ad0225c0c771454bb40fff683a0459a2f"><td class="mdescLeft">&#160;</td><td class="mdescRight">Gets the MemberDefOp that defines the member in this structure with the given name, if present.  <br /></td></tr>
 <tr class="memitem:ab83b8d57894bd4d4a1f995ccf7e976e2" id="r_ab83b8d57894bd4d4a1f995ccf7e976e2"><td class="memItemLeft">MlirLogicalResult&#160;</td><td class="memItemRight"><a class="el" href="#ab83b8d57894bd4d4a1f995ccf7e976e2">llzkStruct_StructDefOpHasColumns</a> (MlirOperation inp)</td></tr>
 <tr class="memdesc:ab83b8d57894bd4d4a1f995ccf7e976e2"><td class="mdescLeft">&#160;</td><td class="mdescRight">Returns whether the struct defines members marked as columns.  <br /></td></tr>
+<tr class="memitem:a378ebd64e015295d0c4ae6a17b299eb7" id="r_a378ebd64e015295d0c4ae6a17b299eb7"><td class="memItemLeft">MlirOperation&#160;</td><td class="memItemRight"><a class="el" href="#a378ebd64e015295d0c4ae6a17b299eb7">llzkStruct_StructDefOpGetWitnessGenFuncOp</a> (MlirOperation inp)</td></tr>
+<tr class="memdesc:a378ebd64e015295d0c4ae6a17b299eb7"><td class="mdescLeft">&#160;</td><td class="mdescRight">Gets the FuncDefOp that defines the witness generation (i.e.  <br /></td></tr>
 <tr class="memitem:a3a0dceee4a7d067d93ed3c04f9a0c024" id="r_a3a0dceee4a7d067d93ed3c04f9a0c024"><td class="memItemLeft">bool&#160;</td><td class="memItemRight"><a class="el" href="#a3a0dceee4a7d067d93ed3c04f9a0c024">llzkStruct_StructDefOpHasComputeConstrain</a> (MlirOperation inp)</td></tr>
 <tr class="memdesc:a3a0dceee4a7d067d93ed3c04f9a0c024"><td class="mdescLeft">&#160;</td><td class="mdescRight">Returns <span class="tt">true</span> iff this structure defines compute and constrain functions.  <br /></td></tr>
 <tr class="memitem:a306f9af09b53328bb761eedcce19f34b" id="r_a306f9af09b53328bb761eedcce19f34b"><td class="memItemLeft">MlirOperation&#160;</td><td class="memItemRight"><a class="el" href="#a306f9af09b53328bb761eedcce19f34b">llzkStruct_StructDefOpGetConstrainFuncOp</a> (MlirOperation inp)</td></tr>
@@ -1235,7 +1237,7 @@ Functions</h2></td></tr>
 
 <p>Gets the FuncDefOp that defines the constrain function in this structure, if present, or <span class="tt">nullptr</span> otherwise. </p>
 
-<p class="definition">Definition at line <a class="el" href="Struct_2IR_2Ops_8capi_8cpp_8inc_source.html#l00300">300</a> of file <a class="el" href="Struct_2IR_2Ops_8capi_8cpp_8inc_source.html">Ops.capi.cpp.inc</a>.</p>
+<p class="definition">Definition at line <a class="el" href="Struct_2IR_2Ops_8capi_8cpp_8inc_source.html#l00304">304</a> of file <a class="el" href="Struct_2IR_2Ops_8capi_8cpp_8inc_source.html">Ops.capi.cpp.inc</a>.</p>
 
 </div>
 </div>
@@ -1256,7 +1258,7 @@ Functions</h2></td></tr>
 
 <p>Return the full name for this struct from the root module, including any surrounding module scopes. </p>
 
-<p class="definition">Definition at line <a class="el" href="Struct_2IR_2Ops_8capi_8cpp_8inc_source.html#l00316">316</a> of file <a class="el" href="Struct_2IR_2Ops_8capi_8cpp_8inc_source.html">Ops.capi.cpp.inc</a>.</p>
+<p class="definition">Definition at line <a class="el" href="Struct_2IR_2Ops_8capi_8cpp_8inc_source.html#l00320">320</a> of file <a class="el" href="Struct_2IR_2Ops_8capi_8cpp_8inc_source.html">Ops.capi.cpp.inc</a>.</p>
 
 </div>
 </div>
@@ -1327,6 +1329,28 @@ Functions</h2></td></tr>
 
 </div>
 </div>
+<a id="a378ebd64e015295d0c4ae6a17b299eb7" name="a378ebd64e015295d0c4ae6a17b299eb7"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a378ebd64e015295d0c4ae6a17b299eb7">&#9670;&#160;</a></span>llzkStruct_StructDefOpGetWitnessGenFuncOp()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">MlirOperation llzkStruct_StructDefOpGetWitnessGenFuncOp </td>
+          <td>(</td>
+          <td class="paramtype">MlirOperation</td>          <td class="paramname"><span class="paramname"><em>inp</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Gets the FuncDefOp that defines the witness generation (i.e. </p>
+<p>compute or product) function in this structure, if present, or <span class="tt">nullptr</span> otherwise. </p>
+
+<p class="definition">Definition at line <a class="el" href="Struct_2IR_2Ops_8capi_8cpp_8inc_source.html#l00296">296</a> of file <a class="el" href="Struct_2IR_2Ops_8capi_8cpp_8inc_source.html">Ops.capi.cpp.inc</a>.</p>
+
+</div>
+</div>
 <a id="ab83b8d57894bd4d4a1f995ccf7e976e2" name="ab83b8d57894bd4d4a1f995ccf7e976e2"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#ab83b8d57894bd4d4a1f995ccf7e976e2">&#9670;&#160;</a></span>llzkStruct_StructDefOpHasColumns()</h2>
 
@@ -1365,7 +1389,7 @@ Functions</h2></td></tr>
 
 <p>Returns <span class="tt">true</span> iff this structure defines compute and constrain functions. </p>
 
-<p class="definition">Definition at line <a class="el" href="Struct_2IR_2Ops_8capi_8cpp_8inc_source.html#l00296">296</a> of file <a class="el" href="Struct_2IR_2Ops_8capi_8cpp_8inc_source.html">Ops.capi.cpp.inc</a>.</p>
+<p class="definition">Definition at line <a class="el" href="Struct_2IR_2Ops_8capi_8cpp_8inc_source.html#l00300">300</a> of file <a class="el" href="Struct_2IR_2Ops_8capi_8cpp_8inc_source.html">Ops.capi.cpp.inc</a>.</p>
 
 </div>
 </div>
@@ -1386,7 +1410,7 @@ Functions</h2></td></tr>
 
 <p>Returns whether the struct defines members marked as signals. </p>
 
-<p class="definition">Definition at line <a class="el" href="Struct_2IR_2Ops_8capi_8cpp_8inc_source.html#l00308">308</a> of file <a class="el" href="Struct_2IR_2Ops_8capi_8cpp_8inc_source.html">Ops.capi.cpp.inc</a>.</p>
+<p class="definition">Definition at line <a class="el" href="Struct_2IR_2Ops_8capi_8cpp_8inc_source.html#l00312">312</a> of file <a class="el" href="Struct_2IR_2Ops_8capi_8cpp_8inc_source.html">Ops.capi.cpp.inc</a>.</p>
 
 </div>
 </div>
@@ -1407,7 +1431,7 @@ Functions</h2></td></tr>
 
 <p>Return <span class="tt">true</span> iff the <span class="tt">struct.def</span> appears within a <span class="tt">poly.template</span> that defines constant parameters and/or expressions. </p>
 
-<p class="definition">Definition at line <a class="el" href="Struct_2IR_2Ops_8capi_8cpp_8inc_source.html#l00304">304</a> of file <a class="el" href="Struct_2IR_2Ops_8capi_8cpp_8inc_source.html">Ops.capi.cpp.inc</a>.</p>
+<p class="definition">Definition at line <a class="el" href="Struct_2IR_2Ops_8capi_8cpp_8inc_source.html#l00308">308</a> of file <a class="el" href="Struct_2IR_2Ops_8capi_8cpp_8inc_source.html">Ops.capi.cpp.inc</a>.</p>
 
 </div>
 </div>
@@ -1428,7 +1452,7 @@ Functions</h2></td></tr>
 
 <p>Return <span class="tt">true</span> iff this <span class="tt">struct.def</span> is the main struct. See <span class="tt"><a class="el" href="namespacellzk.html#af2be4b94300457930c6aac7b73294456" title="Name of the attribute on the top-level ModuleOp that specifies the type of the main struct.">llzk::MAIN_ATTR_NAME</a></span>. </p>
 
-<p class="definition">Definition at line <a class="el" href="Struct_2IR_2Ops_8capi_8cpp_8inc_source.html#l00312">312</a> of file <a class="el" href="Struct_2IR_2Ops_8capi_8cpp_8inc_source.html">Ops.capi.cpp.inc</a>.</p>
+<p class="definition">Definition at line <a class="el" href="Struct_2IR_2Ops_8capi_8cpp_8inc_source.html#l00316">316</a> of file <a class="el" href="Struct_2IR_2Ops_8capi_8cpp_8inc_source.html">Ops.capi.cpp.inc</a>.</p>
 
 </div>
 </div>

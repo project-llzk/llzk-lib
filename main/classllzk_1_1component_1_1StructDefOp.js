@@ -24,6 +24,7 @@ var classllzk_1_1component_1_1StructDefOp =
     [ "getTemplateParamOpNames", "classllzk_1_1component_1_1StructDefOp.html#a19d639929d4054a60f9a469e23cfac74", null ],
     [ "getType", "classllzk_1_1component_1_1StructDefOp.html#a2fe7b83cd6fb6399ccf5555008ae596b", null ],
     [ "getType", "classllzk_1_1component_1_1StructDefOp.html#a2a68070f5155cf0fb58005a4e7c9093a", null ],
+    [ "getWitnessGenFuncOp", "classllzk_1_1component_1_1StructDefOp.html#a1403c83834cb24d50f4c2fe516eed4f5", null ],
     [ "hasColumns", "classllzk_1_1component_1_1StructDefOp.html#a26f0834eef8efdad44b20af8cc85cdb6", null ],
     [ "hasComputeConstrain", "classllzk_1_1component_1_1StructDefOp.html#aeb83bc589542b51bb815520b993177a6", null ],
     [ "hasSignals", "classllzk_1_1component_1_1StructDefOp.html#ac909a8972867c67e7e72ce9338308e0f", null ],
