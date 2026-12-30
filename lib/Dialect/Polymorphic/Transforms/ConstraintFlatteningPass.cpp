@@ -459,7 +459,7 @@ class ConstraintElaborator {
     auto left = dyn_cast_or_null<IntegerAttr>(facts.known(lhs));
     auto right = dyn_cast_or_null<IntegerAttr>(facts.known(rhs));
     if (!left || !right) {
-      return constraintError(op, "cannot resolve index or i1 equality at compile time");
+      return constraintError(op, "cannot evaluate index or i1 equality at compile time");
     }
     if (left != right) {
       cloneEquality(op, lhs, rhs);

@@ -12,7 +12,7 @@ module attributes {llzk.lang, llzk.main = !struct.type<@Main>} {
     function.def @constrain(%self: !struct.type<@Main>) {
       %a = struct.readm %self[@a] : <@Main>, index
       %b = struct.readm %self[@b] : <@Main>, index
-      // expected-error @+1 {{cannot resolve index or i1 equality at compile time}}
+      // expected-error @+1 {{cannot evaluate index or i1 equality at compile time}}
       constrain.eq %a, %b : index
       function.return
     }
@@ -34,7 +34,7 @@ module attributes {llzk.lang, llzk.main = !struct.type<@Main>} {
       %zero = arith.constant 0 : index
       %nonnegative = arith.cmpi sge, %i, %zero : index
       %true = arith.constant true
-      // expected-error @+1 {{cannot resolve index or i1 equality at compile time}}
+      // expected-error @+1 {{cannot evaluate index or i1 equality at compile time}}
       constrain.eq %nonnegative, %true : i1
       function.return
     }
