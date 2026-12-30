@@ -183,8 +183,9 @@ def ConstraintFlatteningPass : LLZKPass<"llzk-flatten-constraints"> {
     when their results are unused. Any failed expansion or validation fails the
     entire pass.
 
-    Equality constraints currently require scalar felt operands; array equality
-    and constrain.in are unsupported. Symbolic if/select conditions are rejected.
+    Equality constraints accept scalar felts or felt arrays with matching static
+    shapes. Array equality expands to one scalar equality per pair of elements
+    in row-major order. The pass rejects constrain.in and symbolic if/select conditions.
     Callees must be concrete, defined, and single-block. Recursion is unsupported
     and call nesting is limited to 256. Signed integer and index induction
     variables are supported. Original family handles retain their rolled types.

@@ -1,0 +1,76 @@
+// RUN: llzk-opt %s --llzk-flatten-constraints -split-input-file --verify-diagnostics -o /dev/null
+
+// The read types unify, but the concrete shapes differ despite equal element counts.
+module attributes {llzk.lang, llzk.main = !struct.type<@Main>} {
+  struct.def @Main {
+    struct.member @a : !array.type<1,2 x !felt.type> {signal}
+    struct.member @b : !array.type<2,1 x !felt.type> {signal}
+    function.def @compute() -> !struct.type<@Main> {
+      %self = struct.new : <@Main>
+      function.return %self : !struct.type<@Main>
+    }
+    function.def @constrain(%self: !struct.type<@Main>) {
+      %a = struct.readm %self[@a] : <@Main>, !array.type<?,? x !felt.type>
+      %b = struct.readm %self[@b] : <@Main>, !array.type<?,? x !felt.type>
+      // expected-error @+1 {{array equality requires matching types}}
+      constrain.eq %a, %b : !array.type<?,? x !felt.type>
+      function.return
+    }
+  }
+}
+
+// -----
+
+// Every dimension must resolve before expansion.
+module attributes {llzk.lang, llzk.main = !struct.type<@Main>} {
+  struct.def @Main {
+    function.def @compute(%a: !array.type<2,? x !felt.type>) -> !struct.type<@Main> {
+      %self = struct.new : <@Main>
+      function.return %self : !struct.type<@Main>
+    }
+    function.def @constrain(%self: !struct.type<@Main>, %a: !array.type<2,? x !felt.type>) {
+      // expected-error @+1 {{array equality requires a static shape}}
+      constrain.eq %a, %a : !array.type<2,? x !felt.type>
+      function.return
+    }
+  }
+}
+
+// -----
+
+// Check the element type even when the array is empty.
+module attributes {llzk.lang, llzk.main = !struct.type<@Main>} {
+  struct.def @Main {
+    function.def @compute() -> !struct.type<@Main> {
+      %self = struct.new : <@Main>
+      function.return %self : !struct.type<@Main>
+    }
+    function.def @constrain(%self: !struct.type<@Main>) {
+      %a = array.new : !array.type<0 x index>
+      // expected-error @+1 {{equality constraints require felts or arrays of felts}}
+      constrain.eq %a, %a : !array.type<0 x index>
+      function.return
+    }
+  }
+}
+
+// -----
+
+// An equality reads every leaf, including the unwritten second element.
+module attributes {llzk.lang, llzk.main = !struct.type<@Main>} {
+  struct.def @Main {
+    function.def @compute(%x: !felt.type) -> !struct.type<@Main> {
+      %self = struct.new : <@Main>
+      function.return %self : !struct.type<@Main>
+    }
+    function.def @constrain(%self: !struct.type<@Main>, %x: !felt.type) {
+      %zero = arith.constant 0 : index
+      %lhs = array.new %x, %x : !array.type<2 x !felt.type>
+      %rhs = array.new : !array.type<2 x !felt.type>
+      array.write %rhs[%zero] = %x : !array.type<2 x !felt.type>, !felt.type
+      // expected-error @+1 {{read of uninitialized local storage}}
+      constrain.eq %lhs, %rhs : !array.type<2 x !felt.type>
+      function.return
+    }
+  }
+}
