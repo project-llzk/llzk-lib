@@ -439,9 +439,14 @@ class ConstraintElaborator {
     return success();
   }
 
+  /// Return true for `index` or signless `i1` (LLZK's Boolean type).
+  /// These are the only non-felt types allowed for scalar constants and
+  /// equality operands in flattened constraints.
   static bool isIndexOrBool(Type type) { return type.isIndex() || type.isSignlessInteger(1); }
 
-  /// Array expansion produces the same scalar equalities accepted on input.
+  /// Return true if this pass supports `type` as a scalar operand of
+  /// `constrain.eq` (`felt`, `index`, or `i1`). The same check applies to array
+  /// element types because each pair of elements becomes a scalar equality.
   static bool isEqualityScalar(Type type) {
     return isa<felt::FeltType>(type) || isIndexOrBool(type);
   }
@@ -488,7 +493,7 @@ class ConstraintElaborator {
       const auto *right = std::get_if<AccessPath>(&rhs);
       auto type = left ? dyn_cast<array::ArrayType>(left->type) : array::ArrayType();
       if (!type || !isEqualityScalar(type.getElementType())) {
-        return constraintError(&op, "aggregate equality requires arrays of felt, index or i1");
+        return constraintError(&op, "aggregate equality requires arrays of felt, index, or i1");
       }
       if (!right || left->type != right->type) {
         return constraintError(&op, "array equality requires matching types");
