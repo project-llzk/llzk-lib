@@ -405,6 +405,8 @@ var namespacellzk =
     [ "hasUnknownOrNonReadEffect", "namespacellzk.html#ad3fb1acc95bcf8b458a36fb94c1c1229", null ],
     [ "integerAttrToDynamicAPInt", "namespacellzk.html#afa1f7b48471ab7c54889c07b1e4c53d1", null ],
     [ "intersection", "namespacellzk.html#a160d32b5250af73dbd20a60ccedfedfd", null ],
+    [ "isAggregateType", "namespacellzk.html#a4dbddeaafb486700566defdbbb4639fe", null ],
+    [ "isAggregateType", "namespacellzk.html#abc89bf52b2f49e29bf2872def363a343", null ],
     [ "isConcreteStructParamAttr", "namespacellzk.html#ac198e9b82f251f6645808153271876fc", null ],
     [ "isConcreteType", "namespacellzk.html#a9798d3afd220d09f46b40473781a6e86", null ],
     [ "isConcreteType", "namespacellzk.html#a2bbb039982f4d0a01e53f8901fdaa34d", null ],

@@ -1,5 +1,7 @@
 var NAVTREEINDEX75 =
 {
+"namespacellzk_1_1witgen.html#a6988710fba042bff85b32be0abd33da2":[11,0,3,22,61],
+"namespacellzk_1_1witgen.html#a71b918ef505d17c0a0360ebb345570f4":[11,0,3,22,60],
 "namespacellzk_1_1witgen.html#a73471e65772377271d4b75b8eebdc762":[11,0,3,22,16],
 "namespacellzk_1_1witgen.html#a73471e65772377271d4b75b8eebdc762a64663f4646781c9c0110838b905daa23":[11,0,3,22,16,1],
 "namespacellzk_1_1witgen.html#a73471e65772377271d4b75b8eebdc762aceaa0734f0b3c738120c67344d8f3ec1":[11,0,3,22,16,2],
@@ -247,7 +249,5 @@ var NAVTREEINDEX75 =
 "structAttrOrTypeHeaderGenerator.html#a92fcf34a6a65d521ac593fce26dcfa4c":[13,0,13,2],
 "structAttrOrTypeHeaderGenerator.html#ab47c1ebd9ff20deb9ca808741d542c4a":[13,0,13,3],
 "structAttrOrTypeHeaderGenerator.html#ab52de7523eb6b4781320bc63b25e120d":[13,0,13,0],
-"structAttrOrTypeHeaderGenerator.html#ab9405ef10e39ffd4e0a503c3fbbda77a":[13,0,13,7],
-"structAttrOrTypeHeaderGenerator.html#ad65f025d0230510bc743ae199329a6c3":[13,0,13,4],
-"structAttrOrTypeHeaderGenerator.html#af256cfa863582e6357c95faa84945965":[13,0,13,6]
+"structAttrOrTypeHeaderGenerator.html#ab9405ef10e39ffd4e0a503c3fbbda77a":[13,0,13,7]
 };
