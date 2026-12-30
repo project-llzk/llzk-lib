@@ -1,7 +1,22 @@
-// RUN: llzk-opt -llzk-full-r1cs-lowering %s -o %t.mlir
-// RUN: llzk-translate --r1cs-to-binary --r1cs-prime=2013265921 %t.mlir -o %t.r1cs
-// RUN: test -s %t.r1cs
+// RUN: split-file %s %t
+// RUN: llzk-opt -llzk-full-r1cs-lowering %t/output.llzk -o %t/output.mlir
+// RUN: llzk-translate --r1cs-to-binary --r1cs-prime=2013265921 %t/output.mlir -o %t/output.r1cs
+// RUN: test -s %t/output.r1cs
+// RUN: llzk-opt -llzk-r1cs-lowering='output-llzk=%t/aux.llzk output-layout=%t/layout.csv' %t/public.llzk -o %t/public.mlir
+// RUN: test -s %t/aux.llzk
+// RUN: test -s %t/layout.csv
+// RUN: llzk-translate --r1cs-to-binary --r1cs-prime=17 %t/public.mlir -o %t/public.r1cs
+// RUN: od -An -v -j 36 -N 16 -t x1 %t/public.r1cs | FileCheck %s --check-prefix=PUBLIC
+// RUN: llzk-opt -llzk-constraint-flattening-r1cs-lowering %t/private.llzk -o %t/private.mlir
+// RUN: llzk-translate --r1cs-to-binary --r1cs-prime=17 %t/private.mlir -o %t/private.r1cs
+// RUN: od -An -v -j 36 -N 16 -t x1 %t/private.r1cs | FileCheck %s --check-prefix=PRIVATE
 
+// The four little-endian counts at byte 36 are total wires (including one),
+// public outputs, public inputs, and private inputs.
+// PUBLIC-LABEL:  03 00 00 00 00 00 00 00 01 00 00 00 00 00 00 00
+// PRIVATE-LABEL:  02 00 00 00 00 00 00 00 00 00 00 00 01 00 00 00
+
+//--- output.llzk
 module attributes {llzk.lang, llzk.main = !struct.type<@Main>} {
   struct.def @Main {
     struct.member @out : !felt.type {llzk.pub}
@@ -19,6 +34,40 @@ module attributes {llzk.lang, llzk.main = !struct.type<@Main>} {
       %out = struct.readm %self[@out] : !struct.type<@Main>, !felt.type
       %squared = felt.mul %input, %input
       constrain.eq %out, %squared : !felt.type
+      function.return
+    }
+  }
+}
+
+//--- public.llzk
+// A public input and an internal signal, with no public output.
+module attributes {llzk.lang, llzk.main = !struct.type<@Main>} {
+  struct.def @Main {
+    struct.member @out : !felt.type {signal}
+    function.def @compute(%x: !felt.type) -> !struct.type<@Main> {
+      %self = struct.new : <@Main>
+      struct.writem %self[@out] = %x : <@Main>, !felt.type
+      function.return %self : !struct.type<@Main>
+    }
+    function.def @constrain(%self: !struct.type<@Main>, %x: !felt.type {llzk.pub}) {
+      %out = struct.readm %self[@out] : <@Main>, !felt.type
+      constrain.eq %out, %x : !felt.type, !felt.type
+      function.return
+    }
+  }
+}
+
+//--- private.llzk
+// An assertion on a private input, with no public signals.
+module attributes {llzk.lang, llzk.main = !struct.type<@Main>} {
+  struct.def @Main {
+    function.def @compute(%x: !felt.type) -> !struct.type<@Main> {
+      %self = struct.new : <@Main>
+      function.return %self : !struct.type<@Main>
+    }
+    function.def @constrain(%self: !struct.type<@Main>, %x: !felt.type) {
+      %square = felt.mul %x, %x : !felt.type, !felt.type
+      constrain.eq %square, %x : !felt.type, !felt.type
       function.return
     }
   }

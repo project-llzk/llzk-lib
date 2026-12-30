@@ -202,31 +202,14 @@ LogicalResult CircuitDefOp::verify() {
       }
     }
   }
-  bool foundPublic = false;
-
-  for (auto &op : getBody().front()) {
-    if (auto def = dyn_cast<SignalDefOp>(op)) {
-      uint32_t label = def.getLabel();
-      if (!seenLabels.insert(label).second) {
-        return def.emitOpError() << "duplicate signal label: " << label;
-      }
-
-      if (def.getPub().has_value()) {
-        foundPublic = true;
-      }
+  for (auto def : getBody().front().getOps<SignalDefOp>()) {
+    uint32_t label = def.getLabel();
+    if (!seenLabels.insert(label).second) {
+      return def.emitOpError("duplicate signal label: ") << label;
     }
   }
 
-  if (failed(verifyExplicitWireIds(*this))) {
-    return failure();
-  }
-
-  // === Step 3: Require at least one public signal ===
-  if (!foundPublic) {
-    return emitOpError("at least one signal must be marked public");
-  }
-
-  return success();
+  return verifyExplicitWireIds(*this);
 }
 
 } // namespace r1cs

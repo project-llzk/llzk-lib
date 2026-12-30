@@ -26,7 +26,8 @@ def R1CS_CircuitDefOp : R1CS_Op<"circuit", [Symbol, IsolatedFromAbove,
     The `r1cs.circuit` operation defines a named circuit, with explicit inputs
     and internally declared signals and constraints.
 
-    Signals defined with `r1cs.def` and marked `public` are considered outputs.
+    The `{pub = #r1cs.pub}` attribute marks a circuit argument as a public
+    input or an `r1cs.def` signal as a public output. Both counts may be zero.
 
     The optional `r1cs.input_labels` array supplies one explicit wire ID for
     each input, in block-argument order. When present, all wire IDs must be
@@ -37,10 +38,10 @@ def R1CS_CircuitDefOp : R1CS_Op<"circuit", [Symbol, IsolatedFromAbove,
     Example:
 
     ```mlir
-    r1cs.circuit @CmpConstraint inputs (%arg0: !r1cs.signal {#r1cs.pub}, %arg1: !r1cs.signal, %arg2: !r1cs.signal) {
-        %0 = r1cs.def 0 : !r1cs.signal {pub = #r1cs.pub}
-        %1 = r1cs.def 1 : !r1cs.signal
-        %2 = r1cs.def 2 : !r1cs.signal
+    r1cs.circuit @CmpConstraint inputs (%arg0: !r1cs.signal {pub = #r1cs.pub}, %arg1: !r1cs.signal, %arg2: !r1cs.signal) {
+        %0 = r1cs.def 1 : !r1cs.signal {pub = #r1cs.pub}
+        %1 = r1cs.def 2 : !r1cs.signal
+        %2 = r1cs.def 3 : !r1cs.signal
         %3 = r1cs.to_linear %arg1 : !r1cs.signal to !r1cs.linear
         %4 = r1cs.to_linear %arg2 : !r1cs.signal to !r1cs.linear
         %5 = r1cs.to_linear %1 : !r1cs.signal to !r1cs.linear
@@ -70,13 +71,13 @@ def R1CS_SignalDefOp : R1CS_Op<"def", [MemoryEffects<[MemAlloc]>]> {
     Unused signals remain part of the circuit interface and wire layout, so
     their declarations must survive common subexpression elimination.
 
-    If the optional `public` keyword is present, the signal is treated as a public output
-    of the circuit. Otherwise, it is considered private/internal.
+    A signal with `{pub = #r1cs.pub}` is a public output of the circuit.
+    Other signals defined by this operation are internal.
 
     Example:
     ```
-      %0 = r1cs.def 0 : !r1cs.signal {pub = #r1cs.public} // public signal
-      %1 = r1cs.def 1 : !r1cs.signal // private
+      %0 = r1cs.def 1 : !r1cs.signal {pub = #r1cs.pub} // public output
+      %1 = r1cs.def 2 : !r1cs.signal // internal signal
     ```
   }];
   let arguments = (ins UI32Attr:$label, OptionalAttr<PublicAttr>:$pub);
