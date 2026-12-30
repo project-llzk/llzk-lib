@@ -25,6 +25,7 @@
 #include "llzk/Util/Concepts.h"
 #include "llzk/Util/EffectHelper.h"
 #include "llzk/Util/StreamHelper.h"
+#include "llzk/Util/TypeHelper.h"
 
 #include <mlir/Dialect/SCF/IR/SCF.h>
 #include <mlir/IR/BuiltinOps.h>
@@ -491,9 +492,7 @@ using ValueMap = DenseMap<mlir::Value, std::shared_ptr<ReferenceNode>>;
 /// Returns whether `type` denotes an aggregate that has value-copy rather than
 /// SSA-alias semantics. `ReferenceNode::cloneForValueCopy` recursively copies
 /// all nested aggregate state below such a root.
-bool requiresAggregateSnapshot(Type type) {
-  return isa<array::ArrayType, pod::PodType, component::StructType>(type);
-}
+inline bool requiresAggregateSnapshot(Type type) { return isAggregateType(type); }
 
 /// Return whether `op` preserves the identity of an aggregate value while only
 /// changing its type representation.

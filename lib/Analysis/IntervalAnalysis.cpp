@@ -20,6 +20,7 @@
 #include "llzk/Util/Debug.h"
 #include "llzk/Util/StreamHelper.h"
 #include "llzk/Util/SymbolHelper.h"
+#include "llzk/Util/TypeHelper.h"
 
 #include <mlir/Analysis/DataFlow/ConstantPropagationAnalysis.h>
 #include <mlir/Analysis/DataFlow/DeadCodeAnalysis.h>
@@ -776,7 +777,7 @@ bool IntervalDataFlowAnalysis::proveSameReadValue(Operation *left, Operation *ri
     if (a == b || (equivalentArrayIndices && a.getType().isIndex() && b.getType().isIndex())) {
       return success();
     }
-    if (!llvm::isa<ArrayType, StructType, pod::PodType>(a.getType()) || !haveSameReadValue(a, b)) {
+    if (!isAggregateType(a.getType()) || !haveSameReadValue(a, b)) {
       return failure();
     }
     // Equal array or POD copies can diverge before either scalar read. Protect each copy from
@@ -878,7 +879,7 @@ namespace {
 /// Whether an execute region forwards this aggregate argument or single-block array result.
 bool isForwardedExecuteAggregate(Value value) {
   if (auto arg = llvm::dyn_cast<BlockArgument>(value)) {
-    return llvm::isa<ArrayType, StructType, pod::PodType>(arg.getType()) &&
+    return isAggregateType(arg.getType()) &&
            llvm::isa<scf::ExecuteRegionOp>(arg.getOwner()->getParentOp());
   }
   return llvm::isa<ArrayType>(value.getType()) &&
@@ -1532,8 +1533,7 @@ SourceRefSet IntervalDataFlowAnalysis::getForwardedAggregateRoots(
 }
 
 SourceRefLatticeValue IntervalDataFlowAnalysis::getSourceRefState(Value val, bool observeResult) {
-  if (llvm::isa<ArrayType, StructType, pod::PodType>(val.getType()) &&
-      hasConditionalAggregateYields(val.getDefiningOp())) {
+  if (isAggregateType(val.getType()) && hasConditionalAggregateYields(val.getDefiningOp())) {
     if (llvm::isa<StructType>(val.getType())) {
       // Preserve a concrete handle's identity for constraints, using the same live incoming
       // operands as aggregate reads and writes.
@@ -1645,7 +1645,7 @@ Interval IntervalDataFlowAnalysis::getRefInterval(const SourceRef &ref) {
 
   if (ref.isRooted() && ref.getPath().empty()) {
     auto rootVal = ref.getRoot();
-    if (succeeded(rootVal) && !llvm::isa<ArrayType, StructType, pod::PodType>(rootVal->getType())) {
+    if (succeeded(rootVal) && !isAggregateType(rootVal->getType())) {
       const ExpressionValue &rootExpr = getLatticeElement(*rootVal)->getValue().getScalarValue();
       if (rootExpr.getExpr() != nullptr) {
         return rootExpr.getInterval();
@@ -1686,7 +1686,7 @@ IntervalDataFlowAnalysis::getRefUnreducedInterval(const SourceRef &ref) {
 
   if (ref.isRooted() && ref.getPath().empty()) {
     auto rootVal = ref.getRoot();
-    if (succeeded(rootVal) && !llvm::isa<ArrayType, StructType, pod::PodType>(rootVal->getType())) {
+    if (succeeded(rootVal) && !isAggregateType(rootVal->getType())) {
       const ExpressionValue &rootExpr = getLatticeElement(*rootVal)->getValue().getScalarValue();
       if (rootExpr.hasUnreducedInterval()) {
         return rootExpr.getUnreducedInterval();
@@ -2389,7 +2389,7 @@ ChangeResult IntervalDataFlowAnalysis::setRefinedValue(
 std::optional<ExpressionValue>
 IntervalDataFlowAnalysis::getLoopCarriedValue(BlockArgument arg, Operation *user) {
   auto loop = llvm::dyn_cast<LoopLikeOpInterface>(arg.getOwner()->getParentOp());
-  if (!loop || llvm::isa<ArrayType, StructType, pod::PodType>(arg.getType())) {
+  if (!loop || isAggregateType(arg.getType())) {
     return std::nullopt;
   }
   auto incoming = [&](Value value) {
@@ -2467,8 +2467,7 @@ void IntervalDataFlowAnalysis::markAggregateInitialized(OpResult result) {
 
 void IntervalDataFlowAnalysis::recordConditionalAggregateYields(Operation *yield) {
   Operation *parent = yield->getParentOp();
-  auto isAggregate = [](Type type) { return llvm::isa<ArrayType, StructType, pod::PodType>(type); };
-  if (llvm::none_of(parent->getResultTypes(), isAggregate)) {
+  if (llvm::none_of(parent->getResultTypes(), isAggregateType)) {
     return;
   }
 
@@ -2494,7 +2493,7 @@ void IntervalDataFlowAnalysis::recordConditionalAggregateYields(Operation *yield
   // the observation points for their values and symbols.
   Operation *consumer = visited.front();
   for (OpResult result : parent->getResults()) {
-    if (!isAggregate(result.getType())) {
+    if (!isAggregateType(result.getType())) {
       continue;
     }
     SourceRef resultRef(result);
@@ -2805,7 +2804,7 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
       }
     }
     SourceRefLatticeValue refSet = getSourceRefState(val, true);
-    if (initializesAggregate && llvm::isa<ArrayType, StructType, pod::PodType>(val.getType())) {
+    if (initializesAggregate && isAggregateType(val.getType())) {
       for (const SourceRef &source : refSet.foldToScalar()) {
         pendingInitializer |= !awaitAggregateInitialization(source, op);
       }
@@ -2825,7 +2824,7 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
     // Else, look up the stored value by `SourceRef`.
     // We only care about scalar type values here, so ignore aggregate storage values.
     Type valTy = val.getType();
-    if (llvm::isa<ArrayType, StructType, pod::PodType>(valTy)) {
+    if (isAggregateType(valTy)) {
       ExpressionValue anyVal(field.get(), getOrCreateSymbol(val));
       operandVals.emplace_back(anyVal);
       continue;
@@ -2876,7 +2875,7 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
 
   if (isReadOp(op) && op->getNumResults() == 1) {
     Value resultVal = op->getResult(0);
-    if (!llvm::isa<ArrayType, StructType, pod::PodType>(resultVal.getType())) {
+    if (!isAggregateType(resultVal.getType())) {
       auto resolvedValue = resolveRefStateValue(resultVal, getSourceRefState(resultVal));
       if (resolvedValue.has_value()) {
         updateComputedValue(results[0], resolvedValue->getScalarValue());
@@ -2986,7 +2985,7 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
         recordRefWrite(target, value, op, conditionalWrite || mayMissTarget);
       };
       Type valueTy = writePod.getValue().getType();
-      if (!llvm::isa<ArrayType, StructType, pod::PodType>(valueTy)) {
+      if (!isAggregateType(valueTy)) {
         ExpressionValue writeVal = operandVals[1].getScalarValue();
         for (const SourceRef &recordRef : recordRefs.getScalarValue()) {
           publish(recordRef, writeVal);
@@ -3019,7 +3018,7 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
         ensure(succeeded(memberRefRes), "could not create SourceRef child for member write");
         const SourceRef &memberRef = *memberRefRes;
         Type memberTy = writem.getVal().getType();
-        if (!llvm::isa<ArrayType, StructType, pod::PodType>(memberTy)) {
+        if (!isAggregateType(memberTy)) {
           // Simple scalar update
           recordRefWrite(memberRef, writeVal, op, maySkipWrite);
         } else {
@@ -3084,7 +3083,7 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
     ArrayType arrayTy = createArray.getType();
     Type elemTy = arrayTy.getElementType();
 
-    if (!elements.empty() && !llvm::isa<ArrayType, StructType, pod::PodType>(elemTy)) {
+    if (!elements.empty() && !isAggregateType(elemTy)) {
       ensure(arrayTy.hasStaticShape(), "array.new with explicit elements must have static shape");
       ensure(
           std::cmp_equal(elements.size(), arrayTy.getNumElements()),
@@ -3142,7 +3141,7 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
       auto recordRef =
           podRoot.createChild(SourceRefIndex(StringAttr::get(op->getContext(), record.name)));
       ensure(succeeded(recordRef), "could not create SourceRef child for pod initializer");
-      if (!llvm::isa<ArrayType, StructType, pod::PodType>(record.value.getType())) {
+      if (!isAggregateType(record.value.getType())) {
         recordRefWrite(*recordRef, operandVals[idx].getScalarValue(), op);
         continue;
       }
@@ -3221,7 +3220,7 @@ mlir::LogicalResult IntervalDataFlowAnalysis::visitOperation(
     // rooted at each yielded aggregate onto the corresponding result.
     for (unsigned idx = 0; idx < yieldOp.getNumOperands(); ++idx) {
       Value parentRes = parent->getResult(idx);
-      if (!llvm::isa<ArrayType, StructType, pod::PodType>(parentRes.getType())) {
+      if (!isAggregateType(parentRes.getType())) {
         continue;
       }
 
@@ -4124,7 +4123,7 @@ LogicalResult StructIntervals::computeIntervals(
             identityTranslations.emplace_back(prefix, *identityVal);
           }
 
-          if (!llvm::isa<ArrayType, StructType, pod::PodType>(operand.getType())) {
+          if (!isAggregateType(operand.getType())) {
             const IntervalAnalysisLattice *lattice =
                 solver.lookupState<IntervalAnalysisLattice>(operand);
             if (lattice != nullptr) {
