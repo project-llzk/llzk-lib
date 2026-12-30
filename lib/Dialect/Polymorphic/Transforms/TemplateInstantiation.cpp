@@ -65,7 +65,7 @@ static pod::PodType convertPodType(pod::PodType type, const TypeConverter &conve
 /// Substitute array dimensions with a checked builder before flattening array-valued elements.
 /// A concrete template value can be valid as a struct argument but invalid as a dimension.
 static ArrayType convertArrayType(
-    ArrayType type, const TypeConverter &converter, Location loc,
+    ArrayType type, const TypeConverter &converter, Location loc, bool diagnoseInvalidDims,
     function_ref<Attribute(Attribute)> convertDim
 ) {
   Type elementType = converter.convertType(type.getElementType());
@@ -74,6 +74,9 @@ static ArrayType convertArrayType(
   }
   auto dimensions = llvm::map_to_vector(type.getDimensionSizes(), convertDim);
   if (dimensions != type.getDimensionSizes()) {
+    if (!diagnoseInvalidDims && failed(verifyArrayDimSizes(nullptr, dimensions))) {
+      return {};
+    }
     type = ArrayType::getChecked(loc, type.getElementType(), dimensions);
   }
   if (!type || elementType == type.getElementType()) {
@@ -302,9 +305,10 @@ public:
     });
 
     addConversion([this, loc = newStruct.getLoc()](ArrayType inputTy) {
-      return convertArrayType(inputTy, *this, loc, [this](Attribute a) {
-        return convertIfPossible(a);
-      });
+      return convertArrayType(
+          inputTy, *this, loc, /*diagnoseInvalidDims=*/true,
+          [this](Attribute a) { return convertIfPossible(a); }
+      );
     });
 
     addConversion([this](TypeVarType inputTy) -> Type {
@@ -558,7 +562,9 @@ Attribute TemplateTypeConverter::convertIfPossible(Attribute attr) const {
   return it == paramNameToValue.end() ? attr : it->second;
 }
 
-TemplateTypeConverter::TemplateTypeConverter(DenseMap<Attribute, Attribute> bindings, Location loc)
+TemplateTypeConverter::TemplateTypeConverter(
+    DenseMap<Attribute, Attribute> bindings, Location loc, bool diagnoseInvalidDims
+)
     : paramNameToValue(std::move(bindings)) {
   addConversion([](Type t) { return t; });
 
@@ -574,8 +580,8 @@ TemplateTypeConverter::TemplateTypeConverter(DenseMap<Attribute, Attribute> bind
     return inputTy;
   });
 
-  addConversion([this, loc](ArrayType inputTy) {
-    return convertArrayType(inputTy, *this, loc, [this](Attribute a) {
+  addConversion([this, loc, diagnoseInvalidDims](ArrayType inputTy) {
+    return convertArrayType(inputTy, *this, loc, diagnoseInvalidDims, [this](Attribute a) {
       return convertIfPossible(a);
     });
   });

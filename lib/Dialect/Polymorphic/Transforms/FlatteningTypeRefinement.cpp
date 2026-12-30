@@ -333,7 +333,10 @@ FailureOr<Type> getRefinedMemberReadType(
     for (auto [name, value] : llvm::zip_equal(names, params)) {
       bindings[name] = value;
     }
-    memberType = TemplateTypeConverter(std::move(bindings), read.getLoc()).convertType(memberType);
+    TemplateTypeConverter converter(
+        std::move(bindings), read.getLoc(), /*diagnoseInvalidDims=*/false
+    );
+    memberType = converter.convertType(memberType);
     if (!memberType) {
       return failure();
     }

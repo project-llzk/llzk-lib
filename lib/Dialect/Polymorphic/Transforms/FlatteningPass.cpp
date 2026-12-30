@@ -2068,7 +2068,7 @@ private:
               op, "cannot infer wildcard bindings across lookup roots"
           );
         }
-        return rewriter.notifyMatchFailure(op, [&](Diagnostic &diag) {
+        return rewriter.notifyMatchFailure(op, [&paramName](Diagnostic &diag) {
           diag << "type substitution failed while inferring wildcard parameter " << paramName;
         });
       }

@@ -1,0 +1,34 @@
+// RUN: llzk-opt -llzk-flatten -verify-diagnostics %s | FileCheck %s
+
+// Refining the array from the write would substitute an array type for the dimension
+// of @items. Reject that candidate silently and keep the original element type.
+// CHECK-LABEL:     function.def @probe(
+// CHECK:        %[[BOXES:[0-9a-zA-Z_.-]+]] = array.new  : <1 x !struct.type<@TBox::@Box<[@X]>>>
+!F = !felt.type<"bn128">
+!Generic = !struct.type<@TBox::@Box<[@X]>>
+!Candidate = !struct.type<@TBox::@Box<[!array.type<@X x !F>]>>
+!Boxes = !array.type<1 x !Generic>
+module attributes {llzk.lang} {
+  poly.template @TBox {
+    poly.param @N : index
+    struct.def @Box {
+      struct.member @items : !array.type<@N x !F> {llzk.pub}
+      function.def @compute() -> !struct.type<@TBox::@Box<[@N]>> {
+        %self = struct.new : <@TBox::@Box<[@N]>>
+        function.return %self : !struct.type<@TBox::@Box<[@N]>>
+      }
+      function.def @constrain(%self: !struct.type<@TBox::@Box<[@N]>>) { function.return }
+    }
+  }
+  poly.template @Caller {
+    poly.param @X : index
+    function.def @probe(%arg: !Candidate) -> !array.type<? x !F> {
+      %zero = arith.constant 0 : index
+      %boxes = array.new : !Boxes
+      array.write %boxes[%zero] = %arg : !Boxes, !Candidate
+      %box = array.read %boxes[%zero] : !Boxes, !Generic
+      %items = struct.readm %box[@items] : !Generic, !array.type<? x !F>
+      function.return %items : !array.type<? x !F>
+    }
+  }
+}
