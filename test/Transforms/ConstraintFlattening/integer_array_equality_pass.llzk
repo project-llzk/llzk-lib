@@ -1,0 +1,58 @@
+// RUN: llzk-opt %s --llzk-flatten-constraints -o %t
+// RUN: FileCheck %s --match-full-lines < %t
+// RUN: llzk-opt %t --llzk-flatten-constraints -o %t.again
+// RUN: diff %t %t.again
+
+// Drop equal pairs and preserve the remaining constraints in row-major order.
+module attributes {llzk.lang, llzk.main = !struct.type<@Main>} {
+  struct.def @Main {
+    function.def @compute() -> !struct.type<@Main> {
+      %self = struct.new : <@Main>
+      function.return %self : !struct.type<@Main>
+    }
+    function.def @constrain(%self: !struct.type<@Main>) {
+      %zero = arith.constant 0 : index
+      %one = arith.constant 1 : index
+      %two = arith.constant 2 : index
+      %three = arith.constant 3 : index
+      %a = array.new %zero, %one, %two, %three : !array.type<2,2 x index>
+      %b = array.new %one, %one, %three, %two : !array.type<2,2 x index>
+      constrain.eq %a, %b : !array.type<2,2 x index> {product_source = "indices"}
+
+      %true = arith.constant true
+      %false = arith.constant false
+      %x = array.new %true, %false : !array.type<2 x i1>
+      %y = array.new %false, %false : !array.type<2 x i1>
+      constrain.eq %x, %y : !array.type<2 x i1> {product_source = "flags"}
+
+      // A zero-sized dimension contributes no scalar equalities.
+      %empty = array.new : !array.type<0 x index>
+      constrain.eq %empty, %empty : !array.type<0 x index>
+      %emptyFlags = array.new : !array.type<2,0 x i1>
+      constrain.eq %emptyFlags, %emptyFlags : !array.type<2,0 x i1>
+      function.return
+    }
+  }
+}
+
+// CHECK-LABEL: module attributes {llzk.lang, llzk.main = !struct.type<@Main>} {
+// CHECK-NEXT:    struct.def @Main {
+// CHECK-NEXT:      function.def @compute() -> !struct.type<@Main> attributes {function.allow_witness} {
+// CHECK-NEXT:        %[[NEW:[0-9a-zA-Z_.-]+]] = struct.new : <@Main>
+// CHECK-NEXT:        function.return %[[NEW]] : !struct.type<@Main>
+// CHECK-NEXT:      }
+// CHECK-NEXT:      function.def @constrain(%[[SELF:[0-9a-zA-Z_.-]+]]: !struct.type<@Main>) attributes {function.allow_constraint} {
+// CHECK-NEXT:        %[[ZERO:[0-9a-zA-Z_.-]+]] = arith.constant 0 : index
+// CHECK-NEXT:        %[[ONE:[0-9a-zA-Z_.-]+]] = arith.constant 1 : index
+// CHECK-NEXT:        %[[TWO:[0-9a-zA-Z_.-]+]] = arith.constant 2 : index
+// CHECK-NEXT:        %[[THREE:[0-9a-zA-Z_.-]+]] = arith.constant 3 : index
+// CHECK-NEXT:        constrain.eq %[[ZERO]], %[[ONE]] : index, index {product_source = "indices"}
+// CHECK-NEXT:        constrain.eq %[[TWO]], %[[THREE]] : index, index {product_source = "indices"}
+// CHECK-NEXT:        constrain.eq %[[THREE]], %[[TWO]] : index, index {product_source = "indices"}
+// CHECK-NEXT:        %[[TRUE:[0-9a-zA-Z_.-]+]] = arith.constant true
+// CHECK-NEXT:        %[[FALSE:[0-9a-zA-Z_.-]+]] = arith.constant false
+// CHECK-NEXT:        constrain.eq %[[TRUE]], %[[FALSE]] : i1, i1 {product_source = "flags"}
+// CHECK-NEXT:        function.return
+// CHECK-NEXT:      }
+// CHECK-NEXT:    }
+// CHECK-NEXT:  }

@@ -441,33 +441,35 @@ class ConstraintElaborator {
 
   static bool isIndexOrBool(Type type) { return type.isIndex() || type.isSignlessInteger(1); }
 
-  /// Preserve the original constraint's location and attributes on its bound operands.
-  void cloneEquality(constrain::EmitEqualityOp op, Value lhs, Value rhs) {
+  /// Array expansion produces the same scalar equalities accepted on input.
+  static bool isEqualityScalar(Type type) {
+    return isa<felt::FeltType>(type) || isIndexOrBool(type);
+  }
+
+  /// Apply the same rules to bound scalar operands and array elements.
+  LogicalResult emitScalarEquality(constrain::EmitEqualityOp op, Value lhs, Value rhs) {
+    if (isIndexOrBool(lhs.getType())) {
+      if (lhs == rhs) {
+        return success();
+      }
+      auto left = dyn_cast_or_null<IntegerAttr>(facts.known(lhs));
+      auto right = dyn_cast_or_null<IntegerAttr>(facts.known(rhs));
+      if (!left || !right) {
+        return constraintError(op, "cannot evaluate index or i1 equality at compile time");
+      }
+      if (left == right) {
+        return success();
+      }
+    }
+    // Preserve the original location and attributes for felts and unequal constants.
     IRMapping mapping;
     mapping.map(op.getLhs(), lhs);
     mapping.map(op.getRhs(), rhs);
     builder.clone(*op, mapping);
-  }
-
-  /// Drop tautologies, but keep a contradiction as a constraint in its original type.
-  LogicalResult emitIntegerEquality(constrain::EmitEqualityOp op, const Environment &frame) {
-    Value lhs = scalar(op.getLhs(), frame);
-    Value rhs = scalar(op.getRhs(), frame);
-    if (lhs == rhs) {
-      return success();
-    }
-    auto left = dyn_cast_or_null<IntegerAttr>(facts.known(lhs));
-    auto right = dyn_cast_or_null<IntegerAttr>(facts.known(rhs));
-    if (!left || !right) {
-      return constraintError(op, "cannot evaluate index or i1 equality at compile time");
-    }
-    if (left != right) {
-      cloneEquality(op, lhs, rhs);
-    }
     return success();
   }
 
-  /// Traverse matching static felt arrays in row-major order.
+  /// Traverse matching static arrays in row-major order.
   LogicalResult emitArrayEquality(constrain::EmitEqualityOp op, AccessPath lhs, AccessPath rhs) {
     if (auto type = dyn_cast<array::ArrayType>(lhs.type)) {
       for (int64_t i = 0; i < type.getShape().front(); ++i) {
@@ -485,8 +487,7 @@ class ConstraintElaborator {
     if (failed(right)) {
       return failure();
     }
-    cloneEquality(op, *left, *right);
-    return success();
+    return emitScalarEquality(op, *left, *right);
   }
 
   /// Emit explicitly supported constraints, or evaluate temporary integer facts.
@@ -496,10 +497,11 @@ class ConstraintElaborator {
       return condition && *condition ? success()
                                      : constraintError(&op, "assertion must be statically true");
     }
-    auto equality = dyn_cast<constrain::EmitEqualityOp>(op);
-    if (equality && !isa<felt::FeltType>(equality.getLhs().getType())) {
-      if (isIndexOrBool(equality.getLhs().getType())) {
-        return emitIntegerEquality(equality, frame);
+    if (auto equality = dyn_cast<constrain::EmitEqualityOp>(op)) {
+      if (isEqualityScalar(equality.getLhs().getType())) {
+        return emitScalarEquality(
+            equality, scalar(equality.getLhs(), frame), scalar(equality.getRhs(), frame)
+        );
       }
       // Member reads and call arguments can have more precise shapes in the frame.
       auto lhs = frame.lookup(equality.getLhs());
@@ -507,8 +509,8 @@ class ConstraintElaborator {
       const auto *left = std::get_if<AccessPath>(&lhs);
       const auto *right = std::get_if<AccessPath>(&rhs);
       auto type = left ? dyn_cast<array::ArrayType>(left->type) : array::ArrayType();
-      if (!type || !isa<felt::FeltType>(type.getElementType())) {
-        return constraintError(&op, "aggregate equality constraints require arrays of felts");
+      if (!type || !isEqualityScalar(type.getElementType())) {
+        return constraintError(&op, "aggregate equality requires arrays of felt, index or i1");
       }
       if (!right || left->type != right->type) {
         return constraintError(&op, "array equality requires matching types");
@@ -519,7 +521,7 @@ class ConstraintElaborator {
       return emitArrayEquality(equality, *left, *right);
     }
     bool structural = isIntegerExpression(op) || isa<cast::FeltToIndexOp>(op);
-    if (!(equality || structural || isFieldExpression(op) || isa<cast::IntToFeltOp>(op))) {
+    if (!(structural || isFieldExpression(op) || isa<cast::IntToFeltOp>(op))) {
       if (op.hasTrait<function::NotFieldNative>() || isa<felt::DivFeltOp>(op)) {
         return evaluateNonNative(op, frame);
       }

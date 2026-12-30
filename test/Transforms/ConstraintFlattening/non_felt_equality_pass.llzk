@@ -20,6 +20,14 @@ module attributes {llzk.lang, llzk.main = !struct.type<@Main>} {
       %true = arith.constant true
       constrain.eq %inBounds, %true : i1
 
+      // The same facts apply to array elements with distinct SSA values.
+      %lengths = array.new %length, %two : !array.type<2 x index>
+      %expected = array.new %two, %length : !array.type<2 x index>
+      constrain.eq %lengths, %expected : !array.type<2 x index>
+      %checks = array.new %inBounds : !array.type<1 x i1>
+      %flags = array.new %true : !array.type<1 x i1>
+      constrain.eq %checks, %flags : !array.type<1 x i1>
+
       %value = array.read %out[%one] : !array.type<? x !felt.type>, !felt.type
       constrain.eq %value, %x : !felt.type
       function.return

@@ -40,3 +40,25 @@ module attributes {llzk.lang, llzk.main = !struct.type<@Main>} {
     }
   }
 }
+
+// -----
+
+// An equal first pair does not excuse an unknown second pair.
+module attributes {llzk.lang, llzk.main = !struct.type<@Main>} {
+  struct.def @Main {
+    struct.member @flag : i1
+    function.def @compute() -> !struct.type<@Main> {
+      %self = struct.new : <@Main>
+      function.return %self : !struct.type<@Main>
+    }
+    function.def @constrain(%self: !struct.type<@Main>) {
+      %flag = struct.readm %self[@flag] : <@Main>, i1
+      %true = arith.constant true
+      %a = array.new %true, %flag : !array.type<2 x i1>
+      %b = array.new %true, %true : !array.type<2 x i1>
+      // expected-error @+1 {{cannot evaluate index or i1 equality at compile time}}
+      constrain.eq %a, %b : !array.type<2 x i1>
+      function.return
+    }
+  }
+}
