@@ -145,3 +145,25 @@ module attributes {llzk.lang} {
   }
 }
 // CHECK: llzk-flatten failed while instantiating functions in templates
+// -----
+
+// Only the body cast can bind @T. Its input dimension must be valid after substitution.
+!F = !felt.type<"bn128">
+module attributes {llzk.lang} {
+  poly.template @Outer {
+    poly.param @Size : !F
+    poly.param @T : !poly.tvar<@T>
+    // expected-error@+1 {{Array dimension must be one of ['builtin.integer', 'builtin.symbol_ref', 'builtin.affine_map'] but found 'felt.const'}}
+    function.def @f() {
+      %array = llzk.nondet : !array.type<@Size x !F>
+      %cast = poly.unifiable_cast %array : (!array.type<@Size x !F>) -> !poly.tvar<@T>
+      function.return
+    }
+  }
+  function.def @main() {
+    // expected-error@+1 {{cannot infer wildcard bindings across lookup roots}}
+    function.call @Outer::@f<[#felt<const 3 : !F>, ?]>() : () -> ()
+    function.return
+  }
+}
+// CHECK: llzk-flatten failed while instantiating functions in templates

@@ -1,0 +1,27 @@
+// RUN: llzk-opt %s --llzk-monomorphize-templates --verify-diagnostics -o /dev/null
+// RUN: not llzk-opt %s --llzk-monomorphize-templates -o /dev/null
+
+// Substitution into a nested call's type argument must reject a felt dimension.
+!F = !felt.type<"bn128">
+module attributes {llzk.lang, llzk.main = !struct.type<@Main>} {
+  poly.template @Inner {
+    poly.param @U : !poly.tvar<@U>
+    function.def @f() { function.return }
+  }
+  poly.template @Outer {
+    poly.param @Size : !F
+    // expected-error@+1 {{Array dimension must be one of ['builtin.integer', 'builtin.symbol_ref', 'builtin.affine_map'] but found 'felt.const'}}
+    function.def @f() {
+      function.call @Inner::@f<[!array.type<@Size x !F>]>() : () -> ()
+      function.return
+    }
+  }
+  struct.def @Main {
+    function.def @compute() -> !struct.type<@Main> {
+      function.call @Outer::@f<[#felt<const 3 : !F>]>() : () -> ()
+      %self = struct.new : !struct.type<@Main>
+      function.return %self : !struct.type<@Main>
+    }
+    function.def @constrain(%self: !struct.type<@Main>) { function.return }
+  }
+}
