@@ -439,7 +439,14 @@ class ConstraintElaborator {
     return success();
   }
 
-  /// Traverse matching static felt arrays in row-major order. Clone the original
+  static bool isIndexOrBool(Type type) { return type.isIndex() || type.isSignlessInteger(1); }
+
+  /// Array expansion produces the same scalar equalities accepted on input.
+  static bool isEqualityScalar(Type type) {
+    return isa<felt::FeltType>(type) || isIndexOrBool(type);
+  }
+
+  /// Traverse matching static arrays in row-major order. Clone the original
   /// equality at each leaf to preserve its location and attributes.
   LogicalResult emitArrayEquality(constrain::EmitEqualityOp op, AccessPath lhs, AccessPath rhs) {
     if (auto type = dyn_cast<array::ArrayType>(lhs.type)) {
@@ -473,15 +480,15 @@ class ConstraintElaborator {
                                      : constraintError(&op, "assertion must be statically true");
     }
     auto equality = dyn_cast<constrain::EmitEqualityOp>(op);
-    if (equality && !isa<felt::FeltType>(equality.getLhs().getType())) {
+    if (equality && !isEqualityScalar(equality.getLhs().getType())) {
       // Member reads and call arguments can have more precise shapes in the frame.
       auto lhs = frame.lookup(equality.getLhs());
       auto rhs = frame.lookup(equality.getRhs());
       const auto *left = std::get_if<AccessPath>(&lhs);
       const auto *right = std::get_if<AccessPath>(&rhs);
       auto type = left ? dyn_cast<array::ArrayType>(left->type) : array::ArrayType();
-      if (!type || !isa<felt::FeltType>(type.getElementType())) {
-        return constraintError(&op, "equality constraints require felts or arrays of felts");
+      if (!type || !isEqualityScalar(type.getElementType())) {
+        return constraintError(&op, "aggregate equality requires arrays of felt, index or i1");
       }
       if (!right || left->type != right->type) {
         return constraintError(&op, "array equality requires matching types");
@@ -812,6 +819,11 @@ class ConstraintElaborator {
     if (op.getNumRegions() != 0u) {
       return constraintError(&op, "regions are unsupported in flattened constraints");
     }
+    if (auto eq = dyn_cast<constrain::EmitEqualityOp>(op);
+        eq && isIndexOrBool(eq.getLhs().getType()) &&
+        eq.getLhs().getType() == eq.getRhs().getType()) {
+      return success();
+    }
     if (isFieldExpression(op) || isa<constrain::EmitEqualityOp>(op)) {
       auto fieldType = [](Type type) { return isa<felt::FeltType>(type); };
       if (llvm::all_of(op.getOperandTypes(), fieldType) &&
@@ -824,7 +836,7 @@ class ConstraintElaborator {
     }
     if (auto constant = dyn_cast<arith::ConstantOp>(op)) {
       Type type = constant.getType();
-      if (type.isIndex() || type.isInteger(1)) {
+      if (isIndexOrBool(type)) {
         return success();
       }
     }
