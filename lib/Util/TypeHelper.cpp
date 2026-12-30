@@ -535,6 +535,8 @@ bool isValidArrayElemType(Type type) { return AllowedTypes().isValidArrayElemTyp
 
 bool isValidArrayType(Type type) { return AllowedTypes().isValidArrayTypeImpl(type); }
 
+bool isAggregateType(Type type) { return llvm::isa<ArrayType, PodType, StructType>(type); }
+
 bool isConcreteType(Type type, bool allowStructParams) {
   return AllowedTypes().noVar().noStructParams(!allowStructParams).isValidTypeImpl(type);
 }
