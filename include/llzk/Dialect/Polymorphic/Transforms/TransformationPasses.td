@@ -176,16 +176,19 @@ def ConstraintFlatteningPass : LLZKPass<"llzk-flatten-constraints"> {
     and integer-to-felt casts in assert mode must fold to statically valid
     conversions even when unused. Unresolved or failing range checks for either
     cast are diagnosed, never discarded.
-    Every surviving operation is checked independently: only felt constants,
-    felt add/subtract/multiply/negate expressions, felt equalities, original
-    storage reads, index/i1 constants, and conversions of constant integers to
-    felt are permitted. Validated integer-to-felt assertions are retained even
+    Every surviving operation is checked independently. The pass permits felt
+    constants, felt add/subtract/multiply/negate expressions, the equalities
+    described below, original storage reads, index/i1 constants, and conversions
+    of constant integers to felt. Validated integer-to-felt assertions are retained even
     when their results are unused. Any failed expansion or validation fails the
     entire pass.
 
-    Equality constraints accept scalar felts or felt arrays with matching static
-    shapes. Array equality expands to one scalar equality per pair of elements
-    in row-major order. The pass rejects constrain.in and symbolic if/select conditions.
+    Scalar felt equalities are preserved. Felt arrays with matching static shapes
+    expand to one scalar equality per pair of elements in row-major order.
+    For scalar index and i1 equalities, the pass drops comparisons of the same
+    SSA value or equal constants. It preserves unequal constants as a constraint
+    of the original type and rejects distinct operands that cannot be resolved
+    at compile time. The pass rejects constrain.in and symbolic if/select conditions.
     Callees must be concrete, defined, and single-block. Recursion is unsupported
     and call nesting is limited to 256. Signed integer and index induction
     variables are supported. Original family handles retain their rolled types.

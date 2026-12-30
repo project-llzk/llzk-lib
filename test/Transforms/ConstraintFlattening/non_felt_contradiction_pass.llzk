@@ -1,0 +1,65 @@
+// RUN: llzk-opt %s --llzk-flatten-constraints -o %t
+// RUN: FileCheck %s --match-full-lines < %t
+// RUN: llzk-opt %t --llzk-flatten-constraints -o %t.again
+// RUN: diff %t %t.again
+
+// Both equalities hold on the first iteration. Keep the second iteration's
+// contradictions with their original types, operand order and attributes.
+module attributes {llzk.lang, llzk.main = !struct.type<@Main>} {
+  function.def @check(%i: index, %zero: index) attributes {function.allow_constraint} {
+    constrain.eq %i, %zero : index {product_source = "iteration"}
+    %first = arith.cmpi eq, %i, %zero : index
+    %true = arith.constant true
+    constrain.eq %first, %true : i1 {product_source = "first"}
+    function.return
+  }
+  struct.def @Main {
+    struct.member @unknown : index
+    function.def @compute() -> !struct.type<@Main> {
+      %self = struct.new : <@Main>
+      function.return %self : !struct.type<@Main>
+    }
+    function.def @constrain(%self: !struct.type<@Main>) {
+      %zero = arith.constant 0 : index
+      %one = arith.constant 1 : index
+      %two = arith.constant 2 : index
+      scf.for %i = %zero to %two step %one {
+        function.call @check(%i, %zero) : (index, index) -> ()
+      }
+      // Distinct source operands can refer to the same symbolic value after selection.
+      %unknown = struct.readm %self[@unknown] : <@Main>, index
+      %true = arith.constant true
+      %alias = arith.select %true, %unknown, %zero : index
+      constrain.eq %unknown, %alias : index
+      %flag = arith.cmpi eq, %unknown, %zero : index
+      constrain.eq %flag, %flag : i1
+      function.return
+    }
+  }
+}
+
+// CHECK-LABEL: module attributes {llzk.lang, llzk.main = !struct.type<@Main>} {
+// CHECK-NEXT:    function.def @check(%[[I:[0-9a-zA-Z_.-]+]]: index, %[[EXPECTED:[0-9a-zA-Z_.-]+]]: index) attributes {function.allow_constraint} {
+// CHECK-NEXT:      constrain.eq %[[I]], %[[EXPECTED]] : index, index {product_source = "iteration"}
+// CHECK-NEXT:      %[[FIRST:[0-9a-zA-Z_.-]+]] = arith.cmpi eq, %[[I]], %[[EXPECTED]] : index
+// CHECK-NEXT:      %[[TRUE:[0-9a-zA-Z_.-]+]] = arith.constant true
+// CHECK-NEXT:      constrain.eq %[[FIRST]], %[[TRUE]] : i1, i1 {product_source = "first"}
+// CHECK-NEXT:      function.return
+// CHECK-NEXT:    }
+// CHECK-NEXT:    struct.def @Main {
+// CHECK-NEXT:      struct.member @unknown : index
+// CHECK-NEXT:      function.def @compute() -> !struct.type<@Main> attributes {function.allow_witness} {
+// CHECK-NEXT:        %[[NEW:[0-9a-zA-Z_.-]+]] = struct.new : <@Main>
+// CHECK-NEXT:        function.return %[[NEW]] : !struct.type<@Main>
+// CHECK-NEXT:      }
+// CHECK-NEXT:      function.def @constrain(%[[SELF:[0-9a-zA-Z_.-]+]]: !struct.type<@Main>) attributes {function.allow_constraint} {
+// CHECK-NEXT:        %[[ZERO:[0-9a-zA-Z_.-]+]] = arith.constant 0 : index
+// CHECK-NEXT:        %[[ONE:[0-9a-zA-Z_.-]+]] = arith.constant 1 : index
+// CHECK-NEXT:        constrain.eq %[[ONE]], %[[ZERO]] : index, index {product_source = "iteration"}
+// CHECK-NEXT:        %[[FALSE:[0-9a-zA-Z_.-]+]] = arith.constant false
+// CHECK-NEXT:        %[[EXPECTED_TRUE:[0-9a-zA-Z_.-]+]] = arith.constant true
+// CHECK-NEXT:        constrain.eq %[[FALSE]], %[[EXPECTED_TRUE]] : i1, i1 {product_source = "first"}
+// CHECK-NEXT:        function.return
+// CHECK-NEXT:      }
+// CHECK-NEXT:    }
+// CHECK-NEXT:  }

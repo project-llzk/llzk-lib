@@ -1,0 +1,42 @@
+// RUN: llzk-opt %s --llzk-flatten-constraints -split-input-file --verify-diagnostics -o /dev/null
+
+// Two unknown values do not prove an equality.
+module attributes {llzk.lang, llzk.main = !struct.type<@Main>} {
+  struct.def @Main {
+    struct.member @a : index
+    struct.member @b : index
+    function.def @compute() -> !struct.type<@Main> {
+      %self = struct.new : <@Main>
+      function.return %self : !struct.type<@Main>
+    }
+    function.def @constrain(%self: !struct.type<@Main>) {
+      %a = struct.readm %self[@a] : <@Main>, index
+      %b = struct.readm %self[@b] : <@Main>, index
+      // expected-error @+1 {{cannot resolve index or i1 equality at compile time}}
+      constrain.eq %a, %b : index
+      function.return
+    }
+  }
+}
+
+// -----
+
+// Comparing a symbolic bound check to true must not erase it.
+module attributes {llzk.lang, llzk.main = !struct.type<@Main>} {
+  struct.def @Main {
+    struct.member @i : index
+    function.def @compute() -> !struct.type<@Main> {
+      %self = struct.new : <@Main>
+      function.return %self : !struct.type<@Main>
+    }
+    function.def @constrain(%self: !struct.type<@Main>) {
+      %i = struct.readm %self[@i] : <@Main>, index
+      %zero = arith.constant 0 : index
+      %nonnegative = arith.cmpi sge, %i, %zero : index
+      %true = arith.constant true
+      // expected-error @+1 {{cannot resolve index or i1 equality at compile time}}
+      constrain.eq %nonnegative, %true : i1
+      function.return
+    }
+  }
+}

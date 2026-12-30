@@ -47,7 +47,7 @@ module attributes {llzk.lang, llzk.main = !struct.type<@Main>} {
     }
     function.def @constrain(%self: !struct.type<@Main>) {
       %a = array.new : !array.type<0 x index>
-      // expected-error @+1 {{equality constraints require felts or arrays of felts}}
+      // expected-error @+1 {{aggregate equality constraints require arrays of felts}}
       constrain.eq %a, %a : !array.type<0 x index>
       function.return
     }

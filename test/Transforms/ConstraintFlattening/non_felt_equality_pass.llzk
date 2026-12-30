@@ -1,0 +1,45 @@
+// RUN: llzk-opt %s --llzk-flatten-constraints | FileCheck %s --match-full-lines
+// RUN: llzk-opt %s --llzk-constraint-flattening-r1cs-lowering -o /dev/null
+
+// The member declaration supplies a static length. Only the felt equality survives.
+module attributes {llzk.lang, llzk.main = !struct.type<@Main>} {
+  struct.def @Main {
+    struct.member @out : !array.type<2 x !felt.type> {llzk.pub}
+    function.def @compute(%x: !felt.type) -> !struct.type<@Main> {
+      %self = struct.new : <@Main>
+      function.return %self : !struct.type<@Main>
+    }
+    function.def @constrain(%self: !struct.type<@Main>, %x: !felt.type) {
+      %out = struct.readm %self[@out] : <@Main>, !array.type<? x !felt.type>
+      %zero = arith.constant 0 : index
+      %one = arith.constant 1 : index
+      %two = arith.addi %one, %one : index
+      %length = array.len %out, %zero : !array.type<? x !felt.type>
+      constrain.eq %length, %two : index
+      %inBounds = arith.cmpi slt, %one, %length : index
+      %true = arith.constant true
+      constrain.eq %inBounds, %true : i1
+
+      %value = array.read %out[%one] : !array.type<? x !felt.type>, !felt.type
+      constrain.eq %value, %x : !felt.type
+      function.return
+    }
+  }
+}
+
+// CHECK-LABEL: module attributes {llzk.lang, llzk.main = !struct.type<@Main>} {
+// CHECK-NEXT:    struct.def @Main {
+// CHECK-NEXT:      struct.member @out : !array.type<2 x !felt.type> {llzk.pub}
+// CHECK-NEXT:      function.def @compute(%[[INPUT:[0-9a-zA-Z_.-]+]]: !felt.type) -> !struct.type<@Main> attributes {function.allow_witness} {
+// CHECK-NEXT:        %[[NEW:[0-9a-zA-Z_.-]+]] = struct.new : <@Main>
+// CHECK-NEXT:        function.return %[[NEW]] : !struct.type<@Main>
+// CHECK-NEXT:      }
+// CHECK-NEXT:      function.def @constrain(%[[SELF:[0-9a-zA-Z_.-]+]]: !struct.type<@Main>, %[[X:[0-9a-zA-Z_.-]+]]: !felt.type) attributes {function.allow_constraint} {
+// CHECK-NEXT:        %[[OUT:[0-9a-zA-Z_.-]+]] = struct.readm %[[SELF]][@out] : <@Main>, !array.type<? x !felt.type>
+// CHECK-NEXT:        %[[ONE:[0-9a-zA-Z_.-]+]] = arith.constant 1 : index
+// CHECK-NEXT:        %[[VALUE:[0-9a-zA-Z_.-]+]] = array.read %[[OUT]]{{\[}}%[[ONE]]] : <? x !felt.type>, !felt.type
+// CHECK-NEXT:        constrain.eq %[[VALUE]], %[[X]] : !felt.type, !felt.type
+// CHECK-NEXT:        function.return
+// CHECK-NEXT:      }
+// CHECK-NEXT:    }
+// CHECK-NEXT:  }
