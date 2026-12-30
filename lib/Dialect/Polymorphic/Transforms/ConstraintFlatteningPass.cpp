@@ -453,15 +453,15 @@ class ConstraintElaborator {
 
   /// Process a scalar `constrain.eq` or one pair of corresponding array elements.
   ///
-  /// For `index` and `i1`, drop the equality if both operands are the same SSA
-  /// value. For distinct SSA values, report an error if either operand is unknown
-  /// at compile time. Drop the equality if the constants match. Otherwise, keep
-  /// the unsatisfiable constraint in its original type.
+  /// Drop comparisons of the same SSA value or equal constants. Preserve
+  /// unequal constants in their original type. If an operand is unknown at
+  /// compile time, keep symbolic `felt` constraints and diagnose distinct
+  /// `index` or `i1` operands.
   LogicalResult emitScalarEquality(constrain::EmitEqualityOp op, Value lhs, Value rhs) {
+    if (lhs == rhs) {
+      return success();
+    }
     if (isIndexOrBool(lhs.getType())) {
-      if (lhs == rhs) {
-        return success();
-      }
       auto left = dyn_cast_or_null<IntegerAttr>(facts.known(lhs));
       auto right = dyn_cast_or_null<IntegerAttr>(facts.known(rhs));
       if (!left || !right) {
@@ -470,8 +470,15 @@ class ConstraintElaborator {
       if (left == right) {
         return success();
       }
+    } else if (auto left = dyn_cast_or_null<felt::FeltConstAttr>(facts.known(lhs))) {
+      auto right = dyn_cast_or_null<felt::FeltConstAttr>(facts.known(rhs));
+      // Without a specified field, only identical literals prove equality.
+      if (right && left.getType() == right.getType() &&
+          left.getReducedValueOrRaw() == right.getReducedValueOrRaw()) {
+        return success();
+      }
     }
-    // Preserve the original location and attributes for felts and unequal constants.
+    // Preserve the original location and attributes on the surviving constraint.
     IRMapping mapping;
     mapping.map(op.getLhs(), lhs);
     mapping.map(op.getRhs(), rhs);

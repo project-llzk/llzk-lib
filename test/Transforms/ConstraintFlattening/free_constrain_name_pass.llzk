@@ -57,7 +57,8 @@ module attributes {llzk.lang, llzk.main = !struct.type<@Main>} {
     }
     function.def @constrain(%self: !struct.type<@Main>, %x: !felt.type) {
       %y = function.call @constrain(%x) : (!felt.type) -> !felt.type
-      constrain.eq %x, %y : !felt.type, !felt.type
+      %zero = felt.const 0 : !felt.type
+      constrain.eq %y, %zero : !felt.type, !felt.type
       function.return
     }
   }
@@ -73,7 +74,8 @@ module attributes {llzk.lang, llzk.main = !struct.type<@Main>} {
 // CHECK-NEXT:        function.return %[[VAL_2]] : !struct.type<@Main>
 // CHECK-NEXT:      }
 // CHECK-NEXT:      function.def @constrain(%[[VAL_3:[0-9a-zA-Z_.-]+]]: !struct.type<@Main>, %[[VAL_4:[0-9a-zA-Z_.-]+]]: !felt.type) attributes {function.allow_constraint} {
-// CHECK-NEXT:        constrain.eq %[[VAL_4]], %[[VAL_4]] : !felt.type, !felt.type
+// CHECK-NEXT:        %[[VAL_5:[0-9a-zA-Z_.-]+]] = felt.const  0
+// CHECK-NEXT:        constrain.eq %[[VAL_4]], %[[VAL_5]] : !felt.type, !felt.type
 // CHECK-NEXT:        function.return
 // CHECK-NEXT:      }
 // CHECK-NEXT:    }

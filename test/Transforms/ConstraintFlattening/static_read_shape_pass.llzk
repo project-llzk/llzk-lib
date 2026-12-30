@@ -14,7 +14,8 @@ module attributes {llzk.lang, llzk.main = !struct.type<@Main>} {
       %length = array.len %input, %one : !array.type<2,3 x !felt.type>
       %last = arith.subi %length, %one : index
       %value = array.read %input[%one, %last] : !array.type<2,3 x !felt.type>, !felt.type
-      constrain.eq %value, %value : !felt.type, !felt.type
+      %feltZero = felt.const 0 : !felt.type
+      constrain.eq %value, %feltZero : !felt.type, !felt.type
       function.return
     }
   }
@@ -33,7 +34,8 @@ module attributes {llzk.lang, llzk.main = !struct.type<@Main>} {
 // CHECK-NEXT:        %[[VAL_3:[0-9a-zA-Z_.-]+]] = arith.constant 1 : index
 // CHECK-NEXT:        %[[VAL_4:[0-9a-zA-Z_.-]+]] = arith.constant 2 : index
 // CHECK-NEXT:        %[[VAL_5:[0-9a-zA-Z_.-]+]] = array.read %[[VAL_2]]{{\[}}%[[VAL_3]], %[[VAL_4]]] : <2,3 x !felt.type>, !felt.type
-// CHECK-NEXT:        constrain.eq %[[VAL_5]], %[[VAL_5]] : !felt.type, !felt.type
+// CHECK-NEXT:        %[[VAL_6:[0-9a-zA-Z_.-]+]] = felt.const  0
+// CHECK-NEXT:        constrain.eq %[[VAL_5]], %[[VAL_6]] : !felt.type, !felt.type
 // CHECK-NEXT:        function.return
 // CHECK-NEXT:      }
 // CHECK-NEXT:    }

@@ -2,7 +2,8 @@
 // RUN: llzk-opt -split-input-file --llzk-flatten-constraints --canonicalize %s | FileCheck --enable-var-scope --check-prefix=FLAT %s
 // RUN: llzk-opt -split-input-file --llzk-while-to-for --llzk-flatten-constraints --canonicalize %s | FileCheck --enable-var-scope --check-prefix=FLAT %s
 
-// An accurate annotation must preserve the failing final constraint 2 == 1.
+// Compare the IV with both bounds so each condition evaluation leaves a
+// visible constraint after folding. The final check must still emit 2 == 1.
 !F = !felt.type<"bn128">
 module attributes {llzk.lang, llzk.main = !struct.type<@Main>} {
   struct.def @Main {
@@ -16,6 +17,7 @@ module attributes {llzk.lang, llzk.main = !struct.type<@Main>} {
       %step = felt.const 1 : <"bn128">
       scf.while (%iv = %lo) : (!F) -> !F {
         constrain.eq %iv, %lo : !F, !F
+        constrain.eq %iv, %hi : !F, !F
         %cond = bool.cmp lt(%iv, %hi) : !F, !F
         scf.condition(%cond) %iv : !F
       } do {
@@ -39,27 +41,29 @@ module attributes {llzk.lang, llzk.main = !struct.type<@Main>} {
 // CHECK-NEXT:        %[[VAL_7:[0-9a-zA-Z_.-]+]] = scf.for %[[VAL_8:[0-9a-zA-Z_.-]+]] = %[[VAL_4]] to %[[VAL_5]] step %[[VAL_6]] iter_args(%[[VAL_9:[0-9a-zA-Z_.-]+]] = %[[VAL_1]]) -> (!felt.type<"bn128">) {
 // CHECK-NEXT:          %[[VAL_10:[0-9a-zA-Z_.-]+]] = cast.tofelt %[[VAL_8]] : index, !felt.type<"bn128">
 // CHECK-NEXT:          constrain.eq %[[VAL_10]], %[[VAL_1]] : !felt.type<"bn128">, !felt.type<"bn128">
+// CHECK-NEXT:          constrain.eq %[[VAL_10]], %[[VAL_2]] : !felt.type<"bn128">, !felt.type<"bn128">
 // CHECK-NEXT:          %[[VAL_11:[0-9a-zA-Z_.-]+]] = bool.cmp lt(%[[VAL_10]], %[[VAL_2]]) : !felt.type<"bn128">, !felt.type<"bn128">
 // CHECK-NEXT:          %[[VAL_12:[0-9a-zA-Z_.-]+]] = felt.add %[[VAL_10]], %[[VAL_3]] : !felt.type<"bn128">, !felt.type<"bn128">
 // CHECK-NEXT:          scf.yield %[[VAL_12]] : !felt.type<"bn128">
 // CHECK-NEXT:        } {llzk.loopbounds = #llzk.loopbounds<1 to 2 step 1>}
 // CHECK-NEXT:        constrain.eq %[[VAL_7]], %[[VAL_1]] : !felt.type<"bn128">, !felt.type<"bn128">
+// CHECK-NEXT:        constrain.eq %[[VAL_7]], %[[VAL_2]] : !felt.type<"bn128">, !felt.type<"bn128">
 // CHECK-NEXT:        %[[VAL_13:[0-9a-zA-Z_.-]+]] = bool.cmp lt(%[[VAL_7]], %[[VAL_2]]) : !felt.type<"bn128">, !felt.type<"bn128">
 // CHECK-NEXT:        function.return
 // CHECK-NEXT:      }
 
 // FLAT-LABEL:     function.def @constrain(
 // FLAT-SAME:                              %[[VAL_0:[0-9a-zA-Z_.-]+]]: !struct.type<@Main>) attributes {function.allow_constraint, function.allow_non_native_field_ops} {
-// FLAT-NEXT:        %[[VAL_1:[0-9a-zA-Z_.-]+]] = felt.const  2 : <"bn128">
-// FLAT-NEXT:        %[[VAL_2:[0-9a-zA-Z_.-]+]] = felt.const  1 : <"bn128">
-// FLAT-NEXT:        constrain.eq %[[VAL_2]], %[[VAL_2]] : !felt.type<"bn128">, !felt.type<"bn128">
+// FLAT-NEXT:        %[[VAL_1:[0-9a-zA-Z_.-]+]] = felt.const  1 : <"bn128">
+// FLAT-NEXT:        %[[VAL_2:[0-9a-zA-Z_.-]+]] = felt.const  2 : <"bn128">
 // FLAT-NEXT:        constrain.eq %[[VAL_1]], %[[VAL_2]] : !felt.type<"bn128">, !felt.type<"bn128">
+// FLAT-NEXT:        constrain.eq %[[VAL_2]], %[[VAL_1]] : !felt.type<"bn128">, !felt.type<"bn128">
 // FLAT-NEXT:        function.return
 // FLAT-NEXT:      }
 
 // -----
 
-// An empty loop still executes its condition region once, using the original initializer.
+// An empty loop still checks its initial value against the upper bound once (3 == 2).
 !F = !felt.type<"bn128">
 module attributes {llzk.lang, llzk.main = !struct.type<@Main>} {
   struct.def @Main {
@@ -73,6 +77,7 @@ module attributes {llzk.lang, llzk.main = !struct.type<@Main>} {
       %step = felt.const 1 : <"bn128">
       scf.while (%iv = %lo) : (!F) -> !F {
         constrain.eq %iv, %lo : !F, !F
+        constrain.eq %iv, %hi : !F, !F
         %cond = bool.cmp lt(%iv, %hi) : !F, !F
         scf.condition(%cond) %iv : !F
       } do {
@@ -96,11 +101,13 @@ module attributes {llzk.lang, llzk.main = !struct.type<@Main>} {
 // CHECK-NEXT:        %[[VAL_7:[0-9a-zA-Z_.-]+]] = scf.for %[[VAL_8:[0-9a-zA-Z_.-]+]] = %[[VAL_4]] to %[[VAL_5]] step %[[VAL_6]] iter_args(%[[VAL_9:[0-9a-zA-Z_.-]+]] = %[[VAL_1]]) -> (!felt.type<"bn128">) {
 // CHECK-NEXT:          %[[VAL_10:[0-9a-zA-Z_.-]+]] = cast.tofelt %[[VAL_8]] : index, !felt.type<"bn128">
 // CHECK-NEXT:          constrain.eq %[[VAL_10]], %[[VAL_1]] : !felt.type<"bn128">, !felt.type<"bn128">
+// CHECK-NEXT:          constrain.eq %[[VAL_10]], %[[VAL_2]] : !felt.type<"bn128">, !felt.type<"bn128">
 // CHECK-NEXT:          %[[VAL_11:[0-9a-zA-Z_.-]+]] = bool.cmp lt(%[[VAL_10]], %[[VAL_2]]) : !felt.type<"bn128">, !felt.type<"bn128">
 // CHECK-NEXT:          %[[VAL_12:[0-9a-zA-Z_.-]+]] = felt.add %[[VAL_10]], %[[VAL_3]] : !felt.type<"bn128">, !felt.type<"bn128">
 // CHECK-NEXT:          scf.yield %[[VAL_12]] : !felt.type<"bn128">
 // CHECK-NEXT:        } {llzk.loopbounds = #llzk.loopbounds<3 to 2 step 1>}
 // CHECK-NEXT:        constrain.eq %[[VAL_7]], %[[VAL_1]] : !felt.type<"bn128">, !felt.type<"bn128">
+// CHECK-NEXT:        constrain.eq %[[VAL_7]], %[[VAL_2]] : !felt.type<"bn128">, !felt.type<"bn128">
 // CHECK-NEXT:        %[[VAL_13:[0-9a-zA-Z_.-]+]] = bool.cmp lt(%[[VAL_7]], %[[VAL_2]]) : !felt.type<"bn128">, !felt.type<"bn128">
 // CHECK-NEXT:        function.return
 // CHECK-NEXT:      }
@@ -108,7 +115,8 @@ module attributes {llzk.lang, llzk.main = !struct.type<@Main>} {
 // FLAT-LABEL:     function.def @constrain(
 // FLAT-SAME:                              %[[VAL_0:[0-9a-zA-Z_.-]+]]: !struct.type<@Main>) attributes {function.allow_constraint, function.allow_non_native_field_ops} {
 // FLAT-NEXT:        %[[VAL_1:[0-9a-zA-Z_.-]+]] = felt.const  3 : <"bn128">
-// FLAT-NEXT:        constrain.eq %[[VAL_1]], %[[VAL_1]] : !felt.type<"bn128">, !felt.type<"bn128">
+// FLAT-NEXT:        %[[VAL_2:[0-9a-zA-Z_.-]+]] = felt.const  2 : <"bn128">
+// FLAT-NEXT:        constrain.eq %[[VAL_1]], %[[VAL_2]] : !felt.type<"bn128">, !felt.type<"bn128">
 // FLAT-NEXT:        function.return
 // FLAT-NEXT:      }
 
@@ -128,6 +136,7 @@ module attributes {llzk.lang, llzk.main = !struct.type<@Main>} {
       %step = felt.const 1 : <"bn128">
       scf.while (%iv = %lo) : (!F) -> !F {
         constrain.eq %iv, %lo : !F, !F
+        constrain.eq %iv, %hi : !F, !F
         %cond = bool.cmp lt(%iv, %hi) : !F, !F
         scf.condition(%cond) %iv : !F
       } do {
@@ -151,27 +160,29 @@ module attributes {llzk.lang, llzk.main = !struct.type<@Main>} {
 // CHECK-NEXT:        %[[VAL_7:[0-9a-zA-Z_.-]+]] = scf.for %[[VAL_8:[0-9a-zA-Z_.-]+]] = %[[VAL_4]] to %[[VAL_5]] step %[[VAL_6]] iter_args(%[[VAL_9:[0-9a-zA-Z_.-]+]] = %[[VAL_1]]) -> (!felt.type<"bn128">) {
 // CHECK-NEXT:          %[[VAL_10:[0-9a-zA-Z_.-]+]] = cast.tofelt %[[VAL_8]] : index, !felt.type<"bn128">
 // CHECK-NEXT:          constrain.eq %[[VAL_10]], %[[VAL_1]] : !felt.type<"bn128">, !felt.type<"bn128">
+// CHECK-NEXT:          constrain.eq %[[VAL_10]], %[[VAL_2]] : !felt.type<"bn128">, !felt.type<"bn128">
 // CHECK-NEXT:          %[[VAL_11:[0-9a-zA-Z_.-]+]] = bool.cmp lt(%[[VAL_10]], %[[VAL_2]]) : !felt.type<"bn128">, !felt.type<"bn128">
 // CHECK-NEXT:          %[[VAL_12:[0-9a-zA-Z_.-]+]] = felt.add %[[VAL_10]], %[[VAL_3]] : !felt.type<"bn128">, !felt.type<"bn128">
 // CHECK-NEXT:          scf.yield %[[VAL_12]] : !felt.type<"bn128">
 // CHECK-NEXT:        }
 // CHECK-NEXT:        constrain.eq %[[VAL_7]], %[[VAL_1]] : !felt.type<"bn128">, !felt.type<"bn128">
+// CHECK-NEXT:        constrain.eq %[[VAL_7]], %[[VAL_2]] : !felt.type<"bn128">, !felt.type<"bn128">
 // CHECK-NEXT:        %[[VAL_13:[0-9a-zA-Z_.-]+]] = bool.cmp lt(%[[VAL_7]], %[[VAL_2]]) : !felt.type<"bn128">, !felt.type<"bn128">
 // CHECK-NEXT:        function.return
 // CHECK-NEXT:      }
 
 // FLAT-LABEL:     function.def @constrain(
 // FLAT-SAME:                              %[[VAL_0:[0-9a-zA-Z_.-]+]]: !struct.type<@Main>) attributes {function.allow_constraint, function.allow_non_native_field_ops} {
-// FLAT-NEXT:        %[[VAL_1:[0-9a-zA-Z_.-]+]] = felt.const  2 : <"bn128">
-// FLAT-NEXT:        %[[VAL_2:[0-9a-zA-Z_.-]+]] = felt.const  1 : <"bn128">
-// FLAT-NEXT:        constrain.eq %[[VAL_2]], %[[VAL_2]] : !felt.type<"bn128">, !felt.type<"bn128">
+// FLAT-NEXT:        %[[VAL_1:[0-9a-zA-Z_.-]+]] = felt.const  1 : <"bn128">
+// FLAT-NEXT:        %[[VAL_2:[0-9a-zA-Z_.-]+]] = felt.const  2 : <"bn128">
 // FLAT-NEXT:        constrain.eq %[[VAL_1]], %[[VAL_2]] : !felt.type<"bn128">, !felt.type<"bn128">
+// FLAT-NEXT:        constrain.eq %[[VAL_2]], %[[VAL_1]] : !felt.type<"bn128">, !felt.type<"bn128">
 // FLAT-NEXT:        function.return
 // FLAT-NEXT:      }
 
 // -----
 
-// A constant update can overshoot the inferred upper bound: preserve 9, not 5.
+// A constant update overshoots the inferred upper bound. The final checks must use 9.
 !F = !felt.type<"bn128">
 module attributes {llzk.lang, llzk.main = !struct.type<@Main>} {
   struct.def @Main {
@@ -185,6 +196,7 @@ module attributes {llzk.lang, llzk.main = !struct.type<@Main>} {
       %step = felt.const 9 : <"bn128">
       scf.while (%iv = %lo) : (!F) -> !F {
         constrain.eq %iv, %lo : !F, !F
+        constrain.eq %iv, %hi : !F, !F
         %cond = bool.cmp lt(%iv, %hi) : !F, !F
         scf.condition(%cond) %iv : !F
       } do {
@@ -211,11 +223,13 @@ module attributes {llzk.lang, llzk.main = !struct.type<@Main>} {
 // CHECK-NEXT:        %[[VAL_10:[0-9a-zA-Z_.-]+]] = scf.for %[[VAL_11:[0-9a-zA-Z_.-]+]] = %[[VAL_7]] to %[[VAL_8]] step %[[VAL_9]] iter_args(%[[VAL_12:[0-9a-zA-Z_.-]+]] = %[[VAL_1]]) -> (!felt.type<"bn128">) {
 // CHECK-NEXT:          %[[VAL_13:[0-9a-zA-Z_.-]+]] = cast.tofelt %[[VAL_11]] : index, !felt.type<"bn128">
 // CHECK-NEXT:          constrain.eq %[[VAL_13]], %[[VAL_1]] : !felt.type<"bn128">, !felt.type<"bn128">
+// CHECK-NEXT:          constrain.eq %[[VAL_13]], %[[VAL_2]] : !felt.type<"bn128">, !felt.type<"bn128">
 // CHECK-NEXT:          %[[VAL_14:[0-9a-zA-Z_.-]+]] = bool.cmp lt(%[[VAL_13]], %[[VAL_2]]) : !felt.type<"bn128">, !felt.type<"bn128">
 // CHECK-NEXT:          %[[VAL_15:[0-9a-zA-Z_.-]+]] = felt.const  9 : <"bn128">
 // CHECK-NEXT:          scf.yield %[[VAL_15]] : !felt.type<"bn128">
 // CHECK-NEXT:        }
 // CHECK-NEXT:        constrain.eq %[[VAL_10]], %[[VAL_1]] : !felt.type<"bn128">, !felt.type<"bn128">
+// CHECK-NEXT:        constrain.eq %[[VAL_10]], %[[VAL_2]] : !felt.type<"bn128">, !felt.type<"bn128">
 // CHECK-NEXT:        %[[VAL_16:[0-9a-zA-Z_.-]+]] = bool.cmp lt(%[[VAL_10]], %[[VAL_2]]) : !felt.type<"bn128">, !felt.type<"bn128">
 // CHECK-NEXT:        function.return
 // CHECK-NEXT:      }
@@ -224,8 +238,10 @@ module attributes {llzk.lang, llzk.main = !struct.type<@Main>} {
 // FLAT-SAME:                              %[[VAL_0:[0-9a-zA-Z_.-]+]]: !struct.type<@Main>) attributes {function.allow_constraint, function.allow_non_native_field_ops} {
 // FLAT-NEXT:        %[[VAL_1:[0-9a-zA-Z_.-]+]] = felt.const  9 : <"bn128">
 // FLAT-NEXT:        %[[VAL_2:[0-9a-zA-Z_.-]+]] = felt.const  1 : <"bn128">
-// FLAT-NEXT:        constrain.eq %[[VAL_2]], %[[VAL_2]] : !felt.type<"bn128">, !felt.type<"bn128">
+// FLAT-NEXT:        %[[VAL_3:[0-9a-zA-Z_.-]+]] = felt.const  5 : <"bn128">
+// FLAT-NEXT:        constrain.eq %[[VAL_2]], %[[VAL_3]] : !felt.type<"bn128">, !felt.type<"bn128">
 // FLAT-NEXT:        constrain.eq %[[VAL_1]], %[[VAL_2]] : !felt.type<"bn128">, !felt.type<"bn128">
+// FLAT-NEXT:        constrain.eq %[[VAL_1]], %[[VAL_3]] : !felt.type<"bn128">, !felt.type<"bn128">
 // FLAT-NEXT:        function.return
 // FLAT-NEXT:      }
 

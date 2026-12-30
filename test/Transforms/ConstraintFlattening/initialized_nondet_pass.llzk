@@ -11,7 +11,8 @@ module attributes {llzk.lang, llzk.main = !struct.type<@Main>} {
       %zero = arith.constant 0 : index
       array.write %buffer[%zero] = %x : !array.type<1 x !felt.type<"bn128">>, !felt.type<"bn128">
       %value = array.read %buffer[%zero] : !array.type<1 x !felt.type<"bn128">>, !felt.type<"bn128">
-      constrain.eq %value, %x : !felt.type<"bn128">, !felt.type<"bn128">
+      %feltZero = felt.const 0 : !felt.type<"bn128">
+      constrain.eq %value, %feltZero : !felt.type<"bn128">, !felt.type<"bn128">
       function.return
     }
   }
@@ -26,7 +27,8 @@ module attributes {llzk.lang, llzk.main = !struct.type<@Main>} {
 // CHECK-NEXT:        function.return %[[VAL_1]] : !struct.type<@Main>
 // CHECK-NEXT:      }
 // CHECK-NEXT:      function.def @constrain(%[[VAL_2:[0-9a-zA-Z_.-]+]]: !struct.type<@Main>, %[[VAL_3:[0-9a-zA-Z_.-]+]]: !felt.type<"bn128">) attributes {function.allow_constraint, function.allow_non_native_field_ops} {
-// CHECK-NEXT:        constrain.eq %[[VAL_3]], %[[VAL_3]] : !felt.type<"bn128">, !felt.type<"bn128">
+// CHECK-NEXT:        %[[VAL_4:[0-9a-zA-Z_.-]+]] = felt.const  0 : <"bn128">
+// CHECK-NEXT:        constrain.eq %[[VAL_3]], %[[VAL_4]] : !felt.type<"bn128">, !felt.type<"bn128">
 // CHECK-NEXT:        function.return
 // CHECK-NEXT:      }
 // CHECK-NEXT:    }
