@@ -161,7 +161,7 @@ module attributes {llzk.lang} {
     }
   }
   function.def @main() {
-    // expected-error@+1 {{cannot infer wildcard bindings across lookup roots}}
+    // expected-error@+1 {{type substitution failed while inferring wildcard parameter @T}}
     function.call @Outer::@f<[#felt<const 3 : !F>, ?]>() : () -> ()
     function.return
   }

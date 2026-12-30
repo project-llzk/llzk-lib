@@ -1383,6 +1383,7 @@ class WildcardTypeBodyInferer final {
   SymbolTableCollection &symTables_;
   const DenseMap<Attribute, Attribute> &paramNameToConcrete_;
   SmallVector<std::pair<Operation *, FlatSymbolRefAttr>> activeInferences_;
+  bool rebaseFailed_ = false;
 
 public:
   /// Construct a body inferer over the current symbol tables and known concrete bindings.
@@ -1393,8 +1394,12 @@ public:
 
   /// Search `func` for a concrete value, returning a null attribute if unresolved or ambiguous.
   FailureOr<Attribute> infer(FuncDefOp func, FlatSymbolRefAttr paramName) {
+    rebaseFailed_ = false;
     return infer(func, paramName, paramNameToConcrete_);
   }
+
+  /// Distinguish a lookup-root failure anywhere in the search from a failed type substitution.
+  bool hadRebaseFailure() const { return rebaseFailed_; }
 
 private:
   /// Re-spell concrete evidence in the receiving function's lookup root before substitution.
@@ -1402,6 +1407,7 @@ private:
     auto sourceRoot = getRootModule(source);
     auto destinationRoot = getRootModule(destination);
     if (failed(sourceRoot) || failed(destinationRoot)) {
+      rebaseFailed_ = true;
       return failure();
     }
     if (*sourceRoot == *destinationRoot) {
@@ -1411,6 +1417,7 @@ private:
         symTables_, ArrayAttr::get(value.getContext(), {value}), source, *destinationRoot, source
     );
     if (failed(rebased)) {
+      rebaseFailed_ = true;
       return failure();
     }
     return (*rebased)[0];
@@ -2056,9 +2063,14 @@ private:
 
       auto bodyValue = bodyInferer.infer(callTgt, paramName);
       if (failed(bodyValue)) {
-        return rewriter.notifyMatchFailure(
-            op, "cannot infer wildcard bindings across lookup roots"
-        );
+        if (bodyInferer.hadRebaseFailure()) {
+          return rewriter.notifyMatchFailure(
+              op, "cannot infer wildcard bindings across lookup roots"
+          );
+        }
+        return rewriter.notifyMatchFailure(op, [&](Diagnostic &diag) {
+          diag << "type substitution failed while inferring wildcard parameter " << paramName;
+        });
       }
       if (*bodyValue && isConcreteStructParamAttr(*bodyValue)) {
         LLVM_DEBUG(
