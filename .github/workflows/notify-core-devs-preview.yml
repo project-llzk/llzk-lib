@@ -1,0 +1,41 @@
+name: Notify core-devs (preview)
+
+on:
+  issue_comment:
+    types: [created, edited]
+  workflow_run:
+    # Watch new CI workflows automatically and exclude both core-devs notifiers.
+    workflows: ['**', '!Notify core-devs**']
+    types: [completed]
+  schedule:
+    - cron: '17,47 * * * *'
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: Pull request number (leave empty to scan all open PRs)
+        type: string
+        required: false
+
+permissions:
+  actions: read
+  checks: read
+  statuses: read
+  pull-requests: read
+  issues: read
+
+jobs:
+  preview:
+    # A completion prompts a fresh evaluation, even if the last job was skipped.
+    # Only accept PR comments from the connector. Manual and scheduled scans need no event data.
+    if: >-
+      github.repository == 'project-llzk/llzk-lib' &&
+      (github.event_name != 'issue_comment' ||
+        (github.event.issue.pull_request && github.event.comment.user.login == 'chatgpt-codex-connector[bot]')) &&
+      (github.event_name != 'workflow_run' ||
+        (github.event.workflow_run.head_sha &&
+          (github.event.workflow_run.event == 'pull_request' || github.event.workflow_run.event == 'pull_request_target')))
+    uses: project-llzk/.github/.github/workflows/notify-core-devs.yml@95b589b242dfccd6ae201bef31242622353e2bb6
+    # The existing notifier remains the only sender. Never pass secrets to this pilot.
+    with:
+      dry_run: true
+      pr_number: ${{ inputs.pr_number || '' }}
