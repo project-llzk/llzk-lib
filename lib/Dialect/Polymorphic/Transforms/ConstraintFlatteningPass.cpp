@@ -447,7 +447,6 @@ class ConstraintElaborator {
   }
 
   /// Process a scalar `constrain.eq` or one pair of corresponding array elements.
-  /// Always emit `felt` equalities.
   ///
   /// For `index` and `i1`, drop the equality if both operands are the same SSA
   /// value. For distinct SSA values, report an error if either operand is unknown
