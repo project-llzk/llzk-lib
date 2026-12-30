@@ -288,7 +288,7 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('Struct_2IR_2Op
 <div class="line"><a id="l00156" name="l00156"></a><span class="lineno">  156</span>    ::llzk::function::FuncDefOp getProductFuncOp();</div>
 <div class="line"><a id="l00157" name="l00157"></a><span class="lineno">  157</span> </div>
 <div class="line"><a id="l00158" name="l00158"></a><span class="lineno">  158</span>    /// Returns `true` iff this structure defines compute and constrain functions.</div>
-<div class="line"><a id="l00159" name="l00159"></a><span class="lineno">  159</span>    bool hasComputeConstrain() { return lookupSymbol(FUNC_NAME_COMPUTE) != nullptr &amp;&amp; lookupSymbol(FUNC_NAME_CONSTRAIN) != nullptr; }</div>
+<div class="line"><a id="l00159" name="l00159"></a><span class="lineno">  159</span>    bool hasComputeConstrain();</div>
 <div class="line"><a id="l00160" name="l00160"></a><span class="lineno">  160</span> </div>
 <div class="line"><a id="l00161" name="l00161"></a><span class="lineno">  161</span>    /// Generate header string, in the same format as the assemblyFormat.</div>
 <div class="line"><a id="l00162" name="l00162"></a><span class="lineno">  162</span>    ::std::string getHeaderString();</div>
