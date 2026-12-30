@@ -176,21 +176,22 @@ def ConstraintFlatteningPass : LLZKPass<"llzk-flatten-constraints"> {
     and integer-to-felt casts in assert mode must fold to statically valid
     conversions even when unused. Unresolved or failing range checks for either
     cast are diagnosed, never discarded.
+
     Every surviving operation is checked independently. The pass permits felt
     constants, felt add/subtract/multiply/negate expressions, the equalities
     described below, original storage reads, index/i1 constants, and conversions
-    of constant integers to felt. Validated integer-to-felt assertions are retained even
-    when their results are unused. Any failed expansion or validation fails the
+    of constant integers to felt. Validated integer-to-felt assertions are retained
+    even when their results are unused. Any failed expansion or validation fails the
     entire pass.
 
-    Scalar felt equalities are preserved. Felt arrays with matching static shapes
-    expand to one scalar equality per pair of elements in row-major order.
-    For scalar index and i1 equalities, the pass drops comparisons of the same
+    Arrays with matching static shapes expand to one scalar equality per pair of
+    elements in row-major order. Scalar `felt` equalities are preserved. For scalar
+    `index` and `i1` equalities, the pass drops trivially true comparisons of the same
     SSA value or equal constants. It preserves unequal constants as a constraint
-    of the original type and rejects distinct operands that cannot be resolved
-    at compile time. The pass rejects constrain.in and symbolic if/select conditions.
+    of the original type and rejects distinct operands that cannot be resolved at
+    compile time. The pass rejects `constrain.in` and symbolic if/select conditions.
     Callees must be concrete, defined, and single-block. Recursion is unsupported
-    and call nesting is limited to 256. Signed integer and index induction
+    and call nesting is limited to 256. Signed integer and `index` induction
     variables are supported. Original family handles retain their rolled types.
     Member reads use the concrete specialization's field types, which must unify
     with the exposed rolled declarations. Specialization selection and concrete
