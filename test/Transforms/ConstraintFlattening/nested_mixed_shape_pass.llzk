@@ -4,11 +4,11 @@
 module attributes {llzk.lang, llzk.main = !struct.type<@Main>} {
   struct.def @Main {
     struct.member @input : !pod.type<[@data: !pod.type<[@rows: !array.type<2,? x !felt.type>]>]> {signal}
-    function.def @compute() -> !struct.type<@Main> {
+    function.def @compute(%expected: !felt.type) -> !struct.type<@Main> {
       %self = struct.new : <@Main>
       function.return %self : !struct.type<@Main>
     }
-    function.def @constrain(%self: !struct.type<@Main>) {
+    function.def @constrain(%self: !struct.type<@Main>, %expected: !felt.type) {
       %input = struct.readm %self[@input] : !struct.type<@Main>, !pod.type<[@data: !pod.type<[@rows: !array.type<?,3 x !felt.type>]>]>
       %data = pod.read %input[@data] : !pod.type<[@data: !pod.type<[@rows: !array.type<?,3 x !felt.type>]>]>, !pod.type<[@rows: !array.type<?,3 x !felt.type>]>
       %rows = pod.read %data[@rows] : !pod.type<[@rows: !array.type<?,3 x !felt.type>]>, !array.type<?,3 x !felt.type>
@@ -16,8 +16,7 @@ module attributes {llzk.lang, llzk.main = !struct.type<@Main>} {
       %length = array.len %rows, %one : !array.type<?,3 x !felt.type>
       %last = arith.subi %length, %one : index
       %value = array.read %rows[%one, %last] : !array.type<?,3 x !felt.type>, !felt.type
-      %feltZero = felt.const 0 : !felt.type
-      constrain.eq %value, %feltZero : !felt.type, !felt.type
+      constrain.eq %value, %expected : !felt.type, !felt.type
       function.return
     }
   }
@@ -26,19 +25,18 @@ module attributes {llzk.lang, llzk.main = !struct.type<@Main>} {
 // CHECK-LABEL: module attributes {llzk.lang, llzk.main = !struct.type<@Main>} {
 // CHECK-NEXT:    struct.def @Main {
 // CHECK-NEXT:      struct.member @input : !pod.type<[@data: !pod.type<[@rows: !array.type<2,? x !felt.type>]>]> {signal}
-// CHECK-NEXT:      function.def @compute() -> !struct.type<@Main> attributes {function.allow_witness} {
+// CHECK-NEXT:      function.def @compute(%[[ARG_EXPECTED:[0-9a-zA-Z_.-]+]]: !felt.type) -> !struct.type<@Main> attributes {function.allow_witness} {
 // CHECK-NEXT:        %[[VAL_0:[0-9a-zA-Z_.-]+]] = struct.new : <@Main>
 // CHECK-NEXT:        function.return %[[VAL_0]] : !struct.type<@Main>
 // CHECK-NEXT:      }
-// CHECK-NEXT:      function.def @constrain(%[[VAL_1:[0-9a-zA-Z_.-]+]]: !struct.type<@Main>) attributes {function.allow_constraint} {
+// CHECK-NEXT:      function.def @constrain(%[[VAL_1:[0-9a-zA-Z_.-]+]]: !struct.type<@Main>, %[[EXPECTED:[0-9a-zA-Z_.-]+]]: !felt.type) attributes {function.allow_constraint} {
 // CHECK-NEXT:        %[[VAL_2:[0-9a-zA-Z_.-]+]] = struct.readm %[[VAL_1]][@input] : <@Main>, !pod.type<[@data: !pod.type<[@rows: !array.type<?,3 x !felt.type>]>]>
 // CHECK-NEXT:        %[[VAL_3:[0-9a-zA-Z_.-]+]] = pod.read %[[VAL_2]][@data] : <[@data: !pod.type<[@rows: !array.type<?,3 x !felt.type>]>]>, !pod.type<[@rows: !array.type<?,3 x !felt.type>]>
 // CHECK-NEXT:        %[[VAL_4:[0-9a-zA-Z_.-]+]] = pod.read %[[VAL_3]][@rows] : <[@rows: !array.type<?,3 x !felt.type>]>, !array.type<?,3 x !felt.type>
 // CHECK-NEXT:        %[[VAL_5:[0-9a-zA-Z_.-]+]] = arith.constant 1 : index
 // CHECK-NEXT:        %[[VAL_6:[0-9a-zA-Z_.-]+]] = arith.constant 2 : index
 // CHECK-NEXT:        %[[VAL_7:[0-9a-zA-Z_.-]+]] = array.read %[[VAL_4]]{{\[}}%[[VAL_5]], %[[VAL_6]]] : <?,3 x !felt.type>, !felt.type
-// CHECK-NEXT:        %[[VAL_8:[0-9a-zA-Z_.-]+]] = felt.const  0
-// CHECK-NEXT:        constrain.eq %[[VAL_7]], %[[VAL_8]] : !felt.type, !felt.type
+// CHECK-NEXT:        constrain.eq %[[VAL_7]], %[[EXPECTED]] : !felt.type, !felt.type
 // CHECK-NEXT:        function.return
 // CHECK-NEXT:      }
 // CHECK-NEXT:    }
