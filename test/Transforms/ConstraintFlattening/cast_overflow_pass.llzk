@@ -2,11 +2,11 @@
 
 module attributes {llzk.lang, llzk.fields = #felt.field<"small", 7>, llzk.main = !struct.type<@Main>} {
   struct.def @Main {
-    function.def @compute(%x: !felt.type<"bn128">, %y: !felt.type<"bn128">) -> !struct.type<@Main> {
+    function.def @compute(%x: !felt.type<"bn128">, %y: !felt.type<"bn128">, %expectedSat: !felt.type<"small">, %expectedReduced: !felt.type<"small">) -> !struct.type<@Main> {
       %self = struct.new : <@Main>
       function.return %self : !struct.type<@Main>
     }
-    function.def @constrain(%self: !struct.type<@Main>, %x: !felt.type<"bn128">, %y: !felt.type<"bn128">) attributes {function.allow_non_native_field_ops} {
+    function.def @constrain(%self: !struct.type<@Main>, %x: !felt.type<"bn128">, %y: !felt.type<"bn128">, %expectedSat: !felt.type<"small">, %expectedReduced: !felt.type<"small">) attributes {function.allow_non_native_field_ops} {
       %values = array.new %y, %x : !array.type<2 x !felt.type<"bn128">>
 
       // Valid assertions at both endpoints may disappear, even when unused.
@@ -57,22 +57,23 @@ module attributes {llzk.lang, llzk.fields = #felt.field<"small", 7>, llzk.main =
       %wrappedFelt = cast.tofelt wrap %outside : index, !felt.type<"small">
       %truncatedFelt = cast.tofelt trunc %outside : index, !felt.type<"small">
       // Saturation produces 6 while wrapping and truncation both produce 0.
-      constrain.eq %saturatedFelt, %wrappedFelt : !felt.type<"small">, !felt.type<"small">
-      constrain.eq %saturatedFelt, %truncatedFelt : !felt.type<"small">, !felt.type<"small">
+      constrain.eq %saturatedFelt, %expectedSat : !felt.type<"small">, !felt.type<"small">
+      constrain.eq %wrappedFelt, %expectedReduced : !felt.type<"small">, !felt.type<"small">
+      constrain.eq %truncatedFelt, %expectedReduced : !felt.type<"small">, !felt.type<"small">
       %fieldless = cast.tofelt wrap %one : index, !felt.type
-      %feltZero = felt.const 0 : !felt.type
-      constrain.eq %fieldless, %feltZero : !felt.type, !felt.type
+      %feltOne = felt.const 1 : !felt.type
+      constrain.eq %fieldless, %feltOne : !felt.type, !felt.type
       function.return
     }
   }
 }
 
 // CHECK-LABEL:   struct.def @Main {
-// CHECK-NEXT:      function.def @compute(%[[VAL_0:[0-9a-zA-Z_.-]+]]: !felt.type<"bn128">, %[[VAL_1:[0-9a-zA-Z_.-]+]]: !felt.type<"bn128">) -> !struct.type<@Main> attributes {function.allow_witness} {
+// CHECK-NEXT:      function.def @compute(%[[VAL_0:[0-9a-zA-Z_.-]+]]: !felt.type<"bn128">, %[[VAL_1:[0-9a-zA-Z_.-]+]]: !felt.type<"bn128">, %[[ARG_SAT:[0-9a-zA-Z_.-]+]]: !felt.type<"small">, %[[ARG_REDUCED:[0-9a-zA-Z_.-]+]]: !felt.type<"small">) -> !struct.type<@Main> attributes {function.allow_witness} {
 // CHECK-NEXT:        %[[VAL_2:[0-9a-zA-Z_.-]+]] = struct.new : <@Main>
 // CHECK-NEXT:        function.return %[[VAL_2]] : !struct.type<@Main>
 // CHECK-NEXT:      }
-// CHECK-NEXT:      function.def @constrain(%[[VAL_3:[0-9a-zA-Z_.-]+]]: !struct.type<@Main>, %[[VAL_4:[0-9a-zA-Z_.-]+]]: !felt.type<"bn128">, %[[VAL_5:[0-9a-zA-Z_.-]+]]: !felt.type<"bn128">) attributes {function.allow_constraint, function.allow_non_native_field_ops} {
+// CHECK-NEXT:      function.def @constrain(%[[VAL_3:[0-9a-zA-Z_.-]+]]: !struct.type<@Main>, %[[VAL_4:[0-9a-zA-Z_.-]+]]: !felt.type<"bn128">, %[[VAL_5:[0-9a-zA-Z_.-]+]]: !felt.type<"bn128">, %[[EXPECTED_SAT:[0-9a-zA-Z_.-]+]]: !felt.type<"small">, %[[EXPECTED_REDUCED:[0-9a-zA-Z_.-]+]]: !felt.type<"small">) attributes {function.allow_constraint, function.allow_non_native_field_ops} {
 // CHECK-NEXT:        constrain.eq %[[VAL_4]], %[[VAL_5]] : !felt.type<"bn128">, !felt.type<"bn128">
 // CHECK-NEXT:        constrain.eq %[[VAL_4]], %[[VAL_5]] : !felt.type<"bn128">, !felt.type<"bn128">
 // CHECK-NEXT:        %[[VAL_6:[0-9a-zA-Z_.-]+]] = arith.constant 1 : index
@@ -86,10 +87,11 @@ module attributes {llzk.lang, llzk.fields = #felt.field<"small", 7>, llzk.main =
 // CHECK-NEXT:        %[[VAL_13:[0-9a-zA-Z_.-]+]] = cast.tofelt sat %[[VAL_12]] : index, !felt.type<"small">
 // CHECK-NEXT:        %[[VAL_14:[0-9a-zA-Z_.-]+]] = cast.tofelt wrap %[[VAL_12]] : index, !felt.type<"small">
 // CHECK-NEXT:        %[[VAL_15:[0-9a-zA-Z_.-]+]] = cast.tofelt trunc %[[VAL_12]] : index, !felt.type<"small">
-// CHECK-NEXT:        constrain.eq %[[VAL_13]], %[[VAL_14]] : !felt.type<"small">, !felt.type<"small">
-// CHECK-NEXT:        constrain.eq %[[VAL_13]], %[[VAL_15]] : !felt.type<"small">, !felt.type<"small">
+// CHECK-NEXT:        constrain.eq %[[VAL_13]], %[[EXPECTED_SAT]] : !felt.type<"small">, !felt.type<"small">
+// CHECK-NEXT:        constrain.eq %[[VAL_14]], %[[EXPECTED_REDUCED]] : !felt.type<"small">, !felt.type<"small">
+// CHECK-NEXT:        constrain.eq %[[VAL_15]], %[[EXPECTED_REDUCED]] : !felt.type<"small">, !felt.type<"small">
 // CHECK-NEXT:        %[[VAL_16:[0-9a-zA-Z_.-]+]] = cast.tofelt wrap %[[VAL_6]] : index, !felt.type
-// CHECK-NEXT:        %[[VAL_17:[0-9a-zA-Z_.-]+]] = felt.const  0
+// CHECK-NEXT:        %[[VAL_17:[0-9a-zA-Z_.-]+]] = felt.const  1
 // CHECK-NEXT:        constrain.eq %[[VAL_16]], %[[VAL_17]] : !felt.type, !felt.type
 // CHECK-NEXT:        function.return
 // CHECK-NEXT:      }

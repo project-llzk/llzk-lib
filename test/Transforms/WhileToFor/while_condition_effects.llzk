@@ -63,21 +63,20 @@ module attributes {llzk.lang, llzk.main = !struct.type<@Main>} {
 
 // -----
 
-// An empty loop still checks its initial value against the upper bound once (3 == 2).
+// An empty loop still executes its condition region once, using the original initializer.
 !F = !felt.type<"bn128">
 module attributes {llzk.lang, llzk.main = !struct.type<@Main>} {
   struct.def @Main {
-    function.def @compute() -> !struct.type<@Main> {
+    function.def @compute(%expected: !F) -> !struct.type<@Main> {
       %self = struct.new : <@Main>
       function.return %self : !struct.type<@Main>
     }
-    function.def @constrain(%self: !struct.type<@Main>) attributes {function.allow_non_native_field_ops} {
+    function.def @constrain(%self: !struct.type<@Main>, %expected: !F) attributes {function.allow_non_native_field_ops} {
       %lo = felt.const 3 : <"bn128">
       %hi = felt.const 2 : <"bn128">
       %step = felt.const 1 : <"bn128">
       scf.while (%iv = %lo) : (!F) -> !F {
-        constrain.eq %iv, %lo : !F, !F
-        constrain.eq %iv, %hi : !F, !F
+        constrain.eq %iv, %expected : !F, !F
         %cond = bool.cmp lt(%iv, %hi) : !F, !F
         scf.condition(%cond) %iv : !F
       } do {
@@ -91,7 +90,8 @@ module attributes {llzk.lang, llzk.main = !struct.type<@Main>} {
 }
 
 // CHECK-LABEL:     function.def @constrain(
-// CHECK-SAME:                              %[[VAL_0:[0-9a-zA-Z_.-]+]]: !struct.type<@Main>) attributes {function.allow_constraint, function.allow_non_native_field_ops} {
+// CHECK-SAME:                              %[[VAL_0:[0-9a-zA-Z_.-]+]]: !struct.type<@Main>,
+// CHECK-SAME:                              %[[EXPECTED:[0-9a-zA-Z_.-]+]]: !felt.type<"bn128">) attributes {function.allow_constraint, function.allow_non_native_field_ops} {
 // CHECK-NEXT:        %[[VAL_1:[0-9a-zA-Z_.-]+]] = felt.const  3 : <"bn128">
 // CHECK-NEXT:        %[[VAL_2:[0-9a-zA-Z_.-]+]] = felt.const  2 : <"bn128">
 // CHECK-NEXT:        %[[VAL_3:[0-9a-zA-Z_.-]+]] = felt.const  1 : <"bn128">
@@ -100,23 +100,21 @@ module attributes {llzk.lang, llzk.main = !struct.type<@Main>} {
 // CHECK-NEXT:        %[[VAL_6:[0-9a-zA-Z_.-]+]] = arith.constant 1 : index
 // CHECK-NEXT:        %[[VAL_7:[0-9a-zA-Z_.-]+]] = scf.for %[[VAL_8:[0-9a-zA-Z_.-]+]] = %[[VAL_4]] to %[[VAL_5]] step %[[VAL_6]] iter_args(%[[VAL_9:[0-9a-zA-Z_.-]+]] = %[[VAL_1]]) -> (!felt.type<"bn128">) {
 // CHECK-NEXT:          %[[VAL_10:[0-9a-zA-Z_.-]+]] = cast.tofelt %[[VAL_8]] : index, !felt.type<"bn128">
-// CHECK-NEXT:          constrain.eq %[[VAL_10]], %[[VAL_1]] : !felt.type<"bn128">, !felt.type<"bn128">
-// CHECK-NEXT:          constrain.eq %[[VAL_10]], %[[VAL_2]] : !felt.type<"bn128">, !felt.type<"bn128">
+// CHECK-NEXT:          constrain.eq %[[VAL_10]], %[[EXPECTED]] : !felt.type<"bn128">, !felt.type<"bn128">
 // CHECK-NEXT:          %[[VAL_11:[0-9a-zA-Z_.-]+]] = bool.cmp lt(%[[VAL_10]], %[[VAL_2]]) : !felt.type<"bn128">, !felt.type<"bn128">
 // CHECK-NEXT:          %[[VAL_12:[0-9a-zA-Z_.-]+]] = felt.add %[[VAL_10]], %[[VAL_3]] : !felt.type<"bn128">, !felt.type<"bn128">
 // CHECK-NEXT:          scf.yield %[[VAL_12]] : !felt.type<"bn128">
 // CHECK-NEXT:        } {llzk.loopbounds = #llzk.loopbounds<3 to 2 step 1>}
-// CHECK-NEXT:        constrain.eq %[[VAL_7]], %[[VAL_1]] : !felt.type<"bn128">, !felt.type<"bn128">
-// CHECK-NEXT:        constrain.eq %[[VAL_7]], %[[VAL_2]] : !felt.type<"bn128">, !felt.type<"bn128">
+// CHECK-NEXT:        constrain.eq %[[VAL_7]], %[[EXPECTED]] : !felt.type<"bn128">, !felt.type<"bn128">
 // CHECK-NEXT:        %[[VAL_13:[0-9a-zA-Z_.-]+]] = bool.cmp lt(%[[VAL_7]], %[[VAL_2]]) : !felt.type<"bn128">, !felt.type<"bn128">
 // CHECK-NEXT:        function.return
 // CHECK-NEXT:      }
 
 // FLAT-LABEL:     function.def @constrain(
-// FLAT-SAME:                              %[[VAL_0:[0-9a-zA-Z_.-]+]]: !struct.type<@Main>) attributes {function.allow_constraint, function.allow_non_native_field_ops} {
+// FLAT-SAME:                              %[[VAL_0:[0-9a-zA-Z_.-]+]]: !struct.type<@Main>,
+// FLAT-SAME:                              %[[EXPECTED:[0-9a-zA-Z_.-]+]]: !felt.type<"bn128">) attributes {function.allow_constraint, function.allow_non_native_field_ops} {
 // FLAT-NEXT:        %[[VAL_1:[0-9a-zA-Z_.-]+]] = felt.const  3 : <"bn128">
-// FLAT-NEXT:        %[[VAL_2:[0-9a-zA-Z_.-]+]] = felt.const  2 : <"bn128">
-// FLAT-NEXT:        constrain.eq %[[VAL_1]], %[[VAL_2]] : !felt.type<"bn128">, !felt.type<"bn128">
+// FLAT-NEXT:        constrain.eq %[[EXPECTED]], %[[VAL_1]] : !felt.type<"bn128">, !felt.type<"bn128">
 // FLAT-NEXT:        function.return
 // FLAT-NEXT:      }
 

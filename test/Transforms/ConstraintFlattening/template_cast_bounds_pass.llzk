@@ -6,11 +6,11 @@ module attributes {llzk.lang, llzk.main = !struct.type<@Main::@Main<[3]>>} {
   poly.template @Main {
     poly.param @n : index
     struct.def @Main {
-      function.def @compute(%x: !felt.type<"bn128">) -> !struct.type<@Main::@Main<[@n]>> attributes {function.allow_non_native_field_ops} {
+      function.def @compute(%offset: !felt.type<"bn128">) -> !struct.type<@Main::@Main<[@n]>> attributes {function.allow_non_native_field_ops} {
         %self = struct.new : <@Main::@Main<[@n]>>
         function.return %self : !struct.type<@Main::@Main<[@n]>>
       }
-      function.def @constrain(%self: !struct.type<@Main::@Main<[@n]>>, %x: !felt.type<"bn128">) attributes {function.allow_non_native_field_ops} {
+      function.def @constrain(%self: !struct.type<@Main::@Main<[@n]>>, %offset: !felt.type<"bn128">) attributes {function.allow_non_native_field_ops} {
         %n = poly.read_const @n : index
         %bound = cast.tofelt %n : index, !felt.type<"bn128">
         %index = cast.toindex %bound : !felt.type<"bn128">
@@ -22,7 +22,9 @@ module attributes {llzk.lang, llzk.main = !struct.type<@Main::@Main<[3]>>} {
           scf.condition(%continue) %i : !felt.type<"bn128">
         } do {
         ^bb0(%i: !felt.type<"bn128">):
-          constrain.eq %x, %i : !felt.type<"bn128">, !felt.type<"bn128">
+          // A zero offset satisfies the constraint for every induction value.
+          %shifted = felt.add %i, %offset : !felt.type<"bn128">, !felt.type<"bn128">
+          constrain.eq %shifted, %i : !felt.type<"bn128">, !felt.type<"bn128">
           %next = felt.add %i, %one : !felt.type<"bn128">, !felt.type<"bn128">
           scf.yield %next : !felt.type<"bn128">
         }
@@ -52,7 +54,8 @@ module attributes {llzk.lang, llzk.main = !struct.type<@Main::@Main<[3]>>} {
 // CHECK-NEXT:            scf.condition(%[[VAL_12]]) %[[VAL_11]] : !felt.type<"bn128">
 // CHECK-NEXT:          } do {
 // CHECK-NEXT:          ^bb0(%[[VAL_13:[0-9a-zA-Z_.-]+]]: !felt.type<"bn128">):
-// CHECK-NEXT:            constrain.eq %[[VAL_3]], %[[VAL_13]] : !felt.type<"bn128">, !felt.type<"bn128">
+// CHECK-NEXT:            %[[SHIFTED:[0-9a-zA-Z_.-]+]] = felt.add %[[VAL_13]], %[[VAL_3]] : !felt.type<"bn128">, !felt.type<"bn128">
+// CHECK-NEXT:            constrain.eq %[[SHIFTED]], %[[VAL_13]] : !felt.type<"bn128">, !felt.type<"bn128">
 // CHECK-NEXT:            %[[VAL_14:[0-9a-zA-Z_.-]+]] = felt.add %[[VAL_13]], %[[VAL_4]] : !felt.type<"bn128">, !felt.type<"bn128">
 // CHECK-NEXT:            scf.yield %[[VAL_14]] : !felt.type<"bn128">
 // CHECK-NEXT:          }
@@ -68,11 +71,14 @@ module attributes {llzk.lang, llzk.main = !struct.type<@Main::@Main<[3]>>} {
 // CHECK-NEXT:      function.def @constrain(%[[VAL_17:[0-9a-zA-Z_.-]+]]: !struct.type<@Main__spec_0>, %[[VAL_18:[0-9a-zA-Z_.-]+]]: !felt.type<"bn128">) attributes {function.allow_constraint, function.allow_non_native_field_ops} {
 // CHECK-NEXT:        %[[VAL_19:[0-9a-zA-Z_.-]+]] = felt.const  1 : <"bn128">
 // CHECK-NEXT:        %[[VAL_20:[0-9a-zA-Z_.-]+]] = felt.const  0 : <"bn128">
-// CHECK-NEXT:        constrain.eq %[[VAL_18]], %[[VAL_20]] : !felt.type<"bn128">, !felt.type<"bn128">
+// CHECK-NEXT:        %[[SHIFTED_0:[0-9a-zA-Z_.-]+]] = felt.add %[[VAL_20]], %[[VAL_18]] : !felt.type<"bn128">, !felt.type<"bn128">
+// CHECK-NEXT:        constrain.eq %[[SHIFTED_0]], %[[VAL_20]] : !felt.type<"bn128">, !felt.type<"bn128">
 // CHECK-NEXT:        %[[VAL_21:[0-9a-zA-Z_.-]+]] = felt.add %[[VAL_20]], %[[VAL_19]] : !felt.type<"bn128">, !felt.type<"bn128">
-// CHECK-NEXT:        constrain.eq %[[VAL_18]], %[[VAL_21]] : !felt.type<"bn128">, !felt.type<"bn128">
+// CHECK-NEXT:        %[[SHIFTED_1:[0-9a-zA-Z_.-]+]] = felt.add %[[VAL_21]], %[[VAL_18]] : !felt.type<"bn128">, !felt.type<"bn128">
+// CHECK-NEXT:        constrain.eq %[[SHIFTED_1]], %[[VAL_21]] : !felt.type<"bn128">, !felt.type<"bn128">
 // CHECK-NEXT:        %[[VAL_22:[0-9a-zA-Z_.-]+]] = felt.add %[[VAL_21]], %[[VAL_19]] : !felt.type<"bn128">, !felt.type<"bn128">
-// CHECK-NEXT:        constrain.eq %[[VAL_18]], %[[VAL_22]] : !felt.type<"bn128">, !felt.type<"bn128">
+// CHECK-NEXT:        %[[SHIFTED_2:[0-9a-zA-Z_.-]+]] = felt.add %[[VAL_22]], %[[VAL_18]] : !felt.type<"bn128">, !felt.type<"bn128">
+// CHECK-NEXT:        constrain.eq %[[SHIFTED_2]], %[[VAL_22]] : !felt.type<"bn128">, !felt.type<"bn128">
 // CHECK-NEXT:        function.return
 // CHECK-NEXT:      }
 // CHECK-NEXT:    } {poly.arguments = [3 : index], poly.origin = @Main::@Main, poly.specialization_id = 0 : i64}
