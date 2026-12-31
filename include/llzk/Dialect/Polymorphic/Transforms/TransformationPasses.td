@@ -186,10 +186,14 @@ def ConstraintFlatteningPass : LLZKPass<"llzk-flatten-constraints"> {
 
     Equality constraints accept scalars of type `felt`, `index` or `i1` and arrays
     of these types with matching static shapes. Array equality expands to one
-    scalar equality per pair of elements in row-major order. The pass preserves
-    scalar equalities and rejects constrain.in and symbolic if/select conditions.
+    scalar equality per pair of elements in row-major order. The same rules apply
+    to each pair and to direct scalar equalities. The pass preserves `felt`
+    equalities. For `index` and `i1`, it drops comparisons of the same SSA value
+    or equal constants. It preserves unequal constants as a constraint of the
+    original type and rejects distinct operands that cannot be evaluated at
+    compile time. The pass rejects `constrain.in` and symbolic if/select conditions.
     Callees must be concrete, defined, and single-block. Recursion is unsupported
-    and call nesting is limited to 256. Signed integer and index induction
+    and call nesting is limited to 256. Signed integer and `index` induction
     variables are supported. Original family handles retain their rolled types.
     Member reads use the concrete specialization's field types, which must unify
     with the exposed rolled declarations. Specialization selection and concrete

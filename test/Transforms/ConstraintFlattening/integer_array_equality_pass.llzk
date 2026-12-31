@@ -3,7 +3,7 @@
 // RUN: llzk-opt %t --llzk-flatten-constraints -o %t.again
 // RUN: diff %t %t.again
 
-// Expand every pair in row-major order, including equal values.
+// Drop equal pairs and preserve the remaining constraints in row-major order.
 module attributes {llzk.lang, llzk.main = !struct.type<@Main>} {
   struct.def @Main {
     function.def @compute() -> !struct.type<@Main> {
@@ -47,13 +47,11 @@ module attributes {llzk.lang, llzk.main = !struct.type<@Main>} {
 // CHECK-NEXT:        %[[TWO:[0-9a-zA-Z_.-]+]] = arith.constant 2 : index
 // CHECK-NEXT:        %[[THREE:[0-9a-zA-Z_.-]+]] = arith.constant 3 : index
 // CHECK-NEXT:        constrain.eq %[[ZERO]], %[[ONE]] : index, index {product_source = "indices"}
-// CHECK-NEXT:        constrain.eq %[[ONE]], %[[ONE]] : index, index {product_source = "indices"}
 // CHECK-NEXT:        constrain.eq %[[TWO]], %[[THREE]] : index, index {product_source = "indices"}
 // CHECK-NEXT:        constrain.eq %[[THREE]], %[[TWO]] : index, index {product_source = "indices"}
 // CHECK-NEXT:        %[[TRUE:[0-9a-zA-Z_.-]+]] = arith.constant true
 // CHECK-NEXT:        %[[FALSE:[0-9a-zA-Z_.-]+]] = arith.constant false
 // CHECK-NEXT:        constrain.eq %[[TRUE]], %[[FALSE]] : i1, i1 {product_source = "flags"}
-// CHECK-NEXT:        constrain.eq %[[FALSE]], %[[FALSE]] : i1, i1 {product_source = "flags"}
 // CHECK-NEXT:        function.return
 // CHECK-NEXT:      }
 // CHECK-NEXT:    }

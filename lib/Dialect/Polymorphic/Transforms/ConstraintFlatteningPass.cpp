@@ -451,8 +451,35 @@ class ConstraintElaborator {
     return isa<felt::FeltType>(type) || isIndexOrBool(type);
   }
 
-  /// Traverse matching static arrays in row-major order. Clone the original
-  /// equality at each leaf to preserve its location and attributes.
+  /// Process a scalar `constrain.eq` or one pair of corresponding array elements.
+  ///
+  /// For `index` and `i1`, drop the equality if both operands are the same SSA
+  /// value. For distinct SSA values, report an error if either operand is unknown
+  /// at compile time. Drop the equality if the constants match. Otherwise, keep
+  /// the unsatisfiable constraint in its original type.
+  LogicalResult emitScalarEquality(constrain::EmitEqualityOp op, Value lhs, Value rhs) {
+    if (isIndexOrBool(lhs.getType())) {
+      if (lhs == rhs) {
+        return success();
+      }
+      auto left = dyn_cast_or_null<IntegerAttr>(facts.known(lhs));
+      auto right = dyn_cast_or_null<IntegerAttr>(facts.known(rhs));
+      if (!left || !right) {
+        return constraintError(op, "cannot evaluate index or i1 equality at compile time");
+      }
+      if (left == right) {
+        return success();
+      }
+    }
+    // Preserve the original location and attributes for felts and unequal constants.
+    IRMapping mapping;
+    mapping.map(op.getLhs(), lhs);
+    mapping.map(op.getRhs(), rhs);
+    builder.clone(*op, mapping);
+    return success();
+  }
+
+  /// Traverse matching static arrays in row-major order.
   LogicalResult emitArrayEquality(constrain::EmitEqualityOp op, AccessPath lhs, AccessPath rhs) {
     if (auto type = dyn_cast<array::ArrayType>(lhs.type)) {
       for (int64_t i = 0; i < type.getShape().front(); ++i) {
@@ -470,11 +497,7 @@ class ConstraintElaborator {
     if (failed(right)) {
       return failure();
     }
-    IRMapping mapping;
-    mapping.map(op.getLhs(), *left);
-    mapping.map(op.getRhs(), *right);
-    builder.clone(*op, mapping);
-    return success();
+    return emitScalarEquality(op, *left, *right);
   }
 
   /// Emit explicitly supported constraints, or evaluate temporary integer facts.
@@ -484,8 +507,12 @@ class ConstraintElaborator {
       return condition && *condition ? success()
                                      : constraintError(&op, "assertion must be statically true");
     }
-    auto equality = dyn_cast<constrain::EmitEqualityOp>(op);
-    if (equality && !isEqualityScalar(equality.getLhs().getType())) {
+    if (auto equality = dyn_cast<constrain::EmitEqualityOp>(op)) {
+      if (isEqualityScalar(equality.getLhs().getType())) {
+        return emitScalarEquality(
+            equality, scalar(equality.getLhs(), frame), scalar(equality.getRhs(), frame)
+        );
+      }
       // Member reads and call arguments can have more precise shapes in the frame.
       auto lhs = frame.lookup(equality.getLhs());
       auto rhs = frame.lookup(equality.getRhs());
@@ -504,7 +531,7 @@ class ConstraintElaborator {
       return emitArrayEquality(equality, *left, *right);
     }
     bool structural = isIntegerExpression(op) || isa<cast::FeltToIndexOp>(op);
-    if (!(equality || structural || isFieldExpression(op) || isa<cast::IntToFeltOp>(op))) {
+    if (!(structural || isFieldExpression(op) || isa<cast::IntToFeltOp>(op))) {
       if (op.hasTrait<function::NotFieldNative>() || isa<felt::DivFeltOp>(op)) {
         return evaluateNonNative(op, frame);
       }
@@ -826,7 +853,8 @@ class ConstraintElaborator {
     }
     if (auto eq = dyn_cast<constrain::EmitEqualityOp>(op);
         eq && isIndexOrBool(eq.getLhs().getType()) &&
-        eq.getLhs().getType() == eq.getRhs().getType()) {
+        eq.getLhs().getType() == eq.getRhs().getType() && matchPattern(eq.getLhs(), m_Constant()) &&
+        matchPattern(eq.getRhs(), m_Constant())) {
       return success();
     }
     if (isFieldExpression(op) || isa<constrain::EmitEqualityOp>(op)) {
