@@ -1,0 +1,2 @@
+changed:
+  - Constraint flattening drops `felt` equalities when both operands are the same SSA value or constants representing the same field element.

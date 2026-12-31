@@ -1,0 +1,64 @@
+// RUN: llzk-opt %s --llzk-flatten-constraints -o %t
+// RUN: FileCheck %s --match-full-lines < %t
+// RUN: llzk-opt %t --llzk-flatten-constraints -o %t.again
+// RUN: diff %t %t.again
+
+module attributes {llzk.lang, llzk.fields = #felt.field<"small", 7>, llzk.main = !struct.type<@Main>} {
+  struct.def @Main {
+    function.def @compute(%x: !felt.type<"small">, %y: !felt.type<"small">) -> !struct.type<@Main> {
+      %self = struct.new : <@Main>
+      function.return %self : !struct.type<@Main>
+    }
+    function.def @constrain(%self: !struct.type<@Main>, %x: !felt.type<"small">, %y: !felt.type<"small">) {
+      %one = felt.const 1 : <"small">
+      %two = felt.const 2 : <"small">
+      %eight = felt.const 8 : <"small">
+      %negative = felt.const -6 : <"small">
+      %sum = felt.add %one, %one : !felt.type<"small">, !felt.type<"small">
+
+      // Identical SSA values, congruent literals, and a folded expression.
+      constrain.eq %x, %x : !felt.type<"small">
+      constrain.eq %eight, %one : !felt.type<"small">
+      constrain.eq %sum, %two : !felt.type<"small">
+
+      // Neither a symbolic pair nor a constant paired with a signal is proven equal.
+      constrain.eq %x, %y : !felt.type<"small">
+      constrain.eq %one, %x : !felt.type<"small">
+
+      // Only the contradiction (8 = 2) and the symbolic pair (y = x) survive.
+      %lhs = array.new %negative, %x, %eight, %y : !array.type<4 x !felt.type<"small">>
+      %rhs = array.new %one, %x, %two, %x : !array.type<4 x !felt.type<"small">>
+      constrain.eq %lhs, %rhs : !array.type<4 x !felt.type<"small">> {product_source = "array"}
+
+      // Without a modulus, 8 = 8 holds in every field but 8 = 1 may depend on the field.
+      %a = felt.const 8 : !felt.type
+      %b = felt.const 8 : !felt.type
+      %c = felt.const 1 : !felt.type
+      constrain.eq %a, %b : !felt.type
+      constrain.eq %a, %c : !felt.type {product_source = "unspecified"}
+      function.return
+    }
+  }
+}
+
+// CHECK-LABEL: module attributes {llzk.fields = #felt.field<"small", 7>, llzk.lang, llzk.main = !struct.type<@Main>} {
+// CHECK-NEXT:    struct.def @Main {
+// CHECK-NEXT:      function.def @compute(%[[ARG_X:[0-9a-zA-Z_.-]+]]: !felt.type<"small">, %[[ARG_Y:[0-9a-zA-Z_.-]+]]: !felt.type<"small">) -> !struct.type<@Main> attributes {function.allow_witness} {
+// CHECK-NEXT:        %[[NEW:[0-9a-zA-Z_.-]+]] = struct.new : <@Main>
+// CHECK-NEXT:        function.return %[[NEW]] : !struct.type<@Main>
+// CHECK-NEXT:      }
+// CHECK-NEXT:      function.def @constrain(%[[SELF:[0-9a-zA-Z_.-]+]]: !struct.type<@Main>, %[[X:[0-9a-zA-Z_.-]+]]: !felt.type<"small">, %[[Y:[0-9a-zA-Z_.-]+]]: !felt.type<"small">) attributes {function.allow_constraint} {
+// CHECK-NEXT:        %[[ONE:[0-9a-zA-Z_.-]+]] = felt.const  1 : <"small">
+// CHECK-NEXT:        %[[TWO:[0-9a-zA-Z_.-]+]] = felt.const  2 : <"small">
+// CHECK-NEXT:        %[[EIGHT:[0-9a-zA-Z_.-]+]] = felt.const  8 : <"small">
+// CHECK-NEXT:        constrain.eq %[[X]], %[[Y]] : !felt.type<"small">, !felt.type<"small">
+// CHECK-NEXT:        constrain.eq %[[ONE]], %[[X]] : !felt.type<"small">, !felt.type<"small">
+// CHECK-NEXT:        constrain.eq %[[EIGHT]], %[[TWO]] : !felt.type<"small">, !felt.type<"small"> {product_source = "array"}
+// CHECK-NEXT:        constrain.eq %[[Y]], %[[X]] : !felt.type<"small">, !felt.type<"small"> {product_source = "array"}
+// CHECK-NEXT:        %[[RAW_EIGHT:[0-9a-zA-Z_.-]+]] = felt.const  8
+// CHECK-NEXT:        %[[RAW_ONE:[0-9a-zA-Z_.-]+]] = felt.const  1
+// CHECK-NEXT:        constrain.eq %[[RAW_EIGHT]], %[[RAW_ONE]] : !felt.type, !felt.type {product_source = "unspecified"}
+// CHECK-NEXT:        function.return
+// CHECK-NEXT:      }
+// CHECK-NEXT:    }
+// CHECK-NEXT:  }
