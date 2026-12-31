@@ -81,3 +81,82 @@ module attributes {llzk.lang} {
 // CHECK-NEXT:      function.return %[[VAL_5]] : !felt.type
 // CHECK-NEXT:    }
 // CHECK-NEXT:  }
+
+// -----
+
+// Wildcard inference uses the field-refined callee signature for residual calls.
+module attributes {llzk.lang} {
+  poly.template @TWildcardWithFieldedArg {
+    poly.param @N : !felt.type
+    poly.param @T : !poly.tvar<@T>
+
+    function.def @f(%field: !felt.type, %arg: !poly.tvar<@T>) -> !poly.tvar<@T> {
+      function.return %arg : !poly.tvar<@T>
+    }
+
+    function.def @g(%arg: !poly.tvar<@T>) -> !poly.tvar<@T> {
+      function.return %arg : !poly.tvar<@T>
+    }
+  }
+
+  function.def @call_f(%field: !felt.type<"goldilocks">, %arg: index) -> index {
+    %0 = function.call @TWildcardWithFieldedArg::@f<[#felt<const 1 : !felt.type<"goldilocks">>, ?]>(%field, %arg) : (!felt.type<"goldilocks">, index) -> index
+    function.return %0 : index
+  }
+}
+
+// CHECK-LABEL: module attributes {llzk.lang} {
+// CHECK-NEXT:    poly.template @"TWildcardWithFieldedArg_\1A_i" {
+// CHECK-NEXT:      poly.param @N : !felt.type
+// CHECK-NEXT:      function.def @f(%[[VAL_0:[0-9a-zA-Z_.-]+]]: !felt.type, %[[VAL_1:[0-9a-zA-Z_.-]+]]: index) -> index {
+// CHECK-NEXT:        function.return %[[VAL_1]] : index
+// CHECK-NEXT:      }
+// CHECK-NEXT:    } {poly.name_pattern = ["TWildcardWithFieldedArg_", "_i"]}
+// CHECK-NEXT:    poly.template @TWildcardWithFieldedArg {
+// CHECK-NEXT:      poly.param @N : !felt.type
+// CHECK-NEXT:      poly.param @T : !poly.tvar<@T>
+// CHECK-NEXT:      function.def @f(%[[VAL_2:[0-9a-zA-Z_.-]+]]: !felt.type, %[[VAL_3:[0-9a-zA-Z_.-]+]]: !poly.tvar<@T>) -> !poly.tvar<@T> {
+// CHECK-NEXT:        function.return %[[VAL_3]] : !poly.tvar<@T>
+// CHECK-NEXT:      }
+// CHECK-NEXT:      function.def @g(%[[VAL_4:[0-9a-zA-Z_.-]+]]: !poly.tvar<@T>) -> !poly.tvar<@T> {
+// CHECK-NEXT:        function.return %[[VAL_4]] : !poly.tvar<@T>
+// CHECK-NEXT:      }
+// CHECK-NEXT:    }
+// CHECK-NEXT:    function.def @call_f(%[[VAL_5:[0-9a-zA-Z_.-]+]]: !felt.type<"goldilocks">, %[[VAL_6:[0-9a-zA-Z_.-]+]]: index) -> index {
+// CHECK-NEXT:      %[[VAL_7:[0-9a-zA-Z_.-]+]] = function.call @"TWildcardWithFieldedArg_\1A_i"::@f<[#felt<const 1 : <"goldilocks">>]>(%[[VAL_5]], %[[VAL_6]]) : (!felt.type<"goldilocks">, index) -> index
+// CHECK-NEXT:      function.return %[[VAL_7]] : index
+// CHECK-NEXT:    }
+// CHECK-NEXT:  }
+
+// -----
+
+// Body-inferred wildcard validation refines the converted callee signature with the call's field.
+module attributes {llzk.lang} {
+  poly.template @TBodyInferredWildcardWithFieldedArg {
+    poly.param @N : !felt.type
+    poly.param @T : !poly.tvar<@T>
+
+    function.def @f(%field: !felt.type, %arg: !poly.tvar<@T>) -> !poly.tvar<@T> {
+      %typed = poly.unifiable_cast %arg : (!poly.tvar<@T>) -> !felt.type
+      function.return %arg : !poly.tvar<@T>
+    }
+  }
+
+  function.def @call_f(%field: !felt.type<"goldilocks">, %arg: !felt.type<"goldilocks">) -> !felt.type<"goldilocks"> {
+    %0 = function.call @TBodyInferredWildcardWithFieldedArg::@f<[#felt<const 1 : !felt.type<"goldilocks">>, ?]>(%field, %arg) : (!felt.type<"goldilocks">, !felt.type<"goldilocks">) -> !felt.type<"goldilocks">
+    function.return %0 : !felt.type<"goldilocks">
+  }
+}
+
+// CHECK-LABEL: module attributes {llzk.lang} {
+// CHECK-NEXT:    poly.template @TBodyInferredWildcardWithFieldedArg {
+// CHECK-NEXT:      poly.param @N : !felt.type
+// CHECK-NEXT:      function.def @f(%[[VAL_0:[0-9a-zA-Z_.-]+]]: !felt.type, %[[VAL_1:[0-9a-zA-Z_.-]+]]: !felt.type) -> !felt.type {
+// CHECK-NEXT:        function.return %[[VAL_1]] : !felt.type
+// CHECK-NEXT:      }
+// CHECK-NEXT:    } {poly.name_pattern = ["TBodyInferredWildcardWithFieldedArg_", "_f"]}
+// CHECK-NEXT:    function.def @call_f(%[[VAL_2:[0-9a-zA-Z_.-]+]]: !felt.type<"goldilocks">, %[[VAL_3:[0-9a-zA-Z_.-]+]]: !felt.type<"goldilocks">) -> !felt.type<"goldilocks"> {
+// CHECK-NEXT:      %[[VAL_4:[0-9a-zA-Z_.-]+]] = function.call @TBodyInferredWildcardWithFieldedArg::@f<[#felt<const 1 : <"goldilocks">>]>(%[[VAL_2]], %[[VAL_3]]) : (!felt.type<"goldilocks">, !felt.type<"goldilocks">) -> !felt.type<"goldilocks">
+// CHECK-NEXT:      function.return %[[VAL_4]] : !felt.type<"goldilocks">
+// CHECK-NEXT:    }
+// CHECK-NEXT:  }

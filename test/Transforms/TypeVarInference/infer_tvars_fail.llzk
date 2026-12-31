@@ -242,8 +242,10 @@ module attributes {llzk.lang} {
 
 // -----
 
+// A value-valued foreign symbol is rejected before type inference.
 module attributes {llzk.lang} {
   poly.template @TExplicitForeignSymbolConflictCallee {
+    // expected-note@+1 {{parameter restriction declared here}}
     poly.param @T : !poly.tvar<@T>
 
     function.def @f(%arg: !poly.tvar<@T>) -> !poly.tvar<@T> {
@@ -253,10 +255,11 @@ module attributes {llzk.lang} {
   }
 
   poly.template @TExplicitForeignSymbolConflictCaller {
+    // expected-note@+1 {{instantiation argument symbol defined here}}
     poly.param @N : index
 
     function.def @forward(%arg: !felt.type) -> !felt.type {
-      // expected-error@+1 {{explicit template argument for inferred parameter @T must match inferred type '!felt.type', but found @N}}
+      // expected-error@+1 {{'function.call' op instantiation argument '@N' is not compatible with parameter "@T" type restriction '!poly.tvar<@T>'}}
       %0 = function.call @TExplicitForeignSymbolConflictCallee::@f<[@N]>(%arg) : (!felt.type) -> !felt.type
       function.return %0 : !felt.type
     }
@@ -317,5 +320,26 @@ module attributes {llzk.lang} {
     // expected-error@+1 {{explicit template argument for inferred parameter @U must match inferred type 'index', but found '!felt.type'}}
     %0 = function.call @TForwardedConcreteSignatureCaller::@forward<[!felt.type]>(%x) : (index) -> index
     function.return %0 : index
+  }
+}
+
+// -----
+
+// Body-inferred wildcard validation rejects a mismatched felt field after signature refinement.
+module attributes {llzk.lang} {
+  poly.template @TBodyInferredWildcardFieldConflict {
+    poly.param @N : !felt.type
+    poly.param @T : !poly.tvar<@T>
+
+    function.def @f(%field: !felt.type, %arg: !poly.tvar<@T>) -> !poly.tvar<@T> {
+      %typed = poly.unifiable_cast %arg : (!poly.tvar<@T>) -> !felt.type
+      function.return %arg : !poly.tvar<@T>
+    }
+  }
+
+  function.def @call_f(%field: !felt.type<"goldilocks">, %arg: !felt.type<"bn128">) -> !felt.type<"bn128"> {
+    // expected-error@+1 {{call signature '(!felt.type<"goldilocks">, !felt.type<"bn128">) -> !felt.type<"bn128">' does not match inferred callee signature '(!felt.type<"goldilocks">, !felt.type<"goldilocks">) -> !felt.type<"goldilocks">'}}
+    %0 = function.call @TBodyInferredWildcardFieldConflict::@f<[#felt<const 1 : !felt.type<"goldilocks">>, ?]>(%field, %arg) : (!felt.type<"goldilocks">, !felt.type<"bn128">) -> !felt.type<"bn128">
+    function.return %0 : !felt.type<"bn128">
   }
 }

@@ -125,12 +125,26 @@ class ConstraintStorage {
       return constraintError(site, "member read type does not match the concrete specialization");
     }
     auto declared = rolled->get().getMemberDef(builder.getStringAttr(read.getMemberName()));
-    if (rolled->get() != parent.definition &&
-        (!declared || !declared.hasPublicAttr() ||
-         !typesUnify(read.getType(), declared.getType(), rolled->getNamespace()))) {
-      return constraintError(
-          site, "concrete family member cannot be represented through the rolled storage type"
+    if (rolled->get() != parent.definition) {
+      if (!declared || !declared.hasPublicAttr()) {
+        return constraintError(
+            site, "concrete family member cannot be represented through the rolled storage type"
+        );
+      }
+      mlir::ArrayAttr parameters = read.getComponent().getType().getParams();
+      auto declaredType = refineTemplateFeltType(
+          declared.getType(), declared->getParentOfType<TemplateOp>(),
+          parameters ? parameters.getValue() : llvm::ArrayRef<mlir::Attribute>(),
+          read.getOperation()
       );
+      if (mlir::failed(declaredType)) {
+        return mlir::failure();
+      }
+      if (!typesUnify(read.getType(), *declaredType, rolled->getNamespace())) {
+        return constraintError(
+            site, "concrete family member cannot be represented through the rolled storage type"
+        );
+      }
     }
     info.memberType = member.getType();
     info.family = member->getAttrOfType<mlir::ArrayAttr>(FAMILY_ATTR);

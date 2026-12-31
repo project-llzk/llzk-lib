@@ -37,6 +37,15 @@ class TemplateOp;
 class TemplateParamOp;
 } // namespace polymorphic
 
+/// Refine fieldless felt types using concrete fields supplied to fieldless or
+/// unrestricted template parameters. Symbol arguments are resolved at origin;
+/// unresolved bindings preserve the type until instantiation. Conflicting fields
+/// for the shared fieldless type are diagnosed without changing generic unification.
+mlir::FailureOr<mlir::Type> refineTemplateFeltType(
+    mlir::Type type, polymorphic::TemplateOp source, llvm::ArrayRef<mlir::Attribute> arguments,
+    mlir::Operation *origin
+);
+
 /// Remove nested builtin modules whose body is empty, preserving the root module.
 void eraseEmptyNestedModules(mlir::ModuleOp rootModule);
 

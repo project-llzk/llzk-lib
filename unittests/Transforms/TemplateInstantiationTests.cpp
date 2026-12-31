@@ -58,14 +58,14 @@ TEST_F(TemplateInstantiationTests, ExpressionEvaluationPreservesSharedBody) {
   auto expr = FlatSymbolRefAttr::get(&ctx, "Extended");
   for (int64_t value : {1, 2}) {
     llvm::DenseMap<Attribute, Attribute> bindings {{param, builder.getIndexAttr(value)}};
-    llzk::polymorphic::detail::evaluateTemplateExprs(templ, bindings);
+    ASSERT_TRUE(succeeded(llzk::polymorphic::detail::evaluateTemplateExprs(templ, bindings)));
     EXPECT_EQ(bindings.lookup(expr), builder.getIndexAttr(value));
     EXPECT_EQ(printTemplate(), original);
   }
 
   // Unresolved evaluation must also preserve the original expression and bindings.
   llvm::DenseMap<Attribute, Attribute> unresolved;
-  llzk::polymorphic::detail::evaluateTemplateExprs(templ, unresolved);
+  ASSERT_TRUE(succeeded(llzk::polymorphic::detail::evaluateTemplateExprs(templ, unresolved)));
   EXPECT_TRUE(unresolved.empty());
   EXPECT_EQ(printTemplate(), original);
 }

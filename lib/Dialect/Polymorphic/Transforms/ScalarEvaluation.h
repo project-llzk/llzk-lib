@@ -9,6 +9,8 @@
 
 #pragma once
 
+#include "TemplateInstantiation.h"
+
 #include "llzk/Dialect/Cast/IR/Ops.h"
 #include "llzk/Dialect/Felt/IR/Attrs.h"
 #include "llzk/Dialect/LLZK/IR/AttributeHelper.h"
@@ -25,7 +27,7 @@ namespace llzk::polymorphic::detail {
 /// Fold hooks run on a disposable clone so evaluation never rewrites source IR.
 inline mlir::LogicalResult evaluateScalarOperation(
     mlir::Operation *op, llvm::ArrayRef<mlir::Attribute> operands,
-    llvm::SmallVectorImpl<mlir::OpFoldResult> &results
+    llvm::SmallVectorImpl<mlir::OpFoldResult> &results, felt::FeltType fieldType = {}
 ) {
   // Assert casts fold only when their range checks are satisfied.
   if (op->getNumRegions() != 0u ||
@@ -34,6 +36,9 @@ inline mlir::LogicalResult evaluateScalarOperation(
     return mlir::failure();
   }
   mlir::Operation *temporary = op->clone();
+  if (fieldType) {
+    specializeFeltTypes(temporary, fieldType);
+  }
   auto status = temporary->fold(operands, results);
   temporary->destroy();
   return mlir::success(mlir::succeeded(status) && results.size() == op->getNumResults());

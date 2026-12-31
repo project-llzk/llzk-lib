@@ -10,6 +10,7 @@
 #pragma once
 
 #include "llzk/Dialect/Shared/CallLikeOpInterfaces.h"
+#include "llzk/Dialect/Struct/IR/Ops.h"
 #include "llzk/Util/Compare.h"
 #include "llzk/Util/ErrorHelper.h"
 #include "llzk/Util/SymbolLookup.h"
@@ -28,7 +29,24 @@ template <typename OriginOp, typename TargetOp> class KnownTargetVerifier {
 public:
   KnownTargetVerifier(OriginOp *op, const SymbolLookupResult<TargetOp> &target)
       : origin(op), tgt(*target), tgtType(tgt.getFunctionType()),
-        targetNamespace(target.getNamespace()), targetViaInclude(target.viaInclude()) {}
+        targetNamespace(target.getNamespace()), targetViaInclude(target.viaInclude()) {
+    auto parameters = origin->getTemplateParamsAttr();
+    if (isNullOrEmpty(parameters) && component::isInStruct(tgt.getOperation())) {
+      if (mlir::Value self = origin->getSelfValue()) {
+        if (auto type = llvm::dyn_cast<component::StructType>(self.getType())) {
+          parameters = type.getParams();
+        }
+      }
+    }
+    auto refined = refineTemplateFeltType(
+        tgtType, tgt->template getParentOfType<polymorphic::TemplateOp>(),
+        parameters ? parameters.getValue() : llvm::ArrayRef<mlir::Attribute>(), *origin
+    );
+    validField = mlir::succeeded(refined);
+    if (validField) {
+      tgtType = llvm::cast<mlir::FunctionType>(*refined);
+    }
+  }
 
   /// Return the resolved target for operation-specific checks.
   TargetOp getTarget() const { return tgt; }
@@ -41,6 +59,9 @@ public:
   mlir::LogicalResult verifyTypesMatch(
       mlir::ValueTypeRange<T> originTypes, mlir::ArrayRef<mlir::Type> tgtTypes, const char *aspect
   ) {
+    if (!validField) {
+      return mlir::failure();
+    }
     if (tgtTypes.size() != originTypes.size()) {
       return origin->emitOpError()
           .append("incorrect number of ", aspect, "s for callee, expected ", tgtTypes.size())
@@ -64,6 +85,9 @@ public:
   /// only when every template parameter appears in the target signature; provided
   /// values must agree with both declared restrictions and signature inference.
   mlir::LogicalResult verifyTemplateInstantiation(polymorphic::TemplateOp tgtOpParent) {
+    if (!validField) {
+      return mlir::failure();
+    }
     auto realParams = tgtOpParent.getConstOps<polymorphic::TemplateParamOp>();
     mlir::ArrayAttr callParams = origin->getTemplateParamsAttr();
 
@@ -124,6 +148,7 @@ private:
   mlir::FunctionType tgtType;
   std::vector<llvm::StringRef> targetNamespace;
   bool targetViaInclude;
+  bool validField;
 };
 
 } // namespace llzk

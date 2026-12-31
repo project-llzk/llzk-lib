@@ -2852,6 +2852,19 @@ static bool hasResidualFunctionTvarWildcard(
   return false;
 }
 
+/// Refine fieldless felt types in a callable target signature using explicit template arguments.
+static FailureOr<FunctionType> refineCallableTargetType(
+    FunctionType targetTy, TemplateOp parentTemplate, ArrayAttr callParams, Operation *origin
+) {
+  auto refined = refineTemplateFeltType(
+      targetTy, parentTemplate, callParams ? callParams.getValue() : ArrayRef<Attribute>(), origin
+  );
+  if (failed(refined)) {
+    return failure();
+  }
+  return llvm::cast<FunctionType>(*refined);
+}
+
 /// Materialize explicit `?` type arguments from the call signature before
 /// choosing a function-local clone.
 template <typename CallableOp, typename TargetOp>
@@ -2859,7 +2872,13 @@ static FailureOr<ArrayAttr> materializeResidualFunctionTvarWildcards(
     CallableOp callableOp, ArrayAttr callParams, const TemplateInferenceInfo &info,
     TargetOp targetOp
 ) {
-  FailureOr<UnificationMap> unifyResult = callableOp.unifyTypeSignature(targetOp.getFunctionType());
+  FailureOr<FunctionType> targetTy = refineCallableTargetType(
+      targetOp.getFunctionType(), info.templateOp, callParams, callableOp.getOperation()
+  );
+  if (failed(targetTy)) {
+    return failure();
+  }
+  FailureOr<UnificationMap> unifyResult = callableOp.unifyTypeSignature(*targetTy);
   if (failed(unifyResult)) {
     return callableOp.emitError()
            << "could not infer wildcard template arguments from callee signature";
@@ -3184,9 +3203,12 @@ static FailureOr<bool> updateCallableTemplateParamsFor(
       return;
     }
     if (converter->hasWildcardForRemovedParam(oldParams)) {
-      auto inferredTargetTy =
-          llvm::cast<FunctionType>(converter->convertType(targetOp.getFunctionType()));
-      if (failed(validateWildcardCallableSignature(callableOp, inferredTargetTy))) {
+      FailureOr<FunctionType> inferredTargetTy = refineCallableTargetType(
+          llvm::cast<FunctionType>(converter->convertType(targetOp.getFunctionType())),
+          parentTemplate, oldParams, callableOp.getOperation()
+      );
+      if (failed(inferredTargetTy) ||
+          failed(validateWildcardCallableSignature(callableOp, *inferredTargetTy))) {
         failedConversion = true;
         return;
       }
