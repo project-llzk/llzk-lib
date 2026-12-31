@@ -33,7 +33,7 @@ jobs:
         (github.event.issue.pull_request && github.event.comment.user.login == 'chatgpt-codex-connector[bot]')) &&
       (github.event_name != 'workflow_run' ||
         (github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.head_sha))
-    uses: project-llzk/.github/.github/workflows/notify-core-devs.yml@e796d80f9a57f842bdbea2aabd9d8dfcc3bddc75
+    uses: project-llzk/.github/.github/workflows/notify-core-devs.yml@e36f52bfc7e910dd7cd04d3b5fa3b9a89293a670
     # The existing notifier remains the only sender. Never pass secrets to this pilot.
     with:
       dry_run: true
