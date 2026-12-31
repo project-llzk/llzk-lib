@@ -316,134 +316,137 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('Polymorphic_2T
 <div class="line"><a id="l00184" name="l00184"></a><span class="lineno">  184</span>    even when their results are unused. Any failed expansion or validation fails the</div>
 <div class="line"><a id="l00185" name="l00185"></a><span class="lineno">  185</span>    entire pass.</div>
 <div class="line"><a id="l00186" name="l00186"></a><span class="lineno">  186</span> </div>
-<div class="line"><a id="l00187" name="l00187"></a><span class="lineno">  187</span>    Equality constraints accept scalars of type `felt`, `index` or `i1` and arrays</div>
+<div class="line"><a id="l00187" name="l00187"></a><span class="lineno">  187</span>    Equality constraints accept scalars of type `felt`, `index`, or `i1` and arrays</div>
 <div class="line"><a id="l00188" name="l00188"></a><span class="lineno">  188</span>    of these types with matching static shapes. Array equality expands to one</div>
 <div class="line"><a id="l00189" name="l00189"></a><span class="lineno">  189</span>    scalar equality per pair of elements in row-major order. The same rules apply</div>
-<div class="line"><a id="l00190" name="l00190"></a><span class="lineno">  190</span>    to each pair and to direct scalar equalities. The pass preserves `felt`</div>
-<div class="line"><a id="l00191" name="l00191"></a><span class="lineno">  191</span>    equalities. For `index` and `i1`, it drops comparisons of the same SSA value</div>
-<div class="line"><a id="l00192" name="l00192"></a><span class="lineno">  192</span>    or equal constants. It preserves unequal constants as a constraint of the</div>
-<div class="line"><a id="l00193" name="l00193"></a><span class="lineno">  193</span>    original type and rejects distinct operands that cannot be evaluated at</div>
-<div class="line"><a id="l00194" name="l00194"></a><span class="lineno">  194</span>    compile time. The pass rejects `constrain.in` and symbolic if/select conditions.</div>
-<div class="line"><a id="l00195" name="l00195"></a><span class="lineno">  195</span>    Callees must be concrete, defined, and single-block. Recursion is unsupported</div>
-<div class="line"><a id="l00196" name="l00196"></a><span class="lineno">  196</span>    and call nesting is limited to 256. Signed integer and `index` induction</div>
-<div class="line"><a id="l00197" name="l00197"></a><span class="lineno">  197</span>    variables are supported. Original family handles retain their rolled types.</div>
-<div class="line"><a id="l00198" name="l00198"></a><span class="lineno">  198</span>    Member reads use the concrete specialization&#39;s field types, which must unify</div>
-<div class="line"><a id="l00199" name="l00199"></a><span class="lineno">  199</span>    with the exposed rolled declarations. Specialization selection and concrete</div>
-<div class="line"><a id="l00200" name="l00200"></a><span class="lineno">  200</span>    path validation stay inside the pass; no new handle operations are emitted.</div>
-<div class="line"><a id="l00201" name="l00201"></a><span class="lineno">  201</span>  }];</div>
-<div class="line"><a id="l00202" name="l00202"></a><span class="lineno">  202</span>}</div>
-<div class="line"><a id="l00203" name="l00203"></a><span class="lineno">  203</span> </div>
-<div class="line"><a id="l00204" name="l00204"></a><span class="lineno">  204</span>def FlatteningPass : LLZKPass&lt;&quot;llzk-flatten&quot;&gt; {</div>
-<div class="line"><a id="l00205" name="l00205"></a><span class="lineno">  205</span>  let summary = &quot;Flatten structs and unroll loops&quot;;</div>
-<div class="line"><a id="l00206" name="l00206"></a><span class="lineno">  206</span>  let description = [{</div>
-<div class="line"><a id="l00207" name="l00207"></a><span class="lineno">  207</span>    Performs the following transformations:</div>
-<div class="line"><a id="l00208" name="l00208"></a><span class="lineno">  208</span>    - Instantiate the main struct, when one is specified.</div>
-<div class="line"><a id="l00209" name="l00209"></a><span class="lineno">  209</span>    - Instantiate parameterized structs and free functions when concrete</div>
-<div class="line"><a id="l00210" name="l00210"></a><span class="lineno">  210</span>      template arguments are available at use sites.</div>
-<div class="line"><a id="l00211" name="l00211"></a><span class="lineno">  211</span>    - Substitute known parameters and folded template expressions in explicit</div>
-<div class="line"><a id="l00212" name="l00212"></a><span class="lineno">  212</span>      arguments to nested calls. Preserve unresolved arguments for later instantiation.</div>
-<div class="line"><a id="l00213" name="l00213"></a><span class="lineno">  213</span>    - Replace instantiated `poly.read_const` uses, symbolic member table</div>
-<div class="line"><a id="l00214" name="l00214"></a><span class="lineno">  214</span>      offsets, wildcard array reads/writes, and callees rooted at concrete</div>
-<div class="line"><a id="l00215" name="l00215"></a><span class="lineno">  215</span>      template parameters inside cloned bodies.</div>
-<div class="line"><a id="l00216" name="l00216"></a><span class="lineno">  216</span>    - Unroll loops with statically-known trip counts. When present, trusted</div>
-<div class="line"><a id="l00217" name="l00217"></a><span class="lineno">  217</span>      `llzk.loopbounds` annotations determine the trip count. A warning is</div>
-<div class="line"><a id="l00218" name="l00218"></a><span class="lineno">  218</span>      emitted if this differs from a statically computed count, but the</div>
-<div class="line"><a id="l00219" name="l00219"></a><span class="lineno">  219</span>      annotation still takes precedence. Loops exceeding `max-unroll` remain</div>
-<div class="line"><a id="l00220" name="l00220"></a><span class="lineno">  220</span>      rolled. Array type instantiation and propagation still run inside their</div>
-<div class="line"><a id="l00221" name="l00221"></a><span class="lineno">  221</span>      bodies.</div>
-<div class="line"><a id="l00222" name="l00222"></a><span class="lineno">  222</span>    - Fold `affine_map` parameters of StructType and ArrayType to constant</div>
-<div class="line"><a id="l00223" name="l00223"></a><span class="lineno">  223</span>      values using the operands at the instantiation site.</div>
-<div class="line"><a id="l00224" name="l00224"></a><span class="lineno">  224</span>    - Scalarize pseudo-homogeneous arrays whose static elements refine to</div>
-<div class="line"><a id="l00225" name="l00225"></a><span class="lineno">  225</span>      different concrete types after instantiation.</div>
-<div class="line"><a id="l00226" name="l00226"></a><span class="lineno">  226</span>    - Propagate refined types through arrays, members, calls, returns, inferred</div>
-<div class="line"><a id="l00227" name="l00227"></a><span class="lineno">  227</span>      result types, and unifiable casts until a fixpoint is reached.</div>
-<div class="line"><a id="l00228" name="l00228"></a><span class="lineno">  228</span>    - Clean up unused parameterized definitions according to the selected</div>
-<div class="line"><a id="l00229" name="l00229"></a><span class="lineno">  229</span>      cleanup mode, remove empty templates, and remove unused discardable</div>
-<div class="line"><a id="l00230" name="l00230"></a><span class="lineno">  230</span>      array allocations.</div>
-<div class="line"><a id="l00231" name="l00231"></a><span class="lineno">  231</span> </div>
-<div class="line"><a id="l00232" name="l00232"></a><span class="lineno">  232</span>    Note: Adding IR after this pass and rerunning it is not a supported</div>
-<div class="line"><a id="l00233" name="l00233"></a><span class="lineno">  233</span>    instantiation workflow.</div>
-<div class="line"><a id="l00234" name="l00234"></a><span class="lineno">  234</span>  }];</div>
-<div class="line"><a id="l00235" name="l00235"></a><span class="lineno">  235</span>  // Implementation note: These options should be kept in sync with</div>
-<div class="line"><a id="l00236" name="l00236"></a><span class="lineno">  236</span>  // `StructInliningFlatteningOptions` in `LLZKTransformationPassPipelines.h`.</div>
-<div class="line"><a id="l00237" name="l00237"></a><span class="lineno">  237</span>  let options =</div>
-<div class="line"><a id="l00238" name="l00238"></a><span class="lineno">  238</span>      [Option&lt;&quot;iterationLimit&quot;, &quot;max-iter&quot;, &quot;unsigned&quot;,</div>
-<div class="line"><a id="l00239" name="l00239"></a><span class="lineno">  239</span>              /* default */ &quot;1000&quot;,</div>
-<div class="line"><a id="l00240" name="l00240"></a><span class="lineno">  240</span>              &quot;Maximum number of times the pass will run if a fixpoint &quot;</div>
-<div class="line"><a id="l00241" name="l00241"></a><span class="lineno">  241</span>              &quot;is not reached earlier. Unrolling loops can provide more &quot;</div>
-<div class="line"><a id="l00242" name="l00242"></a><span class="lineno">  242</span>              &quot;opportunities for instantiating structs but the converse &quot;</div>
-<div class="line"><a id="l00243" name="l00243"></a><span class="lineno">  243</span>              &quot;is true as well. Thus, the pass will run multiple times &quot;</div>
-<div class="line"><a id="l00244" name="l00244"></a><span class="lineno">  244</span>              &quot;until no further changes can be made or the upper limit &quot;</div>
-<div class="line"><a id="l00245" name="l00245"></a><span class="lineno">  245</span>              &quot;provided in this option is reached.&quot;&gt;,</div>
-<div class="line"><a id="l00246" name="l00246"></a><span class="lineno">  246</span>       Option&lt;</div>
-<div class="line"><a id="l00247" name="l00247"></a><span class="lineno">  247</span>           &quot;unrollIterationLimit&quot;, &quot;max-unroll&quot;, &quot;uint64_t&quot;,</div>
-<div class="line"><a id="l00248" name="l00248"></a><span class="lineno">  248</span>           /* default */ &quot;100000&quot;,</div>
-<div class="line"><a id="l00249" name="l00249"></a><span class="lineno">  249</span>           &quot;Maximum trip count for each loop unrolled, including annotated &quot;</div>
-<div class="line"><a id="l00250" name="l00250"></a><span class="lineno">  250</span>           &quot;loops. Exceeding this limit warns and leaves the loop unchanged. &quot;</div>
-<div class="line"><a id="l00251" name="l00251"></a><span class="lineno">  251</span>           &quot;A value of zero only permits removal of zero-trip loops.&quot;&gt;,</div>
-<div class="line"><a id="l00252" name="l00252"></a><span class="lineno">  252</span>       Option&lt;&quot;cleanupMode&quot;, &quot;cleanup&quot;,</div>
-<div class="line"><a id="l00253" name="l00253"></a><span class="lineno">  253</span>              &quot;::llzk::polymorphic::FlatteningCleanupMode&quot;,</div>
-<div class="line"><a id="l00254" name="l00254"></a><span class="lineno">  254</span>              /* default */</div>
-<div class="line"><a id="l00255" name="l00255"></a><span class="lineno">  255</span>              &quot;::llzk::polymorphic::FlatteningCleanupMode::Unspecified&quot;,</div>
-<div class="line"><a id="l00256" name="l00256"></a><span class="lineno">  256</span>              FlatteningCleanupModeDescription.r, [{::llvm::cl::values(</div>
-<div class="line"><a id="l00257" name="l00257"></a><span class="lineno">  257</span>                clEnumValN(::llzk::polymorphic::FlatteningCleanupMode::Unspecified,</div>
-<div class="line"><a id="l00258" name="l00258"></a><span class="lineno">  258</span>                           stringifyFlatteningCleanupMode(::llzk::polymorphic::FlatteningCleanupMode::Unspecified),</div>
-<div class="line"><a id="l00259" name="l00259"></a><span class="lineno">  259</span>                           &quot;Use the cleanup mode specified by the calling pipeline (defaults to `preimage` if not specified).&quot;),</div>
-<div class="line"><a id="l00260" name="l00260"></a><span class="lineno">  260</span>                clEnumValN(::llzk::polymorphic::FlatteningCleanupMode::Disabled,</div>
-<div class="line"><a id="l00261" name="l00261"></a><span class="lineno">  261</span>                           stringifyFlatteningCleanupMode(::llzk::polymorphic::FlatteningCleanupMode::Disabled),</div>
-<div class="line"><a id="l00262" name="l00262"></a><span class="lineno">  262</span>                           &quot;No definitions are deleted.&quot;),</div>
-<div class="line"><a id="l00263" name="l00263"></a><span class="lineno">  263</span>                clEnumValN(::llzk::polymorphic::FlatteningCleanupMode::Preimage,</div>
-<div class="line"><a id="l00264" name="l00264"></a><span class="lineno">  264</span>                           stringifyFlatteningCleanupMode(::llzk::polymorphic::FlatteningCleanupMode::Preimage),</div>
-<div class="line"><a id="l00265" name="l00265"></a><span class="lineno">  265</span>                           &quot;Only definitions that were replaced with concrete instantiations are deleted.&quot;),</div>
-<div class="line"><a id="l00266" name="l00266"></a><span class="lineno">  266</span>                clEnumValN(::llzk::polymorphic::FlatteningCleanupMode::ConcreteAsRoot,</div>
-<div class="line"><a id="l00267" name="l00267"></a><span class="lineno">  267</span>                           stringifyFlatteningCleanupMode(::llzk::polymorphic::FlatteningCleanupMode::ConcreteAsRoot),</div>
-<div class="line"><a id="l00268" name="l00268"></a><span class="lineno">  268</span>                           &quot;All definitions that cannot be reached by a use-def chain from some concrete definition are deleted.&quot;),</div>
-<div class="line"><a id="l00269" name="l00269"></a><span class="lineno">  269</span>                clEnumValN(::llzk::polymorphic::FlatteningCleanupMode::MainAsRoot,</div>
-<div class="line"><a id="l00270" name="l00270"></a><span class="lineno">  270</span>                           stringifyFlatteningCleanupMode(::llzk::polymorphic::FlatteningCleanupMode::MainAsRoot),</div>
-<div class="line"><a id="l00271" name="l00271"></a><span class="lineno">  271</span>                           &quot;All definitions that cannot be reached by a use-def chain from the \&quot;Main\&quot; struct are deleted.&quot;)</div>
-<div class="line"><a id="l00272" name="l00272"></a><span class="lineno">  272</span>          )}]&gt;,</div>
-<div class="line"><a id="l00273" name="l00273"></a><span class="lineno">  273</span>  ];</div>
-<div class="line"><a id="l00274" name="l00274"></a><span class="lineno">  274</span>}</div>
-<div class="line"><a id="l00275" name="l00275"></a><span class="lineno">  275</span> </div>
-<div class="line"><a id="l00276" name="l00276"></a><span class="lineno">  276</span>def WildcardArraySpecializationPass</div>
-<div class="line"><a id="l00277" name="l00277"></a><span class="lineno">  277</span>    : LLZKPass&lt;&quot;llzk-specialize-wildcard-arrays&quot;&gt; {</div>
-<div class="line"><a id="l00278" name="l00278"></a><span class="lineno">  278</span>  let summary =</div>
-<div class="line"><a id="l00279" name="l00279"></a><span class="lineno">  279</span>      &quot;Refine wildcard array casts and specialize concrete call targets&quot;;</div>
-<div class="line"><a id="l00280" name="l00280"></a><span class="lineno">  280</span>  let description = [{</div>
-<div class="line"><a id="l00281" name="l00281"></a><span class="lineno">  281</span>    Refines `poly.unifiable_cast` results when wildcard `array.type` dimensions can be replaced</div>
-<div class="line"><a id="l00282" name="l00282"></a><span class="lineno">  282</span>    with concrete integer sizes from the input type. Then specializes free functions, extern</div>
-<div class="line"><a id="l00283" name="l00283"></a><span class="lineno">  283</span>    declarations, and whole structs for calls whose wildcard array dimensions have become concrete.</div>
-<div class="line"><a id="l00284" name="l00284"></a><span class="lineno">  284</span> </div>
-<div class="line"><a id="l00285" name="l00285"></a><span class="lineno">  285</span>    This pass is intended to run after `llzk-flatten`. It iterates to a fixpoint so newly-refined</div>
-<div class="line"><a id="l00286" name="l00286"></a><span class="lineno">  286</span>    cast result types can enable further callable specialization in later iterations.</div>
-<div class="line"><a id="l00287" name="l00287"></a><span class="lineno">  287</span>  }];</div>
-<div class="line"><a id="l00288" name="l00288"></a><span class="lineno">  288</span>  let options = [Option&lt;&quot;iterationLimit&quot;, &quot;max-iter&quot;, &quot;unsigned&quot;,</div>
-<div class="line"><a id="l00289" name="l00289"></a><span class="lineno">  289</span>                        /* default */ &quot;1000&quot;,</div>
-<div class="line"><a id="l00290" name="l00290"></a><span class="lineno">  290</span>                        &quot;Maximum number of iterations before the pass gives up &quot;</div>
-<div class="line"><a id="l00291" name="l00291"></a><span class="lineno">  291</span>                        &quot;reaching a fixpoint.&quot;&gt;];</div>
-<div class="line"><a id="l00292" name="l00292"></a><span class="lineno">  292</span>}</div>
-<div class="line"><a id="l00293" name="l00293"></a><span class="lineno">  293</span> </div>
-<div class="line"><a id="l00294" name="l00294"></a><span class="lineno">  294</span>def TypeVarInferencePass : LLZKPass&lt;&quot;llzk-infer-tvar&quot;&gt; {</div>
-<div class="line"><a id="l00295" name="l00295"></a><span class="lineno">  295</span>  let summary = &quot;Infer concrete function types for polymorphic type variables&quot;;</div>
-<div class="line"><a id="l00296" name="l00296"></a><span class="lineno">  296</span>  let description = [{</div>
-<div class="line"><a id="l00297" name="l00297"></a><span class="lineno">  297</span>    Infers concrete replacements for `!poly.tvar` template parameters from operations in</div>
-<div class="line"><a id="l00298" name="l00298"></a><span class="lineno">  298</span>    `function.def` or `poly.expr` bodies, such as `poly.unifiable_cast` between a type variable</div>
-<div class="line"><a id="l00299" name="l00299"></a><span class="lineno">  299</span>    and a more concrete type (which means for maximum effect you should run it before other</div>
-<div class="line"><a id="l00300" name="l00300"></a><span class="lineno">  300</span>    optimization passes that can remove `poly.unifiable_cast`). Rewrites affected function</div>
-<div class="line"><a id="l00301" name="l00301"></a><span class="lineno">  301</span>    signatures and body types, removes redundant casts, drops resolved `poly.param` declarations,</div>
-<div class="line"><a id="l00302" name="l00302"></a><span class="lineno">  302</span>    and updates call-site template parameter lists.</div>
-<div class="line"><a id="l00303" name="l00303"></a><span class="lineno">  303</span> </div>
-<div class="line"><a id="l00304" name="l00304"></a><span class="lineno">  304</span>    The pass also creates template-local instantiated versions of functions for each</div>
-<div class="line"><a id="l00305" name="l00305"></a><span class="lineno">  305</span>    type-variable replacement. The `llzk-flatten` pass performs similar instantiation of type</div>
-<div class="line"><a id="l00306" name="l00306"></a><span class="lineno">  306</span>    variables but only as part of its more extensive lowering and flattening, all of which may</div>
-<div class="line"><a id="l00307" name="l00307"></a><span class="lineno">  307</span>    not be desired in some cases (hence the utility of this pass).</div>
-<div class="line"><a id="l00308" name="l00308"></a><span class="lineno">  308</span> </div>
-<div class="line"><a id="l00309" name="l00309"></a><span class="lineno">  309</span>    This pass may result in `poly.template` containing no `poly.param` or `poly.expr`. Run</div>
-<div class="line"><a id="l00310" name="l00310"></a><span class="lineno">  310</span>    `llzk-drop-empty-templates` after this pass to simplify these templates.</div>
-<div class="line"><a id="l00311" name="l00311"></a><span class="lineno">  311</span>  }];</div>
-<div class="line"><a id="l00312" name="l00312"></a><span class="lineno">  312</span>}</div>
-<div class="line"><a id="l00313" name="l00313"></a><span class="lineno">  313</span> </div>
-<div class="line"><a id="l00314" name="l00314"></a><span class="lineno">  314</span>#endif // LLZK_POLYMORPHIC_TRANSFORMATION_PASSES_TD</div>
+<div class="line"><a id="l00190" name="l00190"></a><span class="lineno">  190</span>    to each pair and to direct scalar equalities. The pass drops comparisons of</div>
+<div class="line"><a id="l00191" name="l00191"></a><span class="lineno">  191</span>    the same SSA value or equal constants. It compares `felt` constants modulo</div>
+<div class="line"><a id="l00192" name="l00192"></a><span class="lineno">  192</span>    their field modulus. With an unspecified field, only identical literals</div>
+<div class="line"><a id="l00193" name="l00193"></a><span class="lineno">  193</span>    prove equality. It preserves symbolic `felt` constraints and constraints</div>
+<div class="line"><a id="l00194" name="l00194"></a><span class="lineno">  194</span>    between unequal constants in their original type. Distinct `index` or `i1`</div>
+<div class="line"><a id="l00195" name="l00195"></a><span class="lineno">  195</span>    operands must be known at compile time.</div>
+<div class="line"><a id="l00196" name="l00196"></a><span class="lineno">  196</span> </div>
+<div class="line"><a id="l00197" name="l00197"></a><span class="lineno">  197</span>    The pass rejects `constrain.in` and symbolic if/select conditions.</div>
+<div class="line"><a id="l00198" name="l00198"></a><span class="lineno">  198</span>    Callees must be concrete, defined, and single-block. Recursion is unsupported</div>
+<div class="line"><a id="l00199" name="l00199"></a><span class="lineno">  199</span>    and call nesting is limited to 256. Signed integer and `index` induction</div>
+<div class="line"><a id="l00200" name="l00200"></a><span class="lineno">  200</span>    variables are supported. Original family handles retain their rolled types.</div>
+<div class="line"><a id="l00201" name="l00201"></a><span class="lineno">  201</span>    Member reads use the concrete specialization&#39;s field types, which must unify</div>
+<div class="line"><a id="l00202" name="l00202"></a><span class="lineno">  202</span>    with the exposed rolled declarations. Specialization selection and concrete</div>
+<div class="line"><a id="l00203" name="l00203"></a><span class="lineno">  203</span>    path validation stay inside the pass; no new handle operations are emitted.</div>
+<div class="line"><a id="l00204" name="l00204"></a><span class="lineno">  204</span>  }];</div>
+<div class="line"><a id="l00205" name="l00205"></a><span class="lineno">  205</span>}</div>
+<div class="line"><a id="l00206" name="l00206"></a><span class="lineno">  206</span> </div>
+<div class="line"><a id="l00207" name="l00207"></a><span class="lineno">  207</span>def FlatteningPass : LLZKPass&lt;&quot;llzk-flatten&quot;&gt; {</div>
+<div class="line"><a id="l00208" name="l00208"></a><span class="lineno">  208</span>  let summary = &quot;Flatten structs and unroll loops&quot;;</div>
+<div class="line"><a id="l00209" name="l00209"></a><span class="lineno">  209</span>  let description = [{</div>
+<div class="line"><a id="l00210" name="l00210"></a><span class="lineno">  210</span>    Performs the following transformations:</div>
+<div class="line"><a id="l00211" name="l00211"></a><span class="lineno">  211</span>    - Instantiate the main struct, when one is specified.</div>
+<div class="line"><a id="l00212" name="l00212"></a><span class="lineno">  212</span>    - Instantiate parameterized structs and free functions when concrete</div>
+<div class="line"><a id="l00213" name="l00213"></a><span class="lineno">  213</span>      template arguments are available at use sites.</div>
+<div class="line"><a id="l00214" name="l00214"></a><span class="lineno">  214</span>    - Substitute known parameters and folded template expressions in explicit</div>
+<div class="line"><a id="l00215" name="l00215"></a><span class="lineno">  215</span>      arguments to nested calls. Preserve unresolved arguments for later instantiation.</div>
+<div class="line"><a id="l00216" name="l00216"></a><span class="lineno">  216</span>    - Replace instantiated `poly.read_const` uses, symbolic member table</div>
+<div class="line"><a id="l00217" name="l00217"></a><span class="lineno">  217</span>      offsets, wildcard array reads/writes, and callees rooted at concrete</div>
+<div class="line"><a id="l00218" name="l00218"></a><span class="lineno">  218</span>      template parameters inside cloned bodies.</div>
+<div class="line"><a id="l00219" name="l00219"></a><span class="lineno">  219</span>    - Unroll loops with statically-known trip counts. When present, trusted</div>
+<div class="line"><a id="l00220" name="l00220"></a><span class="lineno">  220</span>      `llzk.loopbounds` annotations determine the trip count. A warning is</div>
+<div class="line"><a id="l00221" name="l00221"></a><span class="lineno">  221</span>      emitted if this differs from a statically computed count, but the</div>
+<div class="line"><a id="l00222" name="l00222"></a><span class="lineno">  222</span>      annotation still takes precedence. Loops exceeding `max-unroll` remain</div>
+<div class="line"><a id="l00223" name="l00223"></a><span class="lineno">  223</span>      rolled. Array type instantiation and propagation still run inside their</div>
+<div class="line"><a id="l00224" name="l00224"></a><span class="lineno">  224</span>      bodies.</div>
+<div class="line"><a id="l00225" name="l00225"></a><span class="lineno">  225</span>    - Fold `affine_map` parameters of StructType and ArrayType to constant</div>
+<div class="line"><a id="l00226" name="l00226"></a><span class="lineno">  226</span>      values using the operands at the instantiation site.</div>
+<div class="line"><a id="l00227" name="l00227"></a><span class="lineno">  227</span>    - Scalarize pseudo-homogeneous arrays whose static elements refine to</div>
+<div class="line"><a id="l00228" name="l00228"></a><span class="lineno">  228</span>      different concrete types after instantiation.</div>
+<div class="line"><a id="l00229" name="l00229"></a><span class="lineno">  229</span>    - Propagate refined types through arrays, members, calls, returns, inferred</div>
+<div class="line"><a id="l00230" name="l00230"></a><span class="lineno">  230</span>      result types, and unifiable casts until a fixpoint is reached.</div>
+<div class="line"><a id="l00231" name="l00231"></a><span class="lineno">  231</span>    - Clean up unused parameterized definitions according to the selected</div>
+<div class="line"><a id="l00232" name="l00232"></a><span class="lineno">  232</span>      cleanup mode, remove empty templates, and remove unused discardable</div>
+<div class="line"><a id="l00233" name="l00233"></a><span class="lineno">  233</span>      array allocations.</div>
+<div class="line"><a id="l00234" name="l00234"></a><span class="lineno">  234</span> </div>
+<div class="line"><a id="l00235" name="l00235"></a><span class="lineno">  235</span>    Note: Adding IR after this pass and rerunning it is not a supported</div>
+<div class="line"><a id="l00236" name="l00236"></a><span class="lineno">  236</span>    instantiation workflow.</div>
+<div class="line"><a id="l00237" name="l00237"></a><span class="lineno">  237</span>  }];</div>
+<div class="line"><a id="l00238" name="l00238"></a><span class="lineno">  238</span>  // Implementation note: These options should be kept in sync with</div>
+<div class="line"><a id="l00239" name="l00239"></a><span class="lineno">  239</span>  // `StructInliningFlatteningOptions` in `LLZKTransformationPassPipelines.h`.</div>
+<div class="line"><a id="l00240" name="l00240"></a><span class="lineno">  240</span>  let options =</div>
+<div class="line"><a id="l00241" name="l00241"></a><span class="lineno">  241</span>      [Option&lt;&quot;iterationLimit&quot;, &quot;max-iter&quot;, &quot;unsigned&quot;,</div>
+<div class="line"><a id="l00242" name="l00242"></a><span class="lineno">  242</span>              /* default */ &quot;1000&quot;,</div>
+<div class="line"><a id="l00243" name="l00243"></a><span class="lineno">  243</span>              &quot;Maximum number of times the pass will run if a fixpoint &quot;</div>
+<div class="line"><a id="l00244" name="l00244"></a><span class="lineno">  244</span>              &quot;is not reached earlier. Unrolling loops can provide more &quot;</div>
+<div class="line"><a id="l00245" name="l00245"></a><span class="lineno">  245</span>              &quot;opportunities for instantiating structs but the converse &quot;</div>
+<div class="line"><a id="l00246" name="l00246"></a><span class="lineno">  246</span>              &quot;is true as well. Thus, the pass will run multiple times &quot;</div>
+<div class="line"><a id="l00247" name="l00247"></a><span class="lineno">  247</span>              &quot;until no further changes can be made or the upper limit &quot;</div>
+<div class="line"><a id="l00248" name="l00248"></a><span class="lineno">  248</span>              &quot;provided in this option is reached.&quot;&gt;,</div>
+<div class="line"><a id="l00249" name="l00249"></a><span class="lineno">  249</span>       Option&lt;</div>
+<div class="line"><a id="l00250" name="l00250"></a><span class="lineno">  250</span>           &quot;unrollIterationLimit&quot;, &quot;max-unroll&quot;, &quot;uint64_t&quot;,</div>
+<div class="line"><a id="l00251" name="l00251"></a><span class="lineno">  251</span>           /* default */ &quot;100000&quot;,</div>
+<div class="line"><a id="l00252" name="l00252"></a><span class="lineno">  252</span>           &quot;Maximum trip count for each loop unrolled, including annotated &quot;</div>
+<div class="line"><a id="l00253" name="l00253"></a><span class="lineno">  253</span>           &quot;loops. Exceeding this limit warns and leaves the loop unchanged. &quot;</div>
+<div class="line"><a id="l00254" name="l00254"></a><span class="lineno">  254</span>           &quot;A value of zero only permits removal of zero-trip loops.&quot;&gt;,</div>
+<div class="line"><a id="l00255" name="l00255"></a><span class="lineno">  255</span>       Option&lt;&quot;cleanupMode&quot;, &quot;cleanup&quot;,</div>
+<div class="line"><a id="l00256" name="l00256"></a><span class="lineno">  256</span>              &quot;::llzk::polymorphic::FlatteningCleanupMode&quot;,</div>
+<div class="line"><a id="l00257" name="l00257"></a><span class="lineno">  257</span>              /* default */</div>
+<div class="line"><a id="l00258" name="l00258"></a><span class="lineno">  258</span>              &quot;::llzk::polymorphic::FlatteningCleanupMode::Unspecified&quot;,</div>
+<div class="line"><a id="l00259" name="l00259"></a><span class="lineno">  259</span>              FlatteningCleanupModeDescription.r, [{::llvm::cl::values(</div>
+<div class="line"><a id="l00260" name="l00260"></a><span class="lineno">  260</span>                clEnumValN(::llzk::polymorphic::FlatteningCleanupMode::Unspecified,</div>
+<div class="line"><a id="l00261" name="l00261"></a><span class="lineno">  261</span>                           stringifyFlatteningCleanupMode(::llzk::polymorphic::FlatteningCleanupMode::Unspecified),</div>
+<div class="line"><a id="l00262" name="l00262"></a><span class="lineno">  262</span>                           &quot;Use the cleanup mode specified by the calling pipeline (defaults to `preimage` if not specified).&quot;),</div>
+<div class="line"><a id="l00263" name="l00263"></a><span class="lineno">  263</span>                clEnumValN(::llzk::polymorphic::FlatteningCleanupMode::Disabled,</div>
+<div class="line"><a id="l00264" name="l00264"></a><span class="lineno">  264</span>                           stringifyFlatteningCleanupMode(::llzk::polymorphic::FlatteningCleanupMode::Disabled),</div>
+<div class="line"><a id="l00265" name="l00265"></a><span class="lineno">  265</span>                           &quot;No definitions are deleted.&quot;),</div>
+<div class="line"><a id="l00266" name="l00266"></a><span class="lineno">  266</span>                clEnumValN(::llzk::polymorphic::FlatteningCleanupMode::Preimage,</div>
+<div class="line"><a id="l00267" name="l00267"></a><span class="lineno">  267</span>                           stringifyFlatteningCleanupMode(::llzk::polymorphic::FlatteningCleanupMode::Preimage),</div>
+<div class="line"><a id="l00268" name="l00268"></a><span class="lineno">  268</span>                           &quot;Only definitions that were replaced with concrete instantiations are deleted.&quot;),</div>
+<div class="line"><a id="l00269" name="l00269"></a><span class="lineno">  269</span>                clEnumValN(::llzk::polymorphic::FlatteningCleanupMode::ConcreteAsRoot,</div>
+<div class="line"><a id="l00270" name="l00270"></a><span class="lineno">  270</span>                           stringifyFlatteningCleanupMode(::llzk::polymorphic::FlatteningCleanupMode::ConcreteAsRoot),</div>
+<div class="line"><a id="l00271" name="l00271"></a><span class="lineno">  271</span>                           &quot;All definitions that cannot be reached by a use-def chain from some concrete definition are deleted.&quot;),</div>
+<div class="line"><a id="l00272" name="l00272"></a><span class="lineno">  272</span>                clEnumValN(::llzk::polymorphic::FlatteningCleanupMode::MainAsRoot,</div>
+<div class="line"><a id="l00273" name="l00273"></a><span class="lineno">  273</span>                           stringifyFlatteningCleanupMode(::llzk::polymorphic::FlatteningCleanupMode::MainAsRoot),</div>
+<div class="line"><a id="l00274" name="l00274"></a><span class="lineno">  274</span>                           &quot;All definitions that cannot be reached by a use-def chain from the \&quot;Main\&quot; struct are deleted.&quot;)</div>
+<div class="line"><a id="l00275" name="l00275"></a><span class="lineno">  275</span>          )}]&gt;,</div>
+<div class="line"><a id="l00276" name="l00276"></a><span class="lineno">  276</span>  ];</div>
+<div class="line"><a id="l00277" name="l00277"></a><span class="lineno">  277</span>}</div>
+<div class="line"><a id="l00278" name="l00278"></a><span class="lineno">  278</span> </div>
+<div class="line"><a id="l00279" name="l00279"></a><span class="lineno">  279</span>def WildcardArraySpecializationPass</div>
+<div class="line"><a id="l00280" name="l00280"></a><span class="lineno">  280</span>    : LLZKPass&lt;&quot;llzk-specialize-wildcard-arrays&quot;&gt; {</div>
+<div class="line"><a id="l00281" name="l00281"></a><span class="lineno">  281</span>  let summary =</div>
+<div class="line"><a id="l00282" name="l00282"></a><span class="lineno">  282</span>      &quot;Refine wildcard array casts and specialize concrete call targets&quot;;</div>
+<div class="line"><a id="l00283" name="l00283"></a><span class="lineno">  283</span>  let description = [{</div>
+<div class="line"><a id="l00284" name="l00284"></a><span class="lineno">  284</span>    Refines `poly.unifiable_cast` results when wildcard `array.type` dimensions can be replaced</div>
+<div class="line"><a id="l00285" name="l00285"></a><span class="lineno">  285</span>    with concrete integer sizes from the input type. Then specializes free functions, extern</div>
+<div class="line"><a id="l00286" name="l00286"></a><span class="lineno">  286</span>    declarations, and whole structs for calls whose wildcard array dimensions have become concrete.</div>
+<div class="line"><a id="l00287" name="l00287"></a><span class="lineno">  287</span> </div>
+<div class="line"><a id="l00288" name="l00288"></a><span class="lineno">  288</span>    This pass is intended to run after `llzk-flatten`. It iterates to a fixpoint so newly-refined</div>
+<div class="line"><a id="l00289" name="l00289"></a><span class="lineno">  289</span>    cast result types can enable further callable specialization in later iterations.</div>
+<div class="line"><a id="l00290" name="l00290"></a><span class="lineno">  290</span>  }];</div>
+<div class="line"><a id="l00291" name="l00291"></a><span class="lineno">  291</span>  let options = [Option&lt;&quot;iterationLimit&quot;, &quot;max-iter&quot;, &quot;unsigned&quot;,</div>
+<div class="line"><a id="l00292" name="l00292"></a><span class="lineno">  292</span>                        /* default */ &quot;1000&quot;,</div>
+<div class="line"><a id="l00293" name="l00293"></a><span class="lineno">  293</span>                        &quot;Maximum number of iterations before the pass gives up &quot;</div>
+<div class="line"><a id="l00294" name="l00294"></a><span class="lineno">  294</span>                        &quot;reaching a fixpoint.&quot;&gt;];</div>
+<div class="line"><a id="l00295" name="l00295"></a><span class="lineno">  295</span>}</div>
+<div class="line"><a id="l00296" name="l00296"></a><span class="lineno">  296</span> </div>
+<div class="line"><a id="l00297" name="l00297"></a><span class="lineno">  297</span>def TypeVarInferencePass : LLZKPass&lt;&quot;llzk-infer-tvar&quot;&gt; {</div>
+<div class="line"><a id="l00298" name="l00298"></a><span class="lineno">  298</span>  let summary = &quot;Infer concrete function types for polymorphic type variables&quot;;</div>
+<div class="line"><a id="l00299" name="l00299"></a><span class="lineno">  299</span>  let description = [{</div>
+<div class="line"><a id="l00300" name="l00300"></a><span class="lineno">  300</span>    Infers concrete replacements for `!poly.tvar` template parameters from operations in</div>
+<div class="line"><a id="l00301" name="l00301"></a><span class="lineno">  301</span>    `function.def` or `poly.expr` bodies, such as `poly.unifiable_cast` between a type variable</div>
+<div class="line"><a id="l00302" name="l00302"></a><span class="lineno">  302</span>    and a more concrete type (which means for maximum effect you should run it before other</div>
+<div class="line"><a id="l00303" name="l00303"></a><span class="lineno">  303</span>    optimization passes that can remove `poly.unifiable_cast`). Rewrites affected function</div>
+<div class="line"><a id="l00304" name="l00304"></a><span class="lineno">  304</span>    signatures and body types, removes redundant casts, drops resolved `poly.param` declarations,</div>
+<div class="line"><a id="l00305" name="l00305"></a><span class="lineno">  305</span>    and updates call-site template parameter lists.</div>
+<div class="line"><a id="l00306" name="l00306"></a><span class="lineno">  306</span> </div>
+<div class="line"><a id="l00307" name="l00307"></a><span class="lineno">  307</span>    The pass also creates template-local instantiated versions of functions for each</div>
+<div class="line"><a id="l00308" name="l00308"></a><span class="lineno">  308</span>    type-variable replacement. The `llzk-flatten` pass performs similar instantiation of type</div>
+<div class="line"><a id="l00309" name="l00309"></a><span class="lineno">  309</span>    variables but only as part of its more extensive lowering and flattening, all of which may</div>
+<div class="line"><a id="l00310" name="l00310"></a><span class="lineno">  310</span>    not be desired in some cases (hence the utility of this pass).</div>
+<div class="line"><a id="l00311" name="l00311"></a><span class="lineno">  311</span> </div>
+<div class="line"><a id="l00312" name="l00312"></a><span class="lineno">  312</span>    This pass may result in `poly.template` containing no `poly.param` or `poly.expr`. Run</div>
+<div class="line"><a id="l00313" name="l00313"></a><span class="lineno">  313</span>    `llzk-drop-empty-templates` after this pass to simplify these templates.</div>
+<div class="line"><a id="l00314" name="l00314"></a><span class="lineno">  314</span>  }];</div>
+<div class="line"><a id="l00315" name="l00315"></a><span class="lineno">  315</span>}</div>
+<div class="line"><a id="l00316" name="l00316"></a><span class="lineno">  316</span> </div>
+<div class="line"><a id="l00317" name="l00317"></a><span class="lineno">  317</span>#endif // LLZK_POLYMORPHIC_TRANSFORMATION_PASSES_TD</div>
 </div><!-- fragment --></div><!-- contents -->
 </div><!-- doc-content -->
 </div><!-- container -->
