@@ -28,7 +28,7 @@ module attributes {llzk.lang, llzk.fields = #felt.field<"small", 7>, llzk.main =
       %a = array.read %values[%wrapped] : !array.type<2 x !felt.type<"bn128">>, !felt.type<"bn128">
       %b = array.read %values[%truncated] : !array.type<2 x !felt.type<"bn128">>, !felt.type<"bn128">
       // Both casts should select %x at index 1. Compare each read with %y
-      // so index 0 would produce %y == %y, which flattening removes.
+      // to keep the constraint visible after flattening.
       constrain.eq %a, %y : !felt.type<"bn128">, !felt.type<"bn128">
       constrain.eq %b, %y : !felt.type<"bn128">, !felt.type<"bn128">
 
