@@ -15,6 +15,8 @@ module attributes {llzk.lang, llzk.fields = #felt.field<"small", 7>, llzk.main =
       %j = cast.toindex %negative : !felt.type<"small">
       %a = array.read %values[%i] : !array.type<2 x !felt.type<"small">>, !felt.type<"small">
       %b = array.read %values[%j] : !array.type<2 x !felt.type<"small">>, !felt.type<"small">
+      // Both reads should select %x. Compare each with %y so a read
+      // from index 0 would produce %y == %y, which flattening removes.
       constrain.eq %a, %y : !felt.type<"small">, !felt.type<"small">
       constrain.eq %b, %y : !felt.type<"small">, !felt.type<"small">
       function.return

@@ -15,6 +15,8 @@ module attributes {llzk.lang, llzk.fields = #felt.field<"small", 7>, llzk.main =
       %truncated = cast.tofelt trunc %negative : index, !felt.type<"small">
       %index = cast.toindex assert %truncated : !felt.type<"small">
       %selected = array.read %values[%index] : !array.type<8 x !felt.type<"small">>, !felt.type<"small">
+      // Only index 0 selects %x. Compare with %y so any other element
+      // produces %y == %y, which flattening removes.
       constrain.eq %selected, %y : !felt.type<"small">, !felt.type<"small">
       function.return
     }

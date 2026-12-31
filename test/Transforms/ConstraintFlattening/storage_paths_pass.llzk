@@ -14,6 +14,8 @@ module attributes {llzk.lang, llzk.main = !struct.type<@Main>} {
       %two = arith.constant 2 : index
       %global = global.read const @values : !array.type<2 x index>
       %bound = array.read %global[%one] : !array.type<2 x index>, index
+      // Compare %x with %y so each of the two iterations leaves a
+      // constraint after flattening.
       scf.for %i = %zero to %bound step %one {
         constrain.eq %x, %y : !felt.type, !felt.type
       }

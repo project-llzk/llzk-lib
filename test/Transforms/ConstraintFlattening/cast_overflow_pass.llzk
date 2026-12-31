@@ -27,6 +27,8 @@ module attributes {llzk.lang, llzk.fields = #felt.field<"small", 7>, llzk.main =
       %truncated = cast.toindex trunc %large : !felt.type<"bn128">
       %a = array.read %values[%wrapped] : !array.type<2 x !felt.type<"bn128">>, !felt.type<"bn128">
       %b = array.read %values[%truncated] : !array.type<2 x !felt.type<"bn128">>, !felt.type<"bn128">
+      // Both casts should select %x at index 1. Compare each read with %y
+      // so index 0 would produce %y == %y, which flattening removes.
       constrain.eq %a, %y : !felt.type<"bn128">, !felt.type<"bn128">
       constrain.eq %b, %y : !felt.type<"bn128">, !felt.type<"bn128">
 
@@ -35,6 +37,8 @@ module attributes {llzk.lang, llzk.fields = #felt.field<"small", 7>, llzk.main =
       %felt = cast.tofelt %one : index, !felt.type<"small">
       %index = cast.toindex %felt : !felt.type<"small">
       %c = array.read %values[%index] : !array.type<2 x !felt.type<"bn128">>, !felt.type<"bn128">
+      // The round trip should also select %x. Compare with %y to keep
+      // the constraint visible after flattening.
       constrain.eq %c, %y : !felt.type<"bn128">, !felt.type<"bn128">
 
       // An assertion in a statically untaken branch never executes.
