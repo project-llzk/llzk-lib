@@ -38,9 +38,14 @@ class TemplateTypeConverter : public mlir::TypeConverter {
   mlir::Attribute convertIfPossible(mlir::Attribute attr) const;
 
 public:
-  explicit TemplateTypeConverter(llvm::DenseMap<mlir::Attribute, mlir::Attribute> bindings);
+  /// Diagnose invalid substitutions at the operation being instantiated. Disable dimension
+  /// diagnostics when probing a candidate that the caller can discard.
+  TemplateTypeConverter(
+      llvm::DenseMap<mlir::Attribute, mlir::Attribute> bindings, mlir::Location loc,
+      bool diagnoseInvalidDims = true
+  );
 
-  /// Substitute a bound attribute or the type contained in a TypeAttr.
+  /// Substitute a bound attribute or the type contained in a TypeAttr. Return null on failure.
   mlir::Attribute convertAttr(mlir::Attribute attr) const;
 
   /// Return whether the parameter has a supplied binding.
@@ -77,7 +82,8 @@ void reportDelayedDiagnostics(
 
 /// Rewrite callees rooted at type parameters and substitute known bindings in
 /// explicit call arguments. Other callees and unresolved arguments are preserved.
-void convertCalleesInPlace(
+/// Fail if a substituted type argument is invalid.
+mlir::LogicalResult convertCalleesInPlace(
     mlir::Operation *op, const llvm::DenseMap<mlir::Attribute, mlir::Attribute> &paramNameToValue
 );
 

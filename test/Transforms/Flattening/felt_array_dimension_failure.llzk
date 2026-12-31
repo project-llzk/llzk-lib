@@ -1,0 +1,53 @@
+// RUN: llzk-opt --llzk-flatten -verify-diagnostics %s -o /dev/null 2>&1 | FileCheck %s
+// RUN: llzk-opt --llzk-full-r1cs-lowering -verify-diagnostics %s -o /dev/null 2>&1 | FileCheck %s
+
+!F = !felt.type<"bn128">
+module attributes {llzk.lang, llzk.main = !struct.type<@Main>} {
+  poly.template @T {
+    poly.param @N : index
+    // expected-error@+1 {{Array dimension must be one of ['builtin.integer', 'builtin.symbol_ref', 'builtin.affine_map'] but found 'felt.const'}}
+    struct.def @Sub {
+      // expected-error@+2 {{Could not convert type in attribute}}
+      // expected-error@+1 {{failed to legalize operation 'struct.member'}}
+      struct.member @arr : !array.type<@N x !F>
+      function.def @compute() -> !struct.type<@T::@Sub<[@N]>> {
+        %self = struct.new : <@T::@Sub<[@N]>>
+        function.return %self : !struct.type<@T::@Sub<[@N]>>
+      }
+      function.def @constrain(%self: !struct.type<@T::@Sub<[@N]>>) {
+        function.return
+      }
+    }
+  }
+  poly.template @Wrap {
+    poly.param @M : !F
+    poly.expr @M1 {
+      %c1 = felt.const 1 : <"bn128">
+      %m = poly.read_const @M : !F
+      %r = felt.add %m, %c1 : !F, !F
+      poly.yield %r : !F
+    }
+    struct.def @Wrap {
+      struct.member @s : !struct.type<@T::@Sub<[@M1]>>
+      function.def @compute() -> !struct.type<@Wrap::@Wrap<[@M]>> {
+        %self = struct.new : <@Wrap::@Wrap<[@M]>>
+        function.return %self : !struct.type<@Wrap::@Wrap<[@M]>>
+      }
+      function.def @constrain(%self: !struct.type<@Wrap::@Wrap<[@M]>>) {
+        function.return
+      }
+    }
+  }
+  struct.def @Main {
+    struct.member @w : !struct.type<@Wrap::@Wrap<[3]>>
+    function.def @compute() -> !struct.type<@Main> {
+      %self = struct.new : <@Main>
+      function.return %self : !struct.type<@Main>
+    }
+    function.def @constrain(%self: !struct.type<@Main>) {
+      function.return
+    }
+  }
+}
+
+// CHECK: llzk-flatten failed while instantiating structs in templates
