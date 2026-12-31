@@ -151,9 +151,10 @@ Collaboration diagram for llzk::polymorphic::detail::TemplateTypeConverter:</div
 <table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-pub-methods" class="groupheader"><a id="pub-methods" name="pub-methods"></a>
 Public Member Functions</h2></td></tr>
-<tr class="memitem:ad981995cc23c90ae3dbe339cff5310b1" id="r_ad981995cc23c90ae3dbe339cff5310b1"><td class="memItemLeft">&#160;</td><td class="memItemRight"><a class="el" href="#ad981995cc23c90ae3dbe339cff5310b1">TemplateTypeConverter</a> (llvm::DenseMap&lt; mlir::Attribute, mlir::Attribute &gt; bindings)</td></tr>
+<tr class="memitem:a48be1d3050a1936f0712a65893ce2b29" id="r_a48be1d3050a1936f0712a65893ce2b29"><td class="memItemLeft">&#160;</td><td class="memItemRight"><a class="el" href="#a48be1d3050a1936f0712a65893ce2b29">TemplateTypeConverter</a> (llvm::DenseMap&lt; mlir::Attribute, mlir::Attribute &gt; bindings, mlir::Location loc, bool diagnoseInvalidDims=true)</td></tr>
+<tr class="memdesc:a48be1d3050a1936f0712a65893ce2b29"><td class="mdescLeft">&#160;</td><td class="mdescRight">Diagnose invalid substitutions at the operation being instantiated.  <br /></td></tr>
 <tr class="memitem:a9f0e243fa91194a7a901214b968c6bb9" id="r_a9f0e243fa91194a7a901214b968c6bb9"><td class="memItemLeft">mlir::Attribute&#160;</td><td class="memItemRight"><a class="el" href="#a9f0e243fa91194a7a901214b968c6bb9">convertAttr</a> (mlir::Attribute attr) const</td></tr>
-<tr class="memdesc:a9f0e243fa91194a7a901214b968c6bb9"><td class="mdescLeft">&#160;</td><td class="mdescRight">Substitute a bound attribute or the type contained in a TypeAttr.  <br /></td></tr>
+<tr class="memdesc:a9f0e243fa91194a7a901214b968c6bb9"><td class="mdescLeft">&#160;</td><td class="mdescRight">Substitute a bound attribute or the type contained in a TypeAttr. Return null on failure.  <br /></td></tr>
 <tr class="memitem:a9673728195bdd4553b987a0a5614f359" id="r_a9673728195bdd4553b987a0a5614f359"><td class="memItemLeft">bool&#160;</td><td class="memItemRight"><a class="el" href="#a9673728195bdd4553b987a0a5614f359">containsParam</a> (mlir::Attribute name) const</td></tr>
 <tr class="memdesc:a9673728195bdd4553b987a0a5614f359"><td class="mdescLeft">&#160;</td><td class="mdescRight">Return whether the parameter has a supplied binding.  <br /></td></tr>
 <tr class="memitem:a575daa2d9e74f49b6c13e14f2f3be5c7" id="r_a575daa2d9e74f49b6c13e14f2f3be5c7"><td class="memItemLeft">const llvm::DenseMap&lt; mlir::Attribute, mlir::Attribute &gt; &amp;&#160;</td><td class="memItemRight"><a class="el" href="#a575daa2d9e74f49b6c13e14f2f3be5c7">getParamMap</a> () const</td></tr>
@@ -165,30 +166,34 @@ Public Member Functions</h2></td></tr>
 
 <p class="definition">Definition at line <a class="el" href="TemplateInstantiation_8h_source.html#l00036">36</a> of file <a class="el" href="TemplateInstantiation_8h_source.html">TemplateInstantiation.h</a>.</p>
 </div><a name="doc-constructors" id="doc-constructors"></a><h2 id="header-doc-constructors" class="groupheader">Constructor &amp; Destructor Documentation</h2>
-<a id="ad981995cc23c90ae3dbe339cff5310b1" name="ad981995cc23c90ae3dbe339cff5310b1"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ad981995cc23c90ae3dbe339cff5310b1">&#9670;&#160;</a></span>TemplateTypeConverter()</h2>
+<a id="a48be1d3050a1936f0712a65893ce2b29" name="a48be1d3050a1936f0712a65893ce2b29"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a48be1d3050a1936f0712a65893ce2b29">&#9670;&#160;</a></span>TemplateTypeConverter()</h2>
 
 <div class="memitem">
 <div class="memproto">
-<table class="mlabels">
-  <tr>
-  <td class="mlabels-left">
       <table class="memname">
         <tr>
           <td class="memname">llzk::polymorphic::detail::TemplateTypeConverter::TemplateTypeConverter </td>
           <td>(</td>
-          <td class="paramtype">llvm::DenseMap&lt; mlir::Attribute, mlir::Attribute &gt;</td>          <td class="paramname"><span class="paramname"><em>bindings</em></span></td><td>)</td>
+          <td class="paramtype">llvm::DenseMap&lt; mlir::Attribute, mlir::Attribute &gt;</td>          <td class="paramname"><span class="paramname"><em>bindings</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
           <td></td>
+          <td class="paramtype">mlir::Location</td>          <td class="paramname"><span class="paramname"><em>loc</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">bool</td>          <td class="paramname"><span class="paramname"><em>diagnoseInvalidDims</em></span><span class="paramdefsep"> = </span><span class="paramdefval">true</span>&#160;)</td>
         </tr>
       </table>
-  </td>
-  <td class="mlabels-right">
-<span class="mlabels"><span class="mlabel explicit">explicit</span></span>  </td>
-  </tr>
-</table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="TemplateInstantiation_8cpp_source.html#l00548">548</a> of file <a class="el" href="TemplateInstantiation_8cpp_source.html">TemplateInstantiation.cpp</a>.</p>
+<p>Diagnose invalid substitutions at the operation being instantiated. </p>
+<p>Disable dimension diagnostics when probing a candidate that the caller can discard. </p>
+
+<p class="definition">Definition at line <a class="el" href="TemplateInstantiation_8cpp_source.html#l00565">565</a> of file <a class="el" href="TemplateInstantiation_8cpp_source.html">TemplateInstantiation.cpp</a>.</p>
 
 </div>
 </div>
@@ -218,7 +223,7 @@ Public Member Functions</h2></td></tr>
 
 <p>Return whether the parameter has a supplied binding. </p>
 
-<p class="definition">Definition at line <a class="el" href="TemplateInstantiation_8h_source.html#l00047">47</a> of file <a class="el" href="TemplateInstantiation_8h_source.html">TemplateInstantiation.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="TemplateInstantiation_8h_source.html#l00052">52</a> of file <a class="el" href="TemplateInstantiation_8h_source.html">TemplateInstantiation.h</a>.</p>
 
 </div>
 </div>
@@ -237,9 +242,9 @@ Public Member Functions</h2></td></tr>
       </table>
 </div><div class="memdoc">
 
-<p>Substitute a bound attribute or the type contained in a TypeAttr. </p>
+<p>Substitute a bound attribute or the type contained in a TypeAttr. Return null on failure. </p>
 
-<p class="definition">Definition at line <a class="el" href="TemplateInstantiation_8cpp_source.html#l00611">611</a> of file <a class="el" href="TemplateInstantiation_8cpp_source.html">TemplateInstantiation.cpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="TemplateInstantiation_8cpp_source.html#l00622">622</a> of file <a class="el" href="TemplateInstantiation_8cpp_source.html">TemplateInstantiation.cpp</a>.</p>
 
 </div>
 </div>
@@ -268,7 +273,7 @@ Public Member Functions</h2></td></tr>
 
 <p>Return the bindings used by body substitution patterns. </p>
 
-<p class="definition">Definition at line <a class="el" href="TemplateInstantiation_8h_source.html#l00050">50</a> of file <a class="el" href="TemplateInstantiation_8h_source.html">TemplateInstantiation.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="TemplateInstantiation_8h_source.html#l00055">55</a> of file <a class="el" href="TemplateInstantiation_8h_source.html">TemplateInstantiation.h</a>.</p>
 
 </div>
 </div>
